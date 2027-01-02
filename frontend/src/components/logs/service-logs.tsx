@@ -21,6 +21,7 @@ import {
 } from "@/components/logs/lens-readings"
 import { LogWorkspace } from "@/components/logs/log-workspace"
 import { askOf, emptiedFile, withAsk, type LogAsk } from "@/components/logs/logs-model"
+import { PICKER_PAD, paneHeadInset } from "@/components/logs/pane-head"
 import { SourceFacts } from "@/components/logs/source-facts"
 import { Pane } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -244,6 +245,119 @@ function SourceName({ source }: { source: ServiceLogSource }) {
   )
 }
 
+function useSourceDescription(
+  given: ServiceLogSource | undefined,
+  readAsOn: { source: string; lens: string },
+) {
+  const sourceId = given?.id ?? ""
+  const described = usePoll(
+    (signal) => get<unknown>("/logs/source", { source: sourceId }, signal),
+    60_000,
+    [sourceId],
+    { enabled: Boolean(sourceId) && !given?.described },
+  )
+  const source = useMemo(
+    () => (given ? describedOver(given, described.data) : undefined),
+    [given, described.data],
+  )
+  // A read the server refuses — login records, for anyone but an
+  // administrator — is said to be refused, in the server's words, and
+  // nothing is opened: a socket retrying a refusal says the tunnel dropped.
+  const refused =
+    described.error instanceof ApiError && described.error.status === 403
+      ? described.error
+      : undefined
+
+  // Nothing is read before the server has described the source: whether
+  // this reader may read it at all, and the lens it detects where nothing
+  // named one, so the first socket is already the right question, defaults
+  // and all. The lens the page named is the one asked for; the reader's
+  // "Read as" overrides it, Auto included.
+  const ready =
+    Boolean(given?.described) || described.data !== undefined || described.error !== undefined
+  const pageLens = given?.described ? "" : (given?.lens ?? "")
+  const readAs = readAsOn.source === sourceId ? readAsOn.lens : ""
+  const forced = readAs === "auto" ? "" : readAs || pageLens
+  const detected = given?.described ? given.lens : detectedOf(described.data)
+  const lensId =
+    readAs === "none"
+      ? undefined
+      : forced || detected || (source?.kind === "stack" ? STACK_LENS : undefined)
+  return { source, refused, ready, pageLens, forced, detected, lensId }
+}
+
+function SourcePicker({
+  sources,
+  given,
+  label,
+  onChange,
+}: {
+  sources: ServiceLogsProps["sources"]
+  given?: ServiceLogSource
+  label?: string
+  onChange: (id: string) => void
+}) {
+  return (
+    <Select
+      phoneTitle={label ?? "Log source"}
+      value={given?.id ?? ""}
+      onValueChange={onChange}
+      size="sm"
+      aria-label={label ?? "Log source"}
+      aria-description={given?.label}
+      className={cn(
+        "h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent font-medium shadow-none max-sm:h-8",
+        PICKER_PAD,
+      )}
+      /* Drawn here rather than copied from the item, so the item's
+              count of errors stays in the list and out of the trigger. */
+      placeholder="Choose a source"
+      displayValue={given ? <SourceName source={given} /> : undefined}
+    >
+      {sources.map((s) => (
+        <SelectItem
+          key={s.id}
+          value={s.id}
+          className={s.errors ? "[&_[data-slot=select-item-text]]:flex-1" : undefined}
+          aria-description={s.errors ? "In the last hour" : undefined}
+        >
+          <SourceName source={s} />
+          {s.errors ? (
+            <span
+              title={`${s.errors.toLocaleString()} ${s.errors === 1 ? "error" : "errors"} in the last hour`}
+              className="numeric ml-auto shrink-0 text-hint font-medium text-destructive"
+            >
+              <span className="sr-only">, </span>
+              {s.errors.toLocaleString()} {s.errors === 1 ? "error" : "errors"}
+            </span>
+          ) : null}
+        </SelectItem>
+      ))}
+    </Select>
+  )
+}
+
+/**
+ * What stands at the end of the pane's strip: the caller's commands, then
+ * Export. A view with no lines to export keeps Export's place, so the strip's
+ * segments stay under the pointer that moves from one to the next.
+ */
+function PaneActions({
+  commands,
+  children,
+}: {
+  commands?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      {commands}
+      {children ||
+        (!commands && <span aria-hidden className="size-8 shrink-0 pointer-coarse:size-10" />)}
+    </>
+  )
+}
+
 /**
  * A service's logs, on the service's own page.
  *
@@ -429,39 +543,10 @@ export function ServiceLogs(props: ServiceLogsProps) {
   const until = handed.until ?? storedUntil
   const archives = handed.archives ?? storedArchives
 
-  const described = usePoll(
-    (signal) => get<unknown>("/logs/source", { source: sourceId }, signal),
-    60_000,
-    [sourceId],
-    { enabled: Boolean(sourceId) && !given?.described },
+  const { source, refused, ready, pageLens, forced, detected, lensId } = useSourceDescription(
+    given,
+    readAsOn,
   )
-  const source = useMemo(
-    () => (given ? describedOver(given, described.data) : undefined),
-    [given, described.data],
-  )
-  // A read the server refuses — login records, for anyone but an
-  // administrator — is said to be refused, in the server's words, and
-  // nothing is opened: a socket retrying a refusal says the tunnel dropped.
-  const refused =
-    described.error instanceof ApiError && described.error.status === 403
-      ? described.error
-      : undefined
-
-  // Nothing is read before the server has described the source: whether
-  // this reader may read it at all, and the lens it detects where nothing
-  // named one, so the first socket is already the right question, defaults
-  // and all. The lens the page named is the one asked for; the reader's
-  // "Read as" overrides it, Auto included.
-  const ready =
-    Boolean(given?.described) || described.data !== undefined || described.error !== undefined
-  const pageLens = given?.described ? "" : (given?.lens ?? "")
-  const readAs = readAsOn.source === sourceId ? readAsOn.lens : ""
-  const forced = readAs === "auto" ? "" : readAs || pageLens
-  const detected = given?.described ? given.lens : detectedOf(described.data)
-  const lensId =
-    readAs === "none"
-      ? undefined
-      : forced || detected || (source?.kind === "stack" ? STACK_LENS : undefined)
   const lens = lensFor(lensId)
 
   const lensKey = ready ? (lensId ?? "") : null
@@ -521,7 +606,65 @@ export function ServiceLogs(props: ServiceLogsProps) {
     props.onViewChange?.(next)
   }
 
+  // A run or query can open History on a different source. Keep the
+  // original question with its view so Back does not leave that invocation
+  // or two-minute window applied to the old source.
+  const [origin, setOrigin] = useState<{
+    label: string
+    target: string
+    sourceId: string
+    mode: LogMode
+    filter: LogFilterState
+    lens: string | null
+    readAs: typeof readAsOn
+    range: LogTimeRange
+    since: string
+    until: string
+    archives: boolean
+    context: number
+    boot: boolean
+  }>()
+  if (origin && (mode !== "search" || sourceId !== origin.target)) setOrigin(undefined)
+  const historyBack = origin && {
+    label: origin.label,
+    onClick: () => {
+      setOrigin(undefined)
+      setAsking(null)
+      if (origin.sourceId !== sourceId) {
+        setPicked(origin.sourceId)
+        props.onSourceChange?.(origin.sourceId)
+      }
+      setFilter(origin.filter)
+      setFilterLens(origin.lens)
+      setReadAsOn(origin.readAs)
+      setRange(origin.range)
+      setSince(origin.since)
+      setUntil(origin.until)
+      setArchives(origin.archives)
+      setContext(origin.context)
+      setBoot(origin.boot)
+      changeMode(origin.mode)
+    },
+  }
+
   const openHistory: ServiceLogsContext["openHistory"] = (at) => {
+    if (mode === "runs" || mode === "queries") {
+      setOrigin({
+        label: views.find((v) => v.id === mode)?.label ?? mode,
+        target: at.source ?? sourceId,
+        sourceId,
+        mode,
+        filter: shown,
+        lens: lensKey,
+        readAs: readAsOn,
+        range,
+        since,
+        until,
+        archives,
+        context,
+        boot,
+      })
+    }
     leaveWindow()
     if (at.source && at.source !== sourceId) {
       setPicked(at.source)
@@ -544,38 +687,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
 
   const picker =
     sources.length > 1 || missing ? (
-      <Select
-        value={given?.id ?? ""}
-        onValueChange={choose}
-        size="sm"
-        aria-label={props.pickerLabel ?? "Log source"}
-        aria-description={given?.label}
-        className="h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
-        /* Drawn here rather than copied from the item, so the item's
-              count of errors stays in the list and out of the trigger. */
-        placeholder="Choose a source"
-        displayValue={given ? <SourceName source={given} /> : undefined}
-      >
-        {sources.map((s) => (
-          <SelectItem
-            key={s.id}
-            value={s.id}
-            className={s.errors ? "[&_[data-slot=select-item-text]]:flex-1" : undefined}
-            aria-description={s.errors ? "In the last hour" : undefined}
-          >
-            <SourceName source={s} />
-            {s.errors ? (
-              <span
-                title={`${s.errors.toLocaleString()} ${s.errors === 1 ? "error" : "errors"} in the last hour`}
-                className="numeric ml-auto shrink-0 text-hint font-medium text-destructive"
-              >
-                <span className="sr-only">, </span>
-                {s.errors.toLocaleString()} {s.errors === 1 ? "error" : "errors"}
-              </span>
-            ) : null}
-          </SelectItem>
-        ))}
-      </Select>
+      <SourcePicker sources={sources} given={given} label={props.pickerLabel} onChange={choose} />
     ) : undefined
 
   // The pane's own height, where the page gives one, is its height: a flex
@@ -597,7 +709,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
     return (
       <div className={column}>
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center border-b border-hairline px-2">
+          <div className={cn("flex min-h-10 shrink-0 items-center", paneHeadInset(true))}>
             {picker}
           </div>
           <div className="flex flex-1 items-center justify-center p-6">
@@ -619,7 +731,12 @@ export function ServiceLogs(props: ServiceLogsProps) {
     return (
       <div className={column}>
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2">
+          <div
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-2",
+              paneHeadInset(Boolean(picker)),
+            )}
+          >
             {!picker && product && <ProductGlyph id={product} />}
             {name}
           </div>
@@ -676,7 +793,12 @@ export function ServiceLogs(props: ServiceLogsProps) {
       )}
       {!ready ? (
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2">
+          <div
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-2",
+              paneHeadInset(Boolean(picker)),
+            )}
+          >
             {name}
           </div>
           <LoadingRows rows={6} className="p-3" />
@@ -692,9 +814,8 @@ export function ServiceLogs(props: ServiceLogsProps) {
           facts={facts}
           windowLabel={onWindow ? props.window?.label : undefined}
           actions={
-            (props.actions || exportable) && (
-              <>
-                {props.actions}
+            (props.actions || !sheet) && (
+              <PaneActions commands={props.actions}>
                 {exportable && (
                   <ExportDialog
                     sourceId={sourceId}
@@ -705,7 +826,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
                     compact
                   />
                 )}
-              </>
+              </PaneActions>
             )
           }
           source={{ ...source, rotated: source.rotated ?? false }}
@@ -717,6 +838,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
           views={views.map((view) => ({ ...view, render: () => view.render(ctx) }))}
           mode={mode}
           onModeChange={changeMode}
+          historyBack={historyBack}
           filter={shown}
           onFilterChange={setFilter}
           lens={forced}

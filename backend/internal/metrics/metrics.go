@@ -548,9 +548,7 @@ func (r *Recorder) sample(ctx context.Context) error {
 	if err := r.recordGPUs(ctx, snap.TS, snap.GPUs); err != nil && ctx.Err() == nil {
 		r.log.Warn("gpu metrics write failed", "error", err)
 	}
-	// Containers are recorded against the host sample's timestamp rather than
-	// each container's own read time, so a row of them lines up in a query
-	// instead of scattering across a few hundred milliseconds.
+	// The host timestamp is the fallback when Docker gives no read time.
 	r.recordContainers(ctx, snap.TS)
 	return nil
 }
@@ -775,6 +773,8 @@ func (r *Recorder) writeContainers(ctx context.Context, at time.Time, stats []do
 	// A row spells its container's id out in container_id and holds no
 	// number, or, with numberIDs, holds the number of the id's row in
 	// metric_container_ids and leaves container_id empty (container_ids.go).
+	// Keep the new rowid even on a correction. The traffic charts find late
+	// writes by rowid, including a second reading of the same (name, ts).
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO metric_container_samples
 		  (ts, name, cpu_percent, mem_bytes, mem_limit, mem_percent, net_rx, net_tx, pids,
@@ -782,6 +782,7 @@ func (r *Recorder) writeContainers(ctx context.Context, at time.Time, stats []do
 		   mem_limited, cpu_total, sample_time, cpu_periods, cpu_throttled)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(name, ts) DO UPDATE SET
+		  rowid       = excluded.rowid,
 		  cpu_percent = excluded.cpu_percent,
 		  mem_bytes   = excluded.mem_bytes,
 		  mem_limit   = excluded.mem_limit,

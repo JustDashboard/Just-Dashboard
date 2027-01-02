@@ -437,6 +437,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   (`dockerx.Lifecycle`) or unit (`systemctl` on the host through `hostexec`, the unit name validated,
   an argument vector). The route is in the `service.control` group; `stop` and `restart` additionally
   need `destructive` and spend `destrLim`, checked by hand because they share the path with `start`.
+  The dashboard pins start, stop and restart with `expectedTarget`. Supply exactly one `containerId` (the full
+  64-character lowercase hexadecimal ID) or `unit` (the exact service name) from the reviewed
+  summary or fleet card. Malformed targets return 400. A different provider or identity returns
+  `409 power_target_changed` and records a refused action. The action always uses the placement
+  the backend resolved. Older callers can omit the field.
   A container is given `dbStopGrace` (90 s) to shut down before Docker kills it, not Docker's own ten —
   a database answers SIGTERM by writing what it holds — and a request may ask for up to ten minutes
   with `timeoutSeconds`. An action the summary does not offer for the state the server is in (restart
@@ -576,7 +581,9 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
     to a linked environment's network by the same binding pass that joins the database
     (`attachPooler` in `deployment_database_network.go`), and `${{database.<id>.pooled}}` — with the same
     shape suffixes as the plain reference — resolves to that name and port 6432 (or to the loopback port
-    for a host-network workload).
+    for a host-network workload). A [deployment network](../deployments/database-networks.md)
+    accepts the pooled address only while this connection's labelled container owns the alias
+    without a competing member. A missing pooler or a conflict leaves the direct binding usable.
   - *Lifecycle.* `POST /power` start and stop carry the pooler with the database (`pooler` in the reply and
     the audit entry); a restart leaves it, since PgBouncer reconnects by itself. Forgetting the connection,
     dropping its container and `DELETE …/pooler` remove the container, the network (only if it carries the
@@ -715,14 +722,19 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   reported as a warning, never forced.
 - **The section opens on every database at once.** The unfiltered page can link to the saved
   connections while the fleet loads. Health, counts and server actions wait for the fleet.
-  `GET /databases/fleet` and the server map each use up to six workers per request, with twelve
-  seconds per connection. The fleet reports reachability, version, flavour, latency, database size
-  where the engine reports one, tables/collections/keys, sessions less this dashboard's own (on PostgreSQL
+  `GET /databases/fleet` and the server map each use up to six row workers per request, with twelve
+  seconds per connection. Each Redis reply, including `INFO` after a successful `PING`, gets only
+  the time left on the probe (`RedisOpenOptions.RespectContext`). All polls on a server share a
+  limit of six concurrent fleet dials, including retries that outlive a request. The fleet reports
+  reachability, version, flavour, latency, database size where the engine reports one,
+  tables/collections/keys, sessions less this dashboard's own (on PostgreSQL
   every session that connected under `dbx.ApplicationName`, on other engines the asking pool), where it
   runs (`docker`, `host`, `remote`, `file` — read through the same placement the connection's own
   summary uses, so the two agree), its `state`, its exposure, how many deployment environments are
   bound to it, and when it was last backed up (`lastBackup`, below under *The dumps on disk*). Each
-  entry also carries the summary's own `power`
+  Docker entry carries both the container name and its full `containerId` so that a server
+  recreated under the same name cannot receive a power action meant for the previous one.
+  Each entry also carries the summary's own `power`
   (which of start, stop and restart the power route would take now, or the reason for none),
   `managed` (whether the access route can change the port's reach) and `inFlight`, read off the
   placement the entry already needed — no second look at the machine and no dial — so a card
@@ -730,9 +742,20 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   `bytes` is its file's size, to every role: its catalogue gives none, and the figure was known only
   to whoever may read the inventory. A server whose container or unit is down is `stopped`
   or `paused` and is not dialled; a row that cannot be opened is `broken` and listed all the same. A
-  dial's result is kept for ten seconds per connection (`fleetReadingFor`), under a lock held across
-  the dial, so several pages polling at once cost one connection rather than one each; a restart or
-  replacement of the container drops it. For an administrator it also lists what the sync would report
+  dial's result is kept for ten seconds per connection (`fleetReadingFor`). Overlapping polls share
+  one probe, and each can stop waiting independently. A probe checks the saved row again before
+  dialling. Editing the connection string, forgetting the connection or restarting the server from
+  the dashboard cancels that probe and drops its reading. A late reply cannot restore the reading
+  or identity, even after an edit back to the original connection string.
+  The page waits up to one second (`fleetRetryWait`) for a server that failed its last dial.
+  A slower retry finishes in the background for the next poll. When all six
+  slots are taken, a recent failure is repeated without queueing another retry. A failure a minute
+  old or more (`fleetFailureRepeats`) is too old to repeat. The poll waits in full for that server
+  and for one that did answer. Ten seconds of silence (`fleetSilence`) count as an answer.
+  At shutdown the dashboard stops admitting probes, cancels those in progress and waits within
+  its shutdown budget for them to finish before closing the SQL pools. That wait includes retries
+  detached from a poll and probes an edit already cancelled.
+  For an administrator it also lists what the sync would report
   and could not connect — a container with no reachable port, a native server waiting for a
   password — read from the inventory's kept reading by the sync's rules (`undetectedServers`),
   without dialling or writing anything: a stopped server, one the operator set aside and one
@@ -819,10 +842,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   same reason: `database.export` before the first row leaves, and `database.export.finished` with the
   rows sent and whether it was cut short, recorded as a failure (`502`, with the error) when the
   stream broke.
-- **One pool per connection, opened once.** Pool initialization is coordinated per connection ID. Dialing
-  and pinging do not hold the manager's map lock, and waiters can cancel independently. Closing or
-  editing a connection invalidates an initialization already in progress; its old credentials cannot
-  publish a pool afterwards.
+- **One pool per connection, opened once.** A SQL pool or a handshake in progress is shared only
+  when the connection ID, driver and digest of the connection string all match. Dialling and pinging
+  do not hold the manager's map lock, and waiters can cancel independently. Closing or editing a
+  connection invalidates an initialization already in progress. A late failed ping can discard
+  only the pool it used.
 
 ## Protected connections
 
@@ -1695,6 +1719,22 @@ are decided here, not by the page.
     inside a table rebuild. Oracle is late: go-ora sends a break and the server acts on it when it
     next looks, seconds into a block that is working and not while one sleeps. Audit
     `database.maintenance`.
+  - `GET /{id}/settings` keeps the running `value` separate from an optional `configured`
+    value for restart review. Only `system.admin` receives it, only on a pending setting and
+    never for a name that `sensitiveSetting` identifies. SQL Server supplies the configured
+    integer for startup settings in `sys.configurations`. Both the list and the save response
+    require a non-dynamic option before reporting a restart.
+    [Dynamic options can have different configured and running values even at their defaults](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-configurations-transact-sql?view=sql-server-ver17).
+    On PostgreSQL, only the administrator's
+    full list (`?all=1`) looks in `pg_catalog.pg_file_settings`. It considers built-in
+    `postmaster` booleans, numbers and enums editable by the connected account whose running
+    source is a file or the default. Only the last entry by sequence number counts.
+    [PostgreSQL reports a reload refusal even for a valid startup-only change](https://www.postgresql.org/docs/current/view-pg-file-settings.html).
+    For these pending settings the standard refusal can supply a configured value after type
+    and bounds checks. This describes the file and cannot guarantee a successful restart.
+    Other errors, an unapplied entry with no diagnostic, an ambiguous source or a failed check
+    leave the value unknown. The internal `PendingValue` never serializes
+    on any route. Restart review adds no mutations or permissions.
   - `PUT /{id}/settings {name, value | reset}` (`system.admin`) persists one parameter where the
     engine can: `ALTER SYSTEM` + `pg_reload_conf()`; `SET PERSIST` (MariaDB: `SET GLOBAL`, said to
     be unpersisted); the four SQLite pragmas stored in the file; SQL Server `sp_configure` +
@@ -2640,16 +2680,19 @@ the detail of each classifier is below, with the surface it guards.
     table `waiting`, `copying`, `copied`, `synchronizing` or `ready`, with the rows a copy has taken
     from `pg_stat_progress_copy` on PostgreSQL 14+), whether the apply worker runs, the error counts
     from 15, and the source's `confirmed_flush_lsn` against its current WAL position as the lag in
-    bytes. A row that says it is running with no job to show for it (the dashboard restarted) is
+    bytes. A slot with no confirmed position reports `-1` bytes. Only a known difference can
+    reach zero. A row that says it is running with no job to show for it (the dashboard restarted) is
     settled on the read: a stream is `failed`; a replication is `replicating` if its subscription
     exists and `failed` otherwise.
   - `POST /{id}/imports/{n}/cutover` takes `writesStopped: true` — the operator's word that nothing
     writes to the source, which the cutover cannot see — and refuses a replication whose subscription is
-    gone (`409 import_not_replicating`) or whose tables are not all `ready` (`409 import_copying`). The job reads the source's WAL position once, waits until the
-    slot has confirmed it (`WaitCaughtUp`, bounded by `CatchUpTimeout`), sets every sequence on the
-    target to the source's `last_value` and `is_called` (`SyncSequences`; replication does not carry
-    them), disables the subscription and detaches it from its slot, drops it, drops the slot from the
-    source's side and the publication if the dashboard made it. A failure before the subscription is
+    gone (`409 import_not_replicating`) or whose tables are not all `ready` (`409 import_copying`).
+    Other databases can keep the live lag above zero. The job reads the source's WAL position
+    once and waits up to 15 minutes (`WaitCaughtUp`, `CatchUpTimeout`) for an active slot to
+    confirm at least that position. The job then sets every sequence on the target to the
+    source's `last_value` and `is_called` (`SyncSequences`) because replication skips sequences.
+    It disables the subscription, detaches it from its slot and drops it. On the source it drops
+    the slot and any publication the dashboard made. A failure before the subscription is
     dropped leaves the import `replicating`, with the reason in `detail`, and the cutover can be asked
     for again; once it is dropped the data is the target's, and a slot or a publication that could not
     be removed from the source is a note in `detail` with the statement to run there, not a failure.

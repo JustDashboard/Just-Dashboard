@@ -71,7 +71,7 @@ export function SecretField({
           onChange={(event) => onChange(event.target.value)}
           autoComplete="new-password"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
         />
         <InputGroupAddon align="inline-end" className="gap-0 p-0">
           <InputGroupToggle

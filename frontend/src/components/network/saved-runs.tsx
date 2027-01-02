@@ -38,7 +38,7 @@ import {
   type RunScope,
 } from "@/lib/network/runs-view"
 import { useSessionState, useViewState } from "@/lib/view-state"
-import { PhoneState, toolGlyph } from "./diagnostic-marks"
+import { DiagnosticFacts, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 
 import { useRunActions } from "./run-actions"
@@ -242,7 +242,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
           title="No saved runs"
           description="Run a tool and save it to keep its result, rerun it and compare."
           action={
-            <Button asChild size="sm">
+            <Button asChild size="sm" variant="outline">
               <Link href="/network/tools">
                 <Wrench className="size-3.5" />
                 Run a tool
@@ -251,18 +251,15 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
           }
         />
       ) : (
-        <Panel plain aria-label="Runs">
-          <PanelHeader
-            title="Runs"
-            actions={
-              <SearchInput
-                value={list.query}
-                onChange={(event) => list.setQuery(event.target.value)}
-                placeholder="Name, tool or target"
-                aria-label="Search the saved runs"
-              />
-            }
-          />
+        <Panel aria-label="Runs">
+          <PanelHeader title="Runs">
+            <SearchInput
+              value={list.query}
+              onChange={(event) => list.setQuery(event.target.value)}
+              placeholder="Name, tool or target"
+              aria-label="Search the saved runs"
+            />
+          </PanelHeader>
           <PanelBody className="space-y-3">
             {list.chips.length > 0 && <RunChips list={list} />}
             {!poll.data && list.hadChips && <div aria-hidden className="h-7" />}
@@ -324,11 +321,12 @@ function RunRow({ run, onChanged }: { run: DiagnosticRun; onChanged: () => void 
       href={runHref(run.id)}
       busy={!diagnosticFinished(run)}
       description={
-        <>
-          <PhoneState tone={reading.tone}>{reading.label}</PhoneState>
-          {`${runTool(run)} · `}
-          <span className="font-mono">{runRequestLine(run)}</span>
-        </>
+        <DiagnosticFacts
+          tone={reading.tone}
+          state={reading.label}
+          subject={runTool(run)}
+          target={runRequestLine(run)}
+        />
       }
       trailing={
         <span className="flex items-center gap-4">
@@ -337,9 +335,9 @@ function RunRow({ run, onChanged }: { run: DiagnosticRun; onChanged: () => void 
             at={run.createdAt}
             units={2}
             live={false}
-            className="w-24 truncate text-right text-hint text-muted-foreground max-lg:hidden"
+            className="w-24 truncate text-right text-hint text-muted-foreground @max-4xl/choice:hidden"
           />
-          <span className="flex w-44 justify-end max-sm:hidden">
+          <span className="flex w-44 justify-end @max-2xl/choice:hidden">
             <Status label={reading.label} tone={reading.tone} />
           </span>
         </span>

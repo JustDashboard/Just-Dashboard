@@ -32,7 +32,8 @@ export function SecretStoreMark({
   kind: SecretStoreKind
   className?: string
 }) {
-  if (kind === "openbao") return <LockClosed aria-hidden className={cn("text-brand", className)} />
+  if (kind === "openbao")
+    return <LockClosed aria-hidden className={cn("text-muted-foreground", className)} />
   return <ProductGlyph id={kind} className={className} />
 }
 
@@ -96,7 +97,7 @@ export function StoreReferencePicker({
               hint={<span aria-hidden>{storeKind(candidate.kind).title}</span>}
             >
               <SecretStoreMark kind={candidate.kind} className="size-4" />
-              <span className="font-mono">{candidate.name}</span>
+              <span className="font-id">{candidate.name}</span>
             </SelectItem>
           ))}
         </Select>
@@ -111,7 +112,7 @@ export function StoreReferencePicker({
                 onChange={(event) => write({ ...current, path: event.target.value.trim() })}
                 placeholder={info.pathPlaceholder}
                 spellCheck={false}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
           )}
@@ -122,7 +123,7 @@ export function StoreReferencePicker({
               onChange={(event) => write({ ...current, key: event.target.value.trim() })}
               placeholder={info.keyOptional ? "whole secret" : "DATABASE_URL"}
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
           {info.versions && (
@@ -142,7 +143,7 @@ export function StoreReferencePicker({
                 }}
                 placeholder={info.versionPlaceholder}
                 spellCheck={false}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
           )}
@@ -160,7 +161,7 @@ export function StoreReferencePicker({
 export function StoreReferenceLabel({ target, compact }: { target: string; compact: boolean }) {
   const reference = parseStoreTarget(target)
   const stores = useSecretStores()
-  if (!reference) return <span className="font-mono">store.{target}</span>
+  if (!reference) return <span className="font-id">store.{target}</span>
   const store = stores.data?.find((candidate) => candidate.name === reference.store)
   return (
     <>
@@ -168,16 +169,16 @@ export function StoreReferenceLabel({ target, compact }: { target: string; compa
         <SecretStoreMark kind={store.kind} className="inline-block size-3.5 align-[-2px]" />
       )}{" "}
       {compact ? (
-        <span className="font-mono text-foreground">{reference.store}</span>
+        <span className="font-id text-foreground">{reference.store}</span>
       ) : (
         <Link
           href="/deploy/secret-stores"
-          className="rounded-sm font-mono text-foreground focus-ring hover:underline"
+          className="rounded-sm font-id text-foreground focus-ring hover:underline"
         >
           {reference.store}
         </Link>
       )}{" "}
-      <span className="font-mono">{storeLocation(reference)}</span>
+      <span className="font-id">{storeLocation(reference)}</span>
     </>
   )
 }

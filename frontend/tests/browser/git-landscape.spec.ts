@@ -16,8 +16,9 @@ test("the five repository stops keep their badges and labels inside the bar", as
     await expectPressBox(changes)
     const badge = changes.locator("[aria-hidden=true] > span")
     expect((await badge.boundingBox())!.y).toBeGreaterThanOrEqual((await bar.boundingBox())!.y)
-    const label = changes.getByText("Changes", { exact: true })
-    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    // The word and its count stand in the stop itself, so the stop is what
+    // would cut them.
+    expect(await changes.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
 })
 

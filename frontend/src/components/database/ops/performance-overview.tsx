@@ -104,6 +104,7 @@ export function OverviewView({
                 view={chart}
                 samples={samples}
                 events={events}
+                lastLabel={activity && chart.id === "sessions" ? "Last sample" : undefined}
                 note={note}
                 className={spanOf(index, drawn.length)}
               />

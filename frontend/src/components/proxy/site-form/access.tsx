@@ -13,7 +13,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
 import { Segments } from "@/components/segments"
-import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
+import { SiteField, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 /** GET /proxy/access-lists/, as far as the form reads it. */
 type AccessListNames = { lists: { name: string }[] }
@@ -72,7 +72,7 @@ export function AccessSection({
                     The save is refused until then.
                   </FormNote>
                 )}
-                <Field
+                <SiteField
                   label="CA certificate"
                   htmlFor="site-client-ca"
                   tip="The PEM file of the CA, or CAs, a client certificate must be signed by."
@@ -82,9 +82,9 @@ export function AccessSection({
                     value={cert.caPath}
                     onChange={(e) => setCert({ caPath: e.target.value.trim() })}
                     placeholder="/etc/nginx/client-ca.pem"
-                    className="font-mono text-hint"
+                    className="font-id text-hint"
                   />
-                </Field>
+                </SiteField>
                 <Segments
                   label="Without a certificate"
                   fill
@@ -168,7 +168,7 @@ function SingleSignOn({
               options={SSO_PROVIDERS}
               onChange={choose}
             />
-            <Field
+            <SiteField
               label="Check address"
               htmlFor="site-sso-verify"
               tip="Where nginx asks, with the visitor's headers and the address they asked for, without the body."
@@ -178,10 +178,10 @@ function SingleSignOn({
                 value={sso.verify}
                 onChange={(e) => update({ verify: e.target.value.trim() })}
                 placeholder={preset.verify || "http://127.0.0.1:8080/verify"}
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
-            </Field>
-            <Field
+            </SiteField>
+            <SiteField
               label="Sign-in page"
               htmlFor="site-sso-signin"
               tip="A 401 sends the visitor here, with rd= set to the address they asked for."
@@ -191,9 +191,9 @@ function SingleSignOn({
                 value={sso.signIn}
                 onChange={(e) => update({ signIn: e.target.value.trim() })}
                 placeholder={preset.signIn}
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
-            </Field>
+            </SiteField>
             {spec.kind === "proxy" && (
               <Segments
                 label="Where to sign in"
@@ -253,21 +253,21 @@ function AddressesAndPassword({
           onCheckedChange={(on) => set("accessList", on ? "" : undefined)}
         >
           {shared && (
-            <Field label="List" htmlFor="site-access-list">
+            <SiteField label="List" htmlFor="site-access-list">
               <Input
                 id="site-access-list"
                 value={spec.accessList ?? ""}
                 onChange={(e) => set("accessList", e.target.value.trim())}
                 placeholder="office"
                 list="site-access-lists"
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
               <datalist id="site-access-lists">
                 {lists?.lists.map((l) => (
                   <option key={l.name} value={l.name} />
                 ))}
               </datalist>
-            </Field>
+            </SiteField>
           )}
         </OptionRow>
       </OptionList>
@@ -294,7 +294,7 @@ function AddressesAndPassword({
             onChange={(v) => set("denyFrom", v)}
             hint="Exceptions, checked before the allow list. The fence at the end is written for you."
           />
-          <Field
+          <SiteField
             label="Password file"
             htmlFor="site-auth"
             hint={
@@ -309,16 +309,16 @@ function AddressesAndPassword({
               onChange={(e) => set("basicAuthFile", e.target.value)}
               placeholder="/etc/nginx/jd-auth/staging"
               list="site-auth-files"
-              className="font-mono text-hint"
+              className="font-id text-hint"
             />
             <datalist id="site-auth-files">
               {authFiles?.map((f) => (
                 <option key={f.path} value={f.path} />
               ))}
             </datalist>
-          </Field>
+          </SiteField>
           {spec.basicAuthFile && (
-            <Field
+            <SiteField
               label="Login prompt"
               htmlFor="site-realm"
               tip="The name the browser's password box shows. Empty is Restricted."
@@ -329,7 +329,7 @@ function AddressesAndPassword({
                 onChange={(e) => set("basicAuthRealm", e.target.value || undefined)}
                 placeholder="Restricted"
               />
-            </Field>
+            </SiteField>
           )}
           {spec.basicAuthFile && spec.allowFrom.length > 0 && (
             <OptionList>

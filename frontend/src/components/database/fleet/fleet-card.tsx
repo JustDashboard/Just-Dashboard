@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "next/link"
 import { Play, Wrench } from "@/components/icons"
 import {
@@ -12,13 +13,11 @@ import {
 } from "@/lib/format"
 import type { DbFleetEntry } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useChoicePress } from "@/components/choice-row"
+import { FleetCardSurface } from "@/components/fleet-card-surface"
 import { ProductGlyphs } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
 import { BlurFade } from "@/components/ui/blur-fade"
-import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
-import { SpotlightBorder } from "@/components/ui/spotlight-border"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
 import { sectionHref, type Engine } from "@/components/database/engine"
@@ -74,7 +73,7 @@ export function placeBesides(entry: DbFleetEntry): { text: string; mono: boolean
 /**
  * One database on the control center: a card you open, drawn as its engine.
  *
- * Built on `SpotlightBorder` directly, the way a deployment's card is. The
+ * Shares its edge with a deployment through `FleetCardSurface`. The
  * press anywhere opens the database's home by the rule every card takes
  * (`useChoicePress`): not on a control of its own, not at the end of a text
  * selection, and in a new tab with Cmd, Ctrl or Shift. The name is the real
@@ -131,7 +130,6 @@ export function FleetCard({
   index: number
 }) {
   const href = sectionHref(entry.id)
-  const press = useChoicePress({ href })
   const busy = control.busyWord(entry)
   const status = fleetStatus(entry)
   const down = entry.state === "stopped" || entry.state === "paused"
@@ -177,235 +175,249 @@ export function FleetCard({
       {/* Each card lands a beat after the one before it, capped so a fleet
           of forty does not take three seconds. */}
       <BlurFade delay={Math.min(index, 11) * 0.04} className="h-full">
-        <SpotlightBorder className="h-full">
-          {busy && (
-            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
-              <BorderBeam size={80} duration={4} />
+        <FleetCardSurface
+          href={href}
+          busy={Boolean(busy)}
+          className="gap-3 p-4 @max-3xs/choice:gap-2 @max-3xs/choice:p-2"
+        >
+          <div className="grid min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5 @max-3xs/choice:gap-x-1.5 @max-3xs/choice:gap-y-1">
+            <EngineMark
+              engine={engine}
+              className={cn(
+                "row-span-2 @max-3xs/choice:row-span-1 @max-3xs/choice:[--spacing:4px]",
+                down && "opacity-60",
+              )}
+            />
+            <Link
+              href={href}
+              aria-label={`Open ${entry.name}`}
+              className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+            >
+              {entry.name}
+            </Link>
+            <span className="-my-1 -mr-1.5 flex items-center gap-1 @max-3xs/choice:compact-toolbar">
+              {entry.readOnly && <ProtectedTag compact className="mr-1" />}
+              <VerbMenu verbs={control.verbsFor(entry)} label={`Actions for ${entry.name}`} />
             </span>
-          )}
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the card's name is the link a keyboard opens it by */}
-          <div
-            onClick={press.onClick}
-            className="group group/choice flex h-full min-w-0 cursor-pointer flex-col gap-3 rounded-xl p-4 @max-3xs/choice:gap-2 @max-3xs/choice:p-2"
-          >
-            <div className="grid min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5 @max-3xs/choice:gap-x-1.5 @max-3xs/choice:gap-y-1">
-              <EngineMark
-                engine={engine}
-                className={cn(
-                  "row-span-2 @max-3xs/choice:row-span-1 @max-3xs/choice:[--spacing:4px]",
-                  down && "opacity-60",
-                )}
-              />
-              <Link
-                href={href}
-                aria-label={`Open ${entry.name}`}
-                className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
-              >
-                {entry.name}
-              </Link>
-              <span className="-my-1 -mr-1.5 flex items-center gap-1 @max-3xs/choice:compact-toolbar">
-                {entry.readOnly && <ProtectedTag compact className="mr-1" />}
-                <VerbMenu verbs={control.verbsFor(entry)} label={`Actions for ${entry.name}`} />
-              </span>
-              <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:col-span-full @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-0">
-                {busy ? (
-                  <TextShimmer className="shrink-0 text-xs font-medium">{`${busy}…`}</TextShimmer>
-                ) : status.state === "running" ? (
-                  // The expected state is its dot alone, named for a screen
-                  // reader and the pointer.
-                  <span
-                    data-slot="database-status"
-                    title={statusLabel(status.state)}
-                    className="flex shrink-0"
-                  >
-                    <StatusDot tone={statusTone(status.state)} label={statusLabel(status.state)} />
-                  </span>
-                ) : (
-                  <DatabaseStatusMark status={status} />
-                )}
-                {/* A hair of padding: flush with its text, a truncating box
-                    clips the last glyph without earning the ellipsis. */}
-                <span className="min-w-0 shrink truncate pr-0.5" title={product}>
-                  {product}
-                </span>
-                {place && (
-                  // Cut in the middle: the end of a path is the file's name.
-                  <span
-                    data-slot="fleet-place"
-                    title={place.text}
-                    className={cn(
-                      "min-w-0 flex-1 truncate pr-0.5 @max-3xs/choice:basis-full",
-                      place.mono && "font-mono",
-                    )}
-                  >
-                    {truncateMiddle(place.text, 28)}
-                  </span>
-                )}
-                {latency && !place && (
-                  <span className="numeric shrink-0 text-faint" title="Response latency">
-                    {latency}
-                  </span>
-                )}
-                <EnvironmentTag
-                  environment={entry.environment}
-                  className={cn("max-w-28", !place && "ml-auto")}
-                />
-              </div>
-            </div>
-
-            {failed ? (
-              // What the server said, where its figures would be: a failure
-              // is never drawn as three zeros. Two whole lines and no part of
-              // a third, in the height the figures take.
-              <div className="flex min-h-8 min-w-0 items-center">
-                {kernel ? (
-                  // The reason, not the refused dial: in words, with the
-                  // sentence behind it for the pointer and in the dialog.
-                  <p
-                    data-slot="fleet-error"
-                    title={kernel.detail}
-                    className="line-clamp-2 min-w-0 text-hint leading-4 break-words text-destructive"
-                  >
-                    {kernel.message}
-                  </p>
-                ) : (
-                  <p
-                    data-slot="fleet-error"
-                    title={status.error}
-                    className="line-clamp-2 min-w-0 font-mono text-hint leading-4 break-words text-destructive"
-                  >
-                    {status.error || "The server did not answer."}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div
-                data-slot="fleet-reading"
-                className="flex min-h-8 min-w-0 items-center justify-between gap-3 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-1"
-              >
-                {/* At large text sizes even the first two figures can need separate lines. */}
-                <p
-                  data-slot="fleet-holds"
-                  className="flex h-6 min-w-0 flex-wrap items-baseline gap-x-3.5 overflow-hidden @max-3xs/choice:h-auto @max-3xs/choice:gap-x-2"
+            <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:col-span-full @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-0">
+              {busy ? (
+                <TextShimmer className="shrink-0 text-xs font-medium">{`${busy}…`}</TextShimmer>
+              ) : status.state === "running" ? (
+                // The expected state is its dot alone, named for a screen
+                // reader and the pointer.
+                <span
+                  data-slot="database-status"
+                  title={statusLabel(status.state)}
+                  className="flex shrink-0"
                 >
-                  {size && (
-                    <Figure
-                      figure={size.value.toFixed(size.decimals)}
-                      noun={size.unit}
-                      muted={down}
-                    />
-                  )}
-                  {!down && <Count n={entry.objects} nouns={objectNouns(entry.objectWord)} />}
-                  {!down && entry.source !== "file" && (
-                    <Count n={entry.sessions} nouns={sessionNouns(engine.kind)} />
-                  )}
-                  {down && !size && (
-                    <span className="text-body text-muted-foreground">No reading</span>
-                  )}
-                </p>
-                {feeds && feeds.count > 0 && (
-                  <span
-                    data-slot="fleet-feeds"
-                    title={
-                      feeds.names.length > 0
-                        ? `Used by ${feeds.names.join(", ")}`
-                        : `Used by ${plural(feeds.count, "app")}`
-                    }
-                    className="flex min-w-0 shrink items-center gap-1.5 text-hint text-muted-foreground"
-                  >
-                    {feeds.products.length > 0 && <ProductGlyphs ids={feeds.products} max={2} />}
-                    {feeds.names.length > 0 ? (
-                      <span className="truncate">
-                        {feeds.names[0]}
-                        {feeds.count > 1 ? ` +${feeds.count - 1}` : ""}
-                      </span>
-                    ) : (
-                      <span className="numeric">used by {feeds.count}</span>
-                    )}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* What needs a hand, else the one fact that is good to know,
-                beside the ways in. Give the links their own line when
-                enlarged text would push a command past the card's edge. */}
-            <div className="mt-auto flex min-w-0 items-center justify-between gap-3 border-t border-hairline pt-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1 @max-3xs/choice:pt-2">
-              <p
-                data-slot="fleet-facts"
-                className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-hint whitespace-nowrap text-muted-foreground @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap [&>*]:min-w-0 [&>*]:truncate @max-3xs/choice:[&>*]:whitespace-normal"
-              >
-                {has("public") && (
-                  <span className={factTone(concernLevel(concerns, "public"))}>
-                    open to the internet
-                  </span>
-                )}
-                {backedUp && <span className={backedUp.tone}>{backedUp.words}</span>}
-              </p>
-              <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5 @max-3xs/choice:m-0 @max-3xs/choice:compact-toolbar @max-3xs/choice:flex-wrap @max-3xs/choice:justify-end">
-                {fix && !busy ? (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    className="text-foreground"
-                    onClick={() => control.mitigate(entry, fix)}
-                    aria-label={`Apply the kernel mitigation to ${entry.name}`}
-                  >
-                    <Wrench className="size-3" />
-                    Apply mitigation
-                  </Button>
-                ) : control.canStart(entry) && !busy && !kernel ? (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    // The foot is muted and an outline button takes its
-                    // ink from where it stands: the one fix a stopped
-                    // database offers must not be the dimmest thing on it.
-                    className="text-foreground"
-                    onClick={() => control.power(entry, "start")}
-                    aria-label={`Start ${entry.name}`}
-                  >
-                    <Play className="size-3" />
-                    Start
-                  </Button>
-                ) : entry.ok ? (
-                  // The ways in are offered on a server that answers; muted at
-                  // rest so the status fact on the left leads visually.
-                  pages.map((page) => (
-                    <Button
-                      key={page.id}
-                      size="xs"
-                      variant="ghost"
-                      className="text-muted-foreground hover:text-foreground"
-                      asChild
-                    >
-                      <Link
-                        href={sectionHref(entry.id, page.id)}
-                        aria-label={`${page.title} of ${entry.name}`}
-                      >
-                        {page.title}
-                      </Link>
-                    </Button>
-                  ))
-                ) : (
-                  // One that fails is fixed where its address and password
-                  // are kept: the same fix its finding offers, one press
-                  // from the card that says what the server answered.
-                  failed && (
-                    <Button size="xs" variant="ghost" className="text-foreground" asChild>
-                      <Link
-                        href={sectionHref(entry.id, "settings")}
-                        aria-label={`Settings of ${entry.name}`}
-                      >
-                        Settings
-                      </Link>
-                    </Button>
-                  )
-                )}
+                  <StatusDot tone={statusTone(status.state)} label={statusLabel(status.state)} />
+                </span>
+              ) : (
+                <DatabaseStatusMark status={status} />
+              )}
+              {/* A hair of padding: flush with its text, a truncating box
+                    clips the last glyph without earning the ellipsis. */}
+              <span className="min-w-0 shrink truncate pr-0.5" title={product}>
+                {product}
               </span>
+              {place && (
+                // Cut in the middle: the end of a path is the file's name.
+                <span
+                  data-slot="fleet-place"
+                  title={place.text}
+                  className={cn(
+                    "min-w-0 flex-1 truncate pr-0.5 @max-3xs/choice:basis-full",
+                    place.mono && "font-id",
+                  )}
+                >
+                  {truncateMiddle(place.text, 28)}
+                </span>
+              )}
+              {latency && !place && (
+                <span className="numeric shrink-0 text-faint" title="Response latency">
+                  {latency}
+                </span>
+              )}
+              <EnvironmentTag
+                environment={entry.environment}
+                className={cn("max-w-28", !place && "ml-auto")}
+              />
             </div>
           </div>
-        </SpotlightBorder>
+
+          {failed ? (
+            // What the server said, where its figures would be: a failure
+            // is never drawn as three zeros. Two whole lines and no part of
+            // a third, in the height the figures take.
+            <div className="flex min-h-8 min-w-0 items-center">
+              {kernel ? (
+                // The reason, not the refused dial: in words, with the
+                // sentence behind it for the pointer and in the dialog.
+                <p
+                  data-slot="fleet-error"
+                  title={kernel.detail}
+                  className="line-clamp-2 min-w-0 text-hint leading-4 break-words text-destructive"
+                >
+                  {kernel.message}
+                </p>
+              ) : (
+                <p
+                  data-slot="fleet-error"
+                  title={status.error}
+                  className="line-clamp-2 min-w-0 font-mono text-hint leading-4 break-words text-destructive"
+                >
+                  {status.error || "The server did not answer."}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div
+              data-slot="fleet-reading"
+              className="flex min-h-8 min-w-0 items-center justify-between gap-3 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-1"
+            >
+              {/* At large text sizes even the first two figures can need separate lines. */}
+              <p
+                data-slot="fleet-holds"
+                className="flex h-6 min-w-0 flex-wrap items-baseline gap-x-3.5 overflow-hidden @max-3xs/choice:h-auto @max-3xs/choice:gap-x-2"
+              >
+                {size && (
+                  <Figure
+                    figure={size.value.toFixed(size.decimals)}
+                    noun={size.unit}
+                    muted={down}
+                  />
+                )}
+                {!down && <Count n={entry.objects} nouns={objectNouns(entry.objectWord)} />}
+                {!down && entry.source !== "file" && (
+                  <Count n={entry.sessions} nouns={sessionNouns(engine.kind)} />
+                )}
+                {down && !size && (
+                  <span className="text-body text-muted-foreground">No reading</span>
+                )}
+              </p>
+              {feeds && feeds.count > 0 && (
+                <span
+                  data-slot="fleet-feeds"
+                  title={
+                    feeds.names.length > 0
+                      ? `Used by ${feeds.names.join(", ")}`
+                      : `Used by ${plural(feeds.count, "app")}`
+                  }
+                  className="flex min-w-0 shrink items-center gap-1.5 text-hint text-muted-foreground"
+                >
+                  {feeds.products.length > 0 && <ProductGlyphs ids={feeds.products} max={2} />}
+                  {feeds.names.length > 0 ? (
+                    <span className="truncate">
+                      {feeds.names[0]}
+                      {feeds.count > 1 ? ` +${feeds.count - 1}` : ""}
+                    </span>
+                  ) : (
+                    <span className="numeric">used by {feeds.count}</span>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* What needs a hand, else the one fact that is good to know,
+                beside the ways in. Give the links their own line when
+                enlarged text would push a command past the card's edge. */}
+          <div className="mt-auto flex min-w-0 items-center justify-between gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
+            <p
+              data-slot="fleet-facts"
+              className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-hint whitespace-nowrap text-muted-foreground @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap [&>*]:min-w-0 [&>*]:truncate @max-3xs/choice:[&>*]:whitespace-normal"
+            >
+              {has("public") && (
+                <span className={factTone(concernLevel(concerns, "public"))}>
+                  open to the internet
+                </span>
+              )}
+              {backedUp && (
+                // A part that has no room beside the ways in goes whole, to a
+                // line that is not drawn, and is not cut in the middle.
+                <span
+                  className={cn(
+                    "flex h-5 flex-wrap gap-x-1 leading-5 @max-3xs/choice:h-auto",
+                    backedUp.tone,
+                  )}
+                >
+                  {backedUp.words.includes(" · ")
+                    ? backedUp.words.split(" · ").map((part, index) => (
+                        <Fragment key={part}>
+                          {index > 0 && " "}
+                          <span className="whitespace-nowrap @max-3xs/choice:whitespace-normal">
+                            {index > 0 && "· "}
+                            {part}
+                          </span>
+                        </Fragment>
+                      ))
+                    : backedUp.words}
+                </span>
+              )}
+            </p>
+            <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5 @max-3xs/choice:m-0 @max-3xs/choice:compact-toolbar @max-3xs/choice:flex-wrap @max-3xs/choice:justify-end">
+              {fix && !busy ? (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="text-foreground"
+                  onClick={() => control.mitigate(entry, fix)}
+                  aria-label={`Apply the kernel mitigation to ${entry.name}`}
+                >
+                  <Wrench className="size-3" />
+                  Apply mitigation
+                </Button>
+              ) : control.canStart(entry) && !busy && !kernel ? (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  // The foot is muted and an outline button takes its
+                  // ink from where it stands: the one fix a stopped
+                  // database offers must not be the dimmest thing on it.
+                  className="text-foreground"
+                  onClick={() => control.power(entry, "start")}
+                  aria-label={`Start ${entry.name}`}
+                >
+                  <Play className="size-3" />
+                  Start
+                </Button>
+              ) : entry.ok ? (
+                // The ways in are offered on a server that answers; muted at
+                // rest so the status fact on the left leads visually.
+                pages.map((page) => (
+                  <Button
+                    key={page.id}
+                    size="xs"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground"
+                    asChild
+                  >
+                    <Link
+                      href={sectionHref(entry.id, page.id)}
+                      aria-label={`${page.title} of ${entry.name}`}
+                    >
+                      {page.title}
+                    </Link>
+                  </Button>
+                ))
+              ) : (
+                // One that fails is fixed where its address and password
+                // are kept: the same fix its finding offers, one press
+                // from the card that says what the server answered.
+                failed && (
+                  <Button size="xs" variant="ghost" className="text-foreground" asChild>
+                    <Link
+                      href={sectionHref(entry.id, "settings")}
+                      aria-label={`Settings of ${entry.name}`}
+                    >
+                      Settings
+                    </Link>
+                  </Button>
+                )
+              )}
+            </span>
+          </div>
+        </FleetCardSurface>
       </BlurFade>
     </li>
   )
@@ -432,7 +444,7 @@ function Figure({
     <span className="numeric shrink-0 whitespace-nowrap" title={title}>
       <span
         className={cn(
-          "text-title font-semibold tracking-tight",
+          "text-title font-semibold",
           muted ? "text-muted-foreground" : "text-foreground",
         )}
       >

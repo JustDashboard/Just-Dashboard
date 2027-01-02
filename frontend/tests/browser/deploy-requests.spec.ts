@@ -346,20 +346,19 @@ test.describe("a deployment's traffic", () => {
     await expect(
       inspector.getByRole("button", { name: "Show every request to this path" }),
     ).toBeVisible()
-    // The same request, coloured the way the host's log console colours it:
-    // the code by its family, a write in the method hue, the path in the path
-    // hue — and a failed request's row washed.
+    // Only the code keeps a colour, its family's: a write is said by weight and
+    // the path is the row's own ink, so neither reads as a link.
     await expect(page.getByText("500", { exact: true }).first()).toHaveClass(/text-destructive/)
     await expect(page.getByText("200", { exact: true }).first()).toHaveClass(/text-success/)
     const row = page.getByRole("button", { name: /\/api\/checkout/ }).first()
     await expect(row).toHaveAttribute("aria-pressed", "true")
-    await expect(row.getByText("POST", { exact: true })).toHaveClass(/tag-blue/)
+    await expect(row.getByText("POST", { exact: true })).toHaveClass(/font-medium text-foreground/)
     // The method chips above the rows stay plain: selection is the chip's
     // fill, and one blue chip in a row of grey ones read as the chosen one.
     await expect(
       page.getByRole("button", { name: "POST", exact: true }).getByText("POST"),
-    ).not.toHaveClass(/tag-blue/)
-    await expect(failing).toHaveClass(/tag-cyan/)
+    ).not.toHaveClass(/font-medium text-foreground/)
+    await expect(failing).not.toHaveClass(/tag-|text-brand/)
     // Opened, it says who asked in the account pages' words, where the time
     // sits in the window, and the code's word; copying and blocking are one menu.
     await expect(inspector.getByText("Chrome", { exact: true })).toBeVisible()
@@ -613,12 +612,14 @@ test.describe("a deployment's traffic", () => {
     await expect(page.getByRole("button", { name: /^HTTP/ })).toBeVisible()
     await expect(page.getByRole("tab", { name: "Requests", exact: true })).toHaveCount(1)
 
-    // The other question a failure raises: what happened to the container then.
+    // Returning to Requests restores the failure and the action that left
+    // it. Inspect its events without having to find and open it again.
     await page
       .getByRole("tablist", { name: "Log view" })
       .getByRole("tab", { name: "Requests", exact: true })
       .click()
-    await page.getByText("/api/checkout").first().click()
+    await expect(page.locator("[data-slot=request-inspector]")).toContainText("/api/checkout")
+    await expect(page.getByRole("button", { name: "Open in Output", exact: true })).toBeFocused()
     await page.getByRole("button", { name: "Container events around this moment" }).click()
     await expect(page.getByRole("tab", { name: "Events", exact: true })).toHaveAttribute(
       "aria-selected",
@@ -924,6 +925,7 @@ test.describe("a deployment's traffic", () => {
     // The container is still there, so what it printed is there to read.
     await mockProject(page, { runtime: showcaseRuntime })
     const { searches } = await mockOutput(page)
+    let restart: (() => void) | undefined
     const at = (minute: number, second = 0) =>
       `2026-09-03T11:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}Z`
     const event = (action: string, time: string, exitCode?: string) => ({
@@ -954,9 +956,20 @@ test.describe("a deployment's traffic", () => {
           event("die", at(5, 55), "1"),
           event("start", at(4)),
           event("die", at(3), "1"),
+          { ...event("create", at(2)), message: "Created api-production-r20" },
         ],
       }),
     )
+    await page.routeWebSocket(/\/deploy\/7\/lifecycle\/stream/, (socket) => {
+      restart = () =>
+        socket.send(
+          JSON.stringify({
+            type: "events",
+            data: [event("start", "2026-09-03T12:00:01Z")],
+            ts: Date.now(),
+          }),
+        )
+    })
     await page.goto("/deploy/7/logs?view=events")
 
     const feed = page.getByRole("region", { name: "Container events" })
@@ -964,15 +977,67 @@ test.describe("a deployment's traffic", () => {
     await expect(feed.getByText("Restarted ×3 in 5 min")).toBeVisible()
     await expect(feed.getByText("· exit 1")).toBeVisible()
     await expect(feed.getByText("api-production-r20 started")).toHaveCount(0)
-    await feed.getByRole("button", { name: "6 events" }).click()
-    await expect(feed.getByText("api-production-r20 started")).toHaveCount(3)
+    await risen(page)
+    const next = feed.getByText("Created api-production-r20")
+    const y = (await next.boundingBox())!.y
+    const count = feed.getByRole("button", { name: "6 events" })
+    await count.click()
+    const loop = page.getByRole("dialog", { name: "6 events · api-production-r20" })
+    await expect(loop.getByText("api-production-r20 started")).toHaveCount(3)
+    expect((await next.boundingBox())!.y).toBeCloseTo(y, 0)
+    await page.keyboard.press("Escape")
+    await expect(count).toBeFocused()
 
-    // The newest exit opens on the minute before it, read from the container.
-    const last = feed.getByRole("region", { name: "Last lines" }).first()
+    // The last minute is only read on request. Its source and timestamp
+    // come from the exit, even when the next restart has already arrived.
+    expect(searches.some((q) => q.get("source") === "docker:c0ffee")).toBe(false)
+    const trigger = feed.getByRole("button", { name: "Last lines", exact: true }).first()
+    await trigger.click()
+    const last = page.getByRole("dialog", { name: "Last lines · api-production-r20" })
     await expect(last.getByText("Error: connect ECONNREFUSED 10.0.4.7:5432")).toBeVisible()
     const read = searches.find((q) => q.get("source") === "docker:c0ffee")!
     expect(read.get("since")).toBe("2026-09-03T11:08:00.000Z")
     expect(read.get("until")).toBe("2026-09-03T11:09:00Z")
+    expect((await next.boundingBox())!.y).toBeCloseTo(y, 0)
+    await last.getByRole("button", { name: "Back to events" }).click()
+    await expect(trigger).toBeFocused()
+
+    // The loop's own sample follows it across the hour, staying on the
+    // exit the reader opened even after the fourth cycle has completed.
+    const loopExit = feed.getByRole("button", { name: "Last lines", exact: true }).last()
+    await loopExit.click()
+    await expect(last.getByText("Error: connect ECONNREFUSED 10.0.4.7:5432")).toBeVisible()
+    expect(searches.at(-1)?.get("until")).toBe("2026-09-03T11:07:50Z")
+    const reads = searches.length
+    await expect.poll(() => !!restart).toBe(true)
+    restart!()
+    await expect(feed.getByText(/Restarted ×4/)).toBeVisible()
+    await expect(last.getByText("Error: connect ECONNREFUSED 10.0.4.7:5432")).toBeVisible()
+    expect(searches).toHaveLength(reads)
+    await last.getByRole("button", { name: "Open in Output" }).click()
+    await expect(page).toHaveURL(/view=output/)
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("moment"))
+      .toBe("2026-09-03T11:07:50Z")
+  })
+
+  test("an unavailable last minute stays attached to its exit", async ({ page }) => {
+    await mockProject(page, { runtime: showcaseRuntime })
+    await page.route("**/api/v1/logs/search?*", (route) =>
+      route.fulfill({
+        status: 404,
+        json: { error: { code: "not_found", message: "Container removed while reading" } },
+      }),
+    )
+    await page.goto("/deploy/7/logs?view=events")
+    const feed = page.getByRole("region", { name: "Container events" })
+    const trigger = feed.getByRole("button", { name: "Last lines", exact: true }).first()
+    await trigger.click()
+    const sample = page.getByRole("dialog", { name: /Last lines/ })
+    await expect(sample).toContainText("Container removed while reading")
+    await expect(sample).toContainText("The minute before")
+    await page.keyboard.press("Escape")
+    await expect(trigger).toBeFocused()
   })
 
   test("events name the exit code, and say whether the dashboard or Docker did it", async ({
@@ -1118,7 +1183,10 @@ test.describe("a deployment's traffic", () => {
       .getByRole("tablist", { name: "Log view" })
       .getByRole("tab", { name: "Requests", exact: true })
       .click()
-    await page.getByText("/api/checkout").first().click()
+    await expect(page.locator("[data-slot=request-inspector]")).toContainText("/api/checkout")
+    await expect(
+      page.getByRole("button", { name: "Container events around this moment" }),
+    ).toBeFocused()
     await page.getByRole("button", { name: "Open in Output", exact: true }).click()
     await expect(page.getByRole("button", { name: "History", exact: true })).toHaveAttribute(
       "aria-pressed",
@@ -1787,6 +1855,12 @@ test.describe("a deployment's traffic", () => {
     await expect(feed.getByText("Restarted ×2 in 3 min")).toBeVisible()
     await expect(feed.getByText("· each exit clean")).toBeVisible()
     await expect(feed.getByText("· exit 0")).toHaveCount(0)
+    const clean = feed.getByRole("button", { name: "4 events", exact: true })
+    await clean.click()
+    const cleanEvents = page.getByRole("dialog", { name: /4 events · report-job/ })
+    await expect(cleanEvents.getByText("report-job started")).toHaveCount(2)
+    await page.keyboard.press("Escape")
+    await expect(clean).toBeFocused()
 
     // The container is gone, so the newest failure's last lines are said to
     // be gone with it rather than asked for and refused.
@@ -1805,8 +1879,8 @@ test.describe("a deployment's traffic", () => {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto("/deploy/7/logs")
-      // A phone picks the view on the bar at the page's foot, a desk on the
-      // tabs in the strip at its head.
+      // A phone picks the view on the bar under the page's head, a desk on the
+      // tabs in it.
       const bar = page.locator("[data-slot=pane-bar]")
       const view = (name: string) =>
         width === 390

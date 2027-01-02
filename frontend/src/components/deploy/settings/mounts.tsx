@@ -83,7 +83,7 @@ export function OwnershipSelect<T extends Ownership>({
       aria-label={label}
       aria-describedby={descriptionId}
       // Wide enough for the longest word, so the rows' selects line up.
-      className={cn(quiet && "w-28")}
+      className={cn(quiet && "w-32")}
     >
       {options.map((ownership) => (
         <SelectItem key={ownership} value={ownership}>
@@ -175,7 +175,7 @@ export function MountRows({
                   readOnly={readOnly}
                   placeholder="api-data or /srv/uploads"
                   onChange={(event) => change(index, { source: event.target.value })}
-                  className="font-mono @max-3xs:min-h-11 @max-3xs:basis-full"
+                  className="font-id @max-3xs:min-h-11 @max-3xs:basis-full"
                 />
                 {/* Keyed on the kind, so the word rises when "/" turns a
                     volume into a host path and not on every letter typed. */}
@@ -198,10 +198,10 @@ export function MountRows({
             <Field
               label={head("Container path", index)}
               htmlFor={`${idPrefix}-target-${index}`}
-              // The toggle keeps only its mark on phones. Its state belongs
-              // over the lock, leaving the path the full width of the field.
+              // Name the mode above the lock. The toggle's accessible name
+              // stays the same when its pressed state changes.
               trailing={
-                <span className="text-hint text-muted-foreground sm:hidden">
+                <span className="text-hint text-muted-foreground">
                   {mount.readOnly ? "Read only" : "Writable"}
                 </span>
               }
@@ -214,9 +214,9 @@ export function MountRows({
                   readOnly={readOnly}
                   placeholder="/data"
                   onChange={(event) => change(index, { target: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                 />
-                <InputGroupAddon align="inline-end" className="gap-0 p-0">
+                <InputGroupAddon align="inline-end" className="gap-0 p-0 [&_button_span]:hidden">
                   <InputGroupToggle
                     icon={mount.readOnly ? LockClosed : LockOpen}
                     label="Read only"

@@ -220,7 +220,7 @@ export function SpecTools({ editor }: { editor: SpecEditorState }) {
     <>
       <Button
         size="xs"
-        variant={editor.preview ? "outline" : "default"}
+        variant="outline"
         pending={editor.busy}
         disabled={!editor.changed.length || !!editor.problem || editor.busy}
         onClick={() => void editor.review()}
@@ -228,7 +228,7 @@ export function SpecTools({ editor }: { editor: SpecEditorState }) {
         Preview
       </Button>
       {editor.preview && (
-        <Button size="xs" disabled={!!editor.refusal} onClick={editor.apply}>
+        <Button size="xs" variant="outline" disabled={!!editor.refusal} onClick={editor.apply}>
           Replace
         </Button>
       )}
@@ -241,8 +241,8 @@ type Stop = "spec" | "review"
 /**
  * The draft beside its review: the JSON in the code editor with what it
  * changes at its head, and the compose it becomes once previewed. On a phone
- * the two are one pane each over a bar at the foot, and a preview moves to
- * its pane.
+ * the two are one pane each under one switcher, and a preview moves to its
+ * pane.
  */
 export function SpecEditor({ editor }: { editor: SpecEditorState }) {
   const [shown, setShown] = useState<Stop>("spec")
@@ -264,7 +264,7 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
     <>
       <div className="flex min-h-0 flex-1">
         <Pane flush className={cn("flex-1", paneShown(shown === "spec", "tool"))}>
-          <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-4 py-1.5">
+          <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-(--tool-inset) py-1.5">
             <span id="spec-title" className="text-body font-medium">
               Specification
             </span>
@@ -291,7 +291,7 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
           {(editor.problem || editor.failure) && (
             <p
               role="alert"
-              className="shrink-0 border-b border-hairline px-4 py-1.5 text-hint text-destructive"
+              className="shrink-0 px-(--tool-inset) pb-1.5 text-hint text-destructive"
             >
               {editor.problem || editor.failure}
             </p>
@@ -337,7 +337,7 @@ function Review({ editor }: { editor: SpecEditorState }) {
   const lines = useMemo(() => compose?.replace(/\n$/, "").split("\n") ?? [], [compose])
   return (
     <>
-      <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-b border-hairline px-4 py-1.5">
+      <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 px-(--tool-inset) py-1.5">
         <span className="text-body font-medium">Compose equivalent</span>
         {compose && (
           <CopyAction
@@ -348,19 +348,17 @@ function Review({ editor }: { editor: SpecEditorState }) {
         )}
       </div>
       {editor.refusal && (
-        <p className="shrink-0 border-b border-hairline px-4 py-1.5 text-hint text-warning">
-          {editor.refusal}
-        </p>
+        <p className="shrink-0 px-(--tool-inset) pb-1.5 text-hint text-warning">{editor.refusal}</p>
       )}
       {dropped.length > 0 && (
         <p
           title="Settings the running container has that the specification has no field for"
-          className="shrink-0 border-b border-hairline px-4 py-1.5 text-hint text-warning"
+          className="shrink-0 px-(--tool-inset) pb-1.5 text-hint text-warning"
         >
           Not carried: {dropped.join(", ")}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
+      <div className="min-h-0 flex-1 overflow-auto px-(--tool-inset) py-3 font-mono text-xs leading-relaxed">
         {compose ? (
           <YamlLines lines={lines} />
         ) : (

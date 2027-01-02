@@ -1886,6 +1886,11 @@ CREATE INDEX IF NOT EXISTS idx_users_request ON users(id, username, role, totp_e
 -- that was a walk of the table and an index built for each execution.
 CREATE INDEX IF NOT EXISTS idx_deploy_runs_environment
   ON deploy_runs(environment_id, id);
+-- Every open project page asks which run made its live release, every five
+-- seconds. release_id is stored after the run's log, so without an index each
+-- answer read past every log the table has ever kept.
+CREATE INDEX IF NOT EXISTS idx_deploy_runs_release
+  ON deploy_runs(release_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_deploy_runs_idempotency
   ON deploy_runs(project_id, environment_id, operation, idempotency_key)
   WHERE idempotency_key <> '';

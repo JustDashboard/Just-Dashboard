@@ -4,6 +4,7 @@ import { useState } from "react"
 import { CheckCircle, ChevronRight, Clock, CrossCircle, External, Slash } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { grouped, plural, relativeTime } from "@/lib/format"
+import { itemRepository, pullTarget, repositoryLabel } from "@/lib/git-pull-target"
 import type { GitHubCheckRun, GitPullRequest, GitResult } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -23,16 +24,10 @@ import {
 } from "@/components/git/pull-state"
 import { IconAction } from "@/components/icon-action"
 import { EmptyNote, ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { Hold, LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-
-/** The repository's page on GitHub, from a request's own address. */
-export function repoUrlOf(pullUrl: string | undefined): string | undefined {
-  const match = /^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+/.exec(pullUrl ?? "")
-  return match?.[1]
-}
 
 /**
  * A pull request, laid out the way its forge lays one out, because that is
@@ -73,9 +68,10 @@ export function PullPreview({
     30_000,
     [ctx.repoPath, number],
   )
-  const [merging, setMerging] = useState(false)
+  const [merging, setMerging] = useState<GitPullRequest>()
   const p = pull.data
   const q = { path: ctx.repoPath }
+  const repoUrl = p && p.number === number ? itemRepository(p) : undefined
   // Read against the head the detail reported, never a bare number: the
   // route wants the sha, and a listing's checks for an older head would be a
   // verdict on code that is no longer on the request.
@@ -83,25 +79,30 @@ export function PullPreview({
     (signal) =>
       get<GitHubCheckRun[]>(
         `/git/github/pulls/${number}/checks`,
-        { path: ctx.repoPath, head: p?.headSha },
+        { path: ctx.repoPath, repository: repoUrl, head: p?.headSha },
         signal,
       ),
     60_000,
-    [ctx.repoPath, number, p?.headSha],
-    { enabled: Boolean(p?.headSha) },
+    [ctx.repoPath, number, repoUrl, p?.headSha],
+    { enabled: Boolean(repoUrl && p?.headSha) },
   )
-  const repoUrl = repoUrlOf(p?.url)
   const state = p ? pullStateOf(p) : undefined
   const open = p?.state === "open"
-  const mergeBlocked = !p || p.draft || p.mergeable === "conflicting"
+  const mergeBlocked = !repoUrl || !p?.headSha || p.draft || p.mergeable === "conflicting"
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PreviewHeader
         mono={false}
         wrap
-        leading={p ? <PullStateMark pull={p} className="mt-0.5" /> : undefined}
-        title={p?.title ?? title ?? `#${number}`}
+        leading={
+          p ? (
+            <PullStateMark pull={p} className="mt-0.5" />
+          ) : (
+            <span aria-hidden className="mt-0.5 size-4 shrink-0" />
+          )
+        }
+        title={p?.title ?? title ?? "Pull request"}
         subtitle={
           p ? (
             <>
@@ -118,7 +119,7 @@ export function PullPreview({
         {pull.error && <ErrorState error={pull.error} className="m-3" />}
         {pull.loading && !p && <LoadingRows className="p-3" rows={5} />}
         {p && (
-          <div className="animate-rise space-y-3 px-4 py-3">
+          <div className="animate-rise space-y-3 p-3">
             {/* Who wants what. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-hint text-muted-foreground">
               <PullStateWord pull={p} />
@@ -149,12 +150,18 @@ export function PullPreview({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
+              {ctx.canControl && open && ctx.githubLogin && (
+                <span className="basis-full text-hint wrap-anywhere text-muted-foreground">
+                  Acting as @{ctx.githubLogin} on {repositoryLabel(repoUrl)} #{p.number} into{" "}
+                  <span className="font-id">{p.base}</span>
+                </span>
+              )}
               {ctx.canControl && open && (
                 <Button
                   size="sm"
                   disabled={!!ctx.busy || mergeBlocked}
-                  onClick={() => setMerging(true)}
+                  onClick={() => setMerging(p)}
                   title={
                     p.draft
                       ? "A draft cannot be merged"
@@ -171,11 +178,11 @@ export function PullPreview({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!!ctx.busy}
+                  disabled={!!ctx.busy || !repoUrl || !p.headSha}
                   onClick={() =>
                     void ctx
                       .run(`Checked out ${p.head}`, () =>
-                        post<GitResult>(`/git/github/pulls/${number}/checkout`, undefined, {
+                        post<GitResult>(`/git/github/pulls/${number}/checkout`, pullTarget(p), {
                           query: q,
                         }).then(() => ({
                           command: "gh pr checkout",
@@ -190,43 +197,56 @@ export function PullPreview({
                   Check out
                 </Button>
               )}
-              <Button size="sm" variant="ghost" asChild>
-                <a href={p.url} target="_blank" rel="noreferrer">
-                  <External className="size-4" />
-                  Open on GitHub
-                </a>
-              </Button>
+              {/* First on its line, its glyph stands on the text's edge. A phone
+                  has no room for it beside Merge and Check out. */}
+              <span
+                className={cn(
+                  "flex max-sm:-ml-2.5 max-sm:basis-full",
+                  !(ctx.canControl && open) && "-ml-2.5",
+                )}
+              >
+                <Button size="sm" variant="ghost" asChild>
+                  <a href={p.url} target="_blank" rel="noreferrer">
+                    <External className="size-4" />
+                    Open on GitHub
+                  </a>
+                </Button>
+              </span>
             </div>
 
-            <div className="border-t border-hairline pt-3">
+            <div className="pt-1">
               {p.body?.trim() ? (
                 <Markdown source={p.body} repoUrl={repoUrl} />
               ) : (
-                <p className="text-hint text-muted-foreground italic">No description provided.</p>
+                <p className="text-hint text-muted-foreground">No description provided.</p>
               )}
             </div>
           </div>
         )}
 
-        {p?.headSha && <ChecksSection checks={checks} />}
+        {p?.headSha ? (
+          <ChecksSection checks={checks} />
+        ) : p ? (
+          <EmptyNote dense className="px-3 text-left">
+            Checks unavailable without the head commit.
+          </EmptyNote>
+        ) : null}
 
-        {p && (
-          <PullReview
-            key={p.number}
-            pull={p}
-            ctx={ctx}
-            repoUrl={repoUrl}
-            onChanged={pull.refresh}
-          />
+        {/* Checks can resolve to a single note or a list. Start the conversation
+            read in parallel, but keep the tabs from moving under a press. */}
+        {p && <Hold until={!checks.loading} />}
+        {p && repoUrl && (
+          <PullReview key={p.url} pull={p} ctx={ctx} repoUrl={repoUrl} onChanged={pull.refresh} />
         )}
       </div>
-      {p && (
+      {merging && ctx.canControl && (
         <MergePullDialog
-          open={merging}
-          onOpenChange={setMerging}
+          open
+          onOpenChange={(next) => !next && setMerging(undefined)}
           repoPath={ctx.repoPath}
-          pull={p}
-          headSha={p.headSha}
+          login={ctx.githubLogin}
+          pull={merging}
+          current={pull.error ? undefined : p}
           onMerged={() => {
             pull.refresh()
             ctx.onChanged()
@@ -256,7 +276,7 @@ function DiffStat({
   return (
     <span className="numeric inline-flex items-center gap-1.5 text-hint text-muted-foreground">
       {plural(files ?? 0, "file")}
-      <span className="font-mono">
+      <span className="font-id">
         <span className="text-git-added">+{grouped(additions)}</span>{" "}
         <span className="text-git-deleted">−{grouped(deletions)}</span>
       </span>
@@ -328,14 +348,17 @@ function ChecksSection({
   const needsReading = failed > 0 || rows.some((c) => c.status !== "completed")
   const [pressed, setPressed] = useState<boolean>()
   const open = pressed ?? needsReading
+  // A check with no page of its own keeps the button's room, so every word
+  // ends on one edge and every row is one height.
+  const linked = rows.some((c) => c.url)
   return (
-    <section className="border-t border-hairline">
+    <section>
       <button
         type="button"
         aria-expanded={open}
         disabled={rows.length === 0}
         onClick={() => setPressed(!open)}
-        className="flex h-9 w-full items-center gap-2 px-4 text-left focus-ring-inset enabled:hover:bg-row-hover"
+        className="mx-1.5 flex min-h-9 w-[calc(100%-0.75rem)] items-center gap-2 rounded-lg px-1.5 text-left focus-ring-inset enabled:hover:bg-row-hover pointer-coarse:min-h-11"
       >
         {rows.length > 0 && (
           <ChevronRight
@@ -362,16 +385,22 @@ function ChecksSection({
           Could not list checks: {errorMessage(checks.error)}
         </p>
       )}
-      {checks.loading && !checks.data && <LoadingRows className="px-3 pb-2" rows={2} />}
-      {checks.data && rows.length === 0 && <EmptyNote dense>No checks on this commit.</EmptyNote>}
+      {checks.loading && !checks.data && (
+        <LoadingRows label="Reading checks" className="px-3 pb-2" rows={2} />
+      )}
+      {!checks.error && checks.data && rows.length === 0 && (
+        <EmptyNote dense className="px-3 pt-0 pb-2 text-left">
+          No checks on this commit.
+        </EmptyNote>
+      )}
       {open && rows.length > 0 && (
-        <ul className="divide-y divide-hairline border-t border-hairline">
+        <ul className="divide-y divide-hairline px-3">
           {rows.map((check, i) => {
             const mark = checkMark(check)
             return (
               <li
                 key={`${check.app ?? ""}:${check.name}:${i}`}
-                className="group flex min-w-0 items-center gap-2 px-4 py-1.5"
+                className="group flex min-w-0 items-center gap-2 py-1.5"
               >
                 <mark.Glyph aria-hidden className={cn("size-4 shrink-0", mark.tone)} />
                 <span className="min-w-0 flex-1 truncate text-xs">{check.name}</span>
@@ -381,7 +410,7 @@ function ChecksSection({
                     {check.app}
                   </span>
                 )}
-                {check.url && (
+                {check.url ? (
                   <IconAction
                     label={`Open ${check.name}`}
                     reveal
@@ -389,6 +418,8 @@ function ChecksSection({
                   >
                     <External />
                   </IconAction>
+                ) : (
+                  linked && <span aria-hidden className="size-8 shrink-0 pointer-coarse:size-10" />
                 )}
               </li>
             )

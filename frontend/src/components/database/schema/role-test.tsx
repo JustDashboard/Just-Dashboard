@@ -91,7 +91,7 @@ export function RoleTester({
   }
 
   return (
-    <section aria-label="Try it as a role" className="space-y-4 border-t border-hairline px-4 py-4">
+    <section aria-label="Try it as a role" className="space-y-4 px-3 py-4">
       <PanelHeader plain level={3} title="Try it as a role" className="pb-0" />
       <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
         <Field label="Role" htmlFor={`${ids}-role`}>
@@ -100,11 +100,11 @@ export function RoleTester({
               value={role}
               onValueChange={setRole}
               id={`${ids}-role`}
-              className="h-8 font-mono text-xs"
+              className="h-8 w-full font-id"
               placeholder="Choose a role"
             >
               {roles.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono text-xs">
+                <SelectItem key={name} value={name} className="font-id">
                   {name}
                   {security.exempt.includes(name) ? " · not filtered" : ""}
                 </SelectItem>
@@ -115,7 +115,7 @@ export function RoleTester({
               id={`${ids}-role`}
               autoComplete="off"
               spellCheck={false}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id text-xs"
               value={role}
               onChange={(event) => setRole(event.target.value)}
             />
@@ -136,7 +136,7 @@ export function RoleTester({
                     autoComplete="off"
                     spellCheck={false}
                     placeholder="app.tenant_id"
-                    className="h-8 min-w-0 flex-1 font-mono text-xs"
+                    className="h-8 min-w-0 flex-1 font-id text-xs"
                     value={claim.name}
                     onChange={(event) => setClaim(claim.key, { name: event.target.value })}
                   />
@@ -168,6 +168,7 @@ export function RoleTester({
               <Button
                 size="xs"
                 variant="ghost"
+                className="-ml-1.5"
                 onClick={() => setClaims([...claims, blankClaim()])}
               >
                 <Plus />
@@ -178,7 +179,7 @@ export function RoleTester({
                   {unset.map((name) => (
                     <FilterChip
                       key={name}
-                      className="font-mono"
+                      className="font-id"
                       aria-label={`Add the setting ${name}`}
                       onClick={() => setClaims([...claims, blankClaim({ name })])}
                     >
@@ -207,7 +208,13 @@ export function RoleTester({
         />
       </Field>
       <div className="flex items-center gap-3">
-        <Button onClick={() => void run()} disabled={!body} pending={outcome?.status === "running"}>
+        {/* Grey: the view's command is Add policy, in the strip above. */}
+        <Button
+          variant="outline"
+          onClick={() => void run()}
+          disabled={!body}
+          pending={outcome?.status === "running"}
+        >
           Run{role ? ` as ${role}` : ""}
         </Button>
         {!role && (
@@ -250,7 +257,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
   return (
     <div className="space-y-3">
       <p className="text-body">
-        <span className="font-mono font-medium">{answer.role}</span> sees{" "}
+        <span className="font-id font-medium">{answer.role}</span> sees{" "}
         <span className="numeric font-medium">{plural(result.rowCount, "row")}</span>
         {result.truncated ? ", the first of more" : ""}
         <span className="text-muted-foreground"> · {result.duration}</span>
@@ -261,7 +268,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
         </FormNote>
       ))}
       {result.columns.length > 0 && result.rowCount > 0 ? (
-        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-md border border-hairline">
+        <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-lg bg-surface-sunken">
           <ResultGrid
             label={`Rows ${answer.role} can see`}
             result={result}
@@ -269,9 +276,7 @@ function TestAnswer({ answer, serial }: { answer: DbRoleTestResult; serial: numb
           />
         </div>
       ) : (
-        <EmptyNote className="rounded-md border border-hairline">
-          No row is visible to {answer.role}.
-        </EmptyNote>
+        <EmptyNote>No row is visible to {answer.role}.</EmptyNote>
       )}
       <Statement
         label="Sent before the query"

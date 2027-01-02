@@ -12,7 +12,12 @@ import { Bone } from "@/components/bone"
 import { MissingThing } from "@/components/missing-thing"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductGlyph, ProductLogos, productsByFrequency } from "@/components/product-logo"
+import {
+  ProductGlyph,
+  ProductLogo,
+  ProductLogos,
+  productsByFrequency,
+} from "@/components/product-logo"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -91,6 +96,8 @@ export function RemoteDesktopOverview() {
   }
 
   const empty = Boolean(data && data.computers.length === 0)
+  // Until the engine runs, starting it is the page's command and adding a computer goes grey.
+  const stopped = Boolean(data && data.engine.state !== "running")
   const identity = (
     <IdentityHeader
       className="animate-rise"
@@ -101,7 +108,7 @@ export function RemoteDesktopOverview() {
           Remote Desktop
           {/* A phone has room for the name alone. */}
           {data && data.engine.version && (
-            <span className="font-mono text-body leading-none font-normal text-muted-foreground max-sm:hidden">
+            <span className="font-id text-body leading-none font-normal text-muted-foreground max-sm:hidden">
               {" "}
               guacd {data.engine.version}
             </span>
@@ -123,7 +130,7 @@ export function RemoteDesktopOverview() {
       // the header keeps the command in its loaded position.
       command={
         !empty && (
-          <Button size="sm" asChild>
+          <Button size="sm" variant={stopped ? "outline" : "default"} asChild>
             <Link href={NEW_HREF} aria-label="Add a computer">
               <Plus className="size-4" />
               <span className="max-sm:hidden">Add a computer</span>
@@ -157,10 +164,10 @@ export function RemoteDesktopOverview() {
           <>
             {identity}
             <div role="status" aria-label="Loading Remote Desktop">
-              <Panel plain>
+              <Panel>
                 <PanelHeader title="Computers" count={<Bone className="w-20" />} />
                 <PanelBody flush>
-                  <ChoiceListSkeleton rows={2} lines={2} className="pt-3" />
+                  <ChoiceListSkeleton rows={2} lines={2} />
                 </PanelBody>
               </Panel>
             </div>
@@ -218,7 +225,7 @@ export function RemoteDesktopOverview() {
           aside && "2xl:grid-cols-[minmax(0,1fr)_22rem]",
         )}
       >
-        <Panel plain aria-label="Computers">
+        <Panel aria-label="Computers">
           <PanelHeader
             title="Computers"
             count={
@@ -234,7 +241,7 @@ export function RemoteDesktopOverview() {
           />
           <PanelBody flush>
             {data.computers.length > 0 ? (
-              <ChoiceList aria-label="Computers" className="pt-3">
+              <ChoiceList aria-label="Computers">
                 {data.computers.map((computer, index) => (
                   <ComputerRow
                     key={computer.id}
@@ -253,7 +260,7 @@ export function RemoteDesktopOverview() {
                 title="No computers yet"
                 description="Add a PC or a Mac and the dashboard walks you through turning on its remote desktop, then opens its screen here."
                 action={
-                  <Button size="sm" asChild>
+                  <Button size="sm" variant={stopped ? "outline" : "default"} asChild>
                     <Link href={NEW_HREF}>
                       <Plus className="size-4" />
                       Add a computer
@@ -288,7 +295,15 @@ function Marks({ overview }: { overview: RdOverview }) {
   if (ids.length === 0) ids.push("guacamole")
   return (
     <span className="flex h-10 shrink-0 items-center">
-      <ProductLogos ids={ids} size="md" />
+      {/* On a phone the page's name takes the room of the second mark: with
+          both it was too long for its size, and shrank as the computers
+          landed. */}
+      <span className="contents sm:hidden">
+        <ProductLogo id={ids[0]} size="md" />
+      </span>
+      <span className="contents max-sm:hidden">
+        <ProductLogos ids={ids} size="md" />
+      </span>
     </span>
   )
 }
@@ -367,7 +382,7 @@ function OnTheTailnet({
   if (state !== "on") {
     const off = state === "off"
     return (
-      <Panel plain aria-label="On your tailnet">
+      <Panel aria-label="On your tailnet">
         <PanelHeader title="On your tailnet" />
         <MissingThing
           thing="tailscale"
@@ -375,7 +390,7 @@ function OnTheTailnet({
           reason={off ? "tailscale-stopped" : "tailscale-absent"}
           title={off ? "This server is off the tailnet" : "This server is not on Tailscale"}
           step={
-            <Button size="sm" asChild>
+            <Button size="sm" variant="outline" asChild>
               <Link href="/network/vpn">{off ? "Open Tailscale" : "Set up Tailscale"}</Link>
             </Button>
           }
@@ -388,7 +403,7 @@ function OnTheTailnet({
     )
   }
   return (
-    <Panel plain aria-label="On your tailnet">
+    <Panel aria-label="On your tailnet">
       <PanelHeader title="On your tailnet" count={`${offered.length} not added`} />
       <ul aria-label="Desktops on the tailnet" className="@container/peers flex min-w-0 flex-col">
         {offered.map((peer, index) => {
@@ -412,7 +427,7 @@ function OnTheTailnet({
                     {peerName(peer)}
                   </p>
                   <p className="truncate text-hint text-muted-foreground @max-3xs/peers:wrap-anywhere @max-3xs/peers:whitespace-normal">
-                    <span className="font-mono">{peer.address}</span> ·{" "}
+                    <span className="font-id">{peer.address}</span> ·{" "}
                     {peer.online
                       ? peer.direct
                         ? "online, direct"

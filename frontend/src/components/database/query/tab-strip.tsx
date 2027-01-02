@@ -136,8 +136,7 @@ export function TabStrip({
       <div
         ref={scroller}
         data-slot="query-tabs"
-        // The shade at an edge the tabs run under is cast on the strip's own ground.
-        className="scroll-affordance flex min-w-0 [scrollbar-width:none] items-stretch overflow-x-auto [--panel-ground:var(--surface-header)] [&::-webkit-scrollbar]:hidden"
+        className="scroll-affordance flex min-w-0 [scrollbar-width:none] items-stretch overflow-x-auto [&::-webkit-scrollbar]:hidden"
       >
         {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a composite that moves focus among its own items: it hears their arrow keys and is never focused itself */}
         <div role="tablist" aria-label="Open statements" className="contents" onKeyDown={onKey}>
@@ -145,7 +144,12 @@ export function TabStrip({
             const selected = tab.id === active
             if (renaming === tab.id) return null
             return (
-              <ViewControl selected={selected} size="md" key={tab.id} className={TAB_TARGET}>
+              <ViewControl
+                selected={selected}
+                size="md"
+                key={tab.id}
+                className={cn("rounded-r-none border-r-0 pr-1", TAB_TARGET)}
+              >
                 <button
                   type="button"
                   role="tab"
@@ -168,7 +172,7 @@ export function TabStrip({
                   {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
                   <span className="min-w-0 truncate">{tab.title}</span>
                   {isChanged(tab) && (
-                    <span className="shrink-0 font-mono text-hint text-git-modified">
+                    <span className="shrink-0 font-id text-hint text-git-modified">
                       ~<span className="sr-only"> changed since it was saved</span>
                     </span>
                   )}
@@ -184,7 +188,13 @@ export function TabStrip({
               key={tab.id}
               data-front={selected || undefined}
               style={{ order: index * 2 + 1 }}
-              className="flex shrink-0 items-center border-r border-hairline"
+              // The front tab's face runs on under its close, so the two are one capsule.
+              className={cn(
+                "flex shrink-0 items-center rounded-r-full border-4 border-l-0 border-transparent bg-clip-padding",
+                selected &&
+                  renaming !== tab.id &&
+                  "bg-chosen forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none",
+              )}
             >
               {renaming === tab.id ? (
                 <input
@@ -212,8 +222,9 @@ export function TabStrip({
                   aria-label={`Close ${tab.title}`}
                   tabIndex={selected ? 0 : -1}
                   className={cn(
-                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 pointer-coarse:mr-0",
-                    TAB_TARGET,
+                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 forced-colors:text-inherit",
+                    // A finger's box fills the tab's height, over the gap above and below its face.
+                    "pointer-coarse:-my-1 pointer-coarse:mr-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
                   )}
                   onClick={() => close(tab.id)}
                 >
@@ -237,27 +248,35 @@ export function TabStrip({
               <ChevronDown className="size-3" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72 [--menu-limit:--spacing(80)]">
-            {tabs.map((tab) => (
-              <DropdownMenuItem
-                key={tab.id}
-                className={cn(tab.id === active && "bg-accent")}
-                onSelect={() => {
-                  onShow(tab.id)
-                  focusFront()
-                }}
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
-                    <span className="min-w-0 truncate text-xs font-medium">{tab.title}</span>
+          <DropdownMenuContent
+            phoneTitle="Open tabs"
+            align="end"
+            className="w-72 [--menu-limit:--spacing(80)]"
+          >
+            {tabs.map((tab) => {
+              const selected = tab.id === active
+              return (
+                <DropdownMenuItem
+                  key={tab.id}
+                  aria-current={selected || undefined}
+                  className={cn(selected && "glass-chosen")}
+                  onSelect={() => {
+                    onShow(tab.id)
+                    focusFront()
+                  }}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {running.has(tab.id) && <Spinner className="size-3 shrink-0" />}
+                      <span className="min-w-0 truncate text-xs font-medium">{tab.title}</span>
+                    </span>
+                    {tab.sql.trim() !== "" && (
+                      <StatementLine sql={tab.sql} className="text-hint text-muted-foreground" />
+                    )}
                   </span>
-                  {tab.sql.trim() !== "" && (
-                    <StatementLine sql={tab.sql} className="text-hint text-muted-foreground" />
-                  )}
-                </span>
-              </DropdownMenuItem>
-            ))}
+                </DropdownMenuItem>
+              )
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       )}

@@ -2,20 +2,20 @@
 
 import { Explain } from "@/components/explain"
 import { useId, useState } from "react"
-import { Check, Copy, Plus, Trash } from "@/components/icons"
+import { Plus, Trash } from "@/components/icons"
 import { del, errorMessage, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { DbPooler, DbPoolerChange, DbPoolerStats } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { useCopy } from "@/hooks/use-copy"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
+import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -43,6 +43,7 @@ import {
 import { usePendingReport } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { plural } from "@/lib/format"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The pooler in front of a PostgreSQL server: PgBouncer, run by the dashboard
@@ -207,8 +208,8 @@ function PoolerSection({
           <p>
             Removes {pooler.container} and the private network it shares with the database. Every
             connection going through it is dropped, and a deployment that reads{" "}
-            <span className="font-mono">{pooler.reference}</span> stops reaching the database until
-            it is pointed at the plain reference.
+            <span className="font-id">{pooler.reference}</span> stops reaching the database until it
+            is pointed at the plain reference.
           </p>
           <p>
             The database, its data and this connection are left as they are.
@@ -230,9 +231,7 @@ function PoolerSection({
   const state = pooler.enabled ? (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Status tone={reading.tone} label={reading.word} />
-      <span className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
-        {pooler.image}
-      </span>
+      <MonoValue value={pooler.image} className="min-w-0 text-hint text-muted-foreground" />
       {pooler.state !== "running" && pooler.state !== "missing" && (
         <span>starts with its database</span>
       )}
@@ -417,7 +416,7 @@ function PoolerFields({
   const auth = AUTH_MODES.find((one) => one.value === draft.authMode)
   if (!editable) {
     return (
-      <DetailList stackOnNarrow className="gap-y-2.5">
+      <DetailList stackOnNarrow className={SETTING_FACTS}>
         <Detail label="Pool mode">{mode?.label}</Detail>
         <Detail label="Pool size" className="numeric">
           {draft.poolSize} per database and account
@@ -448,7 +447,7 @@ function PoolerFields({
             <>
               Server connections kept for each database and account. The server&rsquo;s own limit is
               shared by every pool, so a pool size larger than{" "}
-              <span className="font-mono">max_connections</span> divided by the number of pools only
+              <span className="font-id">max_connections</span> divided by the number of pools only
               queues the difference.
             </>
           }
@@ -530,14 +529,14 @@ function PoolerFacts({
       stackOnNarrow
       aria-label="The pooler's figures"
       data-slot="pooler-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="Pooler" className="wrap-anywhere">
-        <span className="font-mono">{pooler.container ?? "not running"}</span>
+        <span className="font-id">{pooler.container ?? "not running"}</span>
         <span className="text-muted-foreground">
           {" "}
           · {stats?.version ? `PgBouncer ${stats.version}` : "PgBouncer"} ·{" "}
-          <span className="font-mono">{bind}</span>
+          <span className="font-id">{bind}</span>
         </span>
       </Detail>
       <Detail label="Clients">
@@ -632,25 +631,40 @@ function AddressesSection({ pooler }: { pooler: DbPooler }) {
 }
 
 function AddressRow({ label, caption, value }: { label: string; caption?: string; value: string }) {
-  const { copy, copied } = useCopy()
   return (
     <div role="listitem" className="flex min-w-0 items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <p className="truncate text-hint text-muted-foreground" title={caption}>
+        <p className="text-hint wrap-anywhere text-muted-foreground">
           {label}
           {caption && ` · ${caption}`}
         </p>
-        <p className="font-mono text-body wrap-anywhere">{value}</p>
+        <p className="font-id text-body wrap-anywhere">
+          <MonoValue value={value} />
+        </p>
       </div>
-      <IconAction label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(value, "Copied")}>
-        {copied ? <Check /> : <Copy />}
-      </IconAction>
+      <CopyAction text={value} label={`Copy ${label.toLowerCase()}`} />
     </div>
   )
 }
 
 /** The columns of a pool's line from `sm`, where there is room to read down them. */
 const POOL_COLUMNS = "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_5.5rem] sm:gap-x-4"
+
+/**
+ * One reading of a pool: a cell of its column on a desk, a fact of the line
+ * under the pool's name on a phone, where the dot before a line's first fact
+ * falls outside the frame.
+ */
+function PoolFact({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="numeric relative text-hint text-muted-foreground max-sm:pl-4 sm:text-right sm:text-body sm:text-foreground">
+      <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-faint sm:hidden">
+        ·
+      </span>
+      {children}
+    </span>
+  )
+}
 
 /**
  * The pools, one a line: the database and the account, its clients, its
@@ -692,24 +706,29 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
                 data-pool={`${pool.database}:${pool.user}`}
                 className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-2.5", POOL_COLUMNS)}
               >
-                <span className="w-full min-w-0 truncate font-mono text-body sm:w-auto @max-3xs/pools:wrap-anywhere @max-3xs/pools:whitespace-normal">
+                <span className="w-full min-w-0 truncate font-id text-body sm:w-auto @max-3xs/pools:wrap-anywhere @max-3xs/pools:whitespace-normal">
                   {pool.database}
                   <span className="text-muted-foreground"> · {pool.user}</span>
                 </span>
-                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                  {pool.clActive} active
-                  {pool.clWaiting > 0 && (
-                    <span className="text-warning">, {pool.clWaiting} waiting</span>
-                  )}
-                  <span className="sm:hidden"> clients ·</span>
-                </span>
-                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                  {pool.svActive} active, {pool.svIdle + pool.svUsed} idle
-                  <span className="sm:hidden"> servers ·</span>
-                </span>
-                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                  <span className="sm:hidden">waited </span>
-                  {pool.maxWaitSec} s
+                {/* Columns on a desk; on a phone a line of facts, its dots drawn as a `FactLine`'s. */}
+                <span className="block w-full min-w-0 overflow-hidden sm:contents">
+                  <span className="-ml-4 flex flex-wrap sm:contents">
+                    <PoolFact>
+                      {pool.clActive} active
+                      {pool.clWaiting > 0 && (
+                        <span className="text-warning">, {pool.clWaiting} waiting</span>
+                      )}
+                      <span className="sm:hidden"> clients</span>
+                    </PoolFact>
+                    <PoolFact>
+                      {pool.svActive} active, {pool.svIdle + pool.svUsed} idle
+                      <span className="sm:hidden"> servers</span>
+                    </PoolFact>
+                    <PoolFact>
+                      <span className="sm:hidden">waited </span>
+                      {pool.maxWaitSec} s
+                    </PoolFact>
+                  </span>
                 </span>
               </li>
             ))}
@@ -723,7 +742,7 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
               key={stat.database}
               className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5"
             >
-              <span className="min-w-0 truncate font-mono text-body">{stat.database}</span>
+              <span className="min-w-0 truncate font-id text-body">{stat.database}</span>
               <span className="numeric text-hint text-muted-foreground">
                 {stat.avgQueryCount} queries a second · {micros(stat.avgQueryTime)} a query · waits{" "}
                 {micros(stat.avgWaitTime)} · {plural(stat.totalQueryCount, "query", "queries")} so

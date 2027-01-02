@@ -1,7 +1,7 @@
 # Table
 
-A table for readings read down their columns, one line per row, framed where it is a block on a
-page and with no frame where it is the page (D7).
+A table for readings read down their columns, one line per row. Where it is a block of a page it stands
+in a group. Where it is the page it stands on the window with no box round it (D7).
 
 **Members:** `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `SortHead`,
 `SortButton`, `sortState`, `TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`,
@@ -26,12 +26,27 @@ a name and a state is a `RowList` ([`list-row.md`](list-row.md)).
         image    for 6d                                       ← the name cell's second line
 ```
 
+A table is opaque, always. Its rows slide under its head, so the head is opaque too.
+
+- **The head is text only.** The names of the columns are 12px, medium and muted, written as a sentence
+  is. There is one hairline under them and no tinted strip.
+- **Rows are parted by a hairline that starts at the words**, not at the edge. The last row has none.
+- **The chosen row is a rounded fill set in from the edges**, not a block across the group.
+- **A name reads as text.** A container, a volume, a host, a port or a version is in the interface face.
+  A hash, a key or a statement is in the code face
+  ([`../foundations/type.md`](../foundations/type.md#code-and-names)).
+
 - The cells are one step denser than body text (`text-xs`) and their figures tabular (`.numeric`)
   by default. The first column takes the row's name, as a `RowLink` or a link, under a mark.
 - A column of verbs, a mark or a spacer has no visible title. It still has a name:
   `<TableHead label="Actions" />` draws it for a screen reader only.
 - Inside a plain `Panel`, `TABLE_BLEED` on the table's `containerClassName` (or a flush
   `PanelBody`) lines the first column's words up with the section title. Never type the `-mx-4`.
+- A table inside a section that also holds its toolbar and its states stays on the section's ground.
+  `FIT_COLUMN` (`database/ops/performance-parts.tsx`) takes the padding off its outer cells, so no
+  hairline runs past the title's.
+- A sticky head and the fade at a scrolling edge take the ground they stand on from `--panel-ground`.
+  Never name the colour, or the head shows as a band on another ground.
 - A capped table (`containerClassName="max-h-…"`) keeps its head with `stickyTableHeader`.
 
 ## Use when, and when not
@@ -81,12 +96,12 @@ const by = (column: SortKey) => ({
   section, so nothing under it moves when the rows land (D11).
 - **Empty.** `EmptyNote` in the section for a filter that matches nothing; `EmptyState` when the
   table is the page's subject ([`states.md`](states.md)).
-- **Selected.** `data-state="selected"` on the row (the selection fill); `aria-current` where the
+- **Selected.** `data-state="selected"` on the row, drawn as the chosen fill with rounded ends; `aria-current` where the
   row is the page being shown, as the compose table's own container is. A row chosen by its box
   says so by the box (`aria-checked`) and the fill, not `aria-selected`, which ARIA gives only to
   a grid's rows: in a table a reader drops it or says "not selected" on every row. A mixed box
   over the rows (some chosen) is filled and draws a minus (`Checkbox`).
-- **Hover and an open menu.** The wash, and it stays while the row's `⋯` menu is open
+- **Hover and an open menu.** The faint fill of a hovered row, and it stays while the row's `⋯` menu is open
   (`has-aria-expanded:bg-row-hover`), so the row the menu acts on is still marked.
 - **Never open.** A row is one line, one height in every state. Nothing expands under it
   ([`../patterns/rows-never-grow.md`](../patterns/rows-never-grow.md)).
@@ -111,8 +126,8 @@ A table has one phone answer, chosen by what its rows are (MOB-11):
    It never scrolls sideways for its main reading.
 2. **A table whose rows open something** becomes rows below `sm`: the name over one line of its
    state and one or two readings, the way the containers list draws its phone rows. The section
-   around it loses its frame (`Panel framed={!phone}`), keeping only the title, because a frame
-   around a list of rows on a phone is padding that cuts the rows short. Audit's trail and a
+   around it becomes one group with 26px corners that holds the rows, 20px from the edges of the
+   screen. Audit's trail and a
    container's compose neighbours are the references.
 3. Which shape is drawn is chosen once with `useBreakpoint`, never as a hidden twin (§12 below).
 
@@ -206,8 +221,8 @@ In `components/docker/container-list.tsx`, below `xl` the name and owner or imag
 followed by state, CPU, memory and ports. From `sm` the row also shows network rates.
 From `xl` a single grid template aligns the headings and cells as a table. CPU history
 returns and the Network column joins at `2xl`. A sticky heading names each reading.
-The sortable headings use `SortButton`. The sheet provides the frame and the rows extend
-12px past the text on hover. Render one layout with `useBreakpoint` so assistive
+The sortable headings use `SortButton`. The window is the frame, and a row's hover reaches
+12px past its words. Render one layout with `useBreakpoint` so assistive
 technology and tests find each reading once.
 
 System users took the same argument in 0.7.0:
@@ -227,7 +242,7 @@ volume is opened with took a click, and "which is largest, unmounted or not back
 column. A row that opens a page but is read down its columns is a table of readings with a
 destination on its name, as Processes, Packages and Services are, and it kept its frame (§2) until
 0.9.22, when the table became the page as the Containers list is (`docker/volume-list.tsx`: one
-column template, no frame, its heading held to the sheet's top, a phone's rows drawn down).
+column template, no frame, its heading held to the window's top, a phone's rows drawn down).
 Images also switched from cards to a table on 2026-10-08. Size, age, use and update
 status are easier to compare in columns. The name opens the image page.
 `docker/image-list.tsx` uses the same wide layout and sticky heading as Containers.
@@ -256,7 +271,7 @@ is drawn in, before its first paint, and the variables and linked databases (fro
 storage page's mounts (from 480px) and Automation's webhooks, schedules, approvals and previews
 (from 560px) choose beside-or-under from that — still once, still drawn once.
 
-**Wide, a lit card is one line** — the Notifications channel card is the reference. The mark, the
+**Wide, a card is one line** — the Notifications channel card is the reference. The mark, the
 name over one truncating line of its secondary facts joined with " · ", and at its far end the state
 word and the outcome strip, the strip in a fixed `w-27.5` column so that down a list the strips are
 one column and the states end on one edge, then the verbs on the card's middle. A
@@ -274,6 +289,20 @@ An isolation note on a preview keeps its line, because it is the thing to do. A 
 only reflows rather than rearranging, a domain or a mount editor, uses a container query
 (`@container`, `@min-[40rem]` for a domain and `@min-[36rem]` for a mount) and draws nothing twice
 by construction.
+
+**A comparison switches to compact rows when the columns no longer fit.** Where the same
+cells can reflow, use a named container query, as the process inspection tables do. Where
+the controls move between a table and a list, `useComparisonTable(minRem)` returns a ref
+callback and a boolean. Put the ref on the stable pane around both layouts. Give it the sum
+of the fixed columns and enough space for the subject, in rem. The callback measures when
+the pane appears, including after a permission check, and reads the root font size when the
+pane resizes. Until then the compact layout is safe. Only mount one set of links, sort controls
+and actions so keyboard and assistive technology users have one destination per row.
+
+In `components/procs/services.tsx`, `const [measure, fits] = useComparisonTable(57)` keeps
+the name and commands readable even on a wide monitor with enlarged text. The phone still
+gets the compact view. Use `useColumnWidth` for a width in pixels. The enlarged-text cases
+in `processes-ui.spec.ts` and `system-users.spec.ts` check the name and menu rectangles.
 
 **A variable is read down its columns, and a value is revealed in place.** At the operator's request
 in 0.8.5 an environment's and a shared variable's card is `ChoiceRow columns`, one 44px line from
@@ -305,16 +334,16 @@ title is laid out with flex beside a tag. Anything else that sizes to its conten
 needs the same pair.
 
 **A stack's services went back to a table on 2026-10-08, and the argument above is why.** Each
-service on `/docker/stacks/<name>` opens its container, so it had been a lit card in a
+service on `/docker/stacks/<name>` opens its container, so it had been a card in a
 `ChoiceList`. But a stack is six things read against each other — which one is restarting, which
 one holds the memory — and six cards put each reading in a different place and offered nothing to
-read down. The services share a framed table (`docker/stack-services-table.tsx`) with columns
+read down. The services share one table in a group (`docker/stack-services-table.tsx`) with columns
 for state, current CPU use, memory and ports. A memory bar compares use with a configured
 limit, turning amber at 85%. Without a limit it compares use with the heaviest service.
 The service name takes the remaining space beside the compose verbs in `DimActions`.
 The network column went with the Overview in 0.9.22. The row still opens its container through
-`onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
-answers the pointer with the row wash (§16). `useColumnWidth` measures what is left after navigation.
-At `TABLE_WIDTH` (48rem) the readings fit across with room for the service name. At 64rem the
+`onActivate` and the name's `RowLink`. A table of readings answers the pointer with the row's faint
+fill (§16). `useColumnWidth` measures what is left after navigation.
+At `SERVICE_TABLE_REM` (48rem) the readings fit across with room for the service name. At 64rem the
 table gains the ports column. The Ports table below always gives each binding in full. Below
 48rem the state and figures run under the name and the row's verbs.

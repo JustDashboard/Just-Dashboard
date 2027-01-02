@@ -13,7 +13,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
-import { describeCron, isValidCron, nextCronRunsIn } from "@/lib/cron"
+import { describeCron, isValidCron, nextCronRunsIn, zoneName } from "@/lib/cron"
 import { duration, plural, relativeTime } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
 import { notify } from "@/lib/toast"
@@ -27,7 +27,7 @@ import type {
   DeploymentScheduleTest,
 } from "@/lib/types"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Field,
   FieldRow,
@@ -39,6 +39,7 @@ import {
 } from "@/components/form"
 import { OUTCOME_FILL, OutcomeStrip, type OutcomeTone } from "@/components/outcome-strip"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
+import { HistoryGroup, HistoryResults, HistorySheet } from "@/components/deploy/history-sheet"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -63,7 +64,8 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { Fact, FactLine } from "@/components/fact-line"
+import { VerbActions, type Verb } from "@/components/verbs"
 import {
   ScheduleBuilder,
   scheduleExpression,
@@ -79,6 +81,8 @@ import {
   RunStatus,
   humanize,
   isActiveRun,
+  MENU_ROW,
+  rowVerbs,
   runDurationSeconds,
   runTitle,
 } from "@/components/deploy/vocabulary"
@@ -270,8 +274,8 @@ export function Schedules({
   const opened = list.find((schedule) => schedule.id === openId)
   // A card's facts and readings share one line where the list's own column
   // has room for both, and the readings take a second line where it has not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 560
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 35
   const jobs = useBackupJobs(
     list.some((schedule) => schedule.steps.some((step) => step.action === "backup")),
   )
@@ -387,7 +391,7 @@ export function Schedules({
         {schedules.loading && !schedules.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : schedules.error && !schedules.data ? (
-          <ErrorState error={schedules.error} onRetry={schedules.refresh} />
+          <ErrorState what="the schedules" error={schedules.error} onRetry={schedules.refresh} />
         ) : list.length === 0 ? (
           canAdmin ? (
             <div className="space-y-2">
@@ -474,6 +478,12 @@ function ScheduleMark({ schedule }: { schedule: DeploymentSchedule }) {
   )
 }
 
+/** A zone's city: "Buenos Aires" of "America/Argentina/Buenos_Aires", and "UTC" as it is. */
+function zoneCity(timeZone: string) {
+  const name = zoneName(timeZone)
+  return name.slice(name.lastIndexOf("/") + 1).replaceAll("_", " ")
+}
+
 /** A step's word, and the backup job or the program it names. */
 function stepOf(step: DeploymentSchedule["steps"][number], jobs?: BackupJob[]) {
   const jobId = Number(step.config.jobId ?? step.config.backupJobId)
@@ -518,7 +528,7 @@ function StepChain({
             {program && (
               <>
                 <span aria-hidden>·</span>
-                <span className="truncate font-mono">{program}</span>
+                <span className="truncate font-id">{program}</span>
               </>
             )}
           </span>
@@ -546,7 +556,7 @@ function StepWords({ schedule, jobs }: { schedule: DeploymentSchedule; jobs?: Ba
             {program && (
               <>
                 {" · "}
-                <span className="font-mono">{program}</span>
+                <span className="font-id">{program}</span>
               </>
             )}
           </Fragment>
@@ -618,15 +628,15 @@ function FiringStrip({ firings, timezone }: { firings: Firing[]; timezone: strin
 
 /**
  * One schedule as a card that opens its runs, on one line: drawn as what its
- * first step does, named, with when it fires under the name — the sentence,
- * and the zone that says which three o'clock — then the steps it runs. At its
- * other end are when it fires next, or that it is running, whether it is on,
- * and its last fourteen firings as a strip.
+ * first step does, named, with whether it is on beside the name and when it
+ * fires under it — the sentence, and the zone that says which three o'clock —
+ * then the steps it runs. At its other end are when it fires next, or that it
+ * is running, and its last fourteen firings as a strip.
  *
  * One line, so the verbs stand on the card's middle: the steps and the strip
  * were a second band under the name, which left the verbs level with the name
  * over an empty corner. The strip keeps fourteen squares' width however few
- * it holds, so down a list the strips are one column and the states end on
+ * it holds, so down a list the strips are one column and the times end on
  * one edge. A column too narrow for that line keeps a second one for the
  * readings and the strip, and lets the sentence wrap, or the zone would be the
  * part that goes.
@@ -672,36 +682,27 @@ function ScheduleCard({
   )
   const next = schedule.enabled ? schedule.nextRunAt : undefined
   const until = untilLabel(next)
-  const readings = (
-    <>
-      {running ? (
-        <span key="running" className="flex animate-rise">
-          <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
-            running now
-          </TextShimmer>
-        </span>
-      ) : next ? (
-        <span
-          key={`next-${next}`}
-          className="numeric animate-rise text-xs whitespace-nowrap text-muted-foreground"
-          title={`${zonedMoment(next, schedule.timezone).day} ${zonedMoment(next, schedule.timezone).time} ${schedule.timezone}`}
-        >
-          {until.startsWith("in ") && "next "}
-          <span className={overdue(next) ? "text-warning" : "text-foreground"}>{until}</span>
-        </span>
-      ) : null}
-      <Status
-        key={schedule.enabled ? "enabled" : "paused"}
-        tone={schedule.enabled ? "running" : "stopped"}
-        label={schedule.enabled ? "Enabled" : "Paused"}
-        className="animate-rise"
-      />
-    </>
-  )
+  const reading = running ? (
+    <span key="running" className="flex animate-rise">
+      <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
+        Running now
+      </TextShimmer>
+    </span>
+  ) : next ? (
+    <span
+      key={`next-${next}`}
+      className="numeric animate-rise text-xs whitespace-nowrap text-muted-foreground first-letter:uppercase"
+      title={`${zonedMoment(next, schedule.timezone).day} ${zonedMoment(next, schedule.timezone).time} ${schedule.timezone}`}
+    >
+      {until.startsWith("in ") && "next "}
+      <span className={overdue(next) ? "text-warning" : "text-foreground"}>{until}</span>
+    </span>
+  ) : null
   const strip = <FiringStrip firings={firings} timezone={schedule.timezone} />
   return (
     <ChoiceRow
       verb={`Open ${schedule.name}`}
+      className={MENU_ROW}
       index={index}
       onSelect={onOpen}
       busy={running}
@@ -709,18 +710,41 @@ function ScheduleCard({
       // fading the row (FND-07).
       leading={<ScheduleMark schedule={schedule} />}
       title={
-        <span className={cn(!schedule.enabled && "text-muted-foreground")}>{schedule.name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", !schedule.enabled && "text-muted-foreground")}>
+            {schedule.name}
+          </span>
+          <Status
+            key={schedule.enabled ? "enabled" : "paused"}
+            tone={schedule.enabled ? "running" : "stopped"}
+            label={schedule.enabled ? "Enabled" : "Paused"}
+            className="shrink-0 animate-rise font-normal"
+          />
+        </span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {describeCron(schedule.expression)} · {schedule.timezone} ·{" "}
-          <StepWords schedule={schedule} jobs={jobs} />
-        </span>
+        <FactLine nowrap={wide}>
+          {/* One line has room for the zone's city; its whole name is a hover away
+              here and written out in the schedule's sheet. */}
+          {wide ? (
+            <Fact title={schedule.timezone}>
+              {describeCron(schedule.expression)} · {zoneCity(schedule.timezone)}
+            </Fact>
+          ) : (
+            <>
+              <Fact>{describeCron(schedule.expression)}</Fact>
+              <Fact>{schedule.timezone}</Fact>
+            </>
+          )}
+          <Fact>
+            <StepWords schedule={schedule} jobs={jobs} />
+          </Fact>
+        </FactLine>
       }
       trailing={
         wide && (
-          <span className="flex items-center gap-4">
-            {readings}
+          <span className="flex items-center gap-3">
+            {reading}
             <span className="flex w-27.5 justify-end">{strip}</span>
           </span>
         )
@@ -729,7 +753,7 @@ function ScheduleCard({
         verbs && (
           <VerbActions
             dim
-            verbs={verbs(runs.data?.runs.length)}
+            verbs={rowVerbs(verbs(runs.data?.runs.length), wide)}
             menuLabel={`Actions for ${schedule.name}`}
           />
         )
@@ -737,7 +761,10 @@ function ScheduleCard({
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-11">
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{readings}</span>
+          {/* A paused schedule keeps the line, so the list's rows stay one height. */}
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {reading ?? "No next run"}
+          </span>
           {strip}
         </div>
       )}
@@ -838,7 +865,7 @@ function ScheduleTimeline({
       <span aria-hidden className="absolute top-2 h-7 w-px bg-brand" style={{ left: "48%" }} />
       <span
         aria-hidden
-        className="absolute top-9 -translate-x-1/2 text-micro text-brand"
+        className="absolute top-9 -translate-x-1/2 text-micro font-medium text-foreground"
         style={{ left: "48%" }}
       >
         now
@@ -867,11 +894,11 @@ function ScheduleTimeline({
             className="absolute top-3.5 flex -translate-x-1/2 flex-col items-center"
             style={{ left: `${at(when.getTime())}%` }}
           >
-            <span className="h-3 w-1.5 rounded-sm border border-border-strong bg-background" />
-            <span className="mt-1.5 text-micro leading-tight whitespace-nowrap text-muted-foreground">
+            <span className="h-3 w-1.5 rounded-sm border border-border-strong bg-[var(--panel-ground,var(--background))]" />
+            <span className="mt-1.5 text-micro whitespace-nowrap text-muted-foreground">
               {moment.day.split(" ")[0]}
             </span>
-            <span className="numeric text-micro leading-tight whitespace-nowrap text-foreground">
+            <span className="numeric text-micro whitespace-nowrap text-foreground">
               {moment.time}
             </span>
           </span>
@@ -937,36 +964,24 @@ function ScheduleRunsSheet({
     schedule?.enabled && overdue(schedule.nextRunAt, now) ? schedule.nextRunAt : undefined
 
   return (
-    <SidePanel
-      open={schedule !== undefined}
-      onOpenChange={(next) => !next && onClose()}
-      title={`${schedule?.name ?? "Schedule"} · history`}
+    <HistorySheet
+      name={schedule?.name}
       description="The runs this schedule has produced, and when it fires next."
-      size="md"
-      actions={
-        schedule &&
-        verbs && (
-          <VerbBar
-            verbs={verbs(runs.data?.runs.length)}
-            menuLabel={`Actions for ${schedule.name} in its sheet`}
-          />
-        )
-      }
+      verbs={verbs?.(runs.data?.runs.length)}
+      onClose={onClose}
     >
       {schedule && (
         <div className="space-y-6">
           <div className="flex min-w-0 items-start gap-3">
             <ScheduleMark schedule={schedule} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">
-                {describeCron(schedule.expression)}
-              </p>
+              <p className="text-title font-semibold">{describeCron(schedule.expression)}</p>
               <FormFacts>
                 <FormFact label="In">
                   {schedule.timezone}
                   <span className="text-muted-foreground"> · {zoneOffset(schedule.timezone)}</span>
                 </FormFact>
-                <FormFact label="Expression" mono>
+                <FormFact label="Expression" code>
                   {schedule.expression}
                 </FormFact>
                 <FormFact label="Next">
@@ -993,23 +1008,28 @@ function ScheduleRunsSheet({
 
           <ScheduleTimeline schedule={schedule} firings={firings} />
 
-          {runs.error && !runs.data ? (
-            <ErrorState error={runs.error} onRetry={runs.refresh} />
-          ) : runs.loading && !runs.data ? (
-            <ChoiceListSkeleton rows={4} />
-          ) : firings.length === 0 ? (
-            <EmptyNote className="px-0 text-left">
-              {nextAt
-                ? `It has not fired yet — first run ${untilLabel(nextAt)}.`
-                : "It has not fired yet, and it is paused."}
-            </EmptyNote>
-          ) : (
+          <HistoryResults
+            source={runs}
+            subject="schedule history"
+            empty={
+              firings.length === 0 && (
+                <EmptyNote className="px-0 text-left">
+                  {nextAt
+                    ? `It has not fired yet — first run ${untilLabel(nextAt)}.`
+                    : "It has not fired yet, and it is paused."}
+                </EmptyNote>
+              )
+            }
+          >
             <div className="space-y-4">
               {firings.map((firing) => {
                 const when = zonedMoment(firing.dueAt ?? "", schedule.timezone)
                 return (
-                  <section key={firing.key} className="space-y-2">
-                    <GroupRule label={`${when.day} ${when.time}`} count={firing.runs.length} />
+                  <HistoryGroup
+                    key={firing.key}
+                    label={`${when.day} ${when.time}`}
+                    count={firing.runs.length}
+                  >
                     <ChoiceList aria-label={`Runs of ${when.day} ${when.time}`}>
                       {firing.runs.map((run) => (
                         <ChoiceRow
@@ -1037,14 +1057,14 @@ function ScheduleRunsSheet({
                         />
                       ))}
                     </ChoiceList>
-                  </section>
+                  </HistoryGroup>
                 )
               })}
             </div>
-          )}
+          </HistoryResults>
         </div>
       )}
-    </SidePanel>
+    </HistorySheet>
   )
 }
 
@@ -1079,7 +1099,7 @@ function TimezonePicker({
   // every keystroke in the sheet is lag a phone feels.
   const list = useMemo(() => zones().map((zone) => ({ zone, offset: zoneOffset(zone) })), [])
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Time zone" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           id={id}
@@ -1087,7 +1107,7 @@ function TimezonePicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between rounded-lg font-normal"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{value}</span>
@@ -1458,7 +1478,7 @@ export function ScheduleSheet({
                       >
                         <Input
                           id="schedule-container"
-                          className="font-mono sm:text-xs"
+                          className="font-id"
                           value={draft.containerId}
                           onChange={(event) => patch({ containerId: event.target.value })}
                           spellCheck={false}

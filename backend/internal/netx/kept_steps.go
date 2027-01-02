@@ -10,16 +10,16 @@ import (
 // A chart over a window is worked out from every sample in it, and a page asks
 // for the same window again and again: a day of thirty containers is a hundred
 // and fifty thousand samples, and three seconds of a core for each half minute
-// it was looked at. The steps of a window that have ended do not change, so
-// what was worked out of them is kept and a poll reads the samples since.
+// it was looked at. Keep completed steps and reread the part that can have
+// changed since the last poll.
 //
 // What is kept is names and figures, the same for everyone who may ask, in
 // memory alone, for the last few windows looked at.
 
 const (
-	// windowSettle is how long after its end a step can still gain a sample: a
-	// recorder stamps one when it begins to read and writes it when it is done.
-	windowSettle = 2 * time.Minute
+	// Reread the recent steps on every poll. Container batches can arrive
+	// much later, so containerFlows also checks for writes to older steps.
+	windowOverlap = 2 * time.Minute
 	// windowsKept bounds the windows remembered at once.
 	windowsKept = 8
 )
@@ -45,6 +45,8 @@ type keptWindow[C stepped] struct {
 	since  int64
 	series map[string][]C
 	used   time.Time
+	// Container windows also track writes to steps older than the overlap.
+	cursor flowCursor
 }
 
 type keptWindows[C stepped] struct {
@@ -83,6 +85,25 @@ func (w *keptWindows[C]) take(ctx context.Context, key windowKey) (kept *keptWin
 	}
 }
 
+// A clock change can put the requested window before the one we kept.
+// After a long gap there may be no whole step left in common.
+func (k *keptWindow[C]) reusable(from, now, step int64) bool {
+	return k.series != nil && k.since <= from && k.through > from/step+1 && k.through*step <= now
+}
+
+// forgetFrom drops a changed step and everything measured from it. A new
+// sample can change the next counter delta even across a long gap.
+func (k *keptWindow[C]) forgetFrom(place int64) {
+	for name, steps := range k.series {
+		if i := firstAt(steps, place); i == 0 {
+			delete(k.series, name)
+		} else {
+			k.series[name] = steps[:i]
+		}
+	}
+	k.through = place
+}
+
 // read brings what is kept up to now and returns the rest of the window: the
 // step it starts in the middle of, and the ones that have not settled. load
 // works out the steps of the samples in [from, to]; before is a series' last
@@ -90,11 +111,9 @@ func (w *keptWindows[C]) take(ctx context.Context, key windowKey) (kept *keptWin
 func (k *keptWindow[C]) read(from, now, step int64,
 	load func(from, to int64, before func(series string) *C) (map[string][]C, error)) (head, tail map[string][]C, err error) {
 	firstWhole := from/step + 1
-	settled := max((now-int64(windowSettle/time.Second))/step, firstWhole)
+	settled := max((now-int64(windowOverlap/time.Second))/step, firstWhole)
 	head, tail = map[string][]C{}, map[string][]C{}
-	// One that is kept to no use: it is of a later window than the one asked
-	// for (the clock was set back), or of one that has wholly passed.
-	if k.series == nil || k.since > from || k.through <= firstWhole || k.through*step > now {
+	if !k.reusable(from, now, step) {
 		all, err := load(from, now, func(string) *C { return nil })
 		if err != nil {
 			return nil, nil, err
@@ -125,7 +144,7 @@ func (k *keptWindow[C]) read(from, now, step int64,
 	if err != nil {
 		return nil, nil, err
 	}
-	// Only now that all of it was read is anything kept or let go.
+	// Publish new steps only after both reads succeeded.
 	for name, steps := range latest {
 		b := firstAt(steps, settled)
 		if b > 0 {

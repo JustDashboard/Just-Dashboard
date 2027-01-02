@@ -6,6 +6,7 @@ import { plural } from "@/lib/format"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { FlowActions, FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
 import { Disclosure, Field, FormNote, OptionList, OptionRow, Statement } from "@/components/form"
+import { ConnectionRefusal } from "@/components/database/connect/connection-refusal"
 import { Notice } from "@/components/state"
 import { hasProductLogo, ProductLogo } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
@@ -44,6 +45,7 @@ export function PlanStep({
   starting,
   checking,
   refusal,
+  recheckRefusal,
   onPlan,
   onStart,
   onRecheck,
@@ -57,6 +59,7 @@ export function PlanStep({
   starting: boolean
   checking: boolean
   refusal?: string
+  recheckRefusal?: string
   onPlan: (plan: Plan) => void
   onStart: () => void
   onRecheck: () => void
@@ -83,14 +86,14 @@ export function PlanStep({
         title={
           // The source as the product that answered, its name, and what it
           // holds as one line: four tiles said the same as figures to add up.
-          <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 items-start gap-3">
             {hasProductLogo(inspection.source.flavor) ? (
               <ProductLogo id={inspection.source.flavor} size="sm" />
             ) : (
               <EngineMark engine={engine} size="sm" />
             )}
             <span className="flex min-w-0 flex-col">
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {inspection.source.database
                   ? `${inspection.source.database} on ${inspection.source.address}`
                   : inspection.source.address}
@@ -98,7 +101,7 @@ export function PlanStep({
               {(sourceLine || holds) && (
                 <span
                   data-slot="import-source"
-                  className="text-hint font-normal tracking-normal text-pretty whitespace-normal text-muted-foreground"
+                  className="text-hint font-normal text-pretty whitespace-normal text-muted-foreground"
                 >
                   {[sourceLine, inspection.source.user && `as ${inspection.source.user}`, holds]
                     .filter(Boolean)
@@ -110,10 +113,9 @@ export function PlanStep({
         }
       />
       <FlowPanelBody className="space-y-4">
-        {refusal && (
-          <Notice tone="danger" title="It was not started">
-            <span className="break-words whitespace-pre-wrap">{refusal}</span>
-          </Notice>
+        {refusal && <ConnectionRefusal title="It was not started" reason={refusal} />}
+        {recheckRefusal && (
+          <ConnectionRefusal title="The source could not be read" reason={recheckRefusal} />
         )}
 
         {inspection.forms.length > 1 && (
@@ -150,7 +152,7 @@ export function PlanStep({
             value={plan.database}
             onChange={(event) => onPlan({ ...plan, database: event.target.value })}
             inputMode={numbered ? "numeric" : undefined}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -158,7 +160,7 @@ export function PlanStep({
 
         {replication ? (
           <Disclosure
-            summary="The publication, and who makes it"
+            summary={<span className="block text-balance">The publication, and who makes it</span>}
             facts={`Called ${plan.name}${plan.publicationExists ? ", made on the source by hand" : ", made by the dashboard"}`}
           >
             <div className="space-y-4">
@@ -172,7 +174,7 @@ export function PlanStep({
                   id={`${id}-name`}
                   value={plan.name}
                   onChange={(event) => onPlan({ ...plan, name: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -235,16 +237,18 @@ export function PlanStep({
       </FlowPanelBody>
       <FlowActions
         note={
-          replication
-            ? "Makes the database here, copies the structure, then the rows, and keeps following the source."
-            : "Makes the database here and loads it from the source as it reads."
+          <span className="block text-balance">
+            {replication
+              ? "Makes the database here, copies the structure, then the rows, and keeps following the source."
+              : "Makes the database here and loads it from the source as it reads."}
+          </span>
         }
         secondary={
           <>
-            <Button variant="ghost" disabled={starting} onClick={onChangeSource}>
+            <Button variant="ghost" disabled={starting || checking} onClick={onChangeSource}>
               Change source
             </Button>
-            {blockers.length > 0 && (
+            {(blockers.length > 0 || recheckRefusal || checking) && (
               <Button variant="outline" pending={checking} disabled={starting} onClick={onRecheck}>
                 Check again
               </Button>
@@ -252,7 +256,11 @@ export function PlanStep({
           </>
         }
       >
-        <Button disabled={!ready} pending={starting} onClick={onStart}>
+        <Button
+          disabled={!ready || checking || Boolean(recheckRefusal)}
+          pending={starting}
+          onClick={onStart}
+        >
           <CloudDownload />
           Start the import
         </Button>

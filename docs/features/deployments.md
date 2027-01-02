@@ -6,6 +6,10 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 
 <p align="center"><sub><b>Projects</b> — every project, its traffic and its runs</sub></p>
 
+On a phone, tap **…** at the top of **Deployments** to see **Notifications**, **Archived**
+and, for administrators, **Credentials** in a full-screen list. If a credential lists more
+than three projects, tap the **+** count to open one of the remaining projects.
+
 ## Deploy almost anything
 
 - Deploy from a repository, an image, a Compose stack or **157 reviewed templates**, 56 of them multi-service stacks — an application with its own database, cache or worker
@@ -31,12 +35,21 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 </tr>
 </table>
 
+On a project’s **Overview**, choose **Desktop** or **Phone** to check how the site fits. The tab
+remembers this choice for each environment. **Open site** takes you to the site even if the
+preview cannot load.
+
+Before merging a pull request from **Overview**, check its repository, target branch and commit.
+If any of them changed, the dashboard stops the merge and refreshes the list. Cancel the dialog
+and review the updated request.
+
 On **New project → Stacks**, compare presets by service count, memory and disk. Select one to see
 its services and limitations, then expand **Service details and pinned images** to inspect the
 versions. Expand **HTTPS addresses** under the domain to check each app's address before continuing.
 
 On the project's **Stack** page, failed checks appear above the apps. **Repair** runs setup again
-without reinstalling them. Open **Setup → Details** to review completed steps.
+without reinstalling them. When every check passes, select the passed check count to inspect each result.
+Open **Setup → Details** to review completed steps.
 
 ## Releases you can trust
 
@@ -45,6 +58,10 @@ without reinstalling them. Open **Setup → Details** to review completed steps.
 - Canary releases: a new release takes a share of the requests beside the live one, read side by side, and is removed if it does worse or promoted when it does not
 - Skew protection: a visitor stays on the release that first answered them for the warm window after a cutover, so a page loaded before it never asks the new release for scripts it does not have
 - A staging environment on its own branch, promoted to production as the exact image it ran, with no rebuild
+- If a link points to a staging environment that is gone, choose **Check again** or **Open production**. Production commands stay hidden until you switch.
+- Before rollback, review the current release's public domains. **Domains not confirmed**
+  means the dashboard could not verify the full list. Rolling back restores the selected
+  release's own domain settings.
 - Migrations rehearsed on a throwaway copy of the database, restored from its backup, before production
 - Real recent requests replayed against a new release before traffic moves, so a page it broke stops it
 - Open a release comparison from Deployments or a run and share a link to the same two releases, even after another goes live
@@ -81,11 +98,16 @@ without reinstalling them. Open **Setup → Details** to review completed steps.
 - A Compose stack's other services at addresses of their own: a domain that names a service is sent to it, with the certificate, the password and every other rule of the deployment's domains
 - Edge rules per deployment: block, answer or redirect by path, method, user agent or address, a rate limit per visitor, and CrowdSec's bans refused at the route
 - Sign-in in front of an app or only its previews through Authelia, Authentik or oauth2-proxy
+- In **Settings → Domains**, **Cancel** keeps your maintenance or error page draft in memory
+  while the project stays open. Switch between Production and Staging with the arrow keys
+  and reopen the same response to resume each environment's draft. **Reset draft** and
+  **Discard** restore the saved version of that response alone.
 - Apps that exist only on your tailnet, opened only by the Tailscale logins and tags you list, with no public domain, no sign-in server and no certificate to order
 
 ## Variables and secrets
 
-- Define variables per environment or share them across a project or the server. A shared variable's
+- Define variables per environment or share them across a project or the server. Open
+  **Deployments → Shared variables** for server-wide values. A shared variable's
   copy button always copies its reference. To copy the value, an administrator chooses **Reveal value**
   from the row menu, then **Copy value** from the same menu. The dashboard audits the reveal.
 - In **Settings → Variables** on supported phones, Back keeps an unsaved environment variable in
@@ -112,13 +134,17 @@ without reinstalling them. Open **Setup → Details** to review completed steps.
 - A build says where its time went (install, compile, image export and how many steps were cached), and a run in flight how long runs like it usually take
 - A failed run named from its own output, and on request explained by your own model, secrets masked
 - An assistant on your own model, with a page of its own for each project and a chat for the whole server: ask it anything, as you would any assistant, with a screenshot pasted in if that says it better, and it reads your project's code, logs, requests, metrics and your databases, changes settings, domains and variables, runs backups and deploys, fixes the code itself when a deploy fails (a checkout of its own on the server, the change, a build, a push and the run it starts, followed to the end), and reaches the rest of the dashboard, as you and with your whole role. It asks before changes unless you give it full access, every change is audited as the assistant's, known secrets and recognisable credentials are masked in tool results before your model sees them, and each change comes with a shortcut to where it shows
+- Paste a series of screenshots into a project chat to compare them. The preview and the question keep the order you added them.
 - Chats are saved: open one again later, from another browser or after a restart, and take over one still running in another tab
 - Hand a new deployment's settings to it: pick a repository, and it configures the rest while you press Deploy
 - Each release's image and the base images it was built on scanned for known vulnerabilities after the build and daily, offline; the overview says only what you can fix (an upgrade, or a rebuild on a newer base, in one click), and the report sorts the rest into your app's packages, tools the start command runs, development tools shipped with it and the base image
 - Request insights that count real visitors apart from bots, with their devices and pages, and every request read as people or bots in one press
 - Request history kept for 30 days whether or not anybody has the page open, so "last 7 days" is seven days; the list scrolls back through all of it and says where the record starts
 - A request opened whole: who sent it, its address and query, the connection's TLS, every header the proxy logged with credentials withheld, and the log entry itself
-- Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks
+- In **Events**, open **Last lines** beside an exit to see what the container printed before it stopped. **Open in Output** takes you to that container's log when it is still available.
+- Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks.
+  When you add a signed webhook, copy its signing secret before choosing **Done**. If copying
+  fails, you can retry while the sheet stays open.
 - Host, database, proxy and traffic alerts retry failed channels independently across restarts.
   Each channel's history shows its attempts and when it will try again.
 - Commit statuses and preview comments on GitHub, GitLab, Gitea and Forgejo

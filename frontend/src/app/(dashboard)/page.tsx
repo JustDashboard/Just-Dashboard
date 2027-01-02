@@ -32,7 +32,7 @@ import { useMetrics } from "@/hooks/use-metrics"
 import { useMetricEvents } from "@/hooks/use-metrics-history"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import type { MetricsWindow } from "@/lib/metrics/range"
-import type { ConnectionState } from "@/lib/metrics/store"
+import { StreamState } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
 import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -63,6 +63,7 @@ import {
 } from "@/components/overview/services"
 import { SHORTCUT_GLYPH, Shortcuts, counted, type Shortcut } from "@/components/overview/shortcuts"
 import { RecentWorkPanel, ShellsPanel, newShellHref } from "@/components/overview/workspace"
+import { TILE } from "@/components/tile"
 import { useUpdateDialog } from "@/components/update/update-dialog"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import {
@@ -139,7 +140,7 @@ export default function OverviewPage() {
           title={<span className="min-w-0 truncate">{platformName(ready.host)}</span>}
           state={
             <>
-              <ServerState connection={connection} />
+              <StreamState connection={connection} connectedLabel="Online" />
               {reads.packages.data?.rebootRequired && (
                 <Status tone="warning" label="Restart needed" />
               )}
@@ -159,7 +160,7 @@ export default function OverviewPage() {
           facts={
             <>
               <Fact className="font-medium text-foreground">{ready.host.hostname}</Fact>
-              <Fact className="font-mono">{ready.host.kernelVersion}</Fact>
+              <Fact className="font-id">{ready.host.kernelVersion}</Fact>
               <Fact product={cpuProduct(ready.host.cpuModel, ready.host.kernelArch)}>
                 {ready.host.cpuModel || ready.host.kernelArch}
               </Fact>
@@ -182,7 +183,7 @@ export default function OverviewPage() {
         />
       ) : (
         <IdentityHeader
-          logo={<Skeleton className="size-10 rounded-lg" />}
+          logo={<Skeleton className={TILE.md} />}
           title={<Bone className="w-56" />}
           state={<Bone className="w-14 text-xs" />}
           // The verbs' place, so on a phone the line holds the row they land on.
@@ -253,17 +254,6 @@ export default function OverviewPage() {
       {verbs.dialog}
     </Page>
   )
-}
-
-/**
- * Whether the machine is answering, as the state on its own line: the facts
- * beside it and the readings under it arrive on the socket this names, so the
- * dot breathes only while it is open and says so when it is not.
- */
-function ServerState({ connection }: { connection: ConnectionState }) {
-  if (connection === "open") return <Status live tone="running" label="Online" />
-  if (connection === "connecting") return <Status tone="notice" label="Connecting…" />
-  return <Status tone="warning" label="Reconnecting…" />
 }
 
 /**
@@ -532,30 +522,29 @@ function DeploymentsSection({
   return (
     <Section
       title="Deployments"
-      actions={
-        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          {deployments.length > shown.length && (
-            <span className="numeric text-hint text-muted-foreground">
-              Showing {shown.length} of {deployments.length}
-            </span>
-          )}
-          {admin && deployments.length > 0 && (
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/deploy/new">
-                <Plus className="size-3.5" />
-                New project
-              </Link>
-            </Button>
-          )}
-          <SectionLink href="/deploy">All projects</SectionLink>
-        </div>
+      count={
+        deployments.length > shown.length && `Showing ${shown.length} of ${deployments.length}`
       }
+      actions={
+        // A phone has it as the first shortcut on the screen, and the head
+        // keeps to one line without it.
+        admin &&
+        deployments.length > 0 && (
+          <Button variant="outline" size="sm" className="mr-1.5 max-sm:hidden" asChild>
+            <Link href="/deploy/new">
+              <Plus className="size-3.5" />
+              New project
+            </Link>
+          </Button>
+        )
+      }
+      link={{ href: "/deploy", label: "All projects" }}
     >
       {fleet.loading && !fleet.data ? (
         <ul aria-hidden className={PROJECT_GRID}>
           {[0, 1, 2].map((index) => (
             <li key={index}>
-              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
+              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-group")} />
             </li>
           ))}
         </ul>

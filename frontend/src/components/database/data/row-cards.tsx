@@ -39,6 +39,7 @@ const TITLE_COLUMNS = 2
  * line rather than a third.
  */
 export function RowCards({
+  ref,
   label,
   compact,
   source,
@@ -55,6 +56,7 @@ export function RowCards({
   empty,
   footer,
 }: {
+  ref?: React.Ref<HTMLDivElement>
   /** What the list is, for a screen reader: "items rows". */
   label: string
   compact?: boolean
@@ -101,17 +103,18 @@ export function RowCards({
   )
   return (
     <div
+      ref={ref}
       data-slot="row-cards"
       className={cn(
         "flex min-h-0 min-w-0 flex-1 flex-col @max-2xs/db:overflow-y-auto",
         compact && "overflow-y-auto",
       )}
     >
-      <PaneHeader className="flex-wrap @max-2xs/db:compact-toolbar">
+      <PaneHeader className="flex-wrap px-3 @max-2xs/db:compact-toolbar">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{toolbar}</div>
       </PaneHeader>
       {readOnlyReason && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-2.5 py-1 text-hint text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-1 text-hint text-muted-foreground">
           <Tag>Read-only</Tag>
           <span className="min-w-0 truncate">{readOnlyReason}</span>
         </div>
@@ -211,7 +214,10 @@ function RowCard({
       <span className="min-w-0 flex-1">
         <FactLine
           nowrap
-          className={cn(row.state === "deleted" && "line-through decoration-git-deleted")}
+          className={cn(
+            "text-body",
+            row.state === "deleted" && "line-through decoration-git-deleted",
+          )}
         >
           {title.map((cell, index) => (
             <Fact key={cell.column.key}>
@@ -230,7 +236,7 @@ function RowCard({
             {refusal}
           </span>
         ) : (
-          <FactLine nowrap className="font-mono text-hint text-muted-foreground">
+          <FactLine nowrap className="font-id text-hint text-muted-foreground">
             {rest.length === 0 ? (
               <span>{number !== null ? `row ${grouped(number)}` : "not yet stored"}</span>
             ) : (
@@ -247,7 +253,7 @@ function RowCard({
         )}
       </span>
       {row.state !== "clean" && (
-        <span className={cn("shrink-0 font-mono text-hint", CHANGE_STATE[row.state].hue)}>
+        <span className={cn("shrink-0 font-id text-hint", CHANGE_STATE[row.state].hue)}>
           {CHANGE_STATE[row.state].short}
         </span>
       )}
@@ -259,7 +265,7 @@ function RowCard({
 function CardValue({ cell, className }: { cell: InspectedCell; className?: string }) {
   const value: EditValue | undefined = cell.value
   if (value === undefined || isDefault(value)) {
-    return <span className={cn("font-mono text-faint italic", className)}>default</span>
+    return <span className={cn("font-id text-faint italic", className)}>default</span>
   }
   return (
     <ValueText

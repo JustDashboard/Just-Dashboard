@@ -39,7 +39,7 @@ import { LiveDot, WrapDot, socketReading } from "@/components/deploy/request-mar
 import { EventMark, EventWho, HAPPENED } from "@/components/docker/event-marks"
 import { LinesBlock, OutputLines } from "@/components/deploy/output-lines"
 import { foldRestarts, loopSpan, type FeedItem } from "@/components/deploy/logs-model"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { RowPopover } from "@/components/row-popover"
 
 /**
  * What Docker did to this deployment's containers.
@@ -71,9 +71,9 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * Grouped under the hour, on a rail down the marks, so an exit and the start a
  * minute after it read as one incident rather than two rows — and a crash
  * loop, the same exit and the same start over and over, as the one row it is
- * ("restarted ×12 in 9 min · exit 1"), which unfolds. An exit or an OOM kill
- * carries what the container printed in the minute before it, a press away
- * and open on the newest failure: the reason it died is almost always its
+ * ("restarted ×12 in 9 min · exit 1"). An exit or an OOM kill
+ * carries what the container printed in the minute before it, a press away.
+ * The reason it died is almost always its
  * own last words, and they are the one thing Docker's event does not say.
  *
  * It is searched and followed like the two views beside it. A feed that only
@@ -119,7 +119,6 @@ export function LifecycleFeed({
   const [kinds, setKinds] = useSessionState<string[]>("deploy.events.kinds", [])
   const [live, setLive] = useState<DockerEvent[]>([])
   const [following, setFollowing] = useState(true)
-  const wide = useBreakpoint("sm")
 
   const feed = usePoll<DeploymentLifecycle>(
     (signal) =>
@@ -172,7 +171,7 @@ export function LifecycleFeed({
   if (feed.error && !data) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <ErrorState error={feed.error} onRetry={feed.refresh} />
+        <ErrorState what="the container events" error={feed.error} onRetry={feed.refresh} />
       </div>
     )
   }
@@ -187,8 +186,7 @@ export function LifecycleFeed({
   const filtered = needle !== "" || wanted.size > 0
   const items = foldRestarts(shown, eventKey)
   const groups = byHour(items)
-  // The newest failure opens on its last words; the rest are a press away,
-  // so a feed of forty exits is not forty reads of the containers' logs.
+  // If the newest failure lost its output, say why it has no Last lines.
   const newestFailure = items.find(
     (item) =>
       (item.kind === "loop" && !item.clean) ||
@@ -198,8 +196,8 @@ export function LifecycleFeed({
   )?.key
 
   return (
-    <div className="@container/record flex min-h-0 flex-1 flex-col max-sm:overflow-y-auto">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-2 py-1.5 @max-2xs/record:compact-toolbar @max-2xs/record:gap-y-3">
+    <div className="@container/record flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs/record:compact-toolbar @max-2xs/record:gap-y-3 pointer-coarse:gap-y-3 pointer-coarse:pb-2">
         <InputGroup className="h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0">
           <InputGroupAddon className="border-r-0 pr-0">
             <MagnifyingGlass />
@@ -209,7 +207,7 @@ export function LifecycleFeed({
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Filter — exited, unhealthy, a name"
             aria-label="Filter container events"
-            className="font-mono placeholder:font-sans sm:text-xs"
+            className="font-id placeholder:font-sans"
           />
         </InputGroup>
 
@@ -252,10 +250,10 @@ export function LifecycleFeed({
 
         {/* The dot is a claim about the socket (§11), in the tones the
             footer's words take. On a phone the chips scroll beside it, so it
-            keeps a column of its own past a rule, as the request console's
-            controls do — the chip cut off at the edge is the affordance, and
+            keeps a column of its own, as the request console's controls
+            do — the chip cut off at the edge is the affordance, and
             it never runs under Live. */}
-        <div className="ml-auto flex shrink-0 items-center max-sm:border-l max-sm:border-hairline max-sm:pl-1.5">
+        <div className="ml-auto flex shrink-0 items-center max-sm:pl-1.5">
           <FilterChip
             selected={following}
             onClick={() => setFollowing(!following)}
@@ -268,7 +266,7 @@ export function LifecycleFeed({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-5 py-3 @max-2xs/record:min-h-[min(35svh,8rem)] @max-2xs/record:px-2">
+      <div className="min-h-[min(35svh,8rem)] flex-1 overflow-auto px-5 py-3 @max-2xs/record:px-2">
         {moment && (
           <p className="mb-3 text-hint text-muted-foreground">
             Around <span className="numeric text-foreground">{timestamp(moment)}</span> — two
@@ -297,53 +295,50 @@ export function LifecycleFeed({
             })}
           />
         ) : (
-          <section aria-label="Container events" className="flex flex-col gap-3">
-            {groups.map((group) => (
-              <div key={group.key} className="min-w-0">
-                <GroupRule label={group.label} count={group.count} />
-                <ul className="relative mt-1">
-                  {/* The rail down the marks: what happened within the hour
-                      reads as one run rather than separate rows. */}
-                  <span
-                    aria-hidden
-                    className="absolute top-2 bottom-2 left-4 w-px -translate-x-1/2 bg-hairline"
-                  />
-                  {group.items.map((item) =>
-                    item.kind === "loop" ? (
-                      <LoopRow
-                        key={item.key}
-                        loop={item}
-                        projectId={projectId}
-                        product={product}
-                        wide={wide}
-                        arrived={arrived.has(eventKey(item.events[0]))}
-                        lastLines={item.key === newestFailure}
-                        onOutput={outputFor?.(item.exit)}
-                        gone={exists?.(item.exit) === false}
-                      />
-                    ) : (
-                      <LifecycleRow
-                        key={item.key}
-                        event={item.event}
-                        projectId={projectId}
-                        product={product}
-                        wide={wide}
-                        arrived={arrived.has(item.key)}
-                        lastLines={item.key === newestFailure}
-                        onOutput={outputFor?.(item.event)}
-                        gone={exists?.(item.event) === false}
-                      />
-                    ),
-                  )}
-                </ul>
-              </div>
-            ))}
+          <section aria-label="Container events">
+            {/* Keep the rows siblings across hour boundaries. An ongoing
+                loop can move under the next hour without remounting the
+                sample, losing its focus or asking for a different exit. */}
+            <ul>
+              {groups.flatMap((group) => [
+                <li key={group.key} role="presentation" className="mt-3 mb-1 first:mt-0">
+                  <GroupRule label={group.label} count={group.count} />
+                </li>,
+                ...group.items.map((item) =>
+                  item.kind === "loop" ? (
+                    <LoopRow
+                      key={eventKey(item.events[item.events.length - 1])}
+                      loop={item}
+                      projectId={projectId}
+                      product={product}
+                      arrived={arrived.has(eventKey(item.events[0]))}
+                      newestFailure={item.key === newestFailure}
+                      onOutput={outputFor?.(item.exit)}
+                      gone={exists?.(item.exit) === false}
+                    />
+                  ) : (
+                    <LifecycleRow
+                      key={item.key}
+                      event={item.event}
+                      projectId={projectId}
+                      product={product}
+                      arrived={arrived.has(item.key)}
+                      newestFailure={item.key === newestFailure}
+                      onOutput={outputFor?.(item.event)}
+                      gone={exists?.(item.event) === false}
+                    />
+                  ),
+                ),
+              ])}
+            </ul>
           </section>
         )}
       </div>
 
       {data && (
-        <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
+        // Under a finger the help's press box is 44px around one line of text,
+        // and a pane's bar of views may follow this strip directly.
+        <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2 pointer-coarse:py-3.5">
           {following ? (
             <Status {...socketReading(socket.state)} className="text-hint" />
           ) : (
@@ -469,6 +464,10 @@ function emptyReading({
   }
 }
 
+// Continue the hour’s rail through each mark, leaving the rule above clear.
+const EVENT_ROW =
+  "relative flex min-w-0 items-start gap-3 py-2 before:absolute before:inset-y-0 before:left-4 before:w-px before:-translate-x-1/2 before:bg-hairline @max-2xs/record:gap-2"
+
 /**
  * One event. The message is already a sentence by the time it reaches here —
  * "container exited with status 137" rather than the raw pair ("container",
@@ -480,45 +479,40 @@ function emptyReading({
  * release, and "this dashboard did it" is worth nothing if finding out which
  * press means filtering the audit log by hand.
  *
- * On a phone what sits at the row's right edge — the exit code, who, when —
- * goes to a third line under the name instead, so the sentence keeps the
- * width it needs; chosen once, as `JobCard` chooses its last run's place.
+ * On a narrow pane the exit code, who and when sit below the name, so the
+ * sentence keeps the width it needs.
  *
- * An exit or an OOM kill has a "Last lines" fold: what the container printed
+ * An exit or an OOM kill has a "Last lines" sample: what the container printed
  * in the minute before, read when it opens — offered only while the container
  * is there to read. Once it is removed, the newest failure says so in the
- * fold's place and the others offer nothing: a press that can only fail is
+ * sample's place and the others offer nothing: a press that can only fail is
  * not a verb.
  */
 function LifecycleRow({
   event,
   projectId,
   product,
-  wide,
   arrived,
-  lastLines,
+  newestFailure,
   onOutput,
   gone,
 }: {
   event: DockerEvent
   projectId: number
   product?: string
-  wide: boolean
   arrived: boolean
-  /** Open on the last lines: the newest failure in the feed. */
-  lastLines?: boolean
+  newestFailure?: boolean
   onOutput?: () => void
   /** The container has been removed, and what it printed with it. */
   gone?: boolean
 }) {
-  const [reading, setReading] = useState(Boolean(lastLines))
   const release = event.owner?.["release-number"] ?? event.owner?.["release-id"]
   const runId = event.owner?.["run-id"]
   const stopped = event.type === "container" && (event.action === "die" || event.action === "oom")
   const readable = stopped && Boolean(event.id) && !gone
   const edge = (
     <>
-      {readable && <LastLinesToggle open={reading} onToggle={() => setReading(!reading)} />}
+      {readable && <LastLines event={event} onOutput={onOutput} />}
       {/* An exit code is the one fact that changes what you do next, so it
           stays on the row at every width rather than inside the sentence. */}
       {event.exitCode && event.exitCode !== "0" && (
@@ -533,26 +527,21 @@ function LifecycleRow({
     </>
   )
   return (
-    <li
-      className={cn(
-        "relative flex min-w-0 items-start gap-3 py-2 @max-2xs/record:gap-2",
-        arrived && "animate-rise",
-      )}
-    >
+    <li className={cn(EVENT_ROW, arrived && "animate-rise")}>
       <EventMark event={event} product={product} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-start gap-3 @max-2xl/record:flex-col @max-2xl/record:gap-1">
+          <div className="min-w-0 flex-1 @max-2xl/record:w-full">
             <p className="truncate text-body leading-5 font-medium @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
               {event.message}
             </p>
             <EventFacts event={event} projectId={projectId} release={release} runId={runId} />
           </div>
-          {wide && <div className="flex shrink-0 items-center gap-2 self-center">{edge}</div>}
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-1 @2xl/record:self-center">
+            {edge}
+          </div>
         </div>
-        {!wide && <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{edge}</div>}
-        {readable && reading && <LastLines event={event} onOutput={onOutput} />}
-        {stopped && gone && lastLines && <LinesGone />}
+        {stopped && gone && newestFailure && <LinesGone />}
       </div>
     </li>
   )
@@ -577,7 +566,7 @@ function EventFacts({
       </Fact>
       {event.name && (
         <Fact
-          className="truncate font-mono @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal"
+          className="truncate font-id @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal"
           style={laneStyle(event.name)}
         >
           {event.name}
@@ -603,45 +592,47 @@ function EventFacts({
 }
 
 const EVENT_ACTION =
-  "h-6 shrink-0 px-1.5 text-hint @max-2xs/record:h-auto @max-2xs/record:min-h-[44px] @max-2xs/record:max-w-full @max-2xs/record:whitespace-normal"
+  "h-auto min-h-6 max-w-full px-1.5 text-hint whitespace-normal pointer-coarse:min-h-[44px]"
 
-function LastLinesToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <Button
-      size="xs"
-      variant="ghost"
-      aria-expanded={open}
-      className={EVENT_ACTION}
-      onClick={onToggle}
-    >
-      <TerminalWindow className="size-3" />
-      Last lines
-      <ChevronDown className={cn("size-3 transition-transform", open && "rotate-180")} />
-    </Button>
-  )
-}
-
-/**
- * What a container printed in the minute before it stopped, through its own
- * lens: the stack trace, the "out of memory", the port somebody else held.
- */
+/** Keep the exit and its handoff together as a running loop restarts. */
 function LastLines({ event, onOutput }: { event: DockerEvent; onOutput?: () => void }) {
-  const at = Date.parse(event.time)
-  if (!event.id || !Number.isFinite(at)) return null
+  const [held, setHeld] = useState<{ event: DockerEvent; onOutput?: () => void }>()
+  const shown = held?.event ?? event
+  if (!shown.id || !Number.isFinite(Date.parse(shown.time))) return null
   return (
-    <OutputLines
-      title="Last lines"
-      facts={<span className="numeric">the minute before {clock(event.time)}</span>}
-      query={{ source: dockerSource(event.id), ...lastLinesSearch(event.time) }}
-      empty="The container wrote nothing in the minute before it stopped."
-      action={
-        onOutput && (
-          <Button size="xs" variant="ghost" className={EVENT_ACTION} onClick={onOutput}>
-            Open in Output
-          </Button>
-        )
+    <RowPopover
+      wide
+      title={`Last lines · ${shown.name || shown.id}`}
+      back="Back to events"
+      open={Boolean(held)}
+      onOpenChange={(open) => setHeld(open ? { event, onOutput } : undefined)}
+      trigger={
+        <Button size="xs" variant="ghost" className={EVENT_ACTION}>
+          <TerminalWindow className="size-3" />
+          Last lines
+          <ChevronDown aria-hidden className="size-3" />
+        </Button>
       }
-    />
+    >
+      {held && (
+        <div className="@container/record px-3 pb-3">
+          <OutputLines
+            // The layer is named for the lines; under it they say which ones.
+            title="The minute before"
+            facts={<span className="numeric">{timestamp(shown.time)}</span>}
+            query={{ source: dockerSource(shown.id), ...lastLinesSearch(shown.time) }}
+            empty="The container wrote nothing in the minute before it stopped."
+            action={
+              held.onOutput && (
+                <Button size="xs" variant="ghost" className={EVENT_ACTION} onClick={held.onOutput}>
+                  Open in Output
+                </Button>
+              )
+            }
+          />
+        </div>
+      )}
+    </RowPopover>
   )
 }
 
@@ -673,40 +664,47 @@ function LoopRow({
   loop,
   projectId,
   product,
-  wide,
   arrived,
-  lastLines,
+  newestFailure,
   onOutput,
   gone,
 }: {
   loop: Extract<FeedItem, { kind: "loop" }>
   projectId: number
   product?: string
-  wide: boolean
   arrived: boolean
-  lastLines?: boolean
+  newestFailure?: boolean
   onOutput?: () => void
   gone?: boolean
 }) {
-  const [reading, setReading] = useState(Boolean(lastLines))
-  const [unfolded, setUnfolded] = useState(false)
   const readable = Boolean(loop.exit.id) && !gone
   const newest = loop.events[0]
   const release = newest.owner?.["release-number"] ?? newest.owner?.["release-id"]
   const runId = newest.owner?.["run-id"]
   const edge = (
     <>
-      {readable && <LastLinesToggle open={reading} onToggle={() => setReading(!reading)} />}
-      <Button
-        size="xs"
-        variant="ghost"
-        aria-expanded={unfolded}
-        className={EVENT_ACTION}
-        onClick={() => setUnfolded(!unfolded)}
+      {readable && <LastLines event={loop.exit} onOutput={onOutput} />}
+      <RowPopover
+        title={`${plural(loop.events.length, "event")} · ${newest.name || newest.id}`}
+        back="Back to events"
+        trigger={
+          <Button size="xs" variant="ghost" className={EVENT_ACTION}>
+            {plural(loop.events.length, "event")}
+            <ChevronDown aria-hidden className="size-3" />
+          </Button>
+        }
       >
-        {plural(loop.events.length, "event")}
-        <ChevronDown className={cn("size-3 transition-transform", unfolded && "rotate-180")} />
-      </Button>
+        <ul aria-label="The loop's events" className="space-y-1.5 px-3 py-2">
+          {loop.events.map((event) => (
+            <li key={eventKey(event)} className="flex flex-wrap items-baseline gap-x-2 text-hint">
+              <span className="numeric text-muted-foreground" title={timestamp(event.time)}>
+                {clock(event.time)}
+              </span>
+              <span className="min-w-0 flex-1 basis-48 wrap-anywhere">{event.message}</span>
+            </li>
+          ))}
+        </ul>
+      </RowPopover>
       {/* A restart policy is Docker acting on its own, which is the whole
           story of a loop nobody pressed anything for. */}
       <EventWho event={newest} />
@@ -716,20 +714,15 @@ function LoopRow({
     </>
   )
   return (
-    <li
-      className={cn(
-        "relative flex min-w-0 items-start gap-3 py-2 @max-2xs/record:gap-2",
-        arrived && "animate-rise",
-      )}
-    >
+    <li className={cn(EVENT_ROW, arrived && "animate-rise")}>
       <EventMark
         event={newest}
         product={product}
         badge={LOOP_BADGE[loop.clean ? "clean" : "failing"]}
       />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-start gap-3 @max-2xl/record:flex-col @max-2xl/record:gap-1">
+          <div className="min-w-0 flex-1 @max-2xl/record:w-full">
             <p className="truncate text-body leading-5 font-medium @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
               Restarted ×{loop.restarts} {loopSpan(loop.spanMs)}
               {loop.oom && <span className="text-destructive"> · OOM-killed</span>}
@@ -740,28 +733,11 @@ function LoopRow({
             </p>
             <EventFacts event={newest} projectId={projectId} release={release} runId={runId} />
           </div>
-          {wide && <div className="flex shrink-0 items-center gap-2 self-center">{edge}</div>}
+          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-1 @2xl/record:self-center">
+            {edge}
+          </div>
         </div>
-        {!wide && <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{edge}</div>}
-        {readable && reading && <LastLines event={loop.exit} onOutput={onOutput} />}
-        {gone && lastLines && <LinesGone />}
-        {unfolded && (
-          <ul aria-label="The loop's events" className="mt-2 border-l border-hairline pl-3">
-            {loop.events.map((event) => (
-              <li
-                key={eventKey(event)}
-                className="flex min-w-0 items-center gap-2 py-0.5 text-hint text-muted-foreground @max-2xs/record:flex-col @max-2xs/record:items-start @max-2xs/record:gap-0"
-              >
-                <span className="numeric shrink-0" title={timestamp(event.time)}>
-                  {clock(event.time)}
-                </span>
-                <span className="truncate text-foreground @max-2xs/record:wrap-anywhere @max-2xs/record:whitespace-normal">
-                  {event.message}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {gone && newestFailure && <LinesGone />}
       </div>
     </li>
   )

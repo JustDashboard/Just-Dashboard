@@ -34,9 +34,9 @@ export function useEndSession(onEnded: () => void) {
       confirmLabel: "End",
       subject: {
         mark: <InitialsMark name={session.user} size="md" />,
-        name: <span className="font-mono">{session.user}</span>,
+        name: <span className="font-id">{session.user}</span>,
         facts: (
-          <span className="font-mono">
+          <span className="font-id">
             {from}
             {session.tty ? ` · ${session.tty}` : ""}
           </span>

@@ -86,14 +86,14 @@ export function PersistenceView({ redis }: { redis: Redis }) {
       )}
       <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
         {engine.can("persistence") && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               className="group-data-[plain]/panel:min-h-9"
               title="Snapshots"
               actions={
                 canWrite && (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     pending={saving}
                     onClick={() => void save("bgsave")}
@@ -144,7 +144,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                   )}
                 </Detail>
                 {file && (
-                  <Detail label="Written to" className="font-mono break-all">
+                  <Detail label="Written to" mono>
                     {file}
                   </Detail>
                 )}
@@ -154,7 +154,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
         )}
 
         {engine.can("persistence") && aof.supported && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               className="group-data-[plain]/panel:min-h-9"
               title="Append-only file"
@@ -164,7 +164,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                 data.features.aof &&
                 aof.enabled && (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     pending={rewriting}
                     onClick={() => void save("bgrewriteaof")}
@@ -206,7 +206,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
       </div>
 
       {engine.can("replication") && (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Replication" />
           <PanelBody className="space-y-4">
             <DetailList>
@@ -220,7 +220,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
               </Detail>
               {replication.primary && (
                 <>
-                  <Detail label="Follows" className="font-mono">
+                  <Detail label="Follows" className="font-id">
                     {replication.primary.addr}
                   </Detail>
                   <Detail label="Link">
@@ -266,7 +266,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                     <TableBody>
                       {replication.replicas.map((replica) => (
                         <TableRow key={replica.addr}>
-                          <TableCell className="font-mono">{replica.addr}</TableCell>
+                          <TableCell className="font-id">{replica.addr}</TableCell>
                           <TableCell>
                             <Status
                               tone={replica.state === "online" ? "running" : "warning"}

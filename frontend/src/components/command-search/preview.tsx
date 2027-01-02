@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { ProductLogo } from "@/components/product-logo"
 import { ProjectMarkOf } from "@/components/project-mark"
 import { Status, type DotTone } from "@/components/status-dot"
-import { KEYCAP, Keycaps } from "./keycaps"
+import { KEYCAP, Keycaps } from "@/components/keycaps"
 import { KINDS, ResultMark } from "./marks"
 import type { Fact } from "./inventory"
 import type { SearchItem } from "./model"
@@ -121,7 +121,7 @@ export function Preview({
         {item.keys && (
           <div className="flex items-center justify-between gap-3 text-body text-muted-foreground">
             Shortcut
-            <Keycaps keys={item.keys} />
+            <Keycaps keys={item.keys} touch="show" />
           </div>
         )}
 
@@ -133,7 +133,7 @@ export function Preview({
                 <dd
                   className={cn(
                     "min-w-0 whitespace-pre-line text-foreground",
-                    fact.mono ? "font-mono text-hint leading-5 break-all" : "break-words",
+                    fact.mono ? "font-id wrap-anywhere" : "break-words",
                   )}
                 >
                   {fact.value}
@@ -198,7 +198,7 @@ export function Preview({
         )}
       </div>
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-hairline px-5 py-2.5 text-hint text-muted-foreground">
-        <span className="min-w-0 truncate font-mono">{item.href}</span>
+        <span className="min-w-0 truncate font-id">{item.href}</span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
           <kbd className={KEYCAP}>↵</kbd>
           {verb}
@@ -237,7 +237,7 @@ function RelatedLink({
           type="button"
           tabIndex={-1}
           onClick={onClick}
-          className={cn(row, "transition-colors hover:bg-menu-hover")}
+          className={cn(row, "transition-colors hover:bg-fill")}
         >
           {children}
         </button>

@@ -5,11 +5,9 @@ import type {
   DeploymentPlannedDomain,
   DeploymentRouteHSTS,
 } from "@/lib/types"
-import {
-  HSTS_DEFAULT_MAX_AGE,
-  HSTS_MAX_AGES,
-  HSTS_PRELOAD_MAX_AGE,
-} from "@/components/proxy/site-form/hsts"
+import { HSTS_DEFAULT_MAX_AGE, HSTS_MAX_AGES } from "@/components/hsts-fields-model"
+
+export { withPreload } from "@/components/hsts-fields-model"
 
 /** The auth server a route signs in through, as a sentence names it. */
 export function signInThrough(gate: DeploymentForwardAuth) {
@@ -104,19 +102,5 @@ export function savedHSTS(hsts: DeploymentRouteHSTS | undefined): DeploymentRout
     ...(maxAge !== HSTS_DEFAULT_MAX_AGE ? { maxAge } : {}),
     ...(hsts.includeSubDomains ? { includeSubDomains: true } : {}),
     ...(hsts.preload ? { preload: true } : {}),
-  }
-}
-
-/**
- * The policy with preload turned on, as the browsers' list requires it: a
- * max-age of at least a year, and the subdomains.
- */
-export function withPreload(hsts: DeploymentRouteHSTS): DeploymentRouteHSTS {
-  const maxAge = hsts.maxAge || HSTS_DEFAULT_MAX_AGE
-  return {
-    ...hsts,
-    maxAge: Math.max(maxAge, HSTS_PRELOAD_MAX_AGE),
-    includeSubDomains: true,
-    preload: true,
   }
 }

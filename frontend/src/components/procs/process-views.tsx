@@ -3,16 +3,9 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import {
-  ArrowUpRight,
-  Cpu,
-  FileText,
-  FolderOpen,
-  Globe,
-  NetworkDevice,
-  Warning,
-} from "@/components/icons"
+import { Cpu, FileText, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { dockerSource, journalSource, pm2Source } from "@/lib/log/sources"
 import type {
@@ -32,14 +25,8 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
-import { Panel, PanelHeader, PanelToolbar } from "@/components/panel"
-import {
-  ProductGlyph,
-  hasProductLogo,
-  pm2Product,
-  processProduct,
-  unitProduct,
-} from "@/components/product-logo"
+import { Panel, PanelToolbar } from "@/components/panel"
+import { pm2Product, processProduct, ProductLogo, unitProduct } from "@/components/product-logo"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -65,9 +52,11 @@ import {
   type SignalSpec,
 } from "@/components/procs/process-facts"
 import type { SignalFn } from "@/components/procs/process-actions"
+import { SignalRow } from "@/components/procs/signal-row"
 import { usePM2Control, usePM2Verbs } from "@/components/procs/pm2-actions"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
 import { managerHref, ownerName, reach, uncontrollable } from "@/components/procs/shared"
+import { INSPECTION_TABLE, LISTENER_TABLE } from "@/components/procs/reading-layout"
 
 /**
  * What supervises the process, read as its own page reads it: the unit's
@@ -102,8 +91,8 @@ export function useOwner(row: ProcessRow | undefined) {
       }
       if (manager === "pm2") {
         const list = await get<{ processes: PM2Process[] }>("/pm2/", undefined, signal)
-        const app =
-          list.processes?.find((p) => p.pid === pid) ?? list.processes?.find((p) => p.name === name)
+        // A sibling in the cluster has the same name, but its own verbs and log.
+        const app = list.processes?.find((p) => p.pid === pid && p.name === name)
         return app ? { kind: "pm2", app } : null
       }
       const container = await get<ContainerDetail>(
@@ -173,6 +162,15 @@ export function ProcessLogs({
 }) {
   const sources = useMemo(() => ownerLogSources(row, owner), [row, owner])
   if (sources.length === 0 && pending) return <LoadingRows />
+  if (sources.length === 0 && row.manager === "pm2") {
+    return (
+      <EmptyState
+        icon={FileText}
+        title={`PM2 has no matching worker for PID ${row.pid}`}
+        description="Check the running instances in PM2 before opening another worker’s log."
+      />
+    )
+  }
   if (sources.length === 0) {
     return (
       <EmptyState
@@ -240,7 +238,7 @@ export function ProcessControl({
       return
     }
     confirm({
-      title: `Send ${spec.signal}`,
+      title: `Send ${spec.signal} to ${row.name} (PID ${row.pid})`,
       confirmLabel: spec.danger ? spec.label : "Send",
       description: (
         <>
@@ -258,7 +256,7 @@ export function ProcessControl({
   }
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-6">
-      <Owners row={row} owner={owner} confirm={confirm} onChanged={onChanged} />
+      {!gone && <Owners row={row} owner={owner} confirm={confirm} onChanged={onChanged} />}
 
       <Section
         title="Signals"
@@ -287,49 +285,17 @@ export function ProcessControl({
             Sending signals needs destructive actions.
           </p>
         )}
-        <ul aria-label="Signals" className="-mx-2 flex min-w-0 flex-col">
-          {SIGNALS.map((spec) => {
-            const effect = signalEffect(spec, row.name, inspect?.signals)
-            return (
-              <li
-                key={spec.signal}
-                className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate text-body font-medium">{spec.label}</span>
-                    <span className="shrink-0 font-mono text-hint text-muted-foreground">
-                      {spec.signal}
-                    </span>
-                    <span
-                      className={cn(
-                        "shrink-0 text-hint font-medium",
-                        effect.tone === "success" && "text-success",
-                        effect.tone === "warning" && "text-warning",
-                        effect.tone === "danger" && "text-destructive",
-                        effect.tone === "muted" && "text-muted-foreground",
-                      )}
-                    >
-                      {effect.word}
-                    </span>
-                  </p>
-                  <p className="truncate text-hint text-muted-foreground" title={effect.sentence}>
-                    {effect.tone === "success" ? spec.usual : effect.sentence}
-                  </p>
-                </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={!signalling || Boolean(pending)}
-                  className={cn(spec.danger && "text-destructive")}
-                  aria-label={`Send ${spec.signal} to ${row.name}`}
-                  onClick={() => send(spec)}
-                >
-                  Send
-                </Button>
-              </li>
-            )
-          })}
+        <ul aria-label="Signals" className="@container/signals -mx-2 flex min-w-0 flex-col">
+          {SIGNALS.map((spec) => (
+            <SignalRow
+              key={spec.signal}
+              spec={spec}
+              effect={signalEffect(spec, row.name, inspect?.signals)}
+              target={`${row.name} (PID ${row.pid})`}
+              disabled={!signalling || Boolean(pending)}
+              onSend={() => send(spec)}
+            />
+          ))}
         </ul>
       </Section>
 
@@ -385,25 +351,13 @@ function Owners({
         ? "pm2"
         : (processProduct(row.managerLabel ?? "") ?? "docker")
   return (
-    <Section
-      title="What supervises it"
-      actions={
-        <Link
-          href={href}
-          className="inline-flex items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-        >
-          Open {name} <ArrowUpRight className="size-3" />
-        </Link>
-      }
-    >
+    <Section title="What supervises it" link={{ href, label: `Open ${name}` }}>
       {/* The mark and its sentence keep 18rem of their own, so on a phone the
           verbs go under them rather than squeezing the sentence to a word a
           line. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-hairline px-4 py-3">
+      <Panel framed className="flex-row flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
         <div className="flex min-w-0 flex-[1_1_18rem] items-center gap-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background [&>img]:size-6">
-            {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Cpu className="size-4" />}
-          </span>
+          <ProductLogo id={product} fallback={Cpu} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-body font-medium">{name}</p>
             <p className="text-hint text-muted-foreground">
@@ -424,7 +378,7 @@ function Owners({
         {owner?.kind === "container" && (
           <ContainerVerbs owner={owner} confirm={confirm} onChanged={onChanged} />
         )}
-      </div>
+      </Panel>
     </Section>
   )
 }
@@ -521,7 +475,17 @@ function ContainerVerbs({
   )
 }
 
-/** Its threads, busiest first: a process at 300% is one thread spinning, and its name says which. */
+// Compact cells keep the column names for sighted readers too. The original
+// header remains in the accessibility tree, so it only needs announcing once.
+function InspectionLabel({ children }: { children: string }) {
+  return (
+    <span aria-hidden className="font-sans text-hint text-muted-foreground @3xl/inspection:hidden">
+      {children}{" "}
+    </span>
+  )
+}
+
+/** Its threads, busiest first, in the order the server sampled. */
 export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
   const [query, setQuery] = useState("")
   if (!inspect) return <EmptyNote>Reading its threads…</EmptyNote>
@@ -532,84 +496,132 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
   )
   return (
     // The thread table scrolls under its own sticky column names.
-    <Panel framed className="max-h-full min-h-0 animate-rise">
-      <PanelHeader
-        title="Threads"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {inspect.threadsTotal > inspect.threads.length
-              ? `the busiest ${inspect.threads.length} of ${inspect.threadsTotal}`
-              : inspect.threadsTotal}
-          </span>
-        }
-      />
-      {inspect.threads.length > 12 && (
-        <PanelToolbar>
-          <SearchInput
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Name or thread ID"
-            aria-label="Filter the threads"
-          />
-        </PanelToolbar>
-      )}
-      <Table className="table-fixed" containerClassName="min-h-0">
-        <TableHeader className={stickyTableHeader}>
-          <TableRow>
-            <TableHead className="w-24 pl-5">Thread</TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead className="w-28">State</TableHead>
-            <TableHead className="w-32 text-right">Processor time</TableHead>
-            <TableHead className="w-24 text-right">Share</TableHead>
-            <TableHead className="w-24 pr-5 text-right">Last CPU</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.map((thread) => (
-            <TableRow key={thread.tid}>
-              <TableCell className="numeric py-2 pl-5 font-mono text-muted-foreground">
-                {thread.tid}
-              </TableCell>
-              <TableCell className="truncate py-2 font-mono">{thread.name}</TableCell>
-              <TableCell className="py-2">
-                <Status
-                  state={thread.state === "sleeping" ? "inactive" : thread.state}
-                  label={thread.state}
-                />
-              </TableCell>
-              <TableCell className="numeric py-2 text-right font-mono">
-                {duration(thread.cpuSeconds)}
-              </TableCell>
-              <TableCell className="numeric py-2 text-right font-mono text-muted-foreground">
-                {total > 0 ? percent((thread.cpuSeconds / total) * 100) : "—"}
-              </TableCell>
-              <TableCell className="numeric py-2 pr-5 text-right font-mono text-muted-foreground">
-                {thread.lastCpu}
-              </TableCell>
+    <Section
+      title="Threads"
+      count={
+        inspect.threadsTotal > inspect.threads.length
+          ? `the busiest ${inspect.threads.length} of ${inspect.threadsTotal}`
+          : inspect.threadsTotal
+      }
+      toolbar={
+        inspect.threads.length > 12 && (
+          <PanelToolbar className="p-0">
+            <SearchInput
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Name or thread ID"
+              aria-label="Filter the threads"
+            />
+          </PanelToolbar>
+        )
+      }
+      className="max-h-full min-h-0 animate-rise"
+    >
+      <Panel framed className="min-h-0">
+        <Table
+          aria-label="Threads"
+          className={INSPECTION_TABLE}
+          containerClassName="@container/inspection min-h-0"
+        >
+          <TableHeader className={stickyTableHeader}>
+            <TableRow>
+              <TableHead className="w-24 pl-5">Thread</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead className="w-28">State</TableHead>
+              <TableHead className="w-32 text-right" aria-sort="descending">
+                Processor time
+              </TableHead>
+              <TableHead className="w-24 text-right">Share</TableHead>
+              <TableHead className="w-24 pr-5 text-right">Last CPU</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {shown.length === 0 && <EmptyNote className="px-5 py-4">No thread matches.</EmptyNote>}
-    </Panel>
+          </TableHeader>
+          <TableBody>
+            {shown.map((thread) => (
+              <TableRow key={thread.tid}>
+                <TableCell className="numeric py-2 pl-5 font-id text-muted-foreground @max-3xl/inspection:order-first">
+                  <InspectionLabel>Thread</InspectionLabel>
+                  {thread.tid}
+                </TableCell>
+                <TableCell className="py-2 font-id select-text">{thread.name || "—"}</TableCell>
+                <TableCell className="py-2 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
+                  <Status
+                    className="whitespace-normal"
+                    state={thread.state === "sleeping" ? "inactive" : thread.state}
+                    label={thread.state}
+                  />
+                </TableCell>
+                <TableCell className="numeric py-2 text-right font-id">
+                  <InspectionLabel>CPU time</InspectionLabel>
+                  {duration(thread.cpuSeconds)}
+                </TableCell>
+                <TableCell className="numeric py-2 text-right font-id text-muted-foreground @max-3xl/inspection:text-left">
+                  <InspectionLabel>Share</InspectionLabel>
+                  {total > 0 ? percent((thread.cpuSeconds / total) * 100) : "—"}
+                </TableCell>
+                <TableCell className="numeric py-2 pr-5 text-right font-id text-muted-foreground">
+                  <InspectionLabel>Last CPU</InspectionLabel>
+                  {thread.lastCpu ?? "—"}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {shown.length === 0 && <EmptyNote className="px-5 py-4">No thread matches.</EmptyNote>}
+      </Panel>
+    </Section>
   )
+}
+
+const PHONE_PAGE = 40
+
+/**
+ * A long table's rows, all of them in its own scrolling box on a desk. A phone
+ * has one scroll, the page's: a process that holds a thousand sockets shows
+ * them forty at a time there, and what stands under the table stays in reach.
+ */
+function usePhoneRows() {
+  const phone = useBelow("md")
+  const [limit, setLimit] = useState(PHONE_PAGE)
+  return {
+    limit: phone ? limit : Infinity,
+    more: (total: number) =>
+      phone &&
+      total > limit && (
+        <div className="flex justify-center py-3">
+          <Button size="sm" variant="outline" onClick={() => setLimit(limit + PHONE_PAGE)}>
+            Show {Math.min(PHONE_PAGE, total - limit)} more
+          </Button>
+        </div>
+      ),
+  }
 }
 
 type FileKind = "file" | "socket" | "pipe" | "device" | "other" | "deleted"
 
+export type DescriptorFilter = { query?: string; kind?: FileKind }
+
 const FILE_KINDS: { kind: FileKind; label: string }[] = [
-  { kind: "file", label: "Files" },
+  { kind: "deleted", label: "Deleted" },
   { kind: "socket", label: "Sockets" },
+  { kind: "file", label: "Files" },
   { kind: "pipe", label: "Pipes" },
   { kind: "device", label: "Devices" },
   { kind: "other", label: "Other" },
-  { kind: "deleted", label: "Deleted" },
 ]
 
 /** What it holds open, one descriptor at a time, and the libraries it has loaded. */
-export function ProcessFiles({ inspect }: { inspect?: ProcessInspect }) {
-  const [query, setQuery] = useState("")
-  const [only, setOnly] = useState<FileKind>()
+export function ProcessFiles({
+  inspect,
+  filter,
+  onFilter,
+}: {
+  inspect?: ProcessInspect
+  filter: DescriptorFilter
+  onFilter: (filter: DescriptorFilter) => void
+}) {
+  const { query = "", kind: only } = filter
+  const setOnly = (kind?: FileKind) => onFilter({ ...filter, kind })
+  const phone = usePhoneRows()
   if (!inspect) return <EmptyNote>Reading its open files…</EmptyNote>
   const files = inspect.files
   if (!files.ready) {
@@ -639,43 +651,52 @@ export function ProcessFiles({ inspect }: { inspect?: ProcessInspect }) {
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {/* The descriptor table scrolls independently of the libraries below it. */}
-      <Panel framed className="animate-rise">
-        <PanelHeader
-          title="Open descriptors"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {files.truncated
-                ? `the first ${files.entries.length} of ${files.total}`
-                : files.total}
-            </span>
-          }
-        />
-        <PanelToolbar className="flex-wrap gap-y-2">
-          <SearchInput
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Path or descriptor"
-            aria-label="Filter the descriptors"
-          />
-          <ChipStrip aria-label="Kinds of descriptor">
-            <FilterChip selected={!only} onClick={() => setOnly(undefined)}>
-              All <ChipCount>{files.total}</ChipCount>
-            </FilterChip>
-            {FILE_KINDS.filter(({ kind }) => counts[kind] > 0).map(({ kind, label }) => (
-              <FilterChip
-                key={kind}
-                selected={only === kind}
-                onClick={() => setOnly(only === kind ? undefined : kind)}
-              >
-                {label}
-                <ChipCount className={cn(kind === "deleted" && "text-warning opacity-100")}>
-                  {counts[kind]}
-                </ChipCount>
+      <Section
+        grouped
+        title="Open descriptors"
+        count={
+          files.truncated ? `the first ${files.entries.length} of ${files.total}` : files.total
+        }
+        className="animate-rise"
+        toolbar={
+          <PanelToolbar className="gap-y-2 p-0">
+            <SearchInput
+              value={query}
+              onChange={(event) => onFilter({ ...filter, query: event.target.value })}
+              placeholder="Path or descriptor"
+              aria-label="Filter the descriptors"
+            />
+            <ChipStrip
+              aria-label="Kinds of descriptor"
+              bleed={false}
+              className="flex-wrap overflow-visible"
+            >
+              <FilterChip selected={!only} onClick={() => setOnly(undefined)}>
+                All <ChipCount>{files.total}</ChipCount>
               </FilterChip>
-            ))}
-          </ChipStrip>
-        </PanelToolbar>
-        <Table className="table-fixed" containerClassName="max-h-[32rem]">
+              {FILE_KINDS.filter(({ kind }) => counts[kind] > 0 || kind === only).map(
+                ({ kind, label }) => (
+                  <FilterChip
+                    key={kind}
+                    selected={only === kind}
+                    onClick={() => setOnly(only === kind ? undefined : kind)}
+                  >
+                    {label}
+                    <ChipCount className={cn(kind === "deleted" && "text-warning opacity-100")}>
+                      {counts[kind]}
+                    </ChipCount>
+                  </FilterChip>
+                ),
+              )}
+            </ChipStrip>
+          </PanelToolbar>
+        }
+      >
+        <Table
+          aria-label="Open descriptors"
+          className={INSPECTION_TABLE}
+          containerClassName="@container/inspection md:max-h-[32rem]"
+        >
           <TableHeader className={stickyTableHeader}>
             <TableRow>
               <TableHead className="w-20 pl-5">FD</TableHead>
@@ -684,22 +705,31 @@ export function ProcessFiles({ inspect }: { inspect?: ProcessInspect }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((entry) => (
-              <TableRow key={entry.fd}>
-                <TableCell className="numeric py-2 pl-5 font-mono text-muted-foreground">
+            {shown.slice(0, phone.limit).map((entry) => (
+              <TableRow
+                key={entry.fd}
+                data-workspace-item={
+                  entry.kind === "file"
+                    ? `${inspect.pid}-${inspect.createTime}-fd-${entry.fd}`
+                    : undefined
+                }
+              >
+                <TableCell className="numeric py-2 pl-5 font-id text-muted-foreground">
+                  <InspectionLabel>FD</InspectionLabel>
                   {entry.fd}
                 </TableCell>
-                <TableCell className="py-2">
+                <TableCell className="py-2 @max-3xl/inspection:text-right">
                   <span className="inline-flex items-center gap-1.5 text-xs">
                     <FileKindMark kind={entry.kind} />
                     {entry.kind}
                   </span>
                 </TableCell>
-                <TableCell className="truncate py-2 pr-5 font-mono text-xs" title={entry.target}>
+                <TableCell className="py-2 pr-5 font-id text-xs select-text @max-3xl/inspection:col-span-full">
                   {entry.kind === "file" ? (
                     <Link
                       href={`/files?path=${encodeURIComponent(entry.target.replace(/\/[^/]*$/, "") || "/")}`}
-                      className="hover:underline"
+                      data-workspace-primary=""
+                      className="inline-block max-w-full rounded-sm focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:content-center"
                     >
                       {entry.target}
                     </Link>
@@ -712,8 +742,9 @@ export function ProcessFiles({ inspect }: { inspect?: ProcessInspect }) {
             ))}
           </TableBody>
         </Table>
+        {phone.more(shown.length)}
         {shown.length === 0 && <EmptyNote className="px-5 py-4">No descriptor matches.</EmptyNote>}
-      </Panel>
+      </Section>
 
       {inspect.libraries.length > 0 && (
         <Section
@@ -737,7 +768,7 @@ export function ProcessFiles({ inspect }: { inspect?: ProcessInspect }) {
             {inspect.libraries.map((library) => (
               <li
                 key={library.path}
-                className="flex h-6 min-w-0 items-center gap-2 font-mono text-xs"
+                className="flex h-6 min-w-0 items-center gap-2 font-id text-xs"
                 title={library.path}
               >
                 <span
@@ -771,23 +802,35 @@ function FileKindMark({ kind }: { kind: string }) {
 }
 
 /** What it listens on and who it is talking to. */
-export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: ProcessInspect }) {
+export function ProcessNetwork({
+  row,
+  inspect,
+  unavailable,
+}: {
+  row: ProcessRow
+  inspect?: ProcessInspect
+  unavailable?: React.ReactNode
+}) {
   const listening = row.listening ?? []
   const connections = inspect?.connections ?? []
+  const phone = usePhoneRows()
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {/* Each socket table keeps its own scroll area. Empty sections are plain. */}
-      <Panel framed={listening.length > 0} className="animate-rise">
-        <PanelHeader
-          title="Listening"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">{listening.length}</span>
-          }
-        />
+      <Section
+        grouped={listening.length > 0}
+        title="Listening"
+        count={listening.length}
+        className="animate-rise"
+      >
         {listening.length === 0 ? (
           <EmptyNote>It accepts no connections.</EmptyNote>
         ) : (
-          <Table className="table-fixed">
+          <Table
+            aria-label="Listening sockets"
+            className={LISTENER_TABLE}
+            containerClassName="@container/inspection"
+          >
             <TableHeader>
               <TableRow>
                 <TableHead className="w-28 pl-5">Port</TableHead>
@@ -801,13 +844,13 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
                 const open = reach(port.address) === "every interface"
                 return (
                   <TableRow key={`${port.proto}/${port.address}/${port.port}`}>
-                    <TableCell className="numeric py-2 pl-5 font-mono font-medium">
+                    <TableCell className="numeric py-2 pl-5 font-id font-medium">
                       :{port.port}
                     </TableCell>
-                    <TableCell className="py-2 font-mono text-xs text-muted-foreground uppercase">
-                      {port.proto}
+                    <TableCell className="py-2 font-id text-xs text-muted-foreground">
+                      {port.proto.toUpperCase()}
                     </TableCell>
-                    <TableCell className="py-2">
+                    <TableCell className="py-2 @max-3xl/inspection:ml-auto">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1.5 text-xs",
@@ -815,14 +858,14 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
                         )}
                       >
                         {open ? (
-                          <Warning aria-hidden className="size-3.5" />
+                          <Warning aria-hidden className="size-3.5 shrink-0" />
                         ) : (
-                          <Globe aria-hidden className="size-3.5 text-muted-foreground" />
+                          <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                         )}
                         {reach(port.address)}
                       </span>
                     </TableCell>
-                    <TableCell className="truncate py-2 pr-5 font-mono text-xs text-muted-foreground">
+                    <TableCell className="py-2 pr-5 font-id text-xs text-muted-foreground select-text @max-3xl/inspection:basis-full">
                       {port.address || "*"}
                     </TableCell>
                   </TableRow>
@@ -831,55 +874,66 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
             </TableBody>
           </Table>
         )}
-      </Panel>
+      </Section>
 
-      <Panel framed={connections.length > 0} className="animate-rise">
-        <PanelHeader
-          title="Connections"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {inspect && inspect.connectionsTotal > connections.length
-                ? `${connections.length} of ${inspect.connectionsTotal}`
-                : (inspect?.connectionsTotal ?? row.connections ?? 0)}
-            </span>
-          }
-        />
+      <Section
+        grouped={connections.length > 0}
+        title="Connections"
+        count={
+          inspect && inspect.connectionsTotal > connections.length
+            ? `${connections.length} of ${inspect.connectionsTotal}`
+            : (inspect?.connectionsTotal ?? row.connections ?? 0)
+        }
+        className="animate-rise"
+      >
         {!inspect ? (
-          <EmptyNote>Reading its connections…</EmptyNote>
+          (unavailable ?? <EmptyNote>Reading its connections…</EmptyNote>)
         ) : connections.length === 0 ? (
           <EmptyNote>It holds no connection open.</EmptyNote>
         ) : (
-          <Table className="table-fixed" containerClassName="max-h-[32rem]">
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-24 pl-5">Protocol</TableHead>
-                <TableHead>Local</TableHead>
-                <TableHead>Remote</TableHead>
-                <TableHead className="w-32 pr-5">State</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {connections.map((conn, index) => (
-                <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
-                  <TableCell className="py-2 pl-5 font-mono text-xs text-muted-foreground uppercase">
-                    {conn.proto}
-                  </TableCell>
-                  <TableCell className="truncate py-2 font-mono text-xs">{conn.local}</TableCell>
-                  <TableCell className="truncate py-2 font-mono text-xs">
-                    {conn.remote || "—"}
-                  </TableCell>
-                  <TableCell className="py-2 pr-5">
-                    <Status
-                      state={conn.state === "established" ? "running" : "inactive"}
-                      label={conn.state?.replaceAll("_", " ") || "open"}
-                    />
-                  </TableCell>
+          <>
+            <Table
+              aria-label="Connections"
+              className={INSPECTION_TABLE}
+              containerClassName="@container/inspection md:max-h-[32rem]"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-24 pl-5">Protocol</TableHead>
+                  <TableHead>Local</TableHead>
+                  <TableHead>Remote</TableHead>
+                  <TableHead className="w-32 pr-5">State</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {connections.slice(0, phone.limit).map((conn, index) => (
+                  <TableRow key={`${conn.local}-${conn.remote}-${index}`}>
+                    <TableCell className="py-2 pl-5 font-id text-xs text-muted-foreground @max-3xl/inspection:order-first">
+                      {conn.proto.toUpperCase()}
+                    </TableCell>
+                    <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
+                      <InspectionLabel>Local</InspectionLabel>
+                      {conn.local}
+                    </TableCell>
+                    <TableCell className="py-2 font-id text-xs select-text @max-3xl/inspection:col-span-full">
+                      <InspectionLabel>Remote</InspectionLabel>
+                      {conn.remote || "—"}
+                    </TableCell>
+                    <TableCell className="py-2 pr-5 @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
+                      <Status
+                        className="whitespace-normal"
+                        state={conn.state === "established" ? "running" : "inactive"}
+                        label={conn.state?.replaceAll("_", " ") || "open"}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {phone.more(connections.length)}
+          </>
         )}
-      </Panel>
+      </Section>
     </div>
   )
 }
@@ -925,7 +979,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
         <Section title="Its control group's limits">
           <DetailList>
             {cgroup.memoryLimit ? (
-              <Detail label="Memory" className="numeric font-mono">
+              <Detail label="Memory" className="numeric font-id">
                 {bytes(cgroup.memoryCurrent ?? 0)} of {bytes(cgroup.memoryLimit)}
                 <span className="font-sans text-muted-foreground">
                   {" "}
@@ -948,12 +1002,15 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
         </Section>
       )}
       {/* The limits table scrolls separately from the surrounding facts. */}
-      <Panel framed={inspect.limits.length > 0} className="animate-rise">
-        <PanelHeader title="Resource limits" />
+      <Section grouped={inspect.limits.length > 0} title="Resource limits" className="animate-rise">
         {inspect.limits.length === 0 ? (
           <EmptyNote>Not readable as this account.</EmptyNote>
         ) : (
-          <Table className="table-fixed">
+          <Table
+            aria-label="Resource limits"
+            className={INSPECTION_TABLE}
+            containerClassName="@container/inspection"
+          >
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Limit</TableHead>
@@ -964,7 +1021,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
             </TableHeader>
             <TableBody>
               {inspect.limits.map((limit) => {
-                const files = limit.name === "Max open files"
+                const files = limit.name === "Max open files" && row.fdReady !== false
                 const near =
                   files &&
                   row.fileDescriptors !== undefined &&
@@ -972,12 +1029,12 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                   row.fileDescriptors / Number(limit.soft) >= 0.75
                 return (
                   <TableRow key={limit.name}>
-                    <TableCell className="py-2 pl-5">
+                    <TableCell className="py-2 pl-5 @max-3xl/inspection:order-first">
                       {limit.name.replace(/^Max /, "")}
                       {files && row.fileDescriptors !== undefined && (
                         <span
                           className={cn(
-                            "numeric ml-2 text-hint",
+                            "numeric ml-2 inline-block max-w-full text-hint @max-3xl/inspection:ml-0 @max-3xl/inspection:block",
                             near ? "text-warning" : "text-muted-foreground",
                           )}
                         >
@@ -985,13 +1042,15 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="numeric py-2 text-right font-mono text-xs">
-                      {limit.soft}
+                    <TableCell className="numeric py-2 text-right font-id text-xs @max-3xl/inspection:text-left">
+                      <InspectionLabel>Soft</InspectionLabel>
+                      {limit.soft || "Unknown"}
                     </TableCell>
-                    <TableCell className="numeric py-2 text-right font-mono text-xs text-muted-foreground">
-                      {limit.hard}
+                    <TableCell className="numeric py-2 text-right font-id text-xs text-muted-foreground">
+                      <InspectionLabel>Hard</InspectionLabel>
+                      {limit.hard || "Unknown"}
                     </TableCell>
-                    <TableCell className="py-2 pr-5 text-xs text-muted-foreground">
+                    <TableCell className="py-2 pr-5 text-xs text-muted-foreground @max-3xl/inspection:order-first @max-3xl/inspection:text-right">
                       {limit.unit}
                     </TableCell>
                   </TableRow>
@@ -1000,7 +1059,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
             </TableBody>
           </Table>
         )}
-      </Panel>
+      </Section>
 
       <div className="grid min-w-0 gap-8 xl:grid-cols-2 [&>*]:min-w-0">
         <Section title="What it may do">
@@ -1031,7 +1090,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                       : "unrestricted"}
                 </Detail>
                 {sec.label && (
-                  <Detail label="Security profile" className="font-mono break-all">
+                  <Detail label="Security profile" mono>
                     {sec.label}
                   </Detail>
                 )}
@@ -1067,7 +1126,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
             <p className="text-hint text-muted-foreground">Not readable as this account.</p>
           ) : (
             <DetailList>
-              <Detail label="Handles" className="font-mono break-words">
+              <Detail label="Handles" className="font-id break-words">
                 {sig.caught.length ? (
                   sig.caught.join(" ")
                 ) : (
@@ -1076,14 +1135,14 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                   </span>
                 )}
               </Detail>
-              <Detail label="Ignores" className="font-mono break-words">
+              <Detail label="Ignores" className="font-id break-words">
                 {sig.ignored.length ? (
                   sig.ignored.join(" ")
                 ) : (
                   <span className="font-sans text-muted-foreground">none</span>
                 )}
               </Detail>
-              <Detail label="Holds back" className="font-mono break-words">
+              <Detail label="Holds back" className="font-id break-words">
                 {sig.blocked.length ? (
                   sig.blocked.join(" ")
                 ) : (
@@ -1091,7 +1150,7 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
                 )}
               </Detail>
               {sig.pending.length > 0 && (
-                <Detail label="Waiting" className="font-mono text-warning">
+                <Detail label="Waiting" className="font-id text-warning">
                   {sig.pending.join(" ")}
                 </Detail>
               )}

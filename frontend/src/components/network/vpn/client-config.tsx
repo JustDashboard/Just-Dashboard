@@ -27,28 +27,37 @@ export function ClientConfig({ name, config, qr }: { name: string; config: strin
     URL.revokeObjectURL(url)
   }
   return (
-    <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start">
-      <div className="shrink-0 self-center rounded-xl bg-white p-2 md:self-start">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a data URL the server rendered */}
-        <img src={qr} alt={`QR code for ${name}'s WireGuard configuration`} className="size-56" />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="text-hint text-muted-foreground">
-          Scan it in the WireGuard app, or save the file. It holds this device&rsquo;s private key:
-          share it only with the device itself.
-        </p>
-        <Well className="max-h-64 overflow-auto font-mono text-micro leading-relaxed whitespace-pre">
-          {config}
-        </Well>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => void copy(config)}>
-            <Copy aria-hidden />
-            {copied ? "Copied" : "Copy"}
-          </Button>
-          <Button size="sm" variant="outline" onClick={download}>
-            <Download aria-hidden />
-            Save {file}
-          </Button>
+    <div className="@container/client-config min-w-0">
+      <div className="flex min-w-0 flex-col gap-4 @xl/client-config:flex-row @xl/client-config:items-start">
+        <div className="max-w-full shrink-0 self-center rounded-xl bg-white p-2 @xl/client-config:self-start">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a data URL the server rendered */}
+          <img
+            src={qr}
+            alt={`QR code for ${name}'s WireGuard configuration`}
+            className="aspect-square w-56 max-w-full"
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <p className="text-hint text-muted-foreground">
+            Scan it in the WireGuard app, or save the file. It holds this device&rsquo;s private
+            key: share it only with the device itself.
+          </p>
+          <Well className="max-h-64 overflow-auto whitespace-pre">{config}</Well>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => void copy(config)}>
+              <Copy aria-hidden />
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
+              onClick={download}
+            >
+              <Download aria-hidden />
+              Save {file}
+            </Button>
+          </div>
         </div>
       </div>
     </div>

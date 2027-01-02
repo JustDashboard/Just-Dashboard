@@ -116,10 +116,11 @@ function Explain({
       title="Explain"
       description={`How the server runs ${subject.statement}`}
       initialFocus="body"
-      bodyClassName="space-y-4 p-4"
+      bodyClassName="scroll-fade space-y-4 p-4"
       actions={
         canRun && (
           <Segments
+            activation="manual"
             label="What to explain with"
             value={verbosity === "queryPlanner" ? "queryPlanner" : "executionStats"}
             options={[
@@ -131,7 +132,7 @@ function Explain({
         )
       }
     >
-      <p className="font-mono text-xs break-all text-muted-foreground">{subject.statement}</p>
+      <p className="font-mono text-xs wrap-anywhere text-muted-foreground">{subject.statement}</p>
 
       {answer?.error && !loading ? (
         <ErrorState retryable error={answer.error} onRetry={() => setAttempt((n) => n + 1)} />
@@ -187,7 +188,6 @@ function Explain({
             mode="buttons"
             size="sm"
             label="Explain views"
-            className="flex gap-1 border-b border-hairline"
             value={view}
             onValueChange={setView}
             views={(["tree", "raw"] as const).map((entry) => ({
@@ -197,7 +197,12 @@ function Explain({
           />
 
           {view === "raw" ? (
-            <CodeView code={raw} language="json" label="The server's reply" className="h-96" />
+            <CodeView
+              code={raw}
+              language="json"
+              label="The server's reply"
+              className="h-96 rounded-lg"
+            />
           ) : (
             <ol aria-label="Plan steps, the last one done first" className="min-w-0">
               <li
@@ -257,12 +262,12 @@ function PlanRow({
               └
             </span>
           )}
-          <span className={cn("shrink-0 font-mono text-xs font-medium", scan && "text-warning")}>
+          <span className={cn("shrink-0 font-id text-xs font-medium", scan && "text-warning")}>
             {node.stage}
           </span>
           {detail.length > 0 && (
             <span
-              className="min-w-0 truncate font-mono text-hint text-muted-foreground"
+              className="min-w-0 truncate font-id text-hint text-muted-foreground"
               title={detail.join(" · ")}
             >
               {detail.join(" · ")}

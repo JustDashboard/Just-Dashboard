@@ -5,21 +5,13 @@ import { Check, ChevronDown, Clock } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { dayAt, minuteSpan } from "@/lib/format"
 import { logTimeInput, parseLogTimeInput, resolveRange } from "@/lib/log/filter"
+import { rowChosen } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 export type WindowPreset = { id: string; label: string; short: string }
-
-// Forced colours (Windows High Contrast) repaint every fill as the page and
-// every ink as the text's, so the chosen preset read as any other. There it
-// takes the system's selection, Highlight under HighlightText, kept from that
-// repaint, as a chosen `FilterChip` does (`components/chips.tsx`). The ring is
-// outside it, on the popover, so it is Highlight. Normal colours keep the face
-// with no outline. Whole class names, for Tailwind.
-const CHOSEN_FORCED =
-  "forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:[--ring:Highlight]"
 
 /**
  * datetime-local wants the browser's own clock — to the second, since a
@@ -108,6 +100,7 @@ export function TimeWindow({
 
   return (
     <Popover
+      phoneTitle="Time window"
       open={open}
       onOpenChange={(next) => {
         if (next) {
@@ -145,8 +138,8 @@ export function TimeWindow({
             aria-pressed={live}
             onClick={() => pick(onLive)}
             className={cn(
-              "flex w-full items-center gap-3 border-b border-hairline px-3 py-2.5 text-left focus-ring-inset transition-colors",
-              live ? "bg-accent" : "hover:bg-menu-hover",
+              "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left focus-ring-inset transition-colors",
+              live ? rowChosen : "hover:glass-hover",
             )}
           >
             <span className="min-w-0 flex-1 text-body font-medium">Latest lines</span>
@@ -159,30 +152,23 @@ export function TimeWindow({
             {presets.map((p) => {
               const on = !live && value === p.id
               return (
-                <button
+                <Button
                   key={p.id}
-                  type="button"
+                  size="sm"
+                  variant="outline"
                   aria-pressed={on}
                   title={p.label}
                   onClick={() => pick(() => onPreset(p.id))}
-                  className={cn(
-                    "numeric h-8 rounded-md border text-body focus-ring transition-colors pointer-coarse:h-11",
-                    on
-                      ? cn(
-                          "border-transparent bg-chosen font-medium text-foreground",
-                          CHOSEN_FORCED,
-                        )
-                      : "border-input bg-control text-muted-foreground hover:bg-control-hover hover:text-foreground",
-                  )}
+                  className="numeric pointer-coarse:h-11"
                 >
                   {p.short}
-                </button>
+                </Button>
               )
             })}
           </div>
         </div>
         <form
-          className="space-y-2 border-t border-hairline px-3 pt-3 pb-3"
+          className="space-y-2 px-3 pt-2 pb-3"
           onSubmit={(event) => {
             event.preventDefault()
             if (fromAt && toAt && ready) pick(() => onCustom(fromAt, toAt))

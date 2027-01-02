@@ -7,6 +7,7 @@ import type {
   GatewayImpact,
   GatewayNAT,
   GatewayForward,
+  GatewayPreview,
 } from "@/lib/types"
 import type { Tone } from "@/components/tone"
 import { portProduct } from "@/components/product-logo"
@@ -46,6 +47,36 @@ export type NATRequest = {
 
 /** How a NAT entry translates. */
 export type NATMode = "masquerade" | "snat" | "one-to-one" | "nptv6"
+
+export type PreviewRequest = { body: string; attempt: number }
+export type PreviewAnswer = { request: PreviewRequest; preview?: GatewayPreview; error?: Error }
+
+/** An edit followed by Undo still needs a new check, even for an identical request body. */
+export function gatewayReview(request?: PreviewRequest, answer?: PreviewAnswer) {
+  if (!request || !answer || request !== answer.request) {
+    return { pending: Boolean(request), canSave: false }
+  }
+  const { preview, error } = answer
+  if (
+    error ||
+    preview?.valid !== true ||
+    preview.error ||
+    !Array.isArray(preview.impacts) ||
+    !Array.isArray(preview.flows)
+  ) {
+    return {
+      pending: false,
+      canSave: false,
+      error: error ?? new Error(preview?.error || "The gateway did not return a valid preview."),
+    }
+  }
+  // Valid means the fields parsed. The host can still refuse the proposed translation.
+  return {
+    pending: false,
+    canSave: !preview.impacts.some((impact) => impact.severity === "refused"),
+    preview,
+  }
+}
 
 export const PROTOCOL_WORD: Record<GatewayForward["protocol"], string> = {
   tcp: "TCP",
@@ -265,4 +296,29 @@ export function externalWord(e: ExternalEvidence) {
   return e.status === "connected"
     ? `${who} connected to ${hostPort(e.address, String(e.port))}`
     : `${who} could not connect to ${hostPort(e.address, String(e.port))}`
+}
+
+/** The exact two sides of a draft. This is the request, independent of the host's impact preview. */
+export function translationEffect(entry: ForwardRequest | NATRequest) {
+  if ("ports" in entry) {
+    const visitor = {
+      auto: "automatic source NAT",
+      always: "always replace the visitor’s address",
+      never: "keep the visitor’s address",
+    }[entry.sourceNat]
+    return [
+      `${PROTOCOL_WORD[entry.protocol]} on ${entry.interface || "any device"} :${entry.ports} → ${hostPort(entry.target, targetPortOf(entry))}`,
+      entry.sources.length ? `from ${entry.sources.join(", ")}` : "from anyone",
+      visitor,
+    ].join(" · ")
+  }
+  const family = entry.source.includes(":") ? "IPv6" : "IPv4"
+  const mapped = entry.mode === "one-to-one" || entry.mode === "nptv6"
+  const effect = mapped
+    ? `${entry.source} ↔ ${entry.translated}`
+    : `${entry.source} → ${entry.toAddress || "the device’s address"}`
+  const scope = entry.destinations?.length
+    ? `only to ${entry.destinations.join(", ")}`
+    : "all destinations"
+  return `${family} on ${entry.interface} · ${effect} · ${mapped ? "both directions" : `outbound, ${scope}`}`
 }

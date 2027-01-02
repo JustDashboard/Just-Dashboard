@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
  *
  * - `form="mark"` (the default) is the word alone, for a header's end: the
  *   block's title stays, and the reason is the mark's title.
- * - `form="strip"` is a hairline strip across the top of a pane whose content
+ * - `form="strip"` is a tinted strip across the top of a pane whose content
  *   is the last reading — a rail's tree, a table's facts — with the word, what
  *   the content is the last reading of (`subject`) and Try again.
  *
@@ -55,7 +55,7 @@ export function Stale({
       data-slot="stale"
       data-form="strip"
       className={cn(
-        "flex shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1.5 pl-3",
+        "flex shrink-0 items-center gap-2 border border-transparent bg-wash-warning py-1 pr-1.5 pl-3",
         className,
       )}
     >

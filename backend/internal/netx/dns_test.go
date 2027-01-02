@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
@@ -688,6 +690,39 @@ func TestDNSReadsTheWholeChain(t *testing.T) {
 	if sum.Resolver != "systemd-resolved" || sum.DNSOverTLS != "yes" || sum.DNSSEC != "allow-downgrade" || !sum.Adblock || !sum.Custom ||
 		len(sum.Upstreams) != 4 {
 		t.Fatalf("summary = %+v", sum)
+	}
+}
+
+func TestDNSDoesNotWakeAStoppedResolver(t *testing.T) {
+	stageHost(t, stagedHost{files: map[string]string{"/etc/resolv.conf": stubBody}})
+	prev := listListeners
+	listListeners = func(context.Context) ([]proxysvc.Listener, error) { return nil, nil }
+	t.Cleanup(func() { listListeners = prev })
+	bin := hostexectest.Tools(t, map[string]string{
+		"systemctl": `echo "$*" >> "$PATH/asked"
+if [ -e "$PATH/stopped" ]; then echo inactive; exit 3; fi
+echo active`,
+		"resolvectl": `echo "$*" >> "$PATH/asked"`,
+	})
+	// Another GET saw the service before the operator stopped it. A cached
+	// "active" must not authorize a call that can start it through D-Bus.
+	ctx := hostexec.WithSharedReads(t.Context())
+	if out, err := runOnHost(ctx, "systemctl", "is-active", resolvedUnit); err != nil || strings.TrimSpace(out) != "active" {
+		t.Fatalf("initial reading = %q, %v", out, err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "stopped"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view, err := testService(t).DNS(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, err := os.ReadFile(filepath.Join(bin, "asked"))
+	if err != nil || string(asked) != strings.Repeat("is-active systemd-resolved\n", 2) {
+		t.Fatalf("host calls = %q, %v", asked, err)
+	}
+	if !view.Resolved.Installed || view.Resolved.Active {
+		t.Fatalf("resolved = %+v", view.Resolved)
 	}
 }
 

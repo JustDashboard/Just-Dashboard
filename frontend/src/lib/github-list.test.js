@@ -60,6 +60,17 @@ describe("narrowing the repository list", () => {
     expect(narrow({ state: "archived" })).toEqual(["acme/old"])
   })
 
+  test("archived intersects visibility, owner and search while the old session choice still works", () => {
+    expect(narrow({ state: "all", archived: true })).toEqual(["acme/old"])
+    expect(narrow({ state: "private", archived: true })).toEqual([])
+    expect(narrow({ state: "public", archived: true, owner: "acme", query: "old" })).toEqual([
+      "acme/old",
+    ])
+    expect(narrow({ state: "public", archived: true, owner: "octo" })).toEqual([])
+    expect(isNarrowed({ ...GITHUB_LIST_DEFAULTS, archived: true })).toBe(true)
+    expect(narrow({ state: "archived" })).toEqual(narrow({ archived: true }))
+  })
+
   test("the search reads names, descriptions, languages and topics", () => {
     expect(narrow({ query: "billing" })).toEqual(["acme/api"])
     expect(narrow({ query: "WRITING" })).toEqual(["Octo/Notes"])

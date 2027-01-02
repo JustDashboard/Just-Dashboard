@@ -16,6 +16,7 @@ import { grouped, relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { PollState } from "@/hooks/use-poll"
 import { IconAction, rowReveal } from "@/components/icon-action"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { StatusDot } from "@/components/status-dot"
@@ -122,7 +123,10 @@ export function QueryRail({
   onPickSchema: (schema: string) => void
 }) {
   return (
-    <div data-slot="query-rail" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      data-slot="query-rail"
+      className="@container/query-rail flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <ViewTabs
         label="Saved queries, history, schema and snippets"
         views={VIEWS.map((entry) => ({
@@ -133,7 +137,9 @@ export function QueryRail({
         value={view}
         onValueChange={onView}
         rootClassName="min-h-0 flex-1"
-        className="bg-surface-header [&_[role=tab]]:px-1.5"
+        // Across the column, as a navigator's switcher is, in the small type that
+        // names all four in the width the rail opens at; dragged narrower, they scroll.
+        className="border-b border-hairline px-1 max-sm:px-2.25 [&_[role=tab]]:h-[2.4375rem] [&_[role=tab]]:flex-auto [&_[role=tab]]:justify-center [&_[role=tab]]:px-1.5 sm:[&_[role=tab]]:text-xs pointer-coarse:[&_[role=tab]]:h-11 [&_[role=tablist]]:flex-1"
       >
         <TabsContent value={view} className="flex min-h-0 flex-col">
           {view === "saved" && (
@@ -226,7 +232,7 @@ function SavedList({
     return (
       <EmptyState
         mark={<EngineMark engine={engine} size="sm" />}
-        className="mt-2 border-0 px-3 py-8"
+        className="mt-2 px-3 py-8"
         title="Nothing saved yet"
         description={
           canWrite
@@ -272,8 +278,8 @@ function SavedList({
               key={query.id}
               data-current={selected || undefined}
               className={cn(
-                "group flex min-h-11 items-center rounded-md transition-colors",
-                selected ? "bg-accent" : "hover:bg-row-hover",
+                "group flex min-h-11 items-center rounded-lg transition-colors",
+                selected ? rowChosen : "hover:bg-row-hover",
               )}
             >
               {renaming === query.id ? (
@@ -297,7 +303,7 @@ function SavedList({
                     data-saved={query.id}
                     aria-current={selected ? "true" : undefined}
                     onClick={() => onOpen(query)}
-                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset"
+                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset"
                   >
                     <span className="truncate text-xs font-medium">{query.name}</span>
                     <StatementLine sql={query.sql} className="text-hint text-muted-foreground" />
@@ -379,6 +385,7 @@ function RenameField({
       <Button
         type="submit"
         size="xs"
+        variant="outline"
         className="pointer-coarse:min-h-11"
         pending={busy}
         disabled={!typed}
@@ -425,7 +432,7 @@ function HistoryList({
     return (
       <EmptyState
         mark={<EngineMark engine={engine} size="sm" />}
-        className="mt-2 border-0 px-3 py-8"
+        className="mt-2 px-3 py-8"
         title="Nothing has been run"
         description="Every statement run from this editor is listed here, with how long it took and how it ended."
       />
@@ -456,7 +463,7 @@ function HistoryList({
               aria-label={`Open in a tab: ${entry.sql.slice(0, 80)}`}
               title={entry.error ? `${entry.sql}\n\n${entry.error}` : entry.sql}
               onClick={() => onOpen(entry.sql)}
-              className="flex min-h-11 w-full min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+              className="flex min-h-11 w-full min-w-0 flex-col justify-center gap-0.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
             >
               <StatementLine sql={entry.sql} />
               <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
@@ -562,7 +569,7 @@ function SchemaTree({
             onPick={onPick}
           />
         ) : (
-          <RailTitle className="font-mono text-xs font-normal text-muted-foreground">
+          <RailTitle className="font-id text-xs font-normal text-muted-foreground">
             {shown || engine.nouns.objects}
           </RailTitle>
         )}
@@ -596,7 +603,7 @@ function SchemaTree({
             <RailNoMatch onClear={() => setFind("")} />
           ) : (
             <EmptyState
-              className="mt-2 border-0 px-3 py-8"
+              className="mt-2 px-3 py-8"
               icon={Table}
               title={`No ${engine.nouns.objects} in ${shown || `this ${engine.nouns.container}`}`}
               description={`Nothing here holds rows yet. A statement that makes a ${engine.nouns.object} will list it once the list is read again.`}
@@ -681,7 +688,7 @@ function TableNode({
     <li>
       <div
         className={cn(
-          "group flex items-center rounded-md transition-colors hover:bg-row-hover",
+          "group flex items-center rounded-lg transition-colors hover:bg-row-hover",
           RAIL_ROW,
         )}
       >
@@ -699,10 +706,10 @@ function TableNode({
           aria-label={`Write ${table.name} at the cursor`}
           title={`${table.type || "table"} — press to write its name at the cursor`}
           onClick={() => onInsert(table.name)}
-          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 text-left focus-ring-inset"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg pr-1 text-left focus-ring-inset"
         >
           <KindGlyph kind={kind} />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs">{table.name}</span>
+          <span className="min-w-0 flex-1 truncate font-id text-xs">{table.name}</span>
           <span className="numeric shrink-0 text-hint text-muted-foreground">
             {table.columns.length}
           </span>
@@ -730,11 +737,11 @@ function TableNode({
                   type="button"
                   aria-label={`Write ${column} at the cursor`}
                   onClick={() => onInsert(column)}
-                  className="flex h-6 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover max-sm:h-8 pointer-coarse:min-h-11"
+                  className="flex h-6 w-full min-w-0 items-center gap-2 rounded-lg px-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover max-sm:h-8 pointer-coarse:min-h-11"
                 >
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate font-mono text-xs",
+                      "min-w-0 flex-1 truncate font-id text-xs",
                       hit ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
@@ -784,7 +791,7 @@ function SnippetList({
     return (
       <EmptyState
         mark={<EngineMark engine={engine} size="sm" />}
-        className="mt-2 border-0 px-3 py-8"
+        className="mt-2 px-3 py-8"
         title={`No snippets for ${engine.label}`}
         description="Nobody has written this engine's diagnostics down yet. The schema and the history are still here."
       />
@@ -807,11 +814,15 @@ function SnippetList({
                     <button
                       type="button"
                       aria-label={`Open in a tab: ${snippet.title}`}
+                      aria-describedby={`snippet-${snippet.id}`}
                       onClick={() => onOpen(snippet.sql, snippet.title)}
-                      className="flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
+                      className="flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
                     >
-                      <span className="truncate text-xs font-medium">{snippet.title}</span>
-                      <span className="line-clamp-2 text-hint leading-snug text-muted-foreground">
+                      <span className="text-xs font-medium wrap-anywhere">{snippet.title}</span>
+                      <span
+                        id={`snippet-${snippet.id}`}
+                        className="text-hint wrap-anywhere text-muted-foreground"
+                      >
                         {snippet.about}
                       </span>
                     </button>

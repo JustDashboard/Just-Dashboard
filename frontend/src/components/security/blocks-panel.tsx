@@ -110,7 +110,8 @@ export function BlocksPanel({
   const unread = data?.engines.filter((e) => !e.read && e.note === "not read") ?? []
   // The controls are drawn only for a list long enough to want them, and
   // stay once drawn while the list is filtered down.
-  const long = entries.length > 8
+  const filtered = Boolean(query || holder !== "all")
+  const showFilters = entries.length > 8 || filtered
 
   const act = async (key: string, run: () => Promise<unknown>, done: string, fail: string) => {
     setBusy(key)
@@ -156,7 +157,10 @@ export function BlocksPanel({
                 title: `Release ${entry.value}`,
                 confirmLabel: "Release",
                 description: (
-                  <p>The decision is deleted and the address may connect again at the next pull.</p>
+                  <p>
+                    CrowdSec decision #{source.ref} is deleted and the address may connect again at
+                    the next pull.
+                  </p>
                 ),
                 action: async (c) => {
                   try {
@@ -212,10 +216,10 @@ export function BlocksPanel({
   return (
     <Section
       title="Blocked now"
-      count={data ? data.distinct.toLocaleString() : undefined}
+      count={filtered ? `${shown.length} matching` : undefined}
       actions={
-        long ? (
-          <span className="flex min-w-0 items-center gap-2">
+        showFilters ? (
+          <span className="flex max-w-full min-w-0 flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
             <SearchInput
               dense
               clearable
@@ -224,7 +228,7 @@ export function BlocksPanel({
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Address or jail"
               aria-label="Search the blocked addresses"
-              containerClassName="w-44 max-sm:w-32"
+              containerClassName="w-44 max-w-full max-md:w-full"
             />
             <Segments
               label="Held by"
@@ -232,10 +236,12 @@ export function BlocksPanel({
               options={HOLDERS.filter(
                 (option) =>
                   option.value === "all" ||
+                  option.value === holder ||
                   data?.engines.some((e) => e.engine === option.value && e.count > 0),
               )}
               onChange={setHolder}
-              className="max-md:hidden"
+              fill="auto"
+              className="min-w-0 md:w-auto"
             />
           </span>
         ) : undefined
@@ -392,7 +398,7 @@ function BlockSources({ entry }: { entry: BlockedEntry }) {
       </ul>
       {entry.coveredBy?.length ? (
         <p className="mt-2">
-          Also inside <span className="font-mono">{entry.coveredBy.join(", ")}</span>
+          Also inside <span className="font-id">{entry.coveredBy.join(", ")}</span>
         </p>
       ) : null}
     </>
@@ -407,7 +413,7 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
     <TableRow className={HOLD_ROW} data-slot="blocked-row" data-value={entry.value}>
       {/* The reader's own mark leads the second line on a phone. From
           `@3xl` it stands beside the address where they fit together. */}
-      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[28%] @5xl/blocks:w-[22%]">
+      <TableCell className="w-[60%] max-w-0 py-2.5 pl-5 @3xl/blocks:w-[19%]">
         <span className="flex min-h-[1lh] min-w-0 flex-wrap items-center gap-x-2">
           <AddressLine value={entry.value} />
           {mine && (
@@ -421,17 +427,24 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           {until.text === "—" ? why : `${until.text} · ${why}`}
         </span>
       </TableCell>
-      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[20%] @5xl/blocks:w-[22%]">
+      <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[27%]">
         <Explain
           face="term"
           label={`Block sources for ${entry.value}`}
           className="block w-full text-left decoration-muted-foreground"
           entry={{
-            title: <span className="font-mono">{entry.value}</span>,
+            title: <span className="font-id">{entry.value}</span>,
             body: <BlockSources entry={entry} />,
           }}
         >
-          <span className="block truncate">{holders}</span>
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="block min-w-0 truncate">{holders}</span>
+            {entry.sources.length > 1 && (
+              <span className={cn("numeric shrink-0 text-hint text-warning", WIDE_ONLY)}>
+                {entry.sources.length} sources
+              </span>
+            )}
+          </span>
           <span
             className={cn(
               "block truncate text-hint",
@@ -444,12 +457,12 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
           <span className="sr-only"> holding {entry.value}</span>
         </Explain>
       </TableCell>
-      {/* Why is the widest column: a scenario's name is the longest thing a
-          row says, and the address and holders are short. */}
+      {/* Why is the widest column: a scenario's name is the longest thing a row
+          says. Held by comes next, for two holders and their count. */}
       <TableCell
-        className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-full", OWN_COLUMN)}
+        className={cn("max-w-0 py-2.5 text-muted-foreground @3xl/blocks:w-[34%]", OWN_COLUMN)}
       >
-        <span className="block truncate font-mono text-hint" title={why}>
+        <span className="block truncate font-id text-hint" title={why}>
           {why}
         </span>
       </TableCell>

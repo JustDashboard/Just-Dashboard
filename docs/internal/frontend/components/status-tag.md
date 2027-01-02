@@ -1,11 +1,13 @@
 # Status, tone and tags
 
-A live state is a dot and a word (`Status`). A fixed property is a caps word (`Tag`). Both take
-their colours from one module, `components/tone.ts`.
+A live state is a dot and a word (`Status`). A fixed property is a small word on a quiet fill (`Tag`).
+Both take their colours from one module, `components/tone.ts`.
 
 **Members:**
 
 - `Status`, `StatusDot` and `StatusWords` in `components/status-dot.tsx`.
+- `PendingStatus` in `components/pending-status.tsx`.
+- `VerdictButton` in `components/verdict-button.tsx`.
 - `Tag` in `components/tag.tsx`.
 - `Tone`, `DotTone`, `OutcomeTone`, `Verdict`, `toneFor`, and the fill and ink maps, in
   `components/tone.ts`.
@@ -17,15 +19,37 @@ their colours from one module, `components/tone.ts`.
 | The thing to say | Use | Not |
 | --- | --- | --- |
 | The state of something now: running, stopped, failed, syncing | `Status` | a `Tag`, a pill, a coloured word on its own |
-| A property that does not change while you look: `ed25519`, `read-only`, `self-signed` | `Tag` | a `Status`, a bordered chip |
-| A literal string from the host: a cipher, a port map, a hash | `Tag mono` | caps, which would corrupt it |
+| A property that does not change while you look: `ed25519`, `read-only`, `self-signed` | `Tag` | a `Status`, a coloured pill |
+| A literal string from the host: a cipher, a port map, a hash | `Tag mono` | a plain `Tag`, which does not say that a machine wrote it |
 | How the last few attempts ended | `OutcomeStrip` | a row of dots |
 | What a thing is plus its state, on a list or a header | `StateMark` | a tile with a dot typed by hand |
 | A count | `.numeric` text beside its label | any of these |
 | More than three words | prose, in the row's second line or a `Notice` | a long `Tag` |
 
-**There is no badge and no pill in this product.** `design-system.spec.ts` fails a page that renders
-a filled pill.
+**There is no coloured pill beside a name.** A capsule is something you press. `design-system.spec.ts`
+fails a page that draws a small coloured capsule that is not a control (`colouredPills` in
+`tests/browser/coloured-pills.ts`).
+
+## A verdict that opens rows
+
+Wrap the identity line's status in `VerdictButton` when pressing that reading opens the
+items it counts. Use `Status` alone for a warning without an action and `FilterChip` for
+toolbar filters. The caller decides which rows match, when the reading is available
+and how to clear it.
+
+```tsx
+<VerdictButton pressed={state === "failed"} onPress={toggleFailed}>
+  <Status tone="danger" label="2 services failed" />
+</VerdictButton>
+```
+
+`pressed` sets `aria-pressed`, the selected fill and an underline. Omit it when the
+command goes one way, as the Docker overview does. The status supplies the accessible
+name. An optional `label` starts with the visible words. Keep any extra context for a
+short phone label alongside that label. Use `title` for a supplementary hint.
+The button has one focus ring and a 44px touch target without enlarging the line.
+Enter and Space call `onPress`. See `verdict-button.test.js`, `docker-inventory.spec.ts`,
+`docker-overview.spec.ts` and `proxy-ui.spec.ts`.
 
 ## The tone vocabularies
 
@@ -74,6 +98,9 @@ There is no border and no ground.
 **Props.**
 
 - `state`: a state word, read by `toneFor`.
+- The word is drawn with a capital first, whatever spelling Docker or systemd gave it. The text itself
+  does not change, so a spec asks for `running`. A label that is a name or a value stands in
+  `<span className="font-id">` and keeps its own spelling.
 - `verdict`: an assessment's verdict, read by `VERDICT_TONE`.
 - `tone`: the `DotTone` directly, for a caller that already holds one. Of the three, `tone` wins,
   then `verdict`, then `state`.
@@ -91,6 +118,24 @@ There is no border and no ground.
 <Status state={unit.activeState} />
 <Status verdict={posture.status} label={POSTURE_WORD[posture.status]} />
 <Status tone={tone} label={words} live={streaming} announce="Container state" />
+```
+
+## PendingStatus
+
+Use `PendingStatus` while an operator action temporarily takes the place of a process or Docker
+state. Pass `verb` as the present participle without punctuation. The component adds an ellipsis
+and sets a notice dot beside `TextShimmer`. Both rows and phone headers keep the words visible.
+The default `size="sm"` suits rows. Use `size="body"` where the header has body-sized text.
+
+Keep the settled reading in `Status`. A transition reported by a service, such as a timer running
+now, still belongs to that reading. The pending label is ordinary text with a decorative dot.
+It does not claim a live connection or add another announcement. Reduced motion keeps the
+words still. `pending-status.test.js` checks the label and both sizes.
+
+The process header in `components/procs/process-page.tsx` uses the larger size.
+
+```tsx
+<PendingStatus verb="Restarting" size="body" />
 ```
 
 ## StatusDot
@@ -147,17 +192,19 @@ reads green, grey and red before a name is read. It has one size ladder:
 
 ## Tag
 
-**Anatomy.** The `.caps` class from `globals.css`: 11px, weight 500, tracked
-0.06em, uppercase, in `--faint`. A `tone` takes the full-strength signal ink instead. There is no
-border, no ground and no padding.
+**Anatomy.** One word, 12px at weight 500, written as a sentence is, in `--faint`. It stands on the
+opaque sunken ground with an 8px corner and no edge. The fill holds the word's contrast whatever the
+row under it does. A `tone` colours the word and leaves the fill alone, because coloured fills down a
+column would be louder than the rows they annotate. A tag is no taller than its own line, so it never
+makes a row grow.
 
 **Props.**
 
 - `tone`: one of the four `Tone`s. `default` is `--faint`. The other three are the signal inks.
 - `hue`: a colour that is not a signal, as a CSS variable: a change's (`var(--git-modified)`) or a
   label's (`var(--tag-blue)`). It wins over `tone`. Pass it instead of a `style` object.
-- `mono`: for a literal string from the host. It drops the caps and draws a quiet sunken ground, so a
-  run of them is still a list.
+- `mono`: for a literal string from the host: a cipher suite, a port map, a hash, a dependency's name. It
+  takes `font-id` ([type](../foundations/type.md)).
 - `icon`: a 10px icon before the word.
 - `asChild`: for the few tags that are also links, such as a published port.
 
@@ -168,7 +215,7 @@ border, no ground and no padding.
 <Tag mono>TLS_AES_128_GCM_SHA256</Tag>
 ```
 
-A caps label outside a tag uses the same `.caps` class, not a hand-typed copy of it.
+A small label outside a tag uses the `eyebrow` class. Neither is ever set in capitals.
 
 ## OutcomeStrip
 
@@ -184,9 +231,9 @@ to `OutcomeStrip` directly.
 
 ## The phone
 
-None of these change on a phone. Tag's text is 11px, on a phone as on a desk. A row's state
-word that has no room at its end moves to the head of the second line (`PhoneState` on the
-diagnostic pages).
+None of these change on a phone. Tag's text is 12px, on a phone as on a desk. A row's state
+word that has no room at its end leads the compact facts. In Network, `DiagnosticFacts` pairs the
+outcome with the test or port, then gives the capture interface or saved target a separate line.
 
 ## Accessibility
 
@@ -203,7 +250,8 @@ diagnostic pages).
 
 - `src/components/status-dot.test.js` holds the `toneFor` mapping, the fills, the corner, the
   label, `announce`, `StateMark`'s ladder, Tag's face and hue, and `LanguageMark`.
-- `tests/browser/design-system.spec.ts` fails a page that renders a filled pill.
+- `tests/browser/design-system.spec.ts` fails a page that draws a coloured pill, and proves on a badge
+  of its own that the check can see one.
 - From WP-39, lint refuses a hand-typed status dot (`rounded-full size-1.5 bg-*`).
 
 ## Related

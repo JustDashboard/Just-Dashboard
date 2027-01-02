@@ -19,7 +19,12 @@ import {
   renderedUpstream,
   splitUpstream,
 } from "@/components/proxy/site-routes"
-import { Field, SiteListField, type Picker, OnOffField } from "@/components/proxy/site-form/fields"
+import {
+  SiteField,
+  SiteListField,
+  type Picker,
+  OnOffField,
+} from "@/components/proxy/site-form/fields"
 
 /**
  * Extra paths, each sent somewhere other than the site's default.
@@ -63,7 +68,14 @@ export function LocationsField({
       <Button
         size="sm"
         variant="outline"
-        onClick={() => onChange([...locations, { path: "", upstream: "", webSockets: false }])}
+        onClick={() => {
+          onChange([...locations, { path: "", upstream: "", webSockets: false }])
+          requestAnimationFrame(() => {
+            const field = document.getElementById(`site-loc-${locations.length}-path`)
+            field?.focus({ preventScroll: true })
+            field?.scrollIntoView({ block: "center" })
+          })
+        }}
       >
         <Plus className="size-3.5" />
         Add a path
@@ -117,13 +129,13 @@ function LocationCard({
         : { stripPrefix: false, spa: false, ...(loc.root ? { rootMode: "root" as const } : {}) }),
     })
   return (
-    <Group className="space-y-2">
-      <div className="flex items-center gap-2">
+    <Group className="@container/path space-y-2">
+      <div className="grid grid-cols-main-end items-center gap-2 @md/path:grid-cols-[auto_minmax(0,1fr)_auto]">
         <Select
           value={match || "prefix"}
           onValueChange={(v) => setMatch(v === "prefix" ? "" : (v as LocationMatch))}
           aria-label="Match"
-          className="w-44 shrink-0"
+          className="w-44 shrink-0 @max-md/path:col-span-full @max-md/path:w-full"
         >
           {MATCHES.map((m) => (
             <SelectItem key={m || "prefix"} value={m || "prefix"}>
@@ -132,11 +144,12 @@ function LocationCard({
           ))}
         </Select>
         <Input
+          id={`${id}-path`}
           value={loc.path}
           onChange={(e) => update({ path: e.target.value })}
           placeholder={regex ? "\\.(png|jpg)$" : "/api"}
           aria-label="Path"
-          className="font-mono text-xs"
+          className={cn("text-xs", regex ? "font-mono" : "font-id")}
         />
         <IconAction
           label={`Remove ${loc.path || "location"}`}
@@ -178,13 +191,13 @@ function LocationCard({
           }
           placeholder="/var/www/assets"
           aria-label="Folder"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       )}
       {folder && loc.rootMode === "root" && (
         <FormNote>
           Files come from{" "}
-          <code className="font-mono">
+          <code className="font-id">
             {loc.root?.replace(/\/$/, "")}
             {prefix ? loc.path : "<the request's path>"}
           </code>
@@ -211,7 +224,7 @@ function LocationCard({
           />
           Strip {loc.path || "the path"} before forwarding
           {loc.stripPrefix && loc.path && (
-            <span className="font-mono">
+            <span className="font-id">
               ({shown.replace(/\/$/, "")}/users arrives as {splitUpstream(renderedUpstream(loc))[1]}
               users)
             </span>
@@ -257,16 +270,20 @@ function LocationCard({
           {forwards && (
             <>
               <FieldRow>
-                <Field label="Upload limit" htmlFor={`${id}-body`} tip="Empty keeps the site's.">
+                <SiteField
+                  label="Upload limit"
+                  htmlFor={`${id}-body`}
+                  tip="Empty keeps the site's."
+                >
                   <Input
                     id={`${id}-body`}
                     value={loc.bodyLimit ?? ""}
                     onChange={(e) => update({ bodyLimit: e.target.value || undefined })}
                     placeholder="200m"
-                    className="font-mono text-xs"
+                    className="font-id text-xs"
                   />
-                </Field>
-                <Field
+                </SiteField>
+                <SiteField
                   label="Timeout"
                   htmlFor={`${id}-timeout`}
                   tip="Seconds; empty keeps the site's."
@@ -277,9 +294,9 @@ function LocationCard({
                     inputMode="numeric"
                     onChange={(e) => update({ timeout: Number(e.target.value) || undefined })}
                     placeholder="300"
-                    className="font-mono text-xs"
+                    className="font-id text-xs"
                   />
-                </Field>
+                </SiteField>
               </FieldRow>
               <FieldRow>
                 <OnOffField
@@ -314,7 +331,7 @@ function LocationCard({
             </OptionList>
           )}
           {!sso && (
-            <Field
+            <SiteField
               label="Password file"
               htmlFor={`${id}-auth`}
               tip="In place of the site's on this path. Empty keeps the site's."
@@ -325,9 +342,9 @@ function LocationCard({
                 onChange={(e) => update({ basicAuthFile: e.target.value || undefined })}
                 placeholder="/etc/nginx/jd-auth/api"
                 list="site-auth-files"
-                className="font-mono text-hint"
+                className="font-id text-hint"
               />
-            </Field>
+            </SiteField>
           )}
           <SiteListField
             id={`${id}-allow`}
@@ -385,14 +402,14 @@ export function RequestLimitFields({
   return (
     <div className="space-y-2">
       <FieldRow>
-        <Field label="Requests" htmlFor={`${id}-rate`} tip="Per client, at a steady pace.">
+        <SiteField label="Requests" htmlFor={`${id}-rate`} tip="Per client, at a steady pace.">
           <div className="flex gap-2">
             <Input
               id={`${id}-rate`}
               value={count}
               inputMode="numeric"
               onChange={(e) => patch({ rate: `${e.target.value.trim()}r/${unit}` })}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
             <Select
               value={unit}
@@ -404,8 +421,8 @@ export function RequestLimitFields({
               <SelectItem value="m">per minute</SelectItem>
             </Select>
           </div>
-        </Field>
-        <Field
+        </SiteField>
+        <SiteField
           label="Burst"
           htmlFor={`${id}-burst`}
           tip="Requests past the rate that wait their turn instead of getting a 429."
@@ -415,11 +432,11 @@ export function RequestLimitFields({
             value={String(value.burst ?? 0)}
             inputMode="numeric"
             onChange={(e) => patch({ burst: Number(e.target.value) || 0 })}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
-        </Field>
+        </SiteField>
       </FieldRow>
-      <Field label="Counted" htmlFor={`${id}-key`}>
+      <SiteField label="Counted" htmlFor={`${id}-key`}>
         <Select
           value={value.key ?? "ip"}
           onValueChange={(k) => patch({ key: k === "ip_path" ? "ip_path" : undefined })}
@@ -429,7 +446,7 @@ export function RequestLimitFields({
           <SelectItem value="ip">Per address</SelectItem>
           <SelectItem value="ip_path">Per address and path</SelectItem>
         </Select>
-      </Field>
+      </SiteField>
       <label className="flex items-center gap-2 text-hint text-muted-foreground">
         <Checkbox
           checked={value.noDelay ?? false}

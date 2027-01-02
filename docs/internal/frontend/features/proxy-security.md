@@ -25,7 +25,11 @@ one. A certificate Caddy
 holds has Delete behind its menu once no route serves it (`DELETE /certificates/caddy`), and the verb
 held with "Served by <project>" as its reason while one does. Under the list, "Delete unused"
 (`certificate-cleanup.tsx`) is a checklist of every unused certbot, imported and Caddy certificate
-with its source, only Caddy's ticked; "N leftover certificate copies · Remove"
+with its source and only Caddy's ticked. It opens on **Cancel**. Review freezes the exact
+selection for a second confirmation, with names, sources, paths and available fingerprints.
+A changed selection or identity invalidates confirmation. On a partial failure only the failed
+identities still listed as unused can be retried. Certbot accepts its lineages as one job.
+"N leftover certificate copies · Remove"
 (`caddy-evidence.tsx`) clears the copies deployments left.
 Where the Docker Caddy ingress runs and certbot is not installed (`caddyOnly` in the work context,
 from `/proxy/status`'s `ingressContainer` and certbot's `certbot_unavailable`), the header says
@@ -34,18 +38,27 @@ only while one waits, Renewal puts Install certbot second, for an nginx site or 
 empty list's next step is "Add a domain to a project" (`/deploy`). Wherever the ingress runs,
 certbot or not, Renewal opens on Caddy's certificates (`CaddyRenewals`) without waiting for
 certbot's read. It uses the same row with an estimated renewal date or **no renewal** for an unused
-certificate.
+certificate. For certbot, Renewal combines a missing schedule with the latest failed outcome
+and distinguishes the system scheduler from an individual retry or **Renew all**. **Renewal
+diagnostics** keeps the current log source next to its views. In a short or narrow History
+pane, **Timeline** opens the chart from the toolbar so the matches remain readable.
+The certificate page's **Files**
+view groups public artifacts. **Export key…** is in the certificate menu for administrators
+after a successful detail read confirms a matching key. It still requires an explicit export.
 
 Alerts (`/proxy/alerts`, administrators) leads with **Firing**, the affected subjects, reasons and
 **Mute**. Under **Rules**, **Rule coverage** opens the five areas the rules watch
 (`AlertsWatched`). **Add rule** offers the ten kinds in the sheet that also edits a rule. Each
-channel has a test (the parts that do not know the proxy's kinds are the alerts kit,
-`components/alerts/kit.tsx`, `kinds.ts` and `alert-parts.tsx`, shared with `/metrics/alerts`); the overview's line says what
+channel has a test. The page shares its [alerts kit](../components/alerts.md) with
+`/metrics/alerts` and supplies the proxy's available kinds and rules. The overview's line says what
 fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts and
 the list of sockets. Each row names the networks that reach the program. Under 20rem, the owner
 and interface can wrap and the full listening address has its own line. Each port has its own page
 (`/proxy/ports/[port]`, keyed `tcp-443` or `udp-53-127.0.0.53` where two rows share a port) with its
 reach (where it answers, its interface, the firewall and the proxy), owner, clients and history.
+The phone header keeps the full listening addresses and the account that owns the socket
+together at large text sizes. Docker forwarding has no socket account. Resuming the list
+releases the held rows and refreshes immediately, even if both readings have the same timestamp.
 On phones an image command such as **Open container** uses its logo and keeps its accessible name.
 The port number and protocol stay together. Below 16rem of header width the *This dashboard*
 label and interface can wrap, with the listening
@@ -87,7 +100,9 @@ Streams (`/proxy/streams`, 0.8.7) opens on its identity line — the forwards as
 ports are, the stream module's state, how many forward and how many are open to anyone, the hour's
 sessions, the verdict (a press narrows the list to what it counts) and New stream — then the module and
 include steps where they are still to do (`stream-setup.tsx`), and the forwards as rows,
-each a way to its own page. Below `lg` the access scope precedes the route, including **Open to
+each a way to its own page. A warning names the streams with a confirmed port conflict
+that blocks every reload. **Not live** still includes other reasons a stream is inactive.
+In rows narrower than 48rem the access scope precedes the route, including **Open to
 anyone**, **Open with exceptions** or **Restricted**. In narrow rows the scope can wrap in
 full even when the route is shortened. A file error takes the place of the route.
 Without nginx it is the overview's install screen (`engine-setup.tsx`),
@@ -105,17 +120,52 @@ name. Below 16rem, who can connect, including an allowed network or a public acc
 own line under the state. In both New stream and
 Settings, a narrow access list gives each address or
 CIDR its own line below the rule's Allow or Deny choice and ordering controls. The rule order
-matters because nginx uses the first match. Checked by `tests/browser/proxy-streams.spec.ts`.
+matters because nginx uses the first match. New stream focuses **Service preset**. Changing
+transport preserves the draft. A protocol that cannot use the selected TLS, incoming PROXY
+header or name routing blocks submission until the conflict is resolved. Review keeps the
+transport, listening port, access scope and destination together.
+
+**Test** keeps the live status on each row. A list with 42rem of room shows the last
+result in its traffic column. In a narrower list, Test opens a report immediately
+and **View test result** reopens that reading without another request. Closing a
+pending report leaves it closed when the reply arrives. The stream page and both
+list widths use the same target readings. Checked by `tests/browser/proxy-streams.spec.ts`.
 
 Configuration (`/proxy/config`) opens on nginx's directory, with counts for broken links and
-backups read by nginx. **Files** puts the main file first. **Filter by folder** works alongside
+backups read by nginx. The identity counts unique files read separately from directory entries
+and aliases. On phones, broken links, loaded backups and the read status stay below the test
+result, even with enlarged type. **Files** puts the main file first. **Filter by folder** works alongside
 search and shows include sources, file counts, read status and protected folders
 (`config-reach.tsx`, `config-files.tsx`). Password files and links to missing targets or outside
 the directory stay closed. Administrators also have **Test config** and the views **What nginx
 loads**, **Settings** (including Unknown hosts, one save bar and a reload switch), **Lint** and
-**History** under `?tab=`. A file's revisions and
-restore are the config editor's History view (`?view=history`, the old `?history=` link lands
-there).
+**History** under `?tab=`. When **Redirect** has no destination, the Unknown hosts preview
+and save bar both name the missing address. Saving is disabled until it is provided.
+A file's revisions and restore are in the config editor's History view (`?view=history`, the
+old `?history=` link lands there). Review names the file, validation status and reload effect.
+`ConfigReview` focuses the review and listens for Ctrl+S or ⌘S on the active sheet, including
+its footer. The shortcut runs **Save only** or **Save and reload** as reviewed and ignores
+key repeats. History, Search and other dialogs keep their own keys. Returning to editing
+restores the editor and caret. Revision comparison names both endpoints above a locally
+scrollable diff. `ConfigDiff` signals when longer lines extend past its viewport.
+
+Configuration → Settings uses `SaveBarProvider guard="view"` (`settings-panel.tsx`).
+Changing the view replaces `?tab=` through [`holdNavigation`](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+so the same question protects unsaved settings on a view change as on leaving the page.
+Keeping the edits leaves the address and the form in place. The save shortcut cannot
+submit the form while the question is open. The proxy layout also checks `holdNavigation`
+before the shortcuts `g s`, `g c` and `g p` open Sites, Certificates and Ports.
+
+While Settings is mounted, saving a raw file, restoring a revision or choosing **Read again**
+in the header or form refreshes the directives in place. Unknown hosts stays mounted.
+A successful read releases the hold on Save even if the directives are unchanged. Enter in
+a field still submits the bar's Save. A failed read keeps Save disabled and shows the error
+beside the last report. `settings-drafts.ts` drops reverted edits and those the server has
+already applied. Other drafts keep their text and get fresh previews. A changed value or
+source file for an edited directive holds Save for **Keep my draft** or **Use current value**.
+Moving a line within the same file only updates its location. A missing directive stays
+guarded until it returns or the reader discards the edits. Covered by `settings-drafts.test.js`
+and `proxy-config.spec.ts`. `proxy-engine-overview.spec.ts` checks the review shortcut.
 
 Tunnel (`/proxy/tunnel`) shows the full local target when known and explains that Cloudflare
 terminates HTTPS and forwards requests over an outbound tunnel. No inbound port opens.
@@ -128,8 +178,8 @@ card's state in place. When the TLS column does not fit, the card keeps **Plain 
 certificate warning beside the health reading. The count of routes down or partly down links to
 `/proxy/sites?chip=down`. The list applies **Upstream down**, clears any earlier search and
 removes that parameter from the address, so the reader can change the filter. The header keeps
-the site total while the toolbar shows the matching count. From `xl` the first filters and the
-selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
+the site total while the toolbar shows the matching count. From `xl` with 56rem available in
+the toolbar, the first filters and the selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
 clears search and filters and restores urgency order.
 
 The proxy overview, Sites, Traffic and a site's page share the destination lookup
@@ -144,11 +194,15 @@ heading shows the most common identified products on enabled routes. It omits ge
 marks and uses the engines when no specific product is known.
 
 Sites (`/proxy/sites`, 0.8.7) lists every site as a card (`SiteRow` in `vhosts-panel.tsx`).
+On phones **Filters** opens a full screen for the site filters and any sort choices that
+did not fit beside the search field. Back keeps the current results.
 The destination mark sits beside its title over who writes it and where its requests go,
 then its hour in words (`HourWords`, requests an hour and the 5xx share, read wherever
 nginx or the ingress container is, since `/proxy/traffic` covers both), ports, TLS, certificate and
 state in aligned columns, every verb in its menu. Keep the destination ahead of a long filename.
-On a phone the hostname and state share a line, with the hour and any urgent renewal below.
+The available row width determines how many secondary columns fit. On a phone the hostname
+and state share a line. The hour and the same **Plain HTTP** or urgent expiry as Overview
+precede the local target.
 Reserve the space for both readings before showing the route. On the narrowest screens let the state
 drop under the name, and wrap enlarged text without hiding the action. From `sm`, a site
 that supports bulk actions has a checkbox beside its menu. `PlainActions` gives each a separate
@@ -161,23 +215,62 @@ and Deleted & backups (`site-backups.tsx`) are titled sections of one-line rows;
 logins and an access list's addresses, sites and include line are in the sheet its row opens. A
 site's page (`/proxy/sites/<name>`, `site-page.tsx`) keeps its views in the address (`site-tabs.ts`, unit-tested): Overview, Logs
 (`?tab=logs`) and, for an administrator and a file the form saves back, Settings (`?tab=settings`).
-On Overview, `site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
+On Overview the enabled state belongs to the proxy. `upstreamProblem` in `site-overview.ts`
+reports a confirmed failed connection separately from a missing local listener or a dynamic
+address, which leave reachability unknown. Errors and log files remain accessible when
+the site's own access log is off. On a Caddy route, the **Errors** tab and **All** chip include
+certificate failures found by domain even when the host search finds no failures.
+`site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
 features beyond the first two (six from `xl`). Below 16rem each step in the request path
 puts its reading under its label. Domains, file paths and upstream addresses can wrap to keep
 the final port or file name visible.
+The site form uses `SiteField` over the shared `Field`. Setup keeps the explanation below
+the control, while Settings puts it beside the label as help. Validation stays with the field.
+For several servers, the retry conditions share one group name. The labels for **Backup**,
+**Down** and each retry condition reserve the full checkbox target on every line, including
+when the options wrap below the help button.
+
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
-parts that hold unsaved changes (`site-sections.ts`, unit-tested) and one floating bar holding the
-form's saves (`site-settings.tsx`). On phones the page and settings column
+parts that hold unsaved changes (`site-sections.ts`, unit-tested). Under 42rem the section picker
+shows the current section and the adjacent **File** link counts checks and warnings. **The file**
+shows the site's known path until the preview returns the path a save writes, so a late preview
+does not move the tabs below it. The selected document survives a section change.
+Following **Edit field** from Checks adds a history entry so Back can return to that review. One save bar holds both commands (`site-settings.tsx`).
+It moves into the form below 22rem of visible width or 30rem of visible height, including when
+the keyboard opens. Where it floats, the page and settings column
 [share the space](../components/forms.md) above the bar. The phone test checks that the last
 field scrolls clear of the bar and Discard restores the usual page and column padding.
-Leaving with unsaved changes through a link or dashboard Search
-asks first. `?site=<name>` lands on
+The HTTPS part and the new-site flow use the same [HSTS fields](../components/forms.md#hsts)
+as deployment routes. Only a site with TLS sends an HSTS policy. The form translates
+*Include subdomains* to the site’s own-name exception (`hstsOwnNameOnly`).
+The site form and deployment routes share the header editor. Below 16rem the name and value
+each get a full line, with Add below them. Saved pairs wrap beside their remove button.
+Links, dashboard Search and the header's TLS report and log file commands ask before
+leaving unsaved site or response edits. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
 another file, and lands on the site's page where there is no file. On Settings the identity line does not offer Edit, as its command or in its menu: the
 form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `proxy-site-builder.spec.ts`,
 `proxy-sites-list.spec.ts` and `proxy-sites-tools.spec.ts`.
+
+`PageEditor` in `page-editor.tsx` keeps hosted responses separate from the site form's save.
+A map owned by the active site settings or deployment project holds each dirty response
+by its full API path in memory. Cancel, Escape and Close preserve that draft. Reopening reads
+the current response and flags changes since editing began. A confirmed **Reset draft** or a
+successful save clears just that response. Moving between sections of the same site's
+Settings keeps its drafts until the form unmounts.
+
+On a proxy site, leaving Settings through a view, link, Search or supported history
+traversal asks before releasing the drafts, even when the site file is clean. A link
+inside the form to issue a certificate keeps the site fields and asks only about response
+edits. The browser may warn before a reload. The [deployment project](deploy.md) keeps
+separate drafts across environment switches. Save each response before leaving the project.
+
+HTML uses a sandboxed preview beside the editor where both fit and below it otherwise.
+Each revision opens in a fresh sandbox with no grants. Updating a live frame would add a
+history entry per edit, leaving Back to traverse old previews after the editor closes.
+**Wrap lines** for `security.txt` and `robots.txt` changes only their display.
 
 The site form, stream and certificate controls use `Segments` for single choices. Choosing the
 active option again leaves its settings intact, including the trusted proxy addresses and header.
@@ -186,7 +279,9 @@ several selections, so those stay multi-select. The history view names its group
 
 **New site** and **Duplicate** open `/proxy/new` (`?copy=<name>` for a copy), outside the
 site namespace so a file called `new` keeps its own address. The three questions use the flow
-register (§17) and the same fields as Settings. Kind offers presets. Routing groups domains,
+register (§17) and the same fields as Settings. Kind is a radio choice. Optional starters
+matching that type come first and explain when a choice replaces it. On narrow forms Review
+names the domain, target, transport and effect above the save commands. Routing groups domains,
 the target and HTTPS, with the remaining rules in a disclosure. Review opens on Checks with
 the rendered file and warnings a tab away. Save only writes the file. Save and reload also
 asks nginx to load all pending changes. Getting a certificate can itself save and reload,
@@ -209,7 +304,10 @@ file fails, the retry reads it again. The HTTPS write requires matching content 
 of the saved file.
 In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for that draft's
 file and checks. Changing the draft, a blocking check or a failed read cancels the pending
-shortcut. Creation accepts the shortcut only on Review once the form is ready.
+shortcut. `useShortcuts` respects handled events and other keyboard owners. A dialog, menu
+or listbox taking focus cancels a queued save, and the form checks ownership again before
+writing. This includes the header's Raw config editor and **Reset draft** over a hosted
+response. Creation accepts the shortcut only on Review once the form is ready.
 
 Certificates, Configuration and the detail pages for a site, stream, certificate or port use
 [page views](../components/tabs-chips-segments.md#page-views). The identity spans the page above
@@ -256,14 +354,20 @@ is a destructive verb, so it stays behind `⋯` on the identity line and the but
 The list's switch, rename, delete and route removal live in `useSiteChanges` (`site-changes.tsx`),
 which the list and the site's page both call; the list passes its per-row busy word and reload
 tracking, and the page goes back to the list after a delete or a removal and to the new address
-after a rename. The page's menu offers Enable or Disable, Rename and Delete for the same sites the
+after a rename. **Rename and reload** calls the site's leave guard before submitting the
+rename. **Keep editing** leaves the typed name and the site's drafts intact. The page's
+menu offers Enable or Disable, Rename and Delete for the same sites the
 list does. `?site=<name>` for a route with no file on the host is replaced by the route's page.
 
 Every page of the section opens on an identity line laid out as a project's header (0.8.7): the
 name with its state beside it, the facts under them, one command at the end and the rest behind
 `⋯`. The overview's command is Reload (Start while the engine is stopped), and Test config, Alerts,
 Refresh, Service details, Restart and Stop are in its menu (`useEngineCommands` and `EngineMenu` in
-`engine.tsx`). `VerbMenu` shows the age of the data beside Refresh. When a source times out,
+`engine.tsx`). On a phone the service commands and links open as a full screen with Back.
+When Refresh is the only action it stays beside its button.
+`VerbMenu` shows the age of the data beside Refresh using `Ago` with two
+units after reads settle. Alerts in the menu carries the firing count even if the header
+runs out of space. When a source times out,
 the menu names it there even if the phone header has room for only the first alert. Alerts, Service details and
 the Docker ingress's Container logs are links that also open in another tab. Alerts' command
 is Add rule, Streams' New stream, Ports' Find a free port, Certificates'
@@ -288,12 +392,32 @@ It draws no picture, chart or band. Checked by
 `site-card.ts`, `certificate-digest.ts`, `overview-logs-model.ts` and `site-backend.ts`
 (unit-tested).
 
+`useNginxOutput` in `nginx-output.tsx` moves focus from a notification to a stable owner
+before opening the shared, copyable output. Dismissing the notification cannot pull focus
+out of the dialog. A refusal displayed in an existing editor or control dialog gets its own
+focusable result. The raw editor opens with focus in the panel body so that the path's
+copy tooltip stays closed. Escape from an unchanged file returns to the diagnostic that
+opened it. Validation and reload remain separate commands.
+
+TLS live and deep reports share `ScanProgress` with distinct explanations. Each operation
+owns its start, cancellation and retry. A retry mounts a fresh elapsed clock. The fleet
+moves lifetime and grade below the full endpoint on compact rows. A remedy returns focus to
+its originating finding, including after a handoff to the raw config editor.
+A TLS report link such as `/proxy/tls?domain=app.example.com#finding-hsts` opens the
+finding's evidence once the report arrives. Normalising the address keeps the fragment.
+Following a link within the same report opens the evidence without running another scan.
+On Back and Forward the dashboard waits for `popstate` so the browser's focus reset
+finishes before the evidence opens. `proxy-tls.spec.ts` checks focus on **Copy link**
+and the return to the finding on a phone and at a desk, including Forward and reload.
+
 Traffic (`/proxy/traffic`, every account) is the last hour across every site from
 `GET /proxy/traffic`: requests a minute, the failing share, the slowest site's response time in
 words and bytes sent, the hour by the minute, the sites busiest first (each opening its site page,
 where its requests are read), nginx's own counters at its foot (`nginx-counters.tsx`), and the
 error logs grouped from `GET /proxy/errors` over a window, for every site (`scope=all`, every log
-nginx writes) or one (`?tab=errors&site=`). The old one-site address `?site=<name>` redirects to
+nginx writes) or one (`?tab=errors&site=`). Choosing a tab brings its ranking or filters into
+view without scrolling on the initial load or a refresh. Site names and error hints can wrap
+and each coloured share is named. The old one-site address `?site=<name>` redirects to
 `/proxy/sites/<name>`. Checked by `tests/browser/proxy-traffic.spec.ts`; the logic is
 `components/proxy/site-traffic.ts` (unit-tested)
 
@@ -361,7 +485,7 @@ The security section has four reading pages (§15–16): the overview, SSH, Intr
 The firewall, connections, interfaces and tools moved to the Network section in 0.7.1 and are
 described with it below; the overview's Firewall and Connections rows open them there. The overview
 (0.9.22, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
-(`ExposureIdentity`) keeps **Server security** as its name in every state. The grade beside it
+(`ExposureIdentity`) keeps **Dashboard access** as its name in every state. The grade beside it
 says how the dashboard is reached, in red when the allowlist admits every address. It labels the addresses *you* and *this host*, omitting the client's network mark
 and label only when both the grade and the client network say Tailscale. A failed read says
 "Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
@@ -372,7 +496,8 @@ them, and one button to the control that fixes it (a setting on SSH's page by `?
 Intrusion's engine view, the allowlist in Configuration). The first row sits under the heading
 without a second section gap. Short findings keep the remedy beside the label. Review actions
 share one quiet treatment.
-The order and severity dots say which to read first. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
+The order and severity dots say which to read first. When a late reading folds the list, its
+summary keeps the most serious access exception beside the count, with room held while waiting. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes. The overall verdict waits
 until each read has answered, failed or timed out. If no finding applies, the line says
 "Nothing needs attention". If a relevant read failed, it says "Not every layer could be read"
@@ -424,10 +549,10 @@ that route returning (see the decisions page).
   (`ssh-overview.tsx`), most important first: **Needs attention** (`NeedsAttention`; Change opens
   the directive in Settings, Add a key goes to the Users page; not drawn when nothing is wrong), the
   auth log's **Last 24 hours** as four counted filters (`day-counts.tsx`) or one explanation if
-  the log cannot be read. Each `FilterChip` keeps the name with its `ChipCount`. An em dash
-  means no reading yet and a measured zero stays neutral. The section fits two filters across
-  from 16rem and four from 42rem. Below 16rem they stack. A count can wrap below its label.
-  Choose a filter to open the matching Log lines. Choose the checked filter again to see every
+  the log cannot be read. They are one group of label and figure, with no edge round any. An em dash
+  means no reading yet and a measured zero stays neutral. The section fits two counts across
+  from 16rem and four from 42rem. Below 16rem they stack. A figure can wrap below its label.
+  Press a count to open the matching Log lines. Press the checked one again to see every
   line. The selection follows the Log's
   filter (`security.ssh.log.filter`), including changes made in the Log and reloads in that tab.
   For counts that select the same lines, prefer the one pressed while that filter still matches,
@@ -461,12 +586,15 @@ that route returning (see the decisions page).
   Sessions and Forwarding each show a count and only the directives the installed sshd
   understands. A row shows the directive's name, a risk word where the
   value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
-  axis, and under them its key in mono beside *sshd runs …* while a change is staged. On phones
+  axis, and under them its key in mono beside *sshd runs …* while a change is staged.
+  That line reserves room for the live value so staging a short edit keeps the next
+  directive in place. On phones
   wide controls sit below the label. Switches stay inline, with the key and live value below.
-  The draft is
-  held above the views, so it survives a switch. The view list marks Settings while a draft is
-  pending. Reverting a draft to its effective value removes it from the change set. **Save** opens the
-  review (`ssh-review.tsx`), which lists each old and new value, and for a port move says the
+  Each help button reserves its own 44px touch target, separate from the setting.
+  The page holds the draft across views and asks before discarding it when leaving SSH,
+  including from Overview or Log. The view list marks Settings while a draft is pending.
+  Reverting a draft to its effective value removes it from the change set. **Save** opens the
+  review (`ssh-review.tsx`), which focuses Cancel, names the server when known, lists each old and new value, and for a port move says the
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
   port 22. It names the old `99-just-dashboard.conf` when the save folds it in, and each `Match`
   block that keeps its own value of a staged directive. The backend's refusals (`would_lock_you_out`,
@@ -513,8 +641,13 @@ that route returning (see the decisions page).
   can wrap.
   **Blocked now** (`blocks-panel.tsx`) lists each refused address once. Press the name under
   **Held by** for each source's reason and expiry, including **No expiry** or **Expiry unknown**,
-  and any covering ranges. This view is read-only. Release, Look up and Block for good stay in
-  the row's menu when permitted. Past eight rows there is a search and a holder filter.
+  and any covering ranges. Multiple sources show a count even if their names are clipped.
+  The identity gives the distinct total and the list gives the number matching a search or filter.
+  Source details are read-only. Release, Look up and Block for good stay in
+  the row's menu when permitted. With more than eight entries, search by address or jail and
+  filter by **Held by**. On phones the choices wrap. While either filter is active, both
+  controls and the selected source stay available through a shorter refresh or zero matches.
+  `security-intrusion.spec.ts` covers the same selection at 844, 390 and 320px.
   The table marks "your address" and offers no block for it. Two readers behind one NAT share
   that mark here, in Logins, in a jail's bans and in CrowdSec's decisions. A truncated list
   states the 500-entry limit. **Blocked now** and a jail's **Banned now** show the full address
@@ -546,7 +679,10 @@ that route returning (see the decisions page).
   at least 72rem after navigation, the two headings aligned. Below that width the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
   address stay at a laptop's width. Below 16rem **Policy** and **What it does** put each
-  explanation under the current value. In **Tune**, a long IPv6 range wraps inside its tag, leaving
+  explanation under the current value. **Tune** waits for the named jail's configuration and offers
+  Retry when the read fails, including a failure reported inside the reply. It checks only edited
+  numbers against the host's bounds, so a permanent ban can stay in place while the retry window
+  changes. Apply sends those changes together. A long IPv6 range wraps inside its tag, leaving
   44px for its own remove button on touch screens. Removing a range from the keyboard returns
   focus to the address field unless the reader moved on while waiting. `security-ui.spec.ts`
   checks focus and the address sent. Until fail2ban's status, the jail's policy and the reader's own
@@ -579,19 +715,21 @@ that route returning (see the decisions page).
   /security/crowdsec/logs/{service}`) and hub items out of date (Upgrade). Its tables
   (`crowdsec-tables.tsx`) are Decisions (search past eight rows, who decided as filters, origin in
   words, fifty rows until Show all, the read's cap said as a cap, the community blocklist and
-  subscribed lists as one line above it, Release as `system.admin` and `destructive`; an address is
-  never cut: until `lg` the value takes what Type, Until and Release leave and where the decision came
-  from is its second line, an IPv4 address never breaks, a range may break before its prefix and an
-  IPv6 address after its colons, `DecisionValue`; nor is a word of that second line cut: a mark
-  with no room moves whole to a line of its own, so "your address · this server" takes two lines
-  on a 390px phone and only that row is taller, `DecisionMarks`), Alerts (this
+  subscribed lists as one line above it, Release as `system.admin` and `destructive`). Below 48rem
+  of table space the source moves under the full address. Below 24rem the address takes the full
+  row above type, expiry and Release. A range breaks before its prefix and an IPv6 address after
+  its colons (`DecisionValue`). Press the source or scenario for the decision ID, full scenario
+  and expiry. Release confirms that ID and address. Other tables include Alerts (this
   server's detections, not bans by hand), Bouncers and Reads side by side from `2xl`, and Hub items
   only when one needs attention. Suricata's view is an administrator's (`NeedsAdmin` otherwise): its
   line says version, IDS or IPS, the interface, the rules and their age (amber past seven days); its
   findings (`suricataFindings`) cover stopped, no or unloaded or stale rules, a missing or down
   interface, an inline mode nothing queues to, an unreadable or unrotated eve.json and kernel drops.
-  Alerts are the signatures that fired with their counts, a press narrowing the events under them,
-  one severity filter and one search over both, and the rule behind an id in a popover (`GET
+  Alerts show two lines of each signature with its count and severity. A press filters Events
+  below and names the selected signature and ID there. Press an event for its full signature,
+  time and endpoints. One severity filter and one search cover both tables. The rule ID opens
+  a screen on a phone or a popover beside the row on a larger display. It shows the
+  full signature and rule (`GET
   /security/suricata/rules/{sid}`: text, sid, rev, references) (`suricata-tables.tsx`). **Set-up**
   (`suricata-setup.tsx`) is a table of what Suricata needs — the interface from the host's own (Move,
   confirmed, written where the service has it), whether it sees packets, the mode, the rules
@@ -608,7 +746,7 @@ that route returning (see the decisions page).
   would open first, each asked after with `GET /logs/source` rather than out of the whole log index,
   and fall back to the journal's reading of the same program, saying in the pane's facts whether the
   file is missing or outside `JD_LOG_ROOTS` (`host-logs.ts`, `log-section.tsx`). The day's counts
-  from the log are filter chips on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
+  from the log are one group of four on SSH and on fail2ban's view (`DayCounts`) and are Firewall's two
   reading lines, refused and rate-limited, each a press that opens the log narrowed to it.
   The client of a line takes the same address verbs as a peer anywhere else in the section, but the
   block only where the line is an attack a deny answers — a failed or invalid login, a strike or a
@@ -620,8 +758,10 @@ that route returning (see the decisions page).
   address and terminal beside **End**), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
   share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
-  every state, a two-line list below `lg`). Below 16rem **End** stays beside the account in
-  **Signed in now**. The source and terminal wrap beneath them.
+  every state, a list below `lg`). Below 54rem within **Signed in now**, sessions also switch
+  to the list. The account, terminal, source and running command wrap beside or below **End**.
+  On narrow screens administrators can open Failed attempts from the count and time window beside
+  the view picker. That count is attempts. The tab counts distinct source addresses.
   End and Block are `logins-actions.tsx` (End by the
   leader's process, or by logind's id for a session whose leader has gone: `sessionEndPath`); the words, the
   findings and the day groups are `logins-reading.ts`. Addresses use the inline `Address`; the address

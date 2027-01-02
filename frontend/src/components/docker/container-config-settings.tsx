@@ -7,20 +7,24 @@ import { cn } from "@/lib/utils"
 import { Bone } from "@/components/bone"
 import { ErrorState } from "@/components/state"
 import { Section } from "@/components/section"
-import { Detail, DetailList } from "@/components/detail-list"
-import { CODE, ShellWords } from "@/components/code"
+import { Detail } from "@/components/detail-list"
+import { ShellWords } from "@/components/code"
 import { Well } from "@/components/panel"
 import { Definition } from "@/components/docker/explain"
 import { restartWords } from "@/components/docker/container"
 import { exitWords } from "@/components/docker/words"
-import { ComposeExcerptSection } from "@/components/docker/docker-configuration"
+import {
+  CODE_GROUP,
+  ComposeExcerptSection,
+  ConfigurationFacts,
+  ConfigurationGroup,
+  LabelsButton,
+} from "@/components/docker/docker-configuration"
 import {
   readSettings,
   type SettingFact,
   type ServiceExcerpt,
 } from "@/components/docker/container-settings"
-import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 /** The compose service's lines as the Settings view shows them: cut, and masked unless revealed. */
 export type ComposeBlock = ServiceExcerpt & { path: string }
@@ -64,10 +68,16 @@ export function ContainerSettings({
   return (
     <>
       {loadingFile && (
-        <Section title="Compose" actions={actions}>
+        // The bone is the file's name and lines. A phone's head goes to a second
+        // line with them and Reveal, which waits for the file too.
+        <Section title="Compose" count={<Bone className="w-36 max-sm:w-52" />} actions={actions}>
           {/* Reserve a typical service excerpt, allowing for wrapped lines
               on phones. The settings below it are already usable. */}
-          <Well aria-busy="true" aria-label="Reading the Compose service">
+          <Well
+            aria-busy="true"
+            aria-label="Reading the Compose service"
+            className={cn(CODE_GROUP, "px-5 py-4")}
+          >
             <div className="flex h-[13lh] flex-col justify-around sm:h-[10lh]">
               {Array.from({ length: 10 }, (_, i) => (
                 <Bone key={i} className={i % 3 === 0 ? "h-3 w-1/3" : "ml-4 h-3 w-2/3"} />
@@ -92,61 +102,65 @@ export function ContainerSettings({
       )}
 
       <Section title="Runs" actions={!hasComposeSection ? actions : undefined}>
-        {read.command && (
-          <Well className="max-h-40 break-all whitespace-pre-wrap">
-            <ShellWords command={read.command} />
-          </Well>
-        )}
-        <DetailList ruled labelWidth="fixed" size="body">
-          {read.runs.map((fact) => (
-            <Fact
-              key={fact.label}
-              fact={fact}
-              label={
-                fact.label === "User" ? (
-                  <Definition name="containerUser">User</Definition>
-                ) : undefined
-              }
-            />
-          ))}
-          <Detail label={<Definition name="restart">Restart</Definition>}>
-            <span title={detail.restartPolicy || "no"}>{restartWords(detail.restartPolicy)}</span>
-          </Detail>
-          {detail.restartCount > 0 && (
-            <Detail label="Restarts" className="numeric text-warning">
-              {detail.restartCount}
-            </Detail>
+        <ConfigurationGroup>
+          {read.command && (
+            <Well className="my-3 max-h-40 wrap-anywhere whitespace-pre-wrap">
+              <ShellWords command={read.command} />
+            </Well>
           )}
-          {!running && (
-            <Detail label={<Definition name="exitCode">Last exit</Definition>}>
-              <span className={cn(detail.exitCode !== 0 && "text-destructive")}>
-                {exitWords(detail.exitCode)}
-              </span>
+          <ConfigurationFacts>
+            {read.runs.map((fact) => (
+              <Fact
+                key={fact.label}
+                fact={fact}
+                label={
+                  fact.label === "User" ? (
+                    <Definition name="containerUser">User</Definition>
+                  ) : undefined
+                }
+              />
+            ))}
+            <Detail label={<Definition name="restart">Restart</Definition>}>
+              <span title={detail.restartPolicy || "no"}>{restartWords(detail.restartPolicy)}</span>
             </Detail>
-          )}
-          <Detail label="Created" className="numeric">
-            {timestamp(detail.createdAt)}
-          </Detail>
-          {!running && (
-            <Detail label="Started" className="numeric">
-              {started ? relativeTime(started) : "never"}
+            {detail.restartCount > 0 && (
+              <Detail label="Restarts" className="numeric text-warning">
+                {detail.restartCount}
+              </Detail>
+            )}
+            {!running && (
+              <Detail label={<Definition name="exitCode">Last exit</Definition>}>
+                <span className={cn(detail.exitCode !== 0 && "text-destructive")}>
+                  {exitWords(detail.exitCode)}
+                </span>
+              </Detail>
+            )}
+            <Detail label="Created" className="numeric">
+              {timestamp(detail.createdAt)}
             </Detail>
-          )}
-        </DetailList>
+            {!running && (
+              <Detail label="Started" className="numeric">
+                {started ? relativeTime(started) : "never"}
+              </Detail>
+            )}
+          </ConfigurationFacts>
+        </ConfigurationGroup>
       </Section>
 
       {read.health && (
         <Section title="Health check">
-          {read.health.disabled ? (
-            <p className="text-body text-muted-foreground">Turned off</p>
-          ) : (
-            <>
-              <Well className="max-h-28 break-all whitespace-pre-wrap">
-                <ShellWords command={read.health.command} />
-              </Well>
-              <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
-            </>
-          )}
+          <ConfigurationGroup className="gap-3 py-4">
+            {read.health.disabled ? (
+              <p className="text-body text-muted-foreground">Turned off</p>
+            ) : (
+              <>
+                <Well className="max-h-28 wrap-anywhere whitespace-pre-wrap">
+                  <ShellWords command={read.health.command} />
+                </Well>
+                <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
+              </>
+            )}
+          </ConfigurationGroup>
         </Section>
       )}
 
@@ -173,7 +187,7 @@ function Fact({ fact, label }: { fact: SettingFact; label?: React.ReactNode }) {
     <Detail
       label={label ?? fact.label}
       mono={fact.mono}
-      className={cn("break-all", fact.tone && TONE[fact.tone])}
+      className={cn("wrap-anywhere", fact.tone && TONE[fact.tone])}
     >
       {fact.value}
     </Detail>
@@ -184,41 +198,13 @@ function Facts({ title, facts }: { title: string; facts: SettingFact[] }) {
   if (facts.length === 0) return null
   return (
     <Section title={title}>
-      <DetailList ruled labelWidth="fixed" size="body">
-        {facts.map((fact) => (
-          <Fact key={fact.label} fact={fact} />
-        ))}
-      </DetailList>
-    </Section>
-  )
-}
-
-/**
- * The labels fold behind their count: an image's dozen OCI labels are rarely
- * the question, and listing them would make the section the page.
- */
-function LabelsButton({ labels }: { labels: [string, string][] }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="xs" variant="outline">
-          Show
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
-      >
-        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
-          {labels.map(([name, value]) => (
-            <li key={name} className="break-all">
-              <span className={CODE.key}>{name}</span>
-              <span className={CODE.punct}>=</span>
-              <span className={CODE.string}>{value}</span>
-            </li>
+      <ConfigurationGroup>
+        <ConfigurationFacts>
+          {facts.map((fact) => (
+            <Fact key={fact.label} fact={fact} />
           ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+        </ConfigurationFacts>
+      </ConfigurationGroup>
+    </Section>
   )
 }

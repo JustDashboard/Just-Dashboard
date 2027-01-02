@@ -1,8 +1,8 @@
 "use client"
 
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
+import { Instructions, type Instruction } from "@/components/remote-desktop/instructions"
 import {
   FlowActions,
   FlowHeader,
@@ -14,6 +14,7 @@ import {
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
 import { ArrowRight, Check } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { Page } from "@/components/page"
 import { ProductGlyph, ProductLogos } from "@/components/product-logo"
 import { StatusDot } from "@/components/status-dot"
@@ -208,7 +209,7 @@ export function AddComputer({ peer: first }: { peer?: string }) {
       {error && !data ? (
         <ErrorState error={error} onRetry={refresh} retryable />
       ) : !data ? (
-        <Skeleton className="h-72 rounded-xl" />
+        <Skeleton className="h-72 rounded-group" />
       ) : step === 0 ? (
         <ChooseComputer
           offered={offered}
@@ -249,7 +250,7 @@ export function AddComputer({ peer: first }: { peer?: string }) {
           <FlowActions
             note="The password is sealed on this server and only ever sent to guacd."
             secondary={
-              <Button variant="ghost" className="text-muted-foreground" onClick={() => setStep(1)}>
+              <Button variant="ghost" onClick={() => setStep(1)}>
                 Back
               </Button>
             }
@@ -305,7 +306,7 @@ function ChooseComputer({
             >
               <Input
                 id="computer-address"
-                className="font-mono"
+                className="font-id"
                 value={draft.host}
                 onChange={(event) => {
                   const host = event.target.value
@@ -353,9 +354,7 @@ function ChooseComputer({
           <p className="text-body text-muted-foreground">
             With Tailscale on this server and on the computer, the computer is reached privately
             wherever it is, and nothing is opened to the internet.{" "}
-            <Link href="/network/vpn" className="font-medium text-foreground hover:underline">
-              Set up Tailscale
-            </Link>
+            <TextLink href="/network/vpn">Set up Tailscale</TextLink>
           </p>
         </Notice>
       )}
@@ -363,10 +362,7 @@ function ChooseComputer({
           a card inside a box is one frame too many (PGW-24). */}
       <section aria-labelledby="tailnet-title" className="flex min-w-0 flex-col">
         <div className="flex min-w-0 items-center justify-between gap-4 pb-3">
-          <h2
-            id="tailnet-title"
-            className="min-w-0 truncate text-title font-semibold tracking-tight"
-          >
+          <h2 id="tailnet-title" className="min-w-0 truncate text-title font-semibold">
             On your tailnet
           </h2>
           <ProductGlyph id="tailscale" className="size-4" />
@@ -401,7 +397,7 @@ function ChooseComputer({
                     verb={`Add ${peerName(peer)}`}
                     description={
                       <>
-                        {osLabel(os)} · <span className="font-mono">{peer.address}</span> ·{" "}
+                        {osLabel(os)} · <span className="font-id">{peer.address}</span> ·{" "}
                         {peer.online
                           ? peer.direct
                             ? "online, direct"
@@ -480,29 +476,18 @@ function TurnItOn({
           }
         />
         <FlowPanelBody>
-          <ol className="flex min-w-0 flex-col gap-4 text-body">
-            {instructions(draft.os, edition).map((item, index) => (
-              <li key={index} className="flex min-w-0 gap-3">
-                <span className="numeric flex size-6 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-sunken text-hint font-medium">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 space-y-1 pt-0.5">
-                  <p className="font-medium">{item.title}</p>
-                  {item.detail && <p className="text-muted-foreground">{item.detail}</p>}
-                </div>
-              </li>
-            ))}
-          </ol>
+          <Instructions steps={instructions(draft.os, edition)} />
         </FlowPanelBody>
         <div
           role="status"
           aria-live="polite"
-          className="flex min-w-0 items-center gap-3 border-t border-hairline px-4 py-3 text-body"
+          className="flex min-w-0 items-center gap-3 px-5 pb-4 text-body"
         >
           {open ? (
             <>
-              <span className="flex size-5 items-center justify-center rounded-full bg-plot-success text-success">
-                <Check className="size-3" />
+              {/* As wide as a step's number, so the words stand on the steps' edge. */}
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-plot-success text-success">
+                <Check className="size-3.5" />
               </span>
               <span className="min-w-0">
                 <span className="font-medium">{draft.name || draft.host}</span> answers on port{" "}
@@ -515,10 +500,10 @@ function TurnItOn({
             </>
           ) : (
             <>
-              <StatusDot tone="notice" live className="mx-1.5 size-2" />
+              <StatusDot tone="notice" live className="mx-2 size-2" />
               <span className="min-w-0 text-muted-foreground">
                 Waiting for {server} on{" "}
-                <span className="font-mono text-foreground">
+                <span className="font-id text-foreground">
                   {draft.host}:{port}
                 </span>
                 {reach?.error ? ` (${reach.error})` : ""}…
@@ -528,7 +513,7 @@ function TurnItOn({
         </div>
         <FlowActions
           secondary={
-            <Button variant="ghost" className="text-muted-foreground" onClick={onBack}>
+            <Button variant="ghost" onClick={onBack}>
               Back
             </Button>
           }
@@ -568,8 +553,6 @@ function TurnItOn({
     </div>
   )
 }
-
-type Instruction = { title: React.ReactNode; detail?: React.ReactNode }
 
 function path(...parts: string[]) {
   return <span className="font-medium text-foreground">{parts.join(" › ")}</span>

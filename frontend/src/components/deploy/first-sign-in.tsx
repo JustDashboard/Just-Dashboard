@@ -194,7 +194,7 @@ export function FirstSignIn({
           readOnly
           type={revealed?.secret ? "text" : "password"}
           value={revealed?.secret ?? "••••••••••••"}
-          className="font-mono"
+          className="font-id"
         />
         {canReveal && (
           <InputGroupAddon align="inline-end" className="gap-0 p-0">
@@ -221,7 +221,7 @@ export function FirstSignIn({
   )
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         // A database has no first sign-in; it has a credential another program
         // connects with, and calling that a sign-in would send the reader
@@ -256,7 +256,7 @@ export function FirstSignIn({
                 href={target}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm font-mono text-hint text-muted-foreground focus-ring hover:text-foreground"
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm font-id text-hint text-muted-foreground focus-ring hover:text-foreground"
               >
                 <span className="truncate">
                   {target.replace(/^https?:\/\//, "").replace(/\/$/, "")}
@@ -329,7 +329,7 @@ export function FirstSignIn({
                     id="first-sign-in-username"
                     readOnly
                     value={username}
-                    className="font-mono"
+                    className="font-id"
                   />
                   <InputGroupAddon align="inline-end" className="gap-0 p-0">
                     <InputGroupButton

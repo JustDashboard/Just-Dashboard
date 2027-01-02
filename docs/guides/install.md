@@ -182,7 +182,7 @@ or changes a service. Read-only accounts go straight through the workspace quest
 
 **Dashboard settings → Features → My workspace** changes your sidebar, Overview and tabs. On a shorter sidebar
 you can also use **Add features**. **More pages** and **More tabs** reveal secondary views.
-On a narrow window, open the sidebar from the top bar. On a page with two or more views,
+On a narrow window, open the sidebar from the top bar. On a phone, tap **More** at the bottom. On a page with two or more views,
 choose one from the list beside the content. For example, in **Packages** choose **Updates**
 to see what can be upgraded. In a narrow window, open **View** above the content instead.
 The MongoDB schema and aggregation tools and the Redis console keep **View** in their toolbar.

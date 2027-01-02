@@ -88,7 +88,7 @@ export function FieldValue({
   }
   if (name === "class") {
     return (
-      <span className={cn(frame, "numeric font-mono", !plain && CLASS_TEXT[value as StatusClass])}>
+      <span className={cn(frame, "numeric font-id", !plain && CLASS_TEXT[value as StatusClass])}>
         {value}
       </span>
     )
@@ -106,7 +106,9 @@ export function FieldValue({
           ) : (
             <Place aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <Address ip={value} plain={plain} />
+          {/* The address gives the line its baseline: the mark's foot hung
+              the words beside it 3px lower and cut their letters. */}
+          <Address ip={value} plain={plain} className="self-baseline" />
         </span>
       )
     }
@@ -181,19 +183,20 @@ export function FieldValue({
       return (
         <span title={value} className={cn("flex min-w-0 items-center gap-1.5", className)}>
           <ProductGlyph id={product} />
-          <span className="truncate">{value}</span>
+          {/* The name gives the line its baseline, as an address does. */}
+          <span className="self-baseline truncate">{value}</span>
         </span>
       )
     }
     case "query":
       return (
-        <span title={value} className={cn(frame, "font-mono")}>
+        <span title={value} className={cn(frame, "font-id")}>
           {value}
         </span>
       )
     case "code":
       return (
-        <span title={value} className={cn(frame, "numeric font-mono text-muted-foreground")}>
+        <span title={value} className={cn(frame, "numeric font-id text-muted-foreground")}>
           {value}
         </span>
       )
@@ -223,4 +226,14 @@ export function FieldMark({ name, value }: { name: string; value: string }) {
   }
   const product = field.kind === "product" && field.product && PRODUCT[field.product](value)
   return product ? <ProductGlyph id={product} /> : null
+}
+
+/**
+ * Whether a value has a mark. A list whose values have none (the ports a
+ * firewall refused) keeps no empty column before them.
+ */
+export function hasFieldMark(name: string, value: string) {
+  const field = fieldOf(name)
+  if (field.kind === "address") return true
+  return field.kind === "product" && !!field.product && !!PRODUCT[field.product](value)
 }

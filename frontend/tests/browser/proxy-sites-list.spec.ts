@@ -2,7 +2,9 @@ import { expect, test, type Page } from "@playwright/test"
 import { availability, json, mockProxy, mockShowcase, user, vhosts } from "./proxy-fixtures"
 import { pendingNone } from "./fixtures/proxy/sites"
 import { siteSpec } from "./fixtures/proxy/siteform"
+import { expectTextFits } from "./text-fit"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import type { SiteRead } from "@/lib/proxy/types-siteform"
 
@@ -235,6 +237,37 @@ async function openMenu(page: Page, name: string) {
   return page.getByRole("menu")
 }
 
+test("at 200% text every site keeps an operable name, selection box and menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockProxy(page, { included: true })
+  await serveSites(page, [app, off])
+  await page.goto("/proxy/sites")
+  await page.addStyleTag({ content: "html{font-size:32px !important}" })
+  const search = page.getByLabel("Search sites")
+  await expect(search).toBeVisible()
+  await risen(page)
+  await search.click({ trial: true })
+  for (const name of ["app.example.com", "off.example.com"]) {
+    const row = card(page, name)
+    const link = row.getByRole("link", { name: `Open ${name}` })
+    await link.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectTextFits(row.getByText(name, { exact: true }))
+    await expect(link).toBeInViewport({ ratio: 1 })
+    await link.click({ trial: true })
+    for (const control of [
+      row.getByRole("checkbox", { name: `Select ${name}` }),
+      row.getByRole("button", { name: `More actions for ${name}` }),
+    ]) {
+      await expect(control).toBeInViewport({ ratio: 1 })
+      await control.click({ trial: true })
+    }
+    await link.focus()
+    await expect(link).toBeFocused()
+  }
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/proxy\/sites\/off\.example\.com$/)
+})
+
 test("an enable nginx refuses says why, shows nginx's output, and leaves the site off", async ({
   page,
 }) => {
@@ -265,7 +298,17 @@ test("an enable nginx refuses says why, shows nginx's output, and leaves the sit
   await toast.getByRole("button", { name: "Show nginx output" }).click()
   const output = page.getByRole("dialog", { name: "nginx output — off.example.com" })
   await expect(output).toContainText("configuration file /etc/nginx/nginx.conf test failed")
+  await expect(toast).toHaveCount(0)
+  await expect(output.locator(":focus")).toHaveCount(1)
+  await expect(output.getByRole("button", { name: "Copy output" })).toBeVisible()
+  for (const key of ["Tab", "Shift+Tab", "Shift+Tab", "Tab"]) {
+    await page.keyboard.press(key)
+    await expect(output.locator(":focus")).toHaveCount(1)
+  }
   await page.keyboard.press("Escape")
+  await expect(
+    card(page, "off.example.com").getByRole("link", { name: "Open off.example.com" }),
+  ).toBeFocused()
   // The card is read again, and still says what nginx is doing.
   await expect.poll(reads).toBeGreaterThan(before)
   await expect(card(page, "off.example.com").getByText("disabled", { exact: true })).toBeVisible()
@@ -785,6 +828,48 @@ test("a first read that failed with no reason still says what failed", async ({ 
   failing = false
   await block.getByRole("button", { name: "Try again" }).click()
   await expect(card(page, "app.example.com")).toBeVisible()
+})
+
+test.describe("reading server evidence on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("long output scrolls inside the disclosure and retry stays reachable at double text", async ({
+    page,
+  }) => {
+    await mockProxy(page, { included: true })
+    const raw = "upstream-" + "a".repeat(260) + "\nnext attempt".repeat(60)
+    let failing = true
+    await page.route("**/api/v1/proxy/vhosts", (route) =>
+      failing
+        ? route.fulfill({ status: 409, json: { error: { ...ingressRefusal.error, raw } } })
+        : json(route, [app]),
+    )
+    await page.goto("/proxy/sites")
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    const block = page.getByRole("alert").filter({ hasText: "Could not read the sites" })
+    const summary = block.locator("summary")
+    await summary.tap()
+    expect(await summary.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+    const output = block.locator("pre")
+    await expect(output).toHaveText(raw)
+    expect(await output.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await summary.press("Space")
+    await expect(output).toBeHidden()
+    await expect(summary).toBeFocused()
+    await summary.press("Enter")
+    await expect(output).toBeVisible()
+    await summary.press("Tab")
+    await expect(output).toBeFocused()
+    await output.press("End")
+    await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await output.press("Tab")
+    const again = block.getByRole("button", { name: "Try again" })
+    await expect(again).toBeFocused()
+    failing = false
+    await again.tap()
+    await expect(card(page, "app.example.com")).toBeVisible()
+    await expect(block).toHaveCount(0)
+  })
 })
 
 test("rows kept over a failed read carry the reason the server gave", async ({ page }) => {
@@ -1652,11 +1737,17 @@ test("a configuration nginx refuses is named, with no Reload to press, and a ref
   await expect(refused).toContainText(
     'open() "/etc/nginx/sites-enabled/ghost" failed (2: No such file or directory) in /etc/nginx/nginx.conf:60',
   )
+  await refused.getByRole("button", { name: "Show nginx output" }).press("Enter")
+  const output = page.getByRole("dialog", { name: "nginx output — nginx -t" })
+  await expect(output).toContainText("configuration file /etc/nginx/nginx.conf test failed")
+  await expect(refused).toHaveCount(0)
+  await expect(output.locator(":focus")).toHaveCount(1)
+  await output.getByRole("button", { name: "Test again" }).click()
+  await expect(refused).toBeVisible()
   await refused.getByRole("button", { name: "Show nginx output" }).click()
-  await expect(page.getByRole("dialog", { name: "nginx output — nginx -t" })).toContainText(
-    "configuration file /etc/nginx/nginx.conf test failed",
-  )
+  await expect(output.locator(":focus")).toHaveCount(1)
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "Review nginx changes" })).toBeFocused()
 
   // Passing again as far as the page last read, and refused on the reload.
   broken = false
@@ -1908,6 +1999,9 @@ for (const width of [1280, 390]) {
     const loaded = await identity(page).boundingBox()
     expect(loaded!.y).toBe(loading!.y)
     expect(loaded!.x).toBe(loading!.x)
+    // The waiting line has the server's own name, so on a phone too it takes
+    // as many rows as the line that lands.
+    expect(loaded!.height).toBeCloseTo(loading!.height, 0)
   })
 }
 
@@ -2009,6 +2103,12 @@ for (const width of [360, 390, 430, 1440]) {
     expect(mutations).toEqual([])
     if (width < 640) {
       await page.getByRole("button", { name: "Filters", exact: true }).click()
+      await expectPhoneScreen(
+        page.getByRole("menu", { name: "Site filters" }),
+        "destinations",
+        width,
+        844,
+      )
       await page.getByRole("menuitemradio", { name: /Leftover/ }).click()
       await expect(sites.locator("[data-slot=choice-row]")).toHaveCount(1)
       await expect(sites).toContainText("1 of 4 sites")

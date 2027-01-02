@@ -5,6 +5,7 @@ import { Cross, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { TerminalActivity, TerminalWorkspace } from "@/lib/types"
 import { sessionLabel, sessionProgram, sessionWorking } from "@/lib/terminal/activity"
+import { rowChosen } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
 import { ActivityMark, ProgramMark } from "@/components/terminal/activity-mark"
 import { IconAction, rowReveal } from "@/components/icon-action"
@@ -71,7 +72,7 @@ export function SessionRail({
           once the list is long enough that scanning it stops being faster
           than typing. */}
       {(sessions.length > 5 || filter) && (
-        <div className="border-b border-hairline px-2 py-1.5">
+        <div className="px-2 py-1.5">
           <SearchInput
             dense
             value={filter}
@@ -126,8 +127,8 @@ function SessionRow({
       data-working={working || undefined}
       data-disconnected={dropped || undefined}
       className={cn(
-        "group flex min-w-0 items-center gap-1 rounded-md py-2 pr-1 pl-3 transition-colors pointer-coarse:py-0",
-        active ? "bg-accent" : "hover:bg-row-hover",
+        "group flex min-w-0 items-center gap-1 rounded-lg py-2 pr-1 pl-3 transition-colors pointer-coarse:py-0",
+        active ? rowChosen : "hover:bg-row-hover",
       )}
     >
       <button

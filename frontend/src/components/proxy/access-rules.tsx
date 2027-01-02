@@ -68,7 +68,7 @@ export function AccessRules({
       info="The first rule a client matches decides; nothing below it is read. A stream has no authentication of its own, so these rules are the only gate."
       error={error}
     >
-      <div className="@container space-y-2">
+      <div className="@container space-y-2 pointer-coarse:pt-4">
         {rules.length > 0 && (
           <ol className="space-y-1.5 @max-lg:space-y-4">
             {rules.map((rule, i) => (
@@ -95,7 +95,7 @@ export function AccessRules({
                   onChange={(e) => update(i, { source: e.target.value })}
                   placeholder="10.0.0.0/8"
                   aria-label={`Rule ${i + 1} source`}
-                  className="min-w-0 flex-1 font-mono text-xs @max-lg:order-last @max-lg:flex-none"
+                  className="min-w-0 flex-1 font-id text-xs @max-lg:order-last @max-lg:flex-none"
                 />
                 <IconAction
                   label="Move up"
@@ -124,7 +124,7 @@ export function AccessRules({
           </ol>
         )}
 
-        <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
+        <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4 pointer-coarse:[&_button]:min-h-11">
           <Button size="xs" variant="outline" onClick={() => add([""])}>
             <Plus />
             Rule
@@ -168,7 +168,7 @@ export function AccessRules({
 
         {client && (
           <p className="text-hint text-muted-foreground">
-            Your address as this dashboard sees it, <span className="font-mono">{client}</span>, is{" "}
+            Your address as this dashboard sees it, <span className="font-id">{client}</span>, is{" "}
             {admitted ? "let in" : "turned away"}{" "}
             {match >= 0 ? `by rule ${match + 1}` : "with everyone else"}. Reaching the stream
             another way arrives from another address.

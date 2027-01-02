@@ -81,8 +81,10 @@ Startup marks interrupted archive runs failed, checks [container pauses recorded
 Backups](../backend/git-backups-users.md#backups) and reconciles owned restore-check containers
 before scheduling new backups. The supervised backup container recovery task retries outstanding
 resumes every minute and skips live runs. Interrupted restore checks are cleaned and recorded as failed, never promoted
-to recovery proof. Managed database network reconciliation follows retained environment bindings every
-five seconds and stops before deployment engine shutdown.
+to recovery proof. The [database network reconciler](../deployments/database-networks.md#runtime-ownership-and-replacement)
+checks every five seconds whether retained bindings need inspection and stops before deployment
+engine shutdown. After twenty quiet seconds the next tick inspects them again, since a stopped
+container can join a network without a Docker event.
 Saved network diagnostics settle predecessor runs as interrupted at startup and never replay their
 probes. A recording failure leaves the service unavailable until a bounded pending write can be
 retained; it does not relaunch the probe. Shutdown cancels and drains active diagnostic jobs through
@@ -124,7 +126,10 @@ response held open on purpose (an assistant's answer, an export) or a hijacked s
 engine's 30-second grace, then the removal of the networked builders a build left waiting
 (`RemoveWaitingNetworkedBuilders`, 10 seconds; [database networks](../deployments/database-networks.md#builds-that-read-their-database)),
 and the three 10-second waits (socket history, captures, diagnostics) keep their own limits and are cut
-short by the budget. It ends by waiting for the goroutines `Start` launched itself
+short by the budget. At the start of module shutdown the server refuses new database fleet probes
+and cancels those it admitted, including retries that outlive their requests. Before closing the SQL
+pools it waits for those probes to finish or for the budget to run out.
+It ends by waiting for the goroutines `Start` launched itself
 (`Server.background`: the store's health, block expiry, the Remote Desktop and database upgrade
 recoveries), and `main` waits for the session janitor, so nothing is still writing when the store closes.
 `Shutdown` runs once; the deferred call after a signal's is a no-op. Before this the HTTP drain alone
@@ -308,21 +313,23 @@ so a trusted host fingerprint matters even when the guest's name is familiar.
   process group.
 - **Reads that share a run** (`reads.go`). `CombinedOnHost` and `Read{…}.Run` are how a reader asks the
   server's own tools a question. A page asks many of its questions at once and they need the same
-  commands (`ufw status`, `ip route`, `systemctl show`, `nginx -V`), so requests of one moment are answered
-  from one run: it is joined while it is out and kept for three seconds from its start, shorter than any
-  page's poll; then it goes by itself, asked for again or not. A command that prints private keys
-  (`printsKeys`: `wg show … dump`) is joined while it is out and never kept. Who takes part is decided by
-  the context, not by the caller: `shareHostReads` in `internal/api` marks a GET (not a stream) with
-  `WithSharedReads` and takes the mark off anything else that carries it, so a handler that changes
-  something, a loop and a job never get a shared answer. What is shared is decided by `sharedRead`, a list of commands
-  known to be plain questions; a command that measures (`ss -i`, `ip -s`, `iptables -v`) is never on it,
-  because asking twice is the point. Every request that is not a GET drops what was kept before its
-  handler, before its answer and after it, and so does any other command run outside a read. Work that no
-  request is around says so itself with `ForgetReads`: a job before it is said to have ended (`jobs`,
-  `hublink`), a command of the account or the hub link, and a firewall change or network rollback
-  (`netsec.firewallChanged`, `netx.runOnHostStdin`). A test's server calls it too, whose tools stand in
-  through `PATH`. Each request still passes its own capability check and is answered by its own handler:
-  what is shared is a tool's output, never an answer.
+  commands (`ufw status`, `ip route`, `systemctl show`, `nginx -V`). Readers join a running command even
+  if it takes longer than three seconds. Its own deadline is thirty seconds so a departing caller
+  cannot cancel another reader's work. A cancelled caller starts nothing. A completed answer expires
+  three seconds after the command **started**, so a slower command leaves no cached answer. Readers
+  can join a command that prints private keys (`wg show … dump`) only while it runs. `printsKeys`
+  prevents the cache from keeping its output. In `internal/api`, `shareHostReads` marks GET and HEAD
+  requests without an Upgrade header with `WithSharedReads` and strips the mark from other requests.
+  Changes, loops and jobs run their own commands. `sharedRead` lists the commands eligible for
+  sharing. Measurements (`ss -i`, `ip -s`, `iptables -v`, the inline counters in
+  `nft list table inet jd_gateway`) run afresh. Methods other than GET and HEAD clear shared answers
+  before the handler, before the answer and after it. Commands outside a read that may change state
+  also clear the cache. Jobs call `ForgetReads` before reporting completion (`jobs`, `hublink`), as do
+  commands of the account or hub link, firewall changes and network rollbacks
+  (`netsec.firewallChanged`, `netx.runOnHostStdin`). When `netsec.ensurePrivsep` creates the directory
+  sshd needs, it clears the failed `sshd -T` answer before retrying. Test servers clear the cache too,
+  since their stand-in tools change with `PATH`. Only the tool's output is shared. Each request still
+  passes its own capability check and is answered by its own handler.
 - **A reader that keeps what it worked out from a command for longer than those three seconds runs that
   command with `WithoutSharedReads(ctx)`**, and so does one asked for anew (`?fresh=1`). A shared run may
   have begun before the state, the moment or the change the answer is filed under, and the reader would go
@@ -331,12 +338,13 @@ so a trusted host fingerprint matters even when the guest's name is familiar.
   and where the dashboard itself can change the thing, count the changes and keep nothing a change overtook.
   ufw's listings (`netsec/ufw_listing.go`), its application profiles, nginx's build and modules and the DNS
   summary are read this way. One that must keep nothing where a change asks looks at `SharesReads(ctx)`.
-- **A read that asks several questions begins them at once** (`Ahead`). A network page's reading is a chain
-  of a dozen `ip`, `ss`, `nft` and `wg` calls that do not need each other's answers. `hostexec.Ahead(ctx,
-  questions…)` starts the ones the reading is sure to ask as shared runs and returns; the code that asks
-  stays a plain sequence and finds each run under way. It does nothing outside a read request, for a
-  command `sharedRead` does not know, or for a tool the host does not have, so a change still asks one
-  thing at a time. `netx/ahead.go` and `aheadOfSSHD` are where to add a question a reading has gained.
+- **Independent reads can start together** (`Ahead`). `hostexec.Ahead(ctx, questions…)` starts up to
+  eight speculative commands across all requests. When those slots are busy it leaves the remaining
+  commands to run on demand. Clearing the cache releases a slot only when its command ends. WireGuard
+  overlaps the two systemd checks for just the current interface. A command that depends on a previous
+  answer waits for it, including `resolvectl status` after a fresh check for an active service.
+  `Ahead` skips unmarked requests, unavailable host tools and commands outside `sharedRead`.
+  `netx/ahead.go` and `aheadOfSSHD` are where to add independent questions.
 - **An answer kept while the host's files are unchanged looks at them with `Mark` and `Marks`**
   (`marks.go`, under `HostRoot()`): ufw's listings, apt's, the unit files' states and the accounts with a
   personal crontab. Opened by `HostPath`, a link that starts at the root (`/var/spool/cron -> /data/cron`)

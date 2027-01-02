@@ -216,7 +216,7 @@ export function DatabaseQuickDeploy({
     ))
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Start a database" />
       <PanelBody className="space-y-4">
         {failure && !options && <ErrorState error={failure} />}
@@ -258,7 +258,7 @@ export function DatabaseQuickDeploy({
                 readOnly={Boolean(startedContainer) || inFlight}
                 onChange={(event) => setName(event.target.value)}
                 placeholder={`jd-${engine}`}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field label="Database name" htmlFor="db-database" hint="Defaults to app.">
@@ -268,7 +268,7 @@ export function DatabaseQuickDeploy({
                 readOnly={Boolean(startedContainer) || inFlight}
                 onChange={(event) => setDatabase(event.target.value)}
                 placeholder="app"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </FieldRow>

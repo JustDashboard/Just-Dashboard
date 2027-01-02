@@ -73,14 +73,9 @@ export function ChangePassword({
         title="Password changed"
         description={`${label} has a new password; it is shown once`}
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
-        cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
-        onRun={onClose}
+        oneTime="password"
         onClose={onClose}
       >
         <SecretShown
@@ -94,7 +89,12 @@ export function ChangePassword({
         {own && (
           <FormNote>
             The connection&rsquo;s address is under{" "}
-            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
+            <a
+              href={`${href("settings")}#connection`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={INLINE_LINK}
+            >
               Settings
             </a>
             .
@@ -115,6 +115,7 @@ export function ChangePassword({
       }}
       dirty={false}
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Only the password changes. Whatever uses the old one stops signing in."
       command="Change password"

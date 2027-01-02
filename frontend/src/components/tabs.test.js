@@ -9,9 +9,8 @@ import { FilterChip } from "./chips"
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { Tabs, TabsContent } from "./ui/tabs"
 
-// Just Hub's tabs (components/tabs-chips-segments.md, "The look, from Just
-// Hub"): the chosen tab is a face, never an underline, and a segmented control
-// is one track with the chosen fill in it, under no outline.
+// Every switcher is one shape (components/tabs-chips-segments.md): a capsule
+// track and one lighter fill in it, under no outline and no underline.
 
 const VIEWS = [
   { key: "traffic", label: "Traffic" },
@@ -69,10 +68,10 @@ test("compact scrolling strips make room for a finger without growing standalone
   expect(control(true)).not.toContain("pointer-coarse:h-11")
 })
 
-describe("a quiet tab", () => {
-  test("the chosen one is a control face, with no underline", () => {
+describe("a view's tab", () => {
+  test("the chosen one is a lighter fill, with no underline", () => {
     const chosen = control(true)
-    expect(chosen).toContain("bg-control")
+    expect(chosen).toContain("bg-chosen")
     expect(chosen).toContain("text-foreground")
     expect(chosen).not.toMatch(/border-b-2|border-brand|after:/)
   })
@@ -80,15 +79,14 @@ describe("a quiet tab", () => {
   test("at rest it is the muted ink, and the pointer gives it a face", () => {
     const rest = control(false)
     expect(rest).toContain("text-muted-foreground")
-    expect(rest).toContain("hover:bg-accent")
-    expect(rest).not.toContain("bg-control")
+    expect(rest).toContain("hover:bg-track")
+    expect(rest).not.toContain("bg-chosen")
   })
 
   test("the face sits 4px inside the tab, which keeps its strip's height and an inset ring", () => {
     const tab = control(true)
     expect(tab).toContain("h-10")
-    expect(tab).toContain("border-4 border-transparent bg-clip-padding")
-    expect(tab).toContain("rounded-[calc(var(--radius-md)+4px)]")
+    expect(tab).toContain("rounded-full border-4 border-transparent bg-clip-padding")
     expect(tab).toContain("focus-ring-inset")
   })
 
@@ -122,6 +120,26 @@ describe("a quiet tab", () => {
     for (const one of marker) expect(html).toContain(`data-[state=active]:${one}`)
   })
 
+  test("a strip is one track, and the fill in it steps aside for the sliding one", () => {
+    const strips = [
+      h(ViewTabs, { label: "Views", views: VIEWS, value: "traffic", onValueChange: () => {} }),
+      h(ViewTabs, {
+        mode: "buttons",
+        label: "Display",
+        views: VIEWS,
+        value: "traffic",
+        onValueChange: () => {},
+      }),
+    ].map((strip) => renderToStaticMarkup(strip))
+    for (const html of strips) {
+      expect(html.match(/ bg-track /g)).toHaveLength(1)
+      expect(html).not.toContain("border-hairline")
+      expect(html).toContain("[[data-slot$=-face]~&amp;]:")
+      // The sliding fill is measured in a browser, so the markup has none yet.
+      expect(html).not.toContain('data-slot="chosen-face"')
+    }
+  })
+
   test("ViewTabs draws the same face from Radix's own state", () => {
     const html = renderToStaticMarkup(
       h(ViewTabs, {
@@ -131,8 +149,8 @@ describe("a quiet tab", () => {
         onValueChange: () => {},
       }),
     )
-    expect(html).toContain("data-[state=active]:bg-control")
-    expect(html).toContain("data-[state=inactive]:hover:bg-accent")
+    expect(html).toContain("data-[state=active]:bg-chosen")
+    expect(html).toContain("data-[state=inactive]:hover:bg-track")
     expect(html).not.toMatch(/border-b-2|border-brand/)
   })
 })
@@ -231,13 +249,13 @@ describe("a segmented control", () => {
         ],
       }),
     )
-    expect(html).toContain("border-hairline bg-control p-0.75")
+    expect(html).toMatch(/ bg-track [^"]* p-0\.75/)
     expect(html).toContain("data-[state=on]:bg-chosen")
     // No line round the answer: it was louder than the answer.
     expect(html).not.toMatch(/data-\[state=on\]:(border-border-strong|bg-popover)/)
-    // 32px: a 24px segment in the track's 1px line and 3px of padding.
+    // 32px: a 24px segment in the track's 1px clear edge and 3px of padding.
     expect(html).toContain("h-6 pointer-coarse:h-8")
-    expect(html).not.toContain("data-face")
+    expect(html).not.toContain('data-slot="toggle-group-face"')
   })
 
   test("inline keeps its 24px with a 2px track round an 18px segment", () => {
@@ -272,12 +290,13 @@ describe("a segmented control", () => {
 })
 
 describe("a filter chip", () => {
-  test("chosen, it trades its line for the chosen fill", () => {
+  test("is a flat capsule, and chosen it takes the chosen fill over its own, with no outline", () => {
     const chosen = renderToStaticMarkup(h(FilterChip, { selected: true }, "Errors"))
-    expect(chosen).toContain("border-transparent bg-chosen text-foreground")
+    expect(chosen).toContain("rounded-full border border-transparent bg-fill")
+    expect(chosen).toContain("bg-[linear-gradient(var(--chosen)_0_0)] text-foreground")
     expect(chosen).not.toMatch(/border-border-strong|bg-accent/)
     const rest = renderToStaticMarkup(h(FilterChip, { selected: false }, "Errors"))
-    expect(rest).toContain("border-input")
-    expect(rest).not.toContain("bg-chosen")
+    expect(rest).toContain("bg-fill")
+    expect(rest).not.toContain("--chosen")
   })
 })

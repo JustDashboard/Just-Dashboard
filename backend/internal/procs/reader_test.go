@@ -2,6 +2,7 @@ package procs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,8 +12,64 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/common"
 	"github.com/shirou/gopsutil/v4/process"
 )
+
+// Reuse a real PID so a lookup in the wrong tree still finds a process.
+func TestReaderAndTableUseTheSameProcRoot(t *testing.T) {
+	pid := os.Getpid()
+	tree := func(name string) string {
+		t.Helper()
+		root := t.TempDir()
+		writeProcFile(t, root, pid, "stat", fmt.Sprintf("%d (%s) S 1 1 1 0 -1 0 1 0 0 0 0 0 0 0 20 0 1 0 1000 1 2 3\n", pid, name))
+		writeProcFile(t, root, pid, "cmdline", name+"\x00--serve\x00")
+		writeCgroup(t, root, pid, "0::/system.slice/"+name+".service\n")
+		for _, id := range []int{1, pid} {
+			dir := filepath.Join(root, fmt.Sprint(id), "ns")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			put(t, filepath.Join(dir, "net"))
+		}
+		if err := os.Mkdir(filepath.Join(root, fmt.Sprint(pid), "net"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeProcFile(t, root, pid, "net/dev", "eth0: 123 0 0 0 0 0 0 0 456\n")
+		if err := os.Symlink("/opt/"+name, filepath.Join(root, fmt.Sprint(pid), "exe")); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	t.Setenv("HOST_PROC", tree("from-env"))
+	table := NewTable()
+	table.net.read = (&fakeSockets{}).read
+	now := time.Now()
+	table.now = func() time.Time { return now }
+	check := func(ctx context.Context, name string) {
+		t.Helper()
+		reader := newReader(ctx)
+		row, ok := reader.row(int32(pid))
+		if !ok || row.Name != name || row.Cmdline != name+" --serve" || row.ManagerName != name+".service" {
+			t.Errorf("reader got %q, %q, %q for %s", row.Name, row.Cmdline, row.ManagerName, name)
+		}
+		if rx, tx, ok := reader.readNetDev(int32(pid)); !ok || rx != 123 || tx != 456 {
+			t.Errorf("interface counters for %s = %d, %d, %v", name, rx, tx, ok)
+		}
+		rows, err := table.Snapshot(ctx)
+		if err != nil || len(rows) != 1 || rows[0].Name != name || rows[0].NetNamespace != "separate" || rows[0].CPUReady {
+			t.Errorf("snapshot for %s = %+v, %v", name, rows, err)
+		}
+		now = now.Add(2 * time.Second)
+		detail, err := table.Detail(ctx, int32(pid))
+		if err != nil || detail.Name != name || detail.Exe != "/opt/"+name || detail.NetNamespace != "separate" || len(detail.History) != 1 {
+			t.Errorf("detail for %s = %+v, %v", name, detail, err)
+		}
+	}
+	check(t.Context(), "from-env")
+	ctx := context.WithValue(t.Context(), common.EnvKey, common.EnvMap{common.HostProcEnvKey: tree("from-context")})
+	check(ctx, "from-context")
+}
 
 // libraryRow is the row as gopsutil answers it, a field at a time.
 func libraryRow(ctx context.Context, t *testing.T, pid int32) Process {
@@ -40,8 +97,8 @@ func libraryRow(ctx context.Context, t *testing.T, pid int32) Process {
 	return row
 }
 
-// Every process a table meets reads as it did when gopsutil was asked for each
-// field, whatever it calls itself and whatever state it is in.
+// Only compare mutable fields on children we control. PID 1 can wake or
+// change its thread count between the two reads.
 func TestAReadersRowIsWhatTheLibrarySays(t *testing.T) {
 	sleep, err := exec.LookPath("sleep")
 	if err != nil {
@@ -89,7 +146,7 @@ func TestAReadersRowIsWhatTheLibrarySays(t *testing.T) {
 	}
 
 	for what, pid := range map[string]int32{
-		"asleep": pid(long), "stopped": pid(stopped), "renamed": pid(named), "a zombie": pid(zombie), "init": 1,
+		"asleep": pid(long), "stopped": pid(stopped), "renamed": pid(named), "a zombie": pid(zombie),
 	} {
 		want := libraryRow(t.Context(), t, pid)
 		got, ok := newReader(t.Context()).row(pid)
@@ -109,7 +166,7 @@ func TestAReadersRowIsWhatTheLibrarySays(t *testing.T) {
 				t.Errorf("%s, %s: %v, the library says %v", what, field.name, field.got, field.want)
 			}
 		}
-		if pid != 1 && (got.RSS != want.RSS || got.VMS != want.VMS || got.Shared != want.Shared) {
+		if got.RSS != want.RSS || got.VMS != want.VMS || got.Shared != want.Shared {
 			t.Errorf("%s, memory: %d %d %d, the library says %d %d %d", what, got.RSS, got.VMS, got.Shared, want.RSS, want.VMS, want.Shared)
 		}
 	}

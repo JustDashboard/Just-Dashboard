@@ -117,7 +117,7 @@ export function AuthFilesPanel() {
 
   return (
     <>
-      <Panel plain aria-label="Password files">
+      <Panel aria-label="Password files">
         <PanelHeader
           title="Password files"
           actions={
@@ -134,7 +134,7 @@ export function AuthFilesPanel() {
             </>
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading ? (
             <LoadingRows rows={2} />
           ) : error ? (
@@ -154,7 +154,7 @@ export function AuthFilesPanel() {
                   verb={`Open ${file.name}`}
                   leading={<ProductLogo id={undefined} size="sm" fallback={Key} />}
                   title={file.name}
-                  description={<span className="font-mono">{file.path}</span>}
+                  description={<span className="font-id">{file.path}</span>}
                   trailing={
                     <>
                       <span
@@ -260,11 +260,7 @@ function AuthFileSheet({
       footer={
         file && (
           <>
-            <Button
-              variant="outline"
-              className="mr-auto text-destructive"
-              onClick={() => onDelete(file)}
-            >
+            <Button variant="danger" className="mr-auto" onClick={() => onDelete(file)}>
               <Trash className="size-4" />
               Delete file
             </Button>
@@ -290,7 +286,7 @@ function AuthFileSheet({
               <ul aria-label={`Logins in ${file.name}`} className="divide-y divide-hairline">
                 {file.users.map((user) => (
                   <li key={user} className="flex min-h-11 min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-body">{user}</span>
+                    <span className="min-w-0 flex-1 truncate font-id text-body">{user}</span>
                     <IconAction
                       label={`Change the password of ${user}`}
                       onClick={() => onChange(file, user)}
@@ -318,7 +314,7 @@ function AuthFileSheet({
                   <li key={site} className="flex min-h-11 min-w-0 items-center">
                     <Link
                       href={siteSettingsHref(site, "access")}
-                      className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
+                      className="min-w-0 truncate rounded-sm font-id text-body focus-ring hover:underline"
                     >
                       {site}
                     </Link>
@@ -351,6 +347,7 @@ function AuthUserDialog({
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
+    if (busy) return
     setBusy(true)
     try {
       await post("/proxy/auth-files/", { file: file.trim(), user: user.trim(), password })
@@ -371,7 +368,7 @@ function AuthUserDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       size="sm"
       title={target.change ? `Change the password of ${target.user}` : "Add a login"}
       description={
@@ -380,16 +377,27 @@ function AuthUserDialog({
           : "Creates the password file if it does not exist, and replaces the entry if the user is already in it."
       }
       footer={
-        <Button
-          onClick={submit}
-          disabled={busy || !file.trim() || !user.trim() || password.length < 8}
-          pending={busy}
-        >
-          Save
-        </Button>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            onClick={submit}
+            disabled={busy || !file.trim() || !user.trim() || password.length < 8}
+            pending={busy}
+          >
+            Save
+          </Button>
+        </>
       }
     >
       <div className="grid gap-4">
+        {target.change && (
+          <p className="text-hint wrap-anywhere">
+            Replaces the password for <b>{target.user}</b> in <code>{target.file}</code> on every
+            site using this file.
+          </p>
+        )}
         {!target.change && (
           <>
             <Field
@@ -403,7 +411,7 @@ function AuthUserDialog({
                 onChange={(e) => setFile(e.target.value)}
                 list="auth-file-names"
                 placeholder="staging"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
               <datalist id="auth-file-names">
                 {files.map((f) => (

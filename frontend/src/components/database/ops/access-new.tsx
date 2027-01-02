@@ -117,7 +117,8 @@ export function NewAccount({
   const hosted = roles.some((role) => role.host !== undefined)
   const [name, setName] = useState("")
   const [host, setHost] = useState("%")
-  const [password, setPassword] = useState(() => generatePassword())
+  const [initialPassword] = useState(generatePassword)
+  const [password, setPassword] = useState(initialPassword)
   const [superuser, setSuperuser] = useState(false)
   const [extra, setExtra] = useState<Partial<Record<AttributeField, boolean>>>({})
   const [limit, setLimit] = useState("")
@@ -191,14 +192,9 @@ export function NewAccount({
         title="Account created"
         description={`${typed} was created; its password is shown once`}
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
-        cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
-        onRun={onClose}
+        oneTime="password"
         onClose={onClose}
       >
         <SecretShown
@@ -228,8 +224,19 @@ export function NewAccount({
           {conn.port ? `:${conn.port}` : ""}
         </FormFact>,
       )}
-      dirty={typed !== "" || superuser || level !== (conn.database ? "read" : "none")}
+      dirty={
+        typed !== "" ||
+        host !== "%" ||
+        password !== initialPassword ||
+        superuser ||
+        Object.values(extra).some(Boolean) ||
+        limit.trim() !== "" ||
+        until !== "" ||
+        database !== conn.database ||
+        level !== (conn.database ? "read" : "none")
+      }
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Its password is shown once, after it is made."
       command="Create account"
@@ -251,7 +258,7 @@ export function NewAccount({
             onChange={(event) => setName(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         {hosted && (
@@ -262,7 +269,7 @@ export function NewAccount({
               onChange={(event) => setHost(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}
@@ -289,12 +296,14 @@ export function NewAccount({
       )}
 
       {!superuser && databases.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Field label="Give it a database">
             <Segments
               label="What it may do in the database"
               value={level}
               onChange={setLevel}
+              size="field"
+              className="w-full flex-wrap gap-y-2 [&>button]:min-w-fit [&>button]:grow max-sm:[&>button]:basis-2/5"
               options={LEVELS}
             />
           </Field>
@@ -304,10 +313,10 @@ export function NewAccount({
                 value={database}
                 onValueChange={setDatabase}
                 id={`${field}-database`}
-                className="w-full font-mono"
+                className="w-full font-id"
               >
                 {databases.map((one) => (
-                  <SelectItem key={one} value={one} className="font-mono">
+                  <SelectItem key={one} value={one} className="font-id">
                     {one}
                   </SelectItem>
                 ))}
@@ -332,12 +341,12 @@ export function NewAccount({
               {plan?.plan?.schemas && plan.plan.schemas.length > 0 && (
                 <FormNote>
                   Covers the {agree(plan.plan.schemas.length, "schema", "schemas")}{" "}
-                  <span className="font-mono">{plan.plan.schemas.join(", ")}</span>.
+                  <span className="font-id">{plan.plan.schemas.join(", ")}</span>.
                 </FormNote>
               )}
               {plan?.plan?.skippedSchemas?.map((skipped) => (
                 <FormNote key={skipped.name}>
-                  Leaves <span className="font-mono">{skipped.name}</span> alone: {skipped.reason}.
+                  Leaves <span className="font-id">{skipped.name}</span> alone: {skipped.reason}.
                 </FormNote>
               ))}
               {plan?.plan?.notes?.map((note) => (
@@ -383,7 +392,7 @@ export function NewAccount({
                     onChange={(event) => setLimit(event.target.value)}
                     inputMode="numeric"
                     autoComplete="off"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
               )}
@@ -398,7 +407,7 @@ export function NewAccount({
                     type="date"
                     value={until}
                     onChange={(event) => setUntil(event.target.value)}
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
               )}

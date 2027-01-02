@@ -3,7 +3,7 @@
 import { useRef, useState } from "react"
 import { Fact } from "@/components/fact-line"
 import { Fingerprint, Pencil, Trash, UserPlus, Users } from "@/components/icons"
-import { del, get, patch, post } from "@/lib/api"
+import { del, errorMessage, get, patch, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
 import type { DashboardUser, Role } from "@/lib/types"
@@ -15,7 +15,7 @@ import { Field, FieldRow, FormNote } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { EmptyState, ErrorState } from "@/components/state"
+import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -40,7 +40,7 @@ import { useBelow } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { RoleChoice } from "@/components/account/role-choice"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useAccountColumns } from "./use-account-columns"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 export function useDashboardUsers(enabled = true) {
@@ -73,7 +73,7 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-full max-w-44 text-xs xl:w-36 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs xl:pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs *:data-[slot=select-value]:grow *:data-[slot=select-value]:text-start max-sm:gap-1 max-sm:has-[>svg]:px-2 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-38 @5xl/choice:pointer-coarse:w-44"
       aria-label={label}
       leading={
         <Mark
@@ -103,10 +103,11 @@ function RolePicker({
  *
  * A card rather than a table row because each one is a destination — the
  * editor — and the Docker lists and the backup jobs draw theirs the same way
- * (§12, §16). From `xl` the readings sit beside the name. On smaller screens
+ * (§12, §16). With 64rem the readings sit beside the name. In a narrower list
  * they use the full width below it.
  */
 function UserCard({
+  wide,
   user,
   me,
   require2fa,
@@ -114,6 +115,7 @@ function UserCard({
   onUpdate,
   verbs,
 }: {
+  wide: boolean
   user: DashboardUser
   me: boolean
   require2fa: boolean
@@ -121,13 +123,12 @@ function UserCard({
   onUpdate: (body: Record<string, unknown>) => void
   verbs: Verb[]
 }) {
-  const wide = useBreakpoint("xl")
   const name = displayNameOf(user)
   const access = (
     // Role options live in a portal. Keep their events out of the account editor.
     <span
       role="presentation"
-      className="min-w-0 flex-1 xl:flex-none"
+      className="min-w-0 flex-1 @5xl/choice:flex-none"
       onClick={(event) => event.stopPropagation()}
     >
       <RolePicker
@@ -139,7 +140,7 @@ function UserCard({
   )
   const signIn = (
     <label
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:justify-between"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground max-sm:gap-1.5 @max-3xs/choice:justify-between"
       htmlFor={`account-sign-in-${user.id}`}
     >
       <span aria-hidden>Sign-in</span>
@@ -153,8 +154,8 @@ function UserCard({
     </label>
   )
   const security = (
-    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:gap-x-5">
-      <span className="flex xl:w-36">
+    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @5xl/choice:gap-x-5">
+      <span className="flex @5xl/choice:w-38">
         <Status
           className="@max-3xs/choice:whitespace-normal"
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
@@ -163,7 +164,7 @@ function UserCard({
           }
         />
       </span>
-      <span className="text-hint text-muted-foreground xl:w-36">
+      <span className="text-hint text-muted-foreground @5xl/choice:w-38">
         {neverSignedIn(user) ? "never signed in" : `signed in ${relativeTime(user.lastLoginAt)}`}
       </span>
     </span>
@@ -194,9 +195,11 @@ function UserCard({
       }
       description={
         <>
-          @{user.username}
-          {user.disabled && " · cannot sign in"}
-          {user.mustChangePassword && " · Must reset password"}
+          <span className="wrap-anywhere whitespace-normal">
+            @{user.username}
+            {user.disabled && " · cannot sign in"}
+            {user.mustChangePassword && " · Must reset password"}
+          </span>
         </>
       }
       trailing={
@@ -217,7 +220,7 @@ function UserCard({
       {!wide && (
         <>
           {security}
-          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
+          <div className="flex min-w-0 items-center justify-between gap-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
             {access}
             {signIn}
           </div>
@@ -338,6 +341,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<DashboardUser | null>(null)
   const phone = useBelow("sm")
+  const [measure, wide] = useAccountColumns(64)
   const [scope, setScope] = useState<UserScope>("all")
   const list = useRef<HTMLDivElement>(null)
   const { data, error, loading, refresh } = users
@@ -473,18 +477,19 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
         onScope={narrow}
         action={<CreateDashboardUserDialog onDone={refresh} />}
       />
-      <Panel plain ref={list} className="scroll-mt-6">
+      <Panel ref={list} className="scroll-mt-6">
         <PanelHeader
           title="Accounts"
           actions={phone ? filters : undefined}
           count={shown.length < data.length && `${shown.length} of ${data.length}`}
         />
-        <PanelBody flush className="space-y-3 pt-3">
+        <PanelBody flush className="space-y-3">
           {!phone && filters}
-          <ChoiceList className="animate-rise">
+          <ChoiceList ref={measure} className="animate-rise">
             {shown.map((user) => (
               <UserCard
                 key={user.id}
+                wide={wide}
                 user={user}
                 me={user.id === status?.user?.id}
                 require2fa={require2fa}
@@ -511,6 +516,59 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
   )
 }
 
+/** Display names are optional on creation only. A rename keeps past audit entries intact. */
+function UserNames({
+  editing = false,
+  displayName,
+  username,
+  onName,
+  onUsername,
+}: {
+  editing?: boolean
+  displayName: string
+  username: string
+  onName: (name: string) => void
+  onUsername: (username: string) => void
+}) {
+  const nameId = editing ? "edit-name" : "du-display"
+  const usernameId = editing ? "edit-username" : "du-name"
+  return (
+    <FieldRow className={editing ? "sm:grid-cols-1" : "@max-md/overlay:sm:grid-cols-1"}>
+      <Field
+        label="Name"
+        htmlFor={nameId}
+        hint={editing ? undefined : "How they appear. Defaults to the username."}
+      >
+        <Input
+          id={nameId}
+          value={displayName}
+          maxLength={64}
+          onChange={(e) => onName(e.target.value)}
+        />
+      </Field>
+      <Field
+        label="Username"
+        htmlFor={usernameId}
+        hint={
+          editing
+            ? "What they sign in with. One word. Earlier audit entries keep the old name."
+            : "What they sign in with. One word."
+        }
+      >
+        <Input
+          id={usernameId}
+          value={username}
+          maxLength={64}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          onChange={(e) => onUsername(e.target.value)}
+        />
+      </Field>
+    </FieldRow>
+  )
+}
+
 function EditUserDialog({
   user,
   onClose,
@@ -524,8 +582,11 @@ function EditUserDialog({
   const [username, setUsername] = useState(user.username)
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string>()
 
   const save = async () => {
+    if (busy) return
+    setRefused(undefined)
     setBusy(true)
     try {
       const body: Record<string, string> = {}
@@ -541,7 +602,7 @@ function EditUserDialog({
       }
       onClose()
     } catch (err) {
-      notify.error("Could not update", err)
+      setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -550,53 +611,42 @@ function EditUserDialog({
   return (
     <Modal
       open
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && !busy && onClose()}
       size="sm"
-      title={`Edit ${displayNameOf(user)}`}
+      title={<span className="min-w-0 wrap-anywhere">Edit {displayNameOf(user)}</span>}
       description="Rename the account or give it a new password."
       footer={
-        <Button
-          onClick={save}
-          disabled={busy || !displayName.trim() || !username.trim()}
-          pending={busy}
-        >
-          Save
-        </Button>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            onClick={save}
+            disabled={busy || !displayName.trim() || !username.trim()}
+            pending={busy}
+          >
+            Save
+          </Button>
+        </>
       }
     >
-      <div className="space-y-4">
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="flex min-w-0 items-center gap-3">
           <UserAvatar user={user} scope="admin" size="lg" />
           <div className="min-w-0">
-            <p className="truncate text-body font-medium">{displayNameOf(user)}</p>
-            <p className="truncate text-hint text-muted-foreground">
+            <p className="text-body font-medium wrap-anywhere">{displayNameOf(user)}</p>
+            <p className="text-hint wrap-anywhere text-muted-foreground">
               @{user.username} · {ROLE_NAME[user.role]}
             </p>
           </div>
         </div>
-        <Field label="Name" htmlFor="edit-name">
-          <Input
-            id="edit-name"
-            value={displayName}
-            maxLength={64}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-        </Field>
-        <Field
-          label="Username"
-          htmlFor="edit-username"
-          hint="What they sign in with. One word; earlier audit entries keep the old name."
-        >
-          <Input
-            id="edit-username"
-            value={username}
-            maxLength={64}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </Field>
+        <UserNames
+          editing
+          displayName={displayName}
+          username={username}
+          onName={setDisplayName}
+          onUsername={setUsername}
+        />
         <Field
           label="New password"
           htmlFor="edit-password"
@@ -610,7 +660,12 @@ function EditUserDialog({
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
-      </div>
+        {refused && (
+          <Notice live="alert" tone="danger" title="Could not update">
+            {refused}
+          </Notice>
+        )}
+      </fieldset>
     </Modal>
   )
 }
@@ -622,8 +677,11 @@ export function CreateDashboardUserDialog({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("")
   const [role, setRole] = useState<Role>("readonly")
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string>()
 
-  const reset = () => {
+  const close = () => {
+    setOpen(false)
+    setRefused(undefined)
     setDisplayName("")
     setUsername("")
     setPassword("")
@@ -631,6 +689,8 @@ export function CreateDashboardUserDialog({ onDone }: { onDone: () => void }) {
   }
 
   const create = async () => {
+    if (busy) return
+    setRefused(undefined)
     setBusy(true)
     try {
       await post("/dashboard-users/", {
@@ -642,11 +702,10 @@ export function CreateDashboardUserDialog({ onDone }: { onDone: () => void }) {
       notify.success(`Created ${displayName.trim() || username.trim()}`, {
         description: "They must choose their own password at first sign-in.",
       })
-      setOpen(false)
-      reset()
+      close()
       onDone()
     } catch (err) {
-      notify.error("Could not create user", err)
+      setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -660,63 +719,60 @@ export function CreateDashboardUserDialog({ onDone }: { onDone: () => void }) {
       </Button>
       <Modal
         open={open}
-        onOpenChange={(o) => {
-          setOpen(o)
-          if (!o) reset()
-        }}
+        onOpenChange={(o) => !o && !busy && close()}
         title="New dashboard user"
         description="An account for somebody else to sign in to this dashboard."
         footer={
-          <Button onClick={create} disabled={!username.trim() || !password || busy} pending={busy}>
-            Create user
-          </Button>
+          <>
+            <Button variant="outline" onClick={close} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              onClick={create}
+              disabled={!username.trim() || !password || busy}
+              pending={busy}
+            >
+              Create user
+            </Button>
+          </>
         }
       >
-        <div className="space-y-5">
-          <FieldRow>
+        {/* The parts stand in a box of their own. As the fieldset's own children,
+            Chromium gives the cards of a choice no height when a part beside them
+            comes or goes. */}
+        <fieldset disabled={busy} className="min-w-0">
+          <div className="min-w-0 space-y-5">
+            <UserNames
+              displayName={displayName}
+              username={username}
+              onName={setDisplayName}
+              onUsername={setUsername}
+            />
             <Field
-              label="Name"
-              htmlFor="du-display"
-              hint="How they appear. Defaults to the username."
+              label="Temporary password"
+              htmlFor="du-pw"
+              hint="At least 12 characters, mixing three character classes. They replace it at first sign-in."
             >
               <Input
-                id="du-display"
-                value={displayName}
-                maxLength={64}
-                onChange={(e) => setDisplayName(e.target.value)}
+                id="du-pw"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
               />
             </Field>
-            <Field label="Username" htmlFor="du-name" hint="What they sign in with. One word.">
-              <Input
-                id="du-name"
-                value={username}
-                maxLength={64}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                onChange={(e) => setUsername(e.target.value)}
-              />
-            </Field>
-          </FieldRow>
-          <Field
-            label="Temporary password"
-            htmlFor="du-pw"
-            hint="At least 12 characters, mixing three character classes. They replace it at first sign-in."
-          >
-            <Input
-              id="du-pw"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-          <RoleChoice label="Role" value={role} onChange={setRole} />
-          <FormNote>
-            Whether they must also enrol an authenticator is decided by this install&apos;s
-            two-factor policy, under Settings → Configuration.
-          </FormNote>
-        </div>
+            <RoleChoice label="Role" value={role} onChange={setRole} />
+            <FormNote>
+              Whether they must also enrol an authenticator is decided by this install&apos;s
+              two-factor policy, under Settings → Configuration.
+            </FormNote>
+            {refused && (
+              <Notice live="alert" tone="danger" title="Could not create user">
+                {refused}
+              </Notice>
+            )}
+          </div>
+        </fieldset>
       </Modal>
     </>
   )

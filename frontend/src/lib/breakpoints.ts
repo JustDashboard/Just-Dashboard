@@ -77,7 +77,10 @@ export function useBelow(name: Breakpoint): boolean {
   return useMediaQuery(breakpointQuery(name, "below"))
 }
 
+const SHORT_TOUCH = "(pointer: coarse) and (height < 30rem)"
+export const PHONE_SCREEN = `${breakpointQuery("sm", "below")}, ${SHORT_TOUCH}`
+
 /** A rotated phone can have room for a rail but too little height for stacked panes. */
 export function useShortTouch(): boolean {
-  return useMediaQuery("(pointer: coarse) and (height < 30rem)")
+  return useMediaQuery(SHORT_TOUCH)
 }

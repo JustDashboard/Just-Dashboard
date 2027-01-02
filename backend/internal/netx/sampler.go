@@ -89,7 +89,7 @@ type Sampler struct {
 	// interval loses whatever fell between two-second steps.
 	tallies map[string]*byteTally
 	// ranked caches percentile reads per window (traffic_history.go).
-	ranked map[percentileKey]map[string]Percentiles
+	ranked map[percentileKey]*rankedWindow
 	// windows are the ended steps of the windows last looked at.
 	windows keptWindows[historyStep]
 	// reader and bulk are the Options', for the reads of the recorded past and
@@ -420,6 +420,10 @@ func (s *Sampler) History(ctx context.Context, window time.Duration, maxPoints i
 }
 
 func (s *Sampler) history(ctx context.Context, from, to time.Time, maxPoints int, iface string) (*History, error) {
+	return s.readHistory(ctx, from, to, maxPoints, iface, false)
+}
+
+func (s *Sampler) readHistory(ctx context.Context, from, to time.Time, maxPoints int, iface string, ranks bool) (*History, error) {
 	window := to.Sub(from)
 	if maxPoints < 2 {
 		maxPoints = 2
@@ -436,25 +440,60 @@ func (s *Sampler) history(ctx context.Context, from, to time.Time, maxPoints int
 	if !h.Recording {
 		return h, nil
 	}
-	db := poolOr(s.reader, s.db)
-	var oldest sql.NullInt64
-	if err := db.QueryRowContext(ctx, `SELECT MIN(ts) FROM metric_interface_samples`).Scan(&oldest); err != nil {
-		return nil, err
-	}
-	if !oldest.Valid {
-		return h, nil
-	}
 	kept, release, err := s.windows.take(ctx, windowKey{int64(window.Seconds()), step, iface})
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	head, tail, err := kept.read(max(from.Unix(), oldest.Int64), to.Unix(), step,
+
+	// A batch committed while we read must either be in the chart and its
+	// ranks or still count as new on the next poll.
+	tx, err := poolOr(s.reader, s.db).BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	samples := interfaceSnapshot{tx: tx}
+	err = tx.QueryRowContext(ctx, `
+		SELECT (SELECT MIN(ts) FROM metric_interface_samples), rowid, ts, iface
+		  FROM metric_interface_samples ORDER BY rowid DESC LIMIT 1`).
+		Scan(&samples.oldest, &samples.last.row, &samples.last.stamp, &samples.last.name)
+	if err == sql.ErrNoRows {
+		kept.series = nil
+		s.mu.Lock()
+		s.ranked = nil
+		s.mu.Unlock()
+		if ranks {
+			h.Percentiles = map[string]Percentiles{}
+		}
+		return h, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	start := max(h.From, samples.oldest)
+	if kept.reusable(start, h.To, step) {
+		changed, err := samples.changed(ctx, kept.cursor, start, kept.through*step-1, iface)
+		if err != nil {
+			return nil, err
+		}
+		if changed.Valid {
+			kept.forgetFrom(changed.Int64 / step)
+		}
+	}
+	head, tail, err := kept.read(start, h.To, step,
 		func(from, to int64, _ func(string) *historyStep) (map[string][]historyStep, error) {
-			return readHistorySteps(ctx, db, from, to, step, iface)
+			return readHistorySteps(ctx, tx, from, to, step, iface)
 		})
 	if err != nil {
 		return nil, err
+	}
+	kept.cursor = samples.last
+	if ranks {
+		h.Percentiles, err = s.percentiles(ctx, samples, h.From, h.To, iface)
+		if err != nil {
+			return nil, err
+		}
 	}
 	for _, part := range []map[string][]historyStep{head, kept.series, tail} {
 		for name, steps := range part {
@@ -468,6 +507,39 @@ func (s *Sampler) history(ctx context.Context, from, to time.Time, maxPoints int
 	return h, nil
 }
 
+// The recorder keeps the tick's time even if it waits minutes for the
+// writer. INSERT OR REPLACE gives each interval a new rowid, including a
+// correction to one already drawn.
+type interfaceSnapshot struct {
+	tx     *sql.Tx
+	oldest int64
+	last   flowCursor
+}
+
+// Seek past the rows already read. The time index would make MIN(ts) scan
+// the kept window. A newly inserted oldest row can hide a prune, even if
+// it belongs to another device or falls before this window.
+const changedInterfaceSamples = `
+	SELECT EXISTS (SELECT 1 FROM metric_interface_samples WHERE rowid = ?1 AND ts = ?2 AND iface = ?3),
+	       MIN(ts) FROM metric_interface_samples NOT INDEXED
+	 WHERE rowid > ?1 AND ts <= ?4
+	   AND (ts = ?5 OR (ts >= ?6 AND (?7 = '' OR iface = ?7)))`
+
+func (samples interfaceSnapshot) changed(ctx context.Context, after flowCursor, from, to int64, iface string) (sql.NullInt64, error) {
+	var changed sql.NullInt64
+	if after == samples.last {
+		return changed, nil
+	}
+	var intact bool
+	err := samples.tx.QueryRowContext(ctx, changedInterfaceSamples,
+		after.row, after.stamp, after.name, to, samples.oldest, from, iface).Scan(&intact, &changed)
+	if !intact {
+		// Pruning can free the last rowid for a different sample.
+		changed = sql.NullInt64{Int64: from, Valid: true}
+	}
+	return changed, err
+}
+
 // historyStep is a point with its place in the window.
 type historyStep struct {
 	HistoryPoint
@@ -477,7 +549,7 @@ type historyStep struct {
 func (p historyStep) place() int64 { return p.step }
 
 // readHistorySteps works out the steps of the samples in [from, to] in SQL.
-func readHistorySteps(ctx context.Context, db *sql.DB, from, to, step int64, iface string) (map[string][]historyStep, error) {
+func readHistorySteps(ctx context.Context, db *sql.Tx, from, to, step int64, iface string) (map[string][]historyStep, error) {
 	steps := map[string][]historyStep{}
 	if from > to {
 		return steps, nil

@@ -78,6 +78,20 @@ test("under forced colours the chosen filter chip is the system's selection", as
   await expectRingSeen(page, failed, "page")
 })
 
+test("under forced colours a glyph is drawn in the colour of its words", async ({ page }) => {
+  await mockServices(page)
+  await page.goto("/processes/services")
+  const rail = page.locator("[data-slot=sidebar]")
+  const [here, other] = [
+    rail.getByRole("link", { name: "Services" }),
+    rail.getByRole("link").last(),
+  ]
+  for (const link of [here, other]) {
+    const glyph = link.locator("svg").first()
+    expect((await paint(glyph)).ink).toBe((await paint(link)).ink)
+  }
+})
+
 test("the selected SSH count uses the same forced colours as its label", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockIntrusion(page)
@@ -140,8 +154,30 @@ test("under forced colours the chosen tab of the shared kit is the system's sele
   const list = page.locator("[data-slot=tabs-list]").first()
   const chosen = list.locator("[data-state=active]")
   await expect(chosen).toBeVisible({ timeout: 60_000 })
-  await expectChosenMark(page, chosen, list.locator("[data-state=inactive]").first())
-  await expectRingSeen(page, chosen, chosen)
+  // Measured, the chosen fill is the face that slides under the tabs.
+  const face = list.locator("[data-slot=chosen-face]")
+  await expect(face).toBeVisible()
+  await expectChosenMark(page, chosen, list.locator("[data-state=inactive]").first(), face)
+  await expectRingSeen(page, chosen, face)
+})
+
+test("the selected phone tab and pane draw their inset rings in the selection's ink", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockServerMap(page)
+  await page.goto("/map?system=system:project:1")
+  await expect(page.getByRole("button", { name: "Fit system" })).toBeVisible()
+  for (const name of ["Main", "Map panes"]) {
+    const bar = page.getByRole("navigation", { name, exact: true })
+    const chosen = bar.locator("[aria-current]")
+    const face = bar.locator("[data-slot=chosen-face]")
+    await expect(face).toBeVisible()
+    const other = bar.locator(":is(a, button):not([aria-current])").first()
+    const mark = await expectChosenMark(page, chosen, other, face)
+    await expectRingSeen(page, chosen, face)
+    expect((await paint(chosen)).ring).toBe(mark.ink)
+  }
 })
 
 test("under forced colours the site settings part you are on is the system's selection", async ({

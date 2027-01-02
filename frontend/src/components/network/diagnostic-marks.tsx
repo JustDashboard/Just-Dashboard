@@ -77,16 +77,32 @@ export function interfaceMark(name: string, links: NetworkLink[] | undefined) {
   }
 }
 
-/**
- * A row's state as a word at the head of its second line, for a phone: the
- * row's end has no room for it there, and the state is what the list is read
- * for. From `sm` the word stands in its own column and this is not drawn.
- */
-export function PhoneState({ tone, children }: { tone: DotTone; children: React.ReactNode }) {
+/** On narrow rows keep outcome and test together, then give the target its own line. */
+export function DiagnosticFacts({
+  tone,
+  state,
+  subject,
+  target,
+}: {
+  tone: DotTone
+  state: string
+  subject: React.ReactNode
+  target: string
+}) {
   return (
-    <span className={cn("font-sans sm:hidden", TEXT_TONE[tone])}>
-      {children}
-      <span className="text-muted-foreground"> · </span>
-    </span>
+    <>
+      <span className={cn("font-sans @2xl/choice:hidden", TEXT_TONE[tone])}>
+        {state}
+        <span className="text-muted-foreground"> · </span>
+      </span>
+      {subject}
+      <span className="@max-2xl/choice:hidden"> · </span>
+      <span
+        className="@max-2xl/choice:block @max-2xl/choice:truncate @max-3xs/choice:whitespace-normal"
+        title={target}
+      >
+        <span className="font-id">{target}</span>
+      </span>
+    </>
   )
 }

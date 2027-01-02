@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
@@ -306,10 +307,10 @@ func resolvedActive(ctx context.Context) bool {
 	if !has("resolvectl") || !has("systemctl") {
 		return false
 	}
-	// is-active exits non-zero for everything but "active" and prints the
-	// state either way, so the error carries no more than the text does.
-	out, _ := run(ctx, "systemctl", "is-active", resolvedUnit)
-	return strings.TrimSpace(out) == "active"
+	// resolvectl can start a stopped service through D-Bus. Check the unit
+	// anew before asking it, even if another page just saw it running.
+	out, err := run(hostexec.WithoutSharedReads(ctx), "systemctl", "is-active", resolvedUnit)
+	return err == nil && strings.TrimSpace(out) == "active"
 }
 
 func (s *Service) readResolved(ctx context.Context, stats bool) ResolvedView {
@@ -317,7 +318,6 @@ func (s *Service) readResolved(ctx context.Context, stats bool) ResolvedView {
 	if !v.Installed {
 		return v
 	}
-	ahead(ctx, []string{"systemctl", "is-active", resolvedUnit}, []string{"resolvectl", "status", "--no-pager"})
 	v.Active = resolvedActive(ctx)
 	if !v.Active {
 		return v

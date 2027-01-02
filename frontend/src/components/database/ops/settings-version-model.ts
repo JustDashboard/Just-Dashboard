@@ -139,6 +139,7 @@ export function reportWords(report: DbUpgradeReport | undefined): string {
   const when = since(report.checkedAt)
   const stopping = blockers(report).length
   if (stopping > 0) return `Checked ${when} · ${plural(stopping, "thing", "things")} to fix first`
+  if (!report.ready) return `Checked ${when} · not ready to upgrade`
   const notes = report.checks.filter((check) => check.verdict === "warning").length
   if (notes > 0) return `Checked ${when} · ready, ${plural(notes, "thing", "things")} to know`
   return `Checked ${when} · ready`

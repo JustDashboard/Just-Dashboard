@@ -140,13 +140,26 @@ export function refreshEvery(range: QueryRange): number {
  * A key for each row that is the row's own rather than its place. A read
  * that finds a new statement puts it on top, and keys counted from the top
  * would move every row's by one and close the row being read. Only the same
- * statement recorded twice at the same moment for the same time shares one,
- * and those are told apart by their order among themselves.
+ * statement with the same context at the same moment shares one, and those
+ * are told apart by their order among themselves. Long statements can agree
+ * for hundreds of characters. Keep the complete identity in memory only.
  */
 export function entryKeys(entries: DbQueryEntry[]): string[] {
   const seen = new Map<string, number>()
   return entries.map((entry) => {
-    const key = `${entry.at}|${entry.durationMs}|${entry.query.slice(0, 200)}`
+    const key = JSON.stringify([
+      entry.at,
+      entry.durationMs,
+      entry.query,
+      entry.user,
+      entry.db,
+      entry.client,
+      entry.fp,
+      entry.code,
+      entry.error,
+      entry.rows,
+      entry.examined,
+    ])
     const n = seen.get(key) ?? 0
     seen.set(key, n + 1)
     return n === 0 ? key : `${key}#${n}`

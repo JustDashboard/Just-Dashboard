@@ -119,3 +119,27 @@ export function alertCounts(subjects: { state: string; muted: boolean }[]): {
   }
   return { firing, holding }
 }
+
+/**
+ * Muting stops a delivery, never a reading. Keep a live muted subject beside
+ * the others, but only count unmuted firings against its rule. The server's
+ * order within each state and its original array both survive grouping.
+ */
+export function groupSubjects<
+  S extends { state: "quiet" | "pending" | "firing"; muted: boolean; ruleId: number },
+>(subjects: readonly S[]) {
+  const firing: S[] = []
+  const pending: S[] = []
+  const muted: S[] = []
+  const firingByRule = new Map<number, number>()
+  for (const subject of subjects) {
+    if (subject.state === "firing") {
+      firing.push(subject)
+      if (!subject.muted) {
+        firingByRule.set(subject.ruleId, (firingByRule.get(subject.ruleId) ?? 0) + 1)
+      }
+    } else if (subject.state === "pending") pending.push(subject)
+    else if (subject.muted) muted.push(subject)
+  }
+  return { active: [...firing, ...pending], muted, firingByRule }
+}

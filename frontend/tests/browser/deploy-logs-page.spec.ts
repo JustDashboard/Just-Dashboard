@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test"
+import { frameFoot, tabBar } from "./phone-frame"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { deploymentRequests, json, mockProject, user } from "./deploy-fixture"
+import { navigationButton } from "./navigation-button"
 
 /**
  * A project's Logs as a workbench (27 Nov 2026): no project header over it,
@@ -382,8 +385,29 @@ test.describe("the whole list, and the whole request", () => {
   })
 })
 
-test.describe("landscape request controls", () => {
+test.describe("touch request controls", () => {
   test.use({ hasTouch: true, viewport: PHONE })
+
+  test("active filter chips leave the time controls and export a full tap", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    await page.goto(
+      "/deploy/7/logs?view=requests&path=%2Fhealth&client=192.0.2.9&host=api.example.test&agent=Example&referer=docs.example.test",
+    )
+    const download = page.getByRole("link", { name: "Export", exact: true })
+    await expectPressBox(download)
+    await expectPressBox(page.getByRole("button", { name: /^Time window: / }))
+    await expectPressBox(page.getByRole("button", { name: "Took", exact: true }))
+    await expectPressBox(page.getByRole("button", { name: "Live", exact: true }))
+  })
+
+  test("the record's help and the views under it each keep a full tap", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs?view=events")
+    await expectPressBox(page.getByRole("button", { name: "How long this record is kept" }))
+    await expectPressBox(
+      page.getByRole("navigation", { name: "Log view" }).getByRole("button", { name: "Events" }),
+    )
+  })
 
   test("filters, rows and the inspector stay usable on a rotated phone", async ({ page }) => {
     await mockProject(page)
@@ -397,7 +421,7 @@ test.describe("landscape request controls", () => {
       { width: 568, height: 320 },
     ]) {
       await page.setViewportSize(viewport)
-      if (viewport.width === 568) await expect(stop).toHaveCSS("height", "44px")
+      if (viewport.width === 568) await expectPressBox(stop)
       await expect(pane.getByText(/of 1,284 shown/)).toHaveCount(1)
       await expectPressBox(page.getByRole("button", { name: "Colour", exact: true }))
       await expectPressBox(page.getByRole("button", { name: "Copy", exact: true }))
@@ -417,13 +441,23 @@ test.describe("landscape request controls", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
     }
     await page.setViewportSize(PHONE)
-    await expect(stop).toHaveCSS("height", "56px")
+    await expectPressBox(stop)
     await expect(row).toBeInViewport()
   })
 })
 
 test.describe("enlarged project logs", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 770 } })
+
+  test("the filter owns its bottom edge above the event kinds", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs?view=events")
+    const input = page.getByLabel("Filter container events")
+    await expectPressBox(input)
+    const bounds = (await input.boundingBox())!
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height - 1)
+    await expect(input).toBeFocused()
+  })
 
   test("at 200% text a path, the request and its actions stay within reach", async ({ page }) => {
     await mockProject(page, { showcase: true })
@@ -438,6 +472,7 @@ test.describe("enlarged project logs", () => {
     expect((await rows.boundingBox())!.height).toBeGreaterThan(150)
     const field = page.getByLabel("Filter requests by path")
     expect((await field.boundingBox())!.width).toBeGreaterThan(120)
+    await expect(field).toHaveAttribute("placeholder", "Path")
     await expectPressBox(page.getByRole("button", { name: "Pages only" }))
     await expect(first.getByText("/api/checkout", { exact: true })).toBeInViewport({ ratio: 0.98 })
     await first.tap()
@@ -460,9 +495,20 @@ test.describe("enlarged project logs", () => {
       await events.locator("..").evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1)
     const last = events.getByRole("button", { name: "Last lines", exact: true }).first()
-    await expect(last).toHaveAttribute("aria-expanded", "true")
-    await last.tap()
     await expect(last).toHaveAttribute("aria-expanded", "false")
+    await last.scrollIntoViewIfNeeded()
+    await expectPressBox(last)
+    await last.tap()
+    const sample = page.getByRole("dialog", { name: /Last lines/ })
+    await expectPhoneScreen(sample, "task", 320, 770)
+    // The opener is outside the modal's accessibility tree while it is open.
+    const opener = page.locator(`[aria-controls="${await sample.getAttribute("id")}"]`)
+    await expect(opener).toHaveAttribute("aria-expanded", "true")
+    const back = sample.getByRole("button", { name: "Back to events" })
+    await expectPressBox(back)
+    await back.tap()
+    await expect(last).toHaveAttribute("aria-expanded", "false")
+    await expect(last).toBeFocused()
   })
 })
 
@@ -531,10 +577,11 @@ test.describe("on a phone", () => {
     const frame = (await page.locator('[data-slot="logs-workbench"]').boundingBox())!
     expect(Math.round(frame.x)).toBe(0)
     expect(Math.round(frame.width)).toBe(PHONE.width)
-    expect(Math.round(frame.y + frame.height)).toBe(PHONE.height)
-    const barBox = (await bar.boundingBox())!
-    expect(Math.round(barBox.y + barBox.height)).toBe(PHONE.height)
-    await expect.poll(() => occupied(page)).toBe(Math.round(barBox.height))
+    expect(Math.round(frame.y + frame.height)).toBe(await frameFoot(page))
+    // The page's own bar takes nothing of the foot: the product's tabs do.
+    const tabs = (await tabBar(page).boundingBox())!
+    expect((await bar.boundingBox())!.y).toBeLessThan(PHONE.height / 4)
+    await expect.poll(() => occupied(page)).toBe(PHONE.height - Math.round(tabs.y))
     expect(
       await page.evaluate(() => {
         const frame = document.querySelector('[data-slot="page"]')!
@@ -590,6 +637,31 @@ test.describe("on a phone", () => {
 })
 
 for (const viewport of [DESK, PHONE]) {
+  test(`Logs follows the sidebar link, Back and Forward at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await mockProject(page)
+    await page.goto("/deploy/7/logs?view=insights")
+    const phone = viewport === PHONE
+    const selected = async (name: string) => {
+      const views = page.getByRole(phone ? "navigation" : "tablist", { name: "Log view" })
+      await expect(
+        views.getByRole(phone ? "button" : "tab", { name, exact: true }),
+      ).toHaveAttribute(phone ? "aria-current" : "aria-selected", phone ? "page" : "true")
+    }
+    await selected("Insights")
+    if (phone) await navigationButton(page).click()
+    const sidebar = page.getByRole("navigation", { name: "Sidebar" })
+    await sidebar.locator('a[href="/deploy/7/logs"]').click()
+    await expect(page).toHaveURL(/\/deploy\/7\/logs$/)
+    await selected("Requests")
+    await page.goBack()
+    await expect(page).toHaveURL(/\/deploy\/7\/logs\?view=insights$/)
+    await selected("Insights")
+    await page.goForward()
+    await expect(page).toHaveURL(/\/deploy\/7\/logs$/)
+    await selected("Requests")
+  })
+
   test(`a read-only account is offered no rule to add, at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await mockProject(page)

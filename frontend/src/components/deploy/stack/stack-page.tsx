@@ -16,7 +16,7 @@ import type {
 } from "@/lib/types"
 import { INLINE_LINK } from "@/components/inline-link"
 import { LoadingPanel } from "@/components/loading"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -210,9 +210,8 @@ function StackSkeleton() {
 }
 
 /**
- * The reading the page opens on: the stack's mark with its state in the
- * corner, the server's sentence, and the five facts under it. The one verb,
- * a pass asked for now, is on the title line (D6).
+ * Keep every unmet check in view. When all pass, let the apps follow the
+ * verdict straight away. The server's explanation and all checks stay together.
  */
 function Lead({
   state,
@@ -233,6 +232,9 @@ function Lead({
   const [refusal, setRefusal] = useState<{ words: string; at: string }>()
   const tone = STACK_STATUS[state.status]
   const lines = readinessLines(state.readiness)
+  const allPassed = state.status === "ready" && lines.every((line) => line.met)
+  const [showChecks, setShowChecks] = useState(false)
+  const checks = useId()
 
   const configure = async () => {
     setBusy(true)
@@ -255,7 +257,7 @@ function Lead({
   const refused = refusal && refusal.at === state.updatedAt ? refusal.words : undefined
 
   return (
-    <Panel plain data-slot="stack-lead">
+    <Panel data-slot="stack-lead">
       <PanelHeader
         title={state.title}
         // A stack made from an older template runs that one until it adds
@@ -273,41 +275,69 @@ function Lead({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
-        <WireNode
-          mark={
-            <span className="relative flex">
-              <WireMark tone="logo" size="md">
-                <Monorepo aria-hidden />
-              </WireMark>
-              <StatusDot tone={tone.tone} corner="md" />
-            </span>
-          }
-          title={<span data-slot="stack-summary">{state.summary}</span>}
-          hint={
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              {state.status === "configuring" ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                  <StatusDot tone={tone.tone} />
-                  <TextShimmer>{tone.label}</TextShimmer>
-                  <span className="sr-only" aria-live="polite" aria-atomic="true">
-                    Stack state: {tone.label}
+      {/* A gap, not a margin under each: the folded checks take none. */}
+      <PanelBody className="flex flex-col gap-4">
+        {allPassed ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Status tone={tone.tone} label={tone.label} announce="Stack state" />
+            <PassAge state={state} />
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-mx-2.5"
+              aria-expanded={showChecks}
+              aria-controls={checks}
+              onClick={() => setShowChecks(!showChecks)}
+            >
+              {plural(lines.length, "check")} passed
+            </Button>
+          </div>
+        ) : (
+          <WireNode
+            mark={
+              <span className="relative flex">
+                <WireMark tone="logo" size="md">
+                  <Monorepo aria-hidden />
+                </WireMark>
+                <StatusDot tone={tone.tone} corner="md" />
+              </span>
+            }
+            title={<span data-slot="stack-summary">{state.summary}</span>}
+            hint={
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {state.status === "configuring" ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <StatusDot tone={tone.tone} />
+                    <TextShimmer>{tone.label}</TextShimmer>
+                    <span className="sr-only" aria-live="polite" aria-atomic="true">
+                      Stack state: {tone.label}
+                    </span>
                   </span>
-                </span>
-              ) : (
-                <Status tone={tone.tone} label={tone.label} announce="Stack state" />
-              )}
-              <PassAge state={state} />
-            </span>
-          }
-        />
-        <ul aria-label="What the stack can do" className="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5">
-          {lines.map((line) => (
-            <li key={line.key} data-met={line.met} className="flex">
-              <Status tone={line.met ? "running" : "unknown"} label={line.label} />
-            </li>
-          ))}
-        </ul>
+                ) : (
+                  <Status tone={tone.tone} label={tone.label} announce="Stack state" />
+                )}
+                <PassAge state={state} />
+              </span>
+            }
+          />
+        )}
+        <div id={checks} hidden={allPassed && !showChecks} className="space-y-2">
+          {allPassed && (
+            <p data-slot="stack-summary" className="text-body leading-relaxed">
+              {state.summary}
+            </p>
+          )}
+          <ul
+            aria-label="What the stack can do"
+            className="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5"
+          >
+            {lines.map((line) => (
+              <li key={line.key} data-met={line.met} className="flex">
+                <Status tone={line.met ? "running" : "unknown"} label={line.label} />
+              </li>
+            ))}
+          </ul>
+        </div>
         {refused && (
           <p role="status" className="text-body leading-relaxed text-muted-foreground">
             {refused}
@@ -337,9 +367,9 @@ function PassAge({ state }: { state: SmartStackState }) {
 /**
  * What is left for the person, when something is: that the release is still
  * coming up, each failure with its whole error, then the next steps (what
- * holds the stack from ready, apps with no address, optional work). The first step's command wears
- * the brand, because it is the page's one next step. Nothing is drawn when
- * all is done.
+ * holds the stack from ready, apps with no address, optional work). Their
+ * commands are plain buttons: the page's one blue command is the project's
+ * own, in its head. Nothing is drawn when all is done.
  */
 function NextSteps({
   state,
@@ -401,7 +431,7 @@ function NextSteps({
       )}
       {failures.map((step) => (
         <Notice key={step.id} data-slot="stack-failure" tone="danger" title={step.title}>
-          <p className="font-mono text-hint leading-relaxed break-words">{stepDetail(step)}</p>
+          <p className="text-hint break-words">{stepDetail(step)}</p>
           <p className="text-hint text-muted-foreground">
             {serviceTitle(state, step.service)} · failed after{" "}
             {plural(Math.max(step.attempts, 1), "attempt")}. Repair runs setup again without
@@ -413,7 +443,7 @@ function NextSteps({
         <UpgradeStarted started={upgradeRun} titles={upgradeRun.titles} projectId={projectId} />
       )}
       {addressRun && <AddressesStarted started={addressRun} projectId={projectId} />}
-      {steps.map((step, index) => {
+      {steps.map((step) => {
         // Saved but not live, with a deployment under way: that run starts
         // the new apps when it goes live.
         if (step.kind === "upgrade" && activeRunId && step.upgrade.saved)
@@ -433,7 +463,6 @@ function NextSteps({
               projectId={projectId}
               canChange={canChangeDomains}
               pendingChanges={pendingChanges}
-              first={index === 0}
               onStarted={onUpgradeStarted}
               onSettled={onChanged}
             />
@@ -458,7 +487,6 @@ function NextSteps({
               stackId={state.stackId}
               canChange={canChangeDomains}
               pendingChanges={pendingChanges}
-              first={index === 0}
               onStarted={onAddressesStarted}
               onSettled={onChanged}
             />
@@ -480,7 +508,7 @@ function NextSteps({
             </p>
             {source && (
               <div className="pt-1">
-                <Button size="sm" variant={index === 0 ? "default" : "outline"} asChild>
+                <Button size="sm" variant="outline" asChild>
                   <Link href={`${base}/stack/sources`}>
                     Add a media source
                     <ArrowRight />
@@ -512,7 +540,7 @@ function Setup({ state }: { state: SmartStackState }) {
   const shown = groups.reduce((total, group) => total + group.steps.length, 0)
   const done = groups.reduce((total, group) => total + group.done, 0)
   return (
-    <Panel plain data-slot="stack-setup">
+    <Panel data-slot="stack-setup">
       <PanelHeader
         title="Setup"
         count={shown > 0 ? `${done} of ${shown} done` : undefined}
@@ -530,7 +558,7 @@ function Setup({ state }: { state: SmartStackState }) {
           )
         }
       />
-      <PanelBody id={checklist} className="space-y-5 pt-3 empty:hidden">
+      <PanelBody id={checklist} className="space-y-5 empty:hidden">
         {groups.map((group) => {
           const steps = details ? group.steps : group.steps.filter((step) => step.status !== "done")
           if (!steps.length) return null
@@ -538,7 +566,7 @@ function Setup({ state }: { state: SmartStackState }) {
             <section key={group.stage} aria-label={group.title} className="min-w-0">
               <p className="eyebrow flex items-baseline justify-between gap-3">
                 <span>{group.title}</span>
-                <span className="numeric font-normal tracking-normal normal-case">
+                <span className="numeric font-normal">
                   {group.done} of {group.steps.length}
                 </span>
               </p>
@@ -628,7 +656,7 @@ function StepLine({ step }: { step: SmartStackStep }) {
     )
   return (
     <li data-status={step.status} className="break-inside-avoid">
-      <Popover>
+      <Popover phoneTitle="Step details">
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -678,9 +706,9 @@ function StepDetail({ step }: { step: SmartStackStep }) {
         </p>
       )}
       {step.log && step.log.length > 0 && (
-        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed whitespace-pre-wrap text-muted-foreground">
-          {step.log.join("\n")}
-        </pre>
+        <Well className="max-h-40 p-2.5 text-micro text-muted-foreground in-[[data-screen-content]]:max-h-none">
+          <pre className="wrap-anywhere whitespace-pre-wrap">{step.log.join("\n")}</pre>
+        </Well>
       )}
     </>
   )
@@ -690,9 +718,9 @@ function StepDetail({ step }: { step: SmartStackStep }) {
 function Limits({ limitations }: { limitations: string[] }) {
   if (limitations.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="What this stack does not do" />
-      <PanelBody className="pt-3">
+      <PanelBody>
         <ul
           aria-label="What this stack does not do"
           className="max-w-3xl list-disc space-y-1 pl-4 text-body leading-relaxed text-muted-foreground"

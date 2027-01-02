@@ -191,6 +191,7 @@ export function LensBar({
   answered,
   levelCounts,
   applied,
+  arriving,
   onClear,
 }: {
   /** A phone's Filters sheet has space to wrap every choice. */
@@ -212,6 +213,8 @@ export function LensBar({
   levelCounts: Record<string, number>
   /** What Options has set, as chips that clear it. */
   applied?: React.ReactNode
+  /** The lines are still on their way, and chips may come with them. */
+  arriving?: boolean
   /** Lets every narrowing go; offered while there is one. */
   onClear?: () => void
 }) {
@@ -261,6 +264,9 @@ export function LensBar({
     Boolean(applied) ||
     presentLevels(filter, levelCounts).length > 0
 
+  // A log with no lens and no levels has nothing to narrow it by here.
+  if (!inSheet && !asks && !leads && !onClear && !arriving) return null
+
   const chips = (
     <>
       {onDefaults && (
@@ -303,7 +309,7 @@ export function LensBar({
                 <FieldValue name={key} value={only.value} compact lens={lensId} />
               </span>
             ) : (
-              <span className="max-w-48 truncate font-mono">
+              <span className="max-w-48 truncate font-id">
                 {values.map((v) => predicateText(key, v)).join(", ")}
               </span>
             )}
@@ -397,7 +403,9 @@ export function LensBar({
       className={
         inSheet
           ? "flex min-w-0 flex-col items-start gap-2"
-          : "flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2"
+          : // Under a finger a chip's press box is 44px, and the bar holds
+            // all of it.
+            "flex min-h-10 shrink-0 items-center gap-1 pr-[calc(var(--tool-inset,0.75rem)-0.25rem)] pointer-coarse:min-h-11"
       }
     >
       {inSheet ? (
@@ -408,7 +416,9 @@ export function LensBar({
         <ChipStrip
           bleed={false}
           oneLine
-          className="scroll-affordance flex-1 px-2 py-1.5 [--strip-edge:0.5rem]"
+          // The chips fade out at the ends. The shaded edge of a wide table
+          // showed as a dark block in the padding after the last chip.
+          className="flex-1 scroll-pr-6 [mask-image:linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-1.25rem),transparent)] py-1.5 pr-6 pl-(--strip-edge) [--strip-edge:var(--tool-inset,0.75rem)]"
         >
           {chips}
         </ChipStrip>
@@ -498,7 +508,7 @@ function FieldsPopover({
   }, [open, lens, lines, facets])
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Filter by field" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <FilterChip selected={active > 0} aria-expanded={open}>
           Fields

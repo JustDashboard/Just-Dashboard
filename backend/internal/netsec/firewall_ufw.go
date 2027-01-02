@@ -646,6 +646,9 @@ func (ufwBackend) Profiles(ctx context.Context) ([]AppProfile, error) {
 	}
 	profiles := []AppProfile{}
 	for _, name := range parseAppList(out) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if !appNameRe.MatchString(name) {
 			continue
 		}
@@ -656,5 +659,5 @@ func (ufwBackend) Profiles(ctx context.Context) ([]AppProfile, error) {
 		profiles = append(profiles, p)
 	}
 	sort.Slice(profiles, func(i, j int) bool { return profiles[i].Name < profiles[j].Name })
-	return profiles, nil
+	return profiles, ctx.Err()
 }

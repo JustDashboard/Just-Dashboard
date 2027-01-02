@@ -73,7 +73,7 @@ export function DeviceEnds({
         name={described.eyebrow}
         hint={described.hint}
       >
-        {described.mono ? <span className="font-mono">{described.title}</span> : described.title}
+        {described.mono ? <span className="font-id">{described.title}</span> : described.title}
       </ReadingLine>
     )
   }
@@ -84,7 +84,7 @@ export function DeviceEnds({
     empty: string,
     more?: { words: string; onPress: () => void },
   ) => (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader title={title} count={nodes.length > 0 ? nodes.length : undefined} />
       <PanelBody>
         {nodes.length === 0 ? (

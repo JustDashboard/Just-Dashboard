@@ -15,6 +15,7 @@ import {
 } from "@/lib/metrics/workloads"
 import type { ProcessGroup, ProcessRow, WorkloadName } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import { useWorkloadHistory, useWorkloadMoments, type WorkloadWindow } from "@/hooks/use-workloads"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -64,6 +65,7 @@ export function TopProcesses({
   // Persisted: somebody chasing a memory leak wants the memory order every
   // time they open the page.
   const [sort, setSort] = useViewState<Sort>("metrics.processes.sort", "cpu")
+  const phone = useIsPhone()
   const spec = resourceSpec(resourceOfSort(sort))
   const pinned = useSyncExternalStore(subscribeCrosshair, pinnedTs, noPin)
   const span: WorkloadWindow | null =
@@ -119,27 +121,29 @@ export function TopProcesses({
   }
 
   return (
-    <Panel plain className={className}>
+    <Panel className={className}>
       <PanelHeader
         title="Top processes"
-        actions={
-          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="text-hint text-muted-foreground">{when}</span>
-            <Segments
-              label="Order processes by"
-              scrollable
-              value={sort}
-              onChange={setSort}
-              options={[
-                { value: "cpu", label: "CPU" },
-                { value: "memory", label: "Memory" },
-                { value: "io", label: "I/O" },
-              ]}
-            />
-          </div>
-        }
+        count={when}
         link={{ href: "/processes", label: "Processes" }}
-      />
+      >
+        {/* The words and the way on keep the title's line. On a phone the
+            order takes the next one, as a range does under every other head. */}
+        <span className="flex min-w-0 max-sm:order-last max-sm:w-full sm:ml-auto">
+          <Segments
+            label="Order processes by"
+            scrollable
+            fill={phone}
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: "cpu", label: "CPU" },
+              { value: "memory", label: "Memory" },
+              { value: "io", label: "I/O" },
+            ]}
+          />
+        </span>
+      </PanelHeader>
       <PanelBody flush className="min-h-66 pointer-coarse:min-h-90">
         {loading ? (
           <RankSkeleton rows={SHOWN} />

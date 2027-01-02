@@ -133,12 +133,13 @@ export function RightSizeCard({
 
   const canApply = can("system.admin") && sizing.apply !== null && isOff(sizing)
   return (
-    <Panel plain aria-labelledby="right-size-title" className="animate-rise">
+    <Panel aria-labelledby="right-size-title" className="animate-rise">
       <PanelHeader
         title={<span id="right-size-title">Right-size</span>}
         actions={
           <>
-            {sizing.status === "available" && (
+            {/* Without a verdict the sentence under the head says why. */}
+            {sizing.status === "available" && sizing.memory && sizing.cpu && (
               <Status tone={verdictTone(sizing.verdict)} label={VERDICT_LABEL[sizing.verdict]} />
             )}
             {canApply && (
@@ -149,7 +150,7 @@ export function RightSizeCard({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      <PanelBody className="space-y-4">
         <SizingBody sizing={sizing} product={product} />
       </PanelBody>
     </Panel>
@@ -390,7 +391,7 @@ export function FleetRightSize() {
   const admin = can("system.admin")
   const summary = fleetSummary(environments)
   return (
-    <Panel plain aria-labelledby="fleet-right-size-title" className="animate-rise">
+    <Panel aria-labelledby="fleet-right-size-title" className="animate-rise">
       <PanelHeader
         title={<span id="fleet-right-size-title">Right-size</span>}
         actions={

@@ -1,16 +1,16 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { ClockRewind, Information, Warning } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
 import type { Job } from "@/lib/types"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { Field, FormFact, FormFacts, Statement } from "@/components/form"
 import { Notice } from "@/components/state"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import {
-  PLAN_AFTER_MS,
   RESTORE_POINT_RULE,
   fromLocalInput,
   momentWords,
@@ -28,6 +28,7 @@ import type {
   RecoveryTarget,
   WalWindow,
 } from "@/components/database/ops/pitr-types"
+import { usePitrPlan } from "@/components/database/ops/use-pitr-plan"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -64,10 +65,10 @@ export function RestorePitr({
 }) {
   const { id, conn, engine } = useDatabase()
   const ids = useId()
+  const timeChoice = useRef<HTMLButtonElement>(null)
   const [kind, setKind] = useState<Kind>(initialMoment ? "time" : "latest")
   const [moment, setMoment] = useState(() => toLocalInput(initialMoment ?? covers.to))
   const [point, setPoint] = useState(points[0]?.name ?? "")
-  const [plan, setPlan] = useState<{ plan?: PitrRestorePlan; error?: string }>({})
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
@@ -79,27 +80,10 @@ export function RestorePitr({
         : { kind }
   const problem = targetProblem(target, covers)
   const request: PitrRestoreRequest = { archiveId: archive.id, target }
-  const body = JSON.stringify(request)
-
-  useEffect(() => {
-    if (problem) return
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      post<PitrRestorePlan>(
-        `/databases/${id}/pitr/restore`,
-        { ...JSON.parse(body), preview: true },
-        { signal: controller.signal },
-      )
-        .then((answer) => setPlan({ plan: answer }))
-        .catch((err) => {
-          if (!controller.signal.aborted) setPlan({ error: errorMessage(err) })
-        })
-    }, PLAN_AFTER_MS)
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-    }
-  }, [id, body, problem])
+  const { plan, planError, retry } = usePitrPlan<PitrRestorePlan>(
+    `/databases/${id}/pitr/restore`,
+    problem ? undefined : request,
+  )
 
   const run = async () => {
     setBusy(true)
@@ -121,6 +105,7 @@ export function RestorePitr({
       title="Recover to a moment"
       description={`Recover ${archive.container} into a new server, to the moment chosen here`}
       size="lg"
+      stableHeight
       subject={databaseSubject(
         conn,
         engine,
@@ -131,13 +116,23 @@ export function RestorePitr({
           <FormFact label="Archive">{windowWords(covers)}</FormFact>
         </>,
       )}
-      dirty={kind !== "latest"}
+      initialFocus={initialMoment ? timeChoice : undefined}
+      dirty={
+        kind !== (initialMoment ? "time" : "latest") ||
+        (kind === "time" && moment !== toLocalInput(initialMoment ?? covers.to))
+      }
       busy={busy}
       refusal={refusal}
-      note="It runs on the server; this page shows it."
+      note={
+        plan ? (
+          <>
+            New server <span className="font-id">{plan.container}</span> on 127.0.0.1:{plan.port}
+          </>
+        ) : undefined
+      }
       command="Recover into a new server"
       commandIcon={ClockRewind}
-      disabled={Boolean(problem)}
+      disabled={Boolean(problem) || !plan}
       onRun={() => void run()}
       onClose={onClose}
     >
@@ -148,7 +143,7 @@ export function RestorePitr({
             Everything the archive holds, up to {momentWords(covers.to)}.
           </ChoiceCardHint>
         </ChoiceCard>
-        <ChoiceCard selected={kind === "time"} onClick={() => setKind("time")}>
+        <ChoiceCard ref={timeChoice} selected={kind === "time"} onClick={() => setKind("time")}>
           <ChoiceCardTitle>A moment</ChoiceCardTitle>
           <ChoiceCardHint>
             To the second: what was committed by then, and nothing after.
@@ -164,7 +159,7 @@ export function RestorePitr({
         <Field
           label="Moment, in this browser's time"
           htmlFor={`${ids}-moment`}
-          hint={windowWords(covers)}
+          hint={`${windowWords(covers)} · ${Intl.DateTimeFormat().resolvedOptions().timeZone}`}
           error={moment ? problem : undefined}
         >
           <Input
@@ -174,7 +169,7 @@ export function RestorePitr({
             min={toLocalInput(covers.from)}
             value={moment}
             onChange={(event) => setMoment(event.target.value)}
-            className="w-64 font-mono"
+            className="numeric w-auto max-w-full"
           />
         </Field>
       )}
@@ -216,7 +211,7 @@ export function RestorePitr({
               onChange={(event) => setPoint(event.target.value)}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         ))}
@@ -225,26 +220,31 @@ export function RestorePitr({
         The copy is a new server with its own container, volume and connection. Once it has
         recovered, keep both, or switch the copy in for {archive.container}.
       </Notice>
-      {plan.plan && (
-        <FormFacts>
+      {plan && (
+        <FormFacts className="[&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal [&>*]:max-w-full">
           <FormFact label="Starts from">
-            <span className="font-mono">{plan.plan.backup}</span> ·{" "}
-            {momentWords(plan.plan.backupAt)}
+            <span className="font-id">{plan.backup}</span> · {momentWords(plan.backupAt)}
           </FormFact>
           <FormFact label="Runs as" mono>
-            {plan.plan.container} · 127.0.0.1:{plan.plan.port}
+            {plan.container} · 127.0.0.1:{plan.port}
           </FormFact>
         </FormFacts>
       )}
-      {plan.error && !problem && (
+      {planError && (
         <Notice tone="warning" icon={Warning} title="The recovery could not be planned">
-          {plan.error}
+          <p className="wrap-anywhere">{planError}</p>
+          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retry}>
+            Retry preview
+          </Button>
         </Notice>
       )}
       <Statement
         label="The copy recovers with"
-        sql={plan.plan ? settingsText(plan.plan.settings) : ""}
-        placeholder={problem ?? "Reading what the copy will be started with…"}
+        sql={plan ? settingsText(plan.settings) : ""}
+        placeholder={
+          problem ??
+          (planError ? "Settings unavailable" : "Reading what the copy will be started with…")
+        }
       />
     </TaskDialog>
   )

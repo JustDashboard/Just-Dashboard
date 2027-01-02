@@ -97,7 +97,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   return (
     <tfoot
       data-slot="table-footer"
-      className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0", className)}
+      className={cn("border-t font-medium [&>tr]:last:border-b-0", className)}
       {...props}
     />
   )
@@ -119,6 +119,17 @@ const ROW_NAME = { "data-workspace-primary": "" } as const
  * head and on every cell of the column.
  */
 const SECONDARY_COLUMN = "max-sm:hidden"
+
+/**
+ * The chosen row's fill: rounded, and short of the table's edges.
+ *
+ * Drawn by the cells, a piece each, because a row of a collapsed table takes
+ * no radius of its own and not every browser lets one hold a positioned box.
+ * It stands behind the cell's words, so the row's height and columns do not
+ * move. The transparent edge is what forced colours draw it with.
+ */
+const CHOSEN_ROW =
+  "data-[state=selected]:*:relative data-[state=selected]:*:isolate data-[state=selected]:*:before:pointer-events-none data-[state=selected]:*:before:absolute data-[state=selected]:*:before:inset-0 data-[state=selected]:*:before:-z-10 data-[state=selected]:*:before:border-y data-[state=selected]:*:before:border-transparent data-[state=selected]:*:before:bg-accent data-[state=selected]:*:first:before:left-2 data-[state=selected]:*:first:before:rounded-l-lg data-[state=selected]:*:first:before:border-l data-[state=selected]:*:last:before:right-2 data-[state=selected]:*:last:before:rounded-r-lg data-[state=selected]:*:last:before:border-r"
 
 function TableRow({
   className,
@@ -169,10 +180,9 @@ function TableRow({
       tabIndex={stop ? 0 : undefined}
       className={cn(
         // Hover is a wash, selection is a fill, focus is a ring — three
-        // mechanisms, so a row that is all three at once still reads. These
-        // were all `bg-row-hover`, which meant a keyboard user could not tell
-        // the row they had arrived at from the one under the pointer.
-        "border-b border-hairline transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-accent",
+        // mechanisms, so a row that is all three at once still reads.
+        "border-b border-hairline transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-transparent",
+        CHOSEN_ROW,
         onActivate && "cursor-pointer",
         stop && "focus-ring-inset",
         className,

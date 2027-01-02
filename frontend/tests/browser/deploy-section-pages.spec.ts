@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockSections, sectionTemplates } from "./deploy-section-fixture"
+import { expectPhoneScreen } from "./phone-screen"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -51,6 +53,27 @@ async function opensOnSection(page: Page, title: string) {
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 }
 
+async function closeDetail(
+  page: Page,
+  trigger: Locator,
+  name: string,
+  size: (typeof WIDTHS)[number],
+) {
+  const detail = page.getByRole("dialog", { name, exact: true })
+  if (size.width === 390) {
+    await expectPhoneScreen(detail, "task", size.width, size.height)
+    const close = detail.getByRole("button", { name: "Close", exact: true })
+    await expectPressBox(close)
+    await close.click()
+  } else {
+    await expect(detail).toHaveAttribute("data-slot", "popover-content")
+    await page.keyboard.press("Escape")
+  }
+  // The press that closed the details must not open the row's editor.
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+}
+
 for (const size of WIDTHS) {
   test(`drains in every state are one height, and their detail opens over the list at ${size.width}px`, async ({
     page,
@@ -60,7 +83,9 @@ for (const size of WIDTHS) {
     const names = ["Grafana Cloud", "Local Loki", "Vector", "Tempo"]
     await expect(row(page, "Log drains", "Tempo")).toBeVisible()
     await opensOnSection(page, "Log drains")
-    await expect(head(page, "Log drains")).toContainText("4 drains · 1 failing · 1 paused")
+    // The state stands beside the name, the counts under it.
+    await expect(head(page, "Log drains")).toContainText("1 failing")
+    await expect(head(page, "Log drains")).toContainText("4 drains · 1 paused")
 
     const before = await Promise.all(names.map((name) => box(page, row(page, "Log drains", name))))
     for (const drawn of before) expect(drawn.height).toBe(before[0].height)
@@ -74,11 +99,13 @@ for (const size of WIDTHS) {
     await expect(failing.getByText("86 waiting")).toBeVisible()
 
     // The destination's own words are a press on the state away, and move nothing.
-    await failing.getByRole("button", { name: /^Failing 3m/ }).click()
+    const delivery = failing.getByRole("button", { name: /^Failing 3m/ })
+    await delivery.click()
     await expect(
       page.getByText(/Failing since .*: the destination did not answer: connection refused/),
     ).toBeVisible()
     await expect(page.getByRole("dialog", { name: /drain/i })).toHaveCount(0)
+    await closeDetail(page, delivery, "Delivery to Local Loki", size)
     const after = await Promise.all(names.map((name) => box(page, row(page, "Log drains", name))))
     expect(after).toEqual(before)
     expect(await overflow(page)).toBeLessThanOrEqual(1)
@@ -92,7 +119,8 @@ for (const size of WIDTHS) {
     const names = ["vault-prod", "bao-staging", "infisical", "aws"]
     await expect(row(page, "Secret stores", "aws")).toBeVisible()
     await opensOnSection(page, "Secret stores")
-    await expect(head(page, "Secret stores")).toContainText("4 stores · 1 refused")
+    await expect(head(page, "Secret stores")).toContainText("1 refused")
+    await expect(head(page, "Secret stores")).toContainText("4 stores")
 
     const before = await Promise.all(
       names.map((name) => box(page, row(page, "Secret stores", name))),
@@ -114,15 +142,17 @@ for (const size of WIDTHS) {
     await expect(row(page, "Secret stores", "aws").getByText("Not tested")).toBeVisible()
     await expect(row(page, "Secret stores", "aws").getByText("Not read")).toBeVisible()
 
-    await refused.getByRole("button", { name: /^Refused 2m ago/ }).click()
+    const status = refused.getByRole("button", { name: /^Refused 2m ago/ })
+    await status.click()
     await expect(
       page.getByText(/A run's read failed .*: AppRole sign-in refused: invalid role or secret ID/),
     ).toBeVisible()
-    await page.keyboard.press("Escape")
+    await closeDetail(page, status, "Connection status for bao-staging", size)
 
-    await row(page, "Secret stores", "vault-prod")
-      .getByRole("button", { name: "Read by 3" })
-      .click()
+    const count = row(page, "Secret stores", "vault-prod").getByRole("button", {
+      name: "Read by 3",
+    })
+    await count.click()
     const readers = page.getByRole("list", { name: "Variables reading vault-prod" })
     await expect(readers.getByRole("link", { name: "billing-worker" })).toHaveAttribute(
       "href",
@@ -132,6 +162,7 @@ for (const size of WIDTHS) {
     // A press in the layer stays there: the row's editor does not open.
     await readers.getByText("production as", { exact: false }).first().click()
     await expect(page.getByRole("dialog", { name: /Edit/ })).toHaveCount(0)
+    await closeDetail(page, count, "Readers of vault-prod", size)
     const after = await Promise.all(
       names.map((name) => box(page, row(page, "Secret stores", name))),
     )
@@ -148,9 +179,9 @@ for (const size of WIDTHS) {
     const card = (name: string) => grid.locator("[data-slot=choice-card]", { hasText: name })
     const names = ["Shop front", "Plausible", "Valkey"]
     await expect(card("Valkey")).toBeVisible()
-    await opensOnSection(page, "Your templates")
+    await opensOnSection(page, "Templates")
     const identity = page.getByRole("region", { name: "About templates" })
-    await expect(head(page, "Your templates")).toContainText("3 templates · 1 in use")
+    await expect(head(page, "Templates")).toContainText("3 templates · 1 in use")
     const add = identity.getByRole("button", { name: "Add from Compose file" })
     const more = identity.getByRole("button", { name: "More ways to add a template" })
     await expect(add).toBeVisible()
@@ -174,7 +205,8 @@ for (const size of WIDTHS) {
       const catalogue = await box(page, grid)
       expect(details.y).toBeCloseTo(catalogue.y, 0)
       expect((await box(page, add)).x).toBeGreaterThan(catalogue.x + catalogue.width)
-      await expect(facts(page)).toHaveCSS("border-left-width", "1px")
+      // Space parts the two columns, not a rule.
+      await expect(facts(page)).toHaveCSS("border-left-width", "0px")
     }
     await expect(facts(page).getByText("user-shop-front · v1.0.0")).toBeVisible()
     await expect(facts(page).getByText("2 deployments use it")).toBeVisible()
@@ -228,9 +260,12 @@ for (const size of WIDTHS) {
     await mockSections(page)
     await open(page, "/deploy/variables", size)
     await expect(row(page, "Server variables", "PUBLIC_API_URL")).toBeVisible()
-    await opensOnSection(page, "Server variables")
+    await opensOnSection(page, "Shared variables")
     const identity = page.getByRole("region", { name: "About server variables" })
-    await expect(head(page, "Server variables")).toContainText("5 variables · 2 not live yet")
+    await expect(identity.getByText("Server", { exact: true })).toBeVisible()
+    await expect(head(page, "Shared variables")).toContainText("Server · 5 variables")
+    // What waits is the head's state, beside the name.
+    await expect(identity.getByText("2 not live yet", { exact: true })).toBeVisible()
     await expect(identity.getByRole("button", { name: "Add variable" })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
@@ -238,8 +273,8 @@ for (const size of WIDTHS) {
   for (const [path, title] of [
     ["/deploy/drains", "Log drains"],
     ["/deploy/secret-stores", "Secret stores"],
-    ["/deploy/templates", "Your templates"],
-    ["/deploy/variables", "Server variables"],
+    ["/deploy/templates", "Templates"],
+    ["/deploy/variables", "Shared variables"],
   ]) {
     test(`${path} keeps its head in one place loading and loaded at ${size.width}px`, async ({
       page,

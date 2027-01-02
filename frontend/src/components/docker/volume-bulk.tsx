@@ -5,7 +5,6 @@ import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { del } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
 import { failureReason, notify } from "@/lib/toast"
@@ -37,7 +36,7 @@ type Busy = { done: number; total: number }
  * delete one a container holds, running or stopped, so its box is drawn and
  * disabled with the reason, as its row's Remove is.
  *
- * As the Containers list's bar (`useContainerChoice`): only from `xl`, where
+ * As the Containers list's bar (`useContainerChoice`): only in the wide table, where
  * the rows have their boxes; a change of what is shown (`scope`) lets go of
  * what was chosen; a run takes no second press, waits out the account's
  * destructive budget (`paced`) rather than failing part-way, ends with one
@@ -47,6 +46,7 @@ export function useVolumeChoice({
   volumes,
   confirm,
   ownerOf,
+  wide,
   scope,
   onDone,
 }: {
@@ -55,11 +55,11 @@ export function useVolumeChoice({
   ownerOf: (volume: VolumeDetail) => VolumeOwner
   /** What the list is showing; when it changes, the choice is let go of. */
   scope: string
+  wide: boolean
   onDone: () => void
 }) {
   const { can } = useAuth()
   const able = can("destructive")
-  const wide = useBreakpoint("xl")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)
@@ -148,7 +148,7 @@ export function useVolumeChoice({
               </>
             )}
           </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
+          <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
             {apply.map((v) => (
               <li key={v.name} className="flex min-w-0 justify-between gap-3">
                 <span className="truncate">{v.name}</span>
@@ -224,10 +224,9 @@ export function useVolumeChoice({
           <Button
             data-verb="delete"
             size="sm"
-            variant="outline"
+            variant="danger"
             disabled={chosen.size === 0 || busy !== undefined}
             aria-label={`Delete ${plural(chosen.size, "volume")}`}
-            className="text-destructive"
             onClick={run}
           >
             Delete

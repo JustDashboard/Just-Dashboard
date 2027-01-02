@@ -5,6 +5,7 @@ import type { HostInfo } from "@/lib/types"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { platformProduct } from "@/components/product-logo"
+import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceHelp } from "@/components/workspace/workspace"
 import { useMetricsValue } from "@/hooks/use-metrics"
 import type { MetricsState } from "@/lib/metrics/store"
@@ -22,7 +23,7 @@ export function DockerTitle({ version }: { version?: string }) {
         // On an 18px line rather than the body's 20: set on the name's
         // baseline, the mono face's 20px line reached a pixel past the name's
         // 24, and the bands under the header stepped down as the version landed.
-        <span className="max-w-full truncate font-mono text-body leading-4.5 font-normal text-muted-foreground">
+        <span className="max-w-full truncate font-id text-body leading-4.5 font-normal text-muted-foreground">
           {version}
         </span>
       )}
@@ -111,7 +112,13 @@ export function DockerIdentity({
       }
       facts={
         <>
-          {page && <Fact>{version ? `Docker ${version}` : "Docker"}</Fact>}
+          {/* On a phone the page's own counts come first: beside a verdict the
+              line has room for two of them, and the version is the overview's. */}
+          {page && (
+            <Fact className={facts ? "max-sm:order-last" : undefined} dotted>
+              {version ? `Docker ${version}` : "Docker"}
+            </Fact>
+          )}
           {/* Second in the line from `lg`, drawn last below it (`order`), so
               the one line leaves it off before the page's own facts; one
               element, so a reader finds the server once. */}
@@ -163,31 +170,14 @@ export function useDockerHost() {
   return useMetricsValue(selectHost) ?? undefined
 }
 
-/**
- * A verdict that narrows or opens something when pressed. A flex box, so the
- * button is as tall as the dot and word in it and the line does not grow when
- * the verdict lands.
- */
-export function VerdictButton({
-  pressed,
-  label,
-  onPress,
-  children,
-}: {
-  pressed?: boolean
-  label?: string
-  onPress: () => void
-  children: React.ReactNode
-}) {
+/** Reserve the mark, state and command while a stack or container is read. */
+export function DockerIdentityWaiting() {
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={label}
-      onClick={onPress}
-      className="inline-flex items-center rounded-sm focus-ring hover:underline"
-    >
-      {children}
-    </button>
+    <IdentityHeader
+      loading
+      state
+      command
+      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
+    />
   )
 }

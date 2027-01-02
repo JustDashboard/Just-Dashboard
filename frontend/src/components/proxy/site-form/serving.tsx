@@ -13,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { siteRoutes } from "@/components/proxy/site-routes"
-import { Field } from "@/components/proxy/site-form/fields"
+import { SiteField } from "@/components/proxy/site-form/fields"
 
 export const REDIRECT_CODES = [
   { code: 301, hint: "Permanent. Browsers keep it more or less forever." },
@@ -40,7 +40,7 @@ export function IndexFilesField({
 }) {
   const [text, setText] = useState(spec.indexFiles?.join(" ") ?? "")
   return (
-    <Field
+    <SiteField
       label="Index files"
       htmlFor="site-index"
       tip="Looked for in this order in each folder. Empty is the usual order."
@@ -54,9 +54,9 @@ export function IndexFilesField({
           onChange(files.length ? files : undefined)
         }}
         placeholder={spec.kind === "php" ? "index.php index.html" : "index.html index.htm"}
-        className="font-mono text-xs"
+        className="font-id text-xs"
       />
-    </Field>
+    </SiteField>
   )
 }
 
@@ -77,16 +77,16 @@ export function RoutesTable({ spec }: { spec: SiteSpec }) {
           {routes.map((route) => (
             <TableRow key={route.location}>
               <TableCell className="align-top">
-                <div className="font-mono">{route.location}</div>
+                <div className="font-id">{route.location}</div>
                 <div className="text-hint text-muted-foreground">{route.rule}</div>
               </TableCell>
               <TableCell className="align-top">
-                <div className="font-mono break-all">{route.target || "—"}</div>
+                <div className="font-id wrap-anywhere">{route.target || "—"}</div>
                 {route.notes.length > 0 && (
                   <div className="text-hint text-muted-foreground">{route.notes.join(" · ")}</div>
                 )}
               </TableCell>
-              <TableCell className="align-top font-mono text-hint text-muted-foreground">
+              <TableCell className="align-top font-id text-hint text-muted-foreground">
                 {route.example
                   ? `${route.example.request} → ${route.example.reaches}`
                   : "the request's own path"}

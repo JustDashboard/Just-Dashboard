@@ -167,18 +167,19 @@ var errIncomplete = errors.New("the package list is incomplete")
 // typed is never the row that got cut.
 const maxSearchResults = 60
 
-// installedTTL is how long the name → version index is reused for.
+// installedTTL bounds reuse of an incomplete installed index or one whose
+// inputs cannot be checked. A complete apt index with known inputs uses
+// statedLongest while those inputs stay the same.
 //
 // Search annotates every result against it, and it is polled by a page where
 // somebody is typing: reading two thousand rows from dpkg per keystroke is the
-// obvious way to make a search box feel broken. Anything that changes the set
-// — an install, a removal — invalidates it explicitly, so the staleness this
-// admits is only ever somebody else's change, seen a few seconds late.
+// obvious way to make a search box feel broken. Installs and removals run
+// here invalidate the index explicitly.
 const installedTTL = 30 * time.Second
 
-// The inventory asks for upgrades after reading installed packages. Keep a
-// successful answer briefly so the simultaneous Updates panel can supply it
-// even when the manager finishes that check first.
+// pendingTTL is the corresponding limit for upgrades. The inventory looks
+// for them after listing installed packages and can reuse a check that a
+// simultaneous Updates panel has just finished.
 const pendingTTL = 10 * time.Second
 
 type Service struct {
@@ -344,8 +345,11 @@ func (c *listCache[T]) read(ctx context.Context, s *Service, m manager, ttl time
 		case <-ctx.Done():
 			return nil, f.started, ctx.Err()
 		case <-f.done:
+			// A shell can change the inputs without advancing the job
+			// generation. Wait for the old command, then look again instead
+			// of starting a parallel simulation for each change.
 			s.mu.Lock()
-			valid := f.generation == s.generation
+			valid := f.generation == s.generation && f.state == state
 			s.mu.Unlock()
 			if valid {
 				return append([]T{}, f.list...), f.started, f.err

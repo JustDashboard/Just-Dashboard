@@ -5,8 +5,33 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/shirou/gopsutil/v4/common"
 )
+
+func TestConcurrentSnapshotsKeepDifferentProcRootsApart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		table := NewTable()
+		hold := make(chan struct{})
+		for _, root := range []string{"/one", "/two"} {
+			go func() {
+				ctx := context.WithValue(t.Context(), common.EnvKey, common.EnvMap{common.HostProcEnvKey: root})
+				rows, err := table.sharedSnapshot(ctx, func(ctx context.Context) ([]Process, error) {
+					<-hold
+					return []Process{{Name: procRoot(ctx)}}, nil
+				})
+				if err != nil || len(rows) != 1 || rows[0].Name != root {
+					t.Errorf("snapshot for %s = %+v, %v", root, rows, err)
+				}
+			}()
+		}
+		synctest.Wait()
+		close(hold)
+		synctest.Wait()
+	})
+}
 
 func TestConcurrentSnapshotsShareOnlyTheScan(t *testing.T) {
 	table := NewTable()

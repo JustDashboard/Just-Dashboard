@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netsec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netx"
@@ -72,12 +73,16 @@ func (s *Server) firewallContext(r *http.Request) context.Context {
 // restored by the host. The change runs first only as far as its validation
 // and access guard, so a refusal opens no journal and sets off no recovery,
 // and both passes are bound to the firewall the journal was prepared for.
-// The owned nftables table journals itself.
+// The owned nftables table journals its own writes, under the same change
+// lock from rule lookup through the last write.
 func (s *Server) protectFirewall(ctx context.Context, apply func(context.Context) (string, error)) (string, error) {
 	if s.modules.network == nil {
 		return apply(ctx)
 	}
 	state, before, err := s.modules.netsec.RecoveryState(ctx)
+	if state.Backend == netsec.BackendNFTOwned {
+		return s.modules.network.ProtectOwnedFirewallChange(netsec.Scoped(ctx, state.Backend, false), apply)
+	}
 	if state.Backend != netsec.BackendUFW && state.Backend != netsec.BackendFirewalld {
 		return apply(ctx)
 	}
@@ -226,6 +231,9 @@ func (s *Server) handleFirewallPreflight(w http.ResponseWriter, r *http.Request)
 	default:
 		return httpx.BadRequest("op is enable, disable, reset, policy or delete; review a rule to add as a plan")
 	}
+	// This GET previews a change. Its access paths and its firewall listings
+	// must be read as they are for the change itself.
+	r = r.WithContext(hostexec.WithoutSharedReads(r.Context()))
 	preflight, err := s.modules.netsec.Preflight(s.firewallContext(r), change)
 	if err != nil {
 		return mapFirewallError(err)
@@ -313,8 +321,8 @@ func ruleTarget(r *http.Request) (int, string, error) {
 
 // resolveRule finds the named rule as the firewall lists it now: by its
 // identity, or by number for callers that predate identities. It runs inside
-// the protected change, under the journal's lock, so a list renumbered since
-// the client read it answers rule_changed rather than changing a neighbour.
+// the protected change, under the network change lock. A moved identity follows
+// its new number. One no longer present answers rule_changed.
 func (s *Server) resolveRule(ctx context.Context, number int, id string) (netsec.Rule, error) {
 	if id == "" {
 		return netsec.Rule{Number: number}, nil

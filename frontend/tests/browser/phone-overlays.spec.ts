@@ -2,31 +2,34 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockCommandSearch } from "./command-search-fixture"
 import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockProject } from "./deploy-fixture"
+import { mockNetwork } from "./network-fixture"
+import { overrides as gatewayOverrides } from "./network-gateway-fixture"
 import { mockProxy } from "./proxy-fixtures"
 import { home, mockViewing, openFolder, text } from "./files-viewing-fixture"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
+import { navigationButton } from "./navigation-button"
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-test("short touch keeps the app strip at one control height with enlarged text", async ({
+test("the tab bar keeps its height with enlarged text, and is lower on a short screen", async ({
   page,
 }) => {
   await mockCommandSearch(page)
   await page.goto("/account")
-  const sidebar = page.getByRole("button", { name: "Toggle the sidebar" })
-  await expect(sidebar).toBeVisible()
+  const more = navigationButton(page)
+  await expect(more).toBeVisible()
   await page.addStyleTag({ content: "html { font-size: 200% !important }" })
-  for (const [width, height] of [
-    [844, 390],
-    [568, 320],
-    [390, 844],
+  const bar = page.locator("[data-slot=tab-bar]")
+  for (const [width, height, tall] of [
+    [844, 390, 52],
+    [568, 320, 52],
+    [390, 844, 62],
   ]) {
     await page.setViewportSize({ width, height })
-    const strip = page.getByRole("banner").filter({ has: sidebar })
-    await expect(strip).toBeVisible()
-    await expect.poll(() => strip.evaluate((el) => el.clientHeight)).toBe(48)
-    await expectPressBox(sidebar)
-    await expectPressBox(strip.getByRole("button", { name: "Search", exact: true }))
+    await expect.poll(() => bar.evaluate((el) => el.clientHeight)).toBe(tall)
+    await expectPressBox(more)
+    await expectPressBox(bar.getByRole("button", { name: "Search", exact: true }))
   }
 })
 
@@ -64,14 +67,7 @@ test("the keyboard and rotation keep the whole variable field and its commands r
     })
     viewport.dispatchEvent(new Event("resize"))
   })
-  await expect
-    .poll(() =>
-      editor.evaluate((el) => {
-        const box = el.getBoundingClientRect()
-        return [Math.round(box.top), Math.round(box.height)]
-      }),
-    )
-    .toEqual([48, 375])
+  await expectPhoneScreen(editor, "task", 390, 375, 48)
   await expectUsable(value)
   await page.evaluate(() => {
     const viewport = window.visualViewport!
@@ -82,14 +78,68 @@ test("the keyboard and rotation keep the whole variable field and its commands r
   // A keyboard that resizes the layout and a turn into landscape.
   for (const width of [390, 360, 812]) {
     await page.setViewportSize({ width, height: 375 })
+    await expectPhoneScreen(editor, "task", width, 375)
     await expectUsable(value)
-    await expect(editor.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 })
-    await expect(editor.getByRole("button", { name: "Add variable" })).toBeInViewport({ ratio: 1 })
+    for (const name of ["Cancel", "Add variable"]) {
+      const button = editor.getByRole("button", { name, exact: true })
+      await expect(button).toBeInViewport({ ratio: 1 })
+      await expectPressBox(button)
+    }
   }
   await editor.getByRole("button", { name: "Cancel" }).tap()
   await expect(editor).toHaveCount(0)
   await page.getByRole("button", { name: "Add variable" }).tap()
   await expect(value).toHaveValue("")
+})
+
+test("a field above the keyboard keeps its label, and what is wrong with it", async ({ page }) => {
+  await mockNetwork(page, [], { overrides: gatewayOverrides })
+  await page.route("**/api/v1/network/gateway/preview", (route) =>
+    route.fulfill({ json: { valid: true, impacts: [], flows: [] } }),
+  )
+  const wrong = "203.0.113.0/40 is not a network: the prefix is 0 to 32."
+  await page.route("**/api/v1/network/gateway/forwards", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          json: { error: { code: "bad_request", message: wrong, field: "sources" } },
+        })
+      : route.fallback(),
+  )
+  await page.goto("/network/gateway")
+  await page.getByRole("button", { name: "Forward a port" }).first().tap()
+  const sheet = page.getByRole("dialog")
+  await sheet.getByLabel("Name").fill("Grafana")
+  await sheet.getByLabel("Public port").fill("3000")
+  await sheet.getByLabel("Target address").fill("10.0.4.12")
+  const sources = sheet.getByLabel("Allowed sources")
+  await sources.fill("203.0.113.0/40")
+  await sheet.getByRole("button", { name: "Forward port" }).tap()
+  const refusal = sheet.getByRole("alert").filter({ hasText: wrong })
+  await expect(refusal).toBeVisible()
+
+  // The keyboard rises over the form with the refused field already chosen.
+  await sources.focus()
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!
+    Object.defineProperty(viewport, "height", { configurable: true, value: 375 })
+    viewport.dispatchEvent(new Event("resize"))
+  })
+  await expectPhoneScreen(sheet, "task", 390, 375)
+  await expectUsable(sources)
+  for (const part of [sheet.getByText("Allowed sources", { exact: true }), refusal])
+    await expect(part).toBeInViewport({ ratio: 1 })
+
+  // The next field up is only just in view, its label scrolled out over it.
+  const port = sheet.getByLabel("Target port")
+  await port.evaluate((el) => {
+    let body = el.parentElement!
+    while (!/auto|scroll/.test(getComputedStyle(body).overflowY)) body = body.parentElement!
+    body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 1
+    el.focus({ preventScroll: true })
+  })
+  await expectUsable(port)
+  await expect(sheet.getByText("Target port", { exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 test("the variable editor keeps a field usable above a short keyboard at double text", async ({
@@ -136,7 +186,7 @@ test("Back dismisses only the top layer, preserving a variable draft without rec
   await mockProject(page)
   await page.goto("/deploy/7/settings/general")
   await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
-  await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+  await navigationButton(page).tap()
   await page.getByRole("link", { name: /^Variables/ }).tap()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/variables$/)
   const add = page.getByRole("button", { name: "Add variable" })
@@ -229,10 +279,11 @@ test.describe("on a landscape phone", () => {
       })
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect(palette).toHaveCSS("top", "48px")
+    await expectPhoneScreen(palette, "search", 667, 184, 32)
     await expectUsable(input)
     await site.scrollIntoViewIfNeeded()
     await expect(site).toBeInViewport({ ratio: 1 })
+    await expectPressBox(site)
     const box = (await site.boundingBox())!
     expect(box.y).toBeGreaterThanOrEqual(32)
     expect(box.y + box.height).toBeLessThanOrEqual(32 + 184)
@@ -240,7 +291,9 @@ test.describe("on a landscape phone", () => {
     await expect(page).toHaveURL(/\/proxy\/sites\/shop-ingress$/)
   })
 
-  test("the last terminal setting scrolls into reach inside its popover", async ({ page }) => {
+  test("settings keep the last terminal slider usable when the shell connects", async ({
+    page,
+  }) => {
     await mockContainerPage(page)
     // Settings can already be in use when a slow container finally opens its shell.
     let connect!: () => void
@@ -253,7 +306,8 @@ test.describe("on a landscape phone", () => {
     })
     await page.goto(`/docker/containers/${N8N}?tab=shell`)
     await page.getByRole("button", { name: "Terminal settings" }).tap()
-    const settings = page.locator("[data-slot=popover-content]")
+    const settings = page.getByRole("dialog", { name: "Terminal settings" })
+    await expectPhoneScreen(settings, "task", 667, 375)
     const last = settings.getByRole("slider", { name: "Terminal scrollback" })
     await expect(settings).toBeInViewport({ ratio: 1 })
     await expect(settings.getByRole("switch", { name: "Copy on select" })).toBeInViewport({
@@ -280,7 +334,7 @@ test.describe("on a landscape phone", () => {
     })
     await mockCommandSearch(page)
     await page.goto("/account")
-    await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await navigationButton(page).tap()
     const drawer = page.getByRole("dialog", { name: "Sidebar" })
     await expect(drawer).toBeVisible()
     await page.evaluate(() => {
@@ -291,17 +345,20 @@ test.describe("on a landscape phone", () => {
       })
       viewport.dispatchEvent(new Event("scroll"))
     })
-    // The overlay already subtracts both vertical insets. The notch adds
-    // space alongside the 18rem rail, leaving its usable width intact.
-    await expect(drawer).toHaveCSS("top", "56px")
-    await expect(drawer).toHaveCSS("height", "274px")
-    await expect(drawer).toHaveCSS("width", "332px")
+    await expectPhoneScreen(drawer, "navigation", 667, 318, 36)
+    expect(
+      await drawer.evaluate((el) => [el.clientLeft, el.clientTop, el.clientWidth, el.clientHeight]),
+    ).toEqual([44, 20, 667 - 44, 318 - 20 - 24])
     const head = drawer.getByRole("banner")
     await expect(head).toBeInViewport({ ratio: 1 })
     const search = drawer.getByRole("button", { name: "Search", exact: true })
     await expect(search).toHaveAttribute("aria-keyshortcuts", /K/i)
     await expect(search.locator("..").locator("kbd:visible")).toHaveCount(0)
-    expect((await head.boundingBox())!.x).toBeGreaterThanOrEqual(44)
+    const header = (await head.boundingBox())!
+    expect(header.x).toBeGreaterThanOrEqual(44)
+    expect(header.y).toBeGreaterThanOrEqual(36 + 20)
+    await expectPressBox(search)
+    await expectPressBox(drawer.getByRole("button", { name: "Back to page" }))
     expect(
       await drawer.evaluate(
         (el) =>
@@ -315,13 +372,14 @@ test.describe("on a landscape phone", () => {
     const account = drawer.getByRole("button", { name: /account menu/ })
     await account.scrollIntoViewIfNeeded()
     await expect(account).toBeInViewport({ ratio: 1 })
+    await expectPressBox(account)
     const navigation = (await drawer.getByRole("navigation", { name: "Sidebar" }).boundingBox())!
     const foot = (await account.boundingBox())!
     expect(navigation.y + navigation.height).toBeLessThanOrEqual(foot.y)
     expect(foot.y + foot.height).toBeLessThanOrEqual(36 + 318 - 24)
   })
 
-  test("a centred form and search both clear a cutout on just one side", async ({
+  test("a form and search fill the screen with their controls clear of a cutout on one side", async ({
     page,
     browserName,
   }) => {
@@ -333,18 +391,32 @@ test.describe("on a landscape phone", () => {
     await page.getByRole("button", { name: "More site actions" }).tap()
     await page.getByRole("menuitem", { name: "Import" }).tap()
     const form = page.getByRole("dialog", { name: "Import a site" })
-    await expect(form.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 })
-    await expect
-      .poll(() => form.evaluate((el) => el.getBoundingClientRect().right))
-      .toBeLessThanOrEqual(667 - 44)
-    await form.getByRole("button", { name: "Cancel" }).tap()
+    // Emulation still reports hits under the cutout. Check the actual controls against its edge.
+    const safePress = async (control: Locator) => {
+      await expectPressBox(control)
+      const box = (await control.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(667 - 44)
+    }
+    await expectPhoneScreen(form, "task", 667, 375)
+    expect(await form.evaluate((el) => el.clientWidth)).toBe(667 - 44)
+    const cancel = form.getByRole("button", { name: "Cancel" })
+    await expect(cancel).toBeInViewport({ ratio: 1 })
+    await safePress(form.getByRole("button", { name: "Close", exact: true }))
+    await safePress(form.getByLabel("Site name", { exact: true }))
+    await safePress(cancel)
+    await cancel.tap()
     await expect(form).toHaveCount(0)
-    await page.getByRole("banner").getByRole("button", { name: "Search", exact: true }).tap()
+    await page
+      .locator("[data-slot=tab-bar]")
+      .getByRole("button", { name: "Search", exact: true })
+      .tap()
     const palette = page.getByRole("dialog", { name: "Command palette" })
-    await expect(palette.getByRole("combobox")).toBeFocused()
-    await expect
-      .poll(() => palette.evaluate((el) => el.getBoundingClientRect().right))
-      .toBeLessThanOrEqual(667 - 44)
+    await expectPhoneScreen(palette, "search", 667, 375)
+    expect(await palette.evaluate((el) => el.clientWidth)).toBe(667 - 44)
+    const input = palette.getByRole("combobox")
+    await expectUsable(input)
+    await safePress(input)
+    await safePress(palette.getByRole("button", { name: "Cancel" }))
   })
 
   test("search keeps the top line and full touch targets while a source recovers", async ({
@@ -365,13 +437,14 @@ test.describe("on a landscape phone", () => {
     const palette = page.getByRole("dialog", { name: "Command palette" })
     const input = palette.getByRole("combobox", { name: "Search dashboard" })
     await input.fill("domain: shop")
-    await expect(palette).toHaveCSS("top", "16px")
+    await expectPhoneScreen(palette, "search", 667, 375)
     await expectUsable(input)
     const scope = palette.getByRole("group", { name: "Search scope" })
     await expect(scope.getByRole("button", { pressed: true })).toHaveCSS("height", "44px")
     const retry = palette.getByRole("button", { name: "Retry unavailable sources" })
     await expect(retry).toBeInViewport({ ratio: 1 })
     await expect(retry).toHaveCSS("height", "44px")
+    await expectPressBox(retry)
     const all = palette.getByRole("button", { name: /Search everything for/ })
     await all.scrollIntoViewIfNeeded()
     await expect(all).toHaveCSS("height", "44px")
@@ -381,6 +454,8 @@ test.describe("on a landscape phone", () => {
     await expect(result).toContainText("shop-ingress")
     await expect(result).toHaveCSS("height", "44px")
     await expect(result).toBeInViewport({ ratio: 1 })
+    await expectPressBox(result)
+    await expectPhoneScreen(palette, "search", 667, 375)
   })
 })
 
@@ -503,3 +578,32 @@ for (const { width, height, insets } of phones) {
     })
   })
 }
+
+test("resizing during a panel exit leaves the phone page usable", async ({ page }) => {
+  await mockProject(page)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto("/deploy/7/settings/domains")
+  // Hold the wide exit across the turn, even on a fast machine.
+  await page.addStyleTag({
+    content: `
+    @media (min-width: 64rem) {
+      [data-phone-screen="task"][data-state="closed"] { animation-duration: 10s !important }
+    }
+  `,
+  })
+  const add = page.getByRole("button", { name: "Add domain", exact: true })
+  await add.focus()
+  await add.press("Enter")
+  const screen = page.locator('[data-phone-screen="task"]')
+  await expect(screen).toHaveAttribute("data-state", "open")
+  await page.keyboard.press("Escape")
+  await expect(screen).toHaveAttribute("data-state", "closed")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(screen).toHaveCount(0)
+  await expect(add).toBeFocused()
+  await add.tap()
+  await expectPhoneScreen(screen, "task", 390, 844)
+  await screen.getByRole("button", { name: "Close", exact: true }).tap()
+  await expect(screen).toHaveCount(0)
+})

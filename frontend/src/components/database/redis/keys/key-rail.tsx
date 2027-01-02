@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   ChevronDown,
   ChevronRight,
@@ -17,10 +17,12 @@ import { useSessionState } from "@/lib/view-state"
 import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
+import { rowChosen } from "@/components/row-list"
 import { Pane, PaneFooter } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -236,7 +238,7 @@ export function KeyRail({
 
   return (
     <Pane flush data-slot="redis-key-rail" className="min-w-0 flex-1">
-      <RailHead>
+      <RailHead className="max-sm:pr-3 max-sm:pointer-coarse:pr-3">
         {server.data ? (
           <DbPicker server={server.data} db={db} onChange={redis.setDb} fill />
         ) : (
@@ -264,7 +266,7 @@ export function KeyRail({
           <Button
             size="xs"
             variant={selected === undefined ? "default" : "outline"}
-            className="h-7"
+            className="h-7 pointer-coarse:rounded-full"
             onClick={onNew}
           >
             <Plus />
@@ -273,22 +275,21 @@ export function KeyRail({
         )}
       </RailHead>
 
-      <div className="flex shrink-0 flex-col gap-2 border-b border-hairline p-2">
+      <div className="flex shrink-0 flex-col gap-2 border-b border-hairline p-2 max-sm:px-3">
         <div className="flex min-w-0 items-center gap-1.5">
           <PatternBox pattern={pattern} onApply={(next) => select({ pattern: next })} />
           {tree && (
-            <div
-              role="group"
-              aria-label="Arrangement"
-              className="flex shrink-0 items-center gap-0.5"
-            >
-              <FilterChip selected={view === "tree"} onClick={() => setView("tree")}>
-                Tree
-              </FilterChip>
-              <FilterChip selected={view === "list"} onClick={() => setView("list")}>
-                List
-              </FilterChip>
-            </div>
+            <Segments
+              label="Arrangement"
+              size="inline"
+              className="shrink-0"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "tree", label: "Tree" },
+                { value: "list", label: "List" },
+              ]}
+            />
           )}
         </div>
         <ChipStrip aria-label="Key type" role="group" bleed={false}>
@@ -352,7 +353,7 @@ function PatternBox({ pattern, onApply }: { pattern: string; onApply: (next: str
       clearLabel="Clear the pattern"
       spellCheck={false}
       autoComplete="off"
-      className="font-mono sm:h-7"
+      className="font-id sm:h-7"
       containerClassName="flex-1 sm:w-auto"
     />
   )
@@ -379,7 +380,6 @@ function NoKeys({
     return (
       <EmptyState
         icon={Key}
-        className="border-0"
         title={`db${redis.db ?? ""} holds no keys`}
         description="Create the first one here, or pick another database above."
         action={
@@ -439,7 +439,7 @@ function TreeBody({
       onFocus={onFocus}
       role="group"
       aria-label="Keys by namespace"
-      className="min-h-0 flex-1 overflow-auto py-1"
+      className="min-h-0 flex-1 overflow-auto px-1.5 py-1"
     >
       {root.error && !level ? (
         <ErrorState retryable error={root.error} onRetry={root.reload} className="m-2" />
@@ -531,11 +531,11 @@ function LevelRows({
   )
 }
 
-const indent = (depth: number) => ({ paddingLeft: `${depth * 14 + 8}px` })
+const indent = (depth: number) => ({ paddingLeft: `${depth * 14 + 6}px` })
 
 const ROW = cn(
   RAIL_ROW,
-  "flex w-full min-w-0 items-center gap-1.5 pr-2 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover",
+  "flex w-full min-w-0 items-center gap-1.5 rounded-lg pr-1.5 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover",
 )
 
 function FolderRow({
@@ -610,7 +610,7 @@ function FolderRow({
               style={{ backgroundColor: hueFor(name.toLowerCase(), LANES) }}
             />
           )}
-          <span className="min-w-0 truncate font-mono">{name || "(empty)"}</span>
+          <span className="min-w-0 truncate font-id">{name || "(empty)"}</span>
           <span className="numeric ml-auto shrink-0 pl-2 text-hint text-muted-foreground">
             {grouped(folder.count)}
           </span>
@@ -621,14 +621,14 @@ function FolderRow({
             // A pointer's shortcut: from the keyboard the row itself does it.
             tabIndex={-1}
             label={`List the keys of ${name}`}
-            className="mr-1 size-6 pointer-coarse:size-11"
+            className="size-6 pointer-coarse:size-11"
             onClick={() => onNarrow(listable)}
           >
             <Filter />
           </IconAction>
         ) : (
           // The control's column, kept: every count of the tree ends on one edge.
-          <span className="mr-1 size-6 shrink-0 pointer-coarse:size-11" />
+          <span className="size-6 shrink-0 pointer-coarse:size-11" />
         )}
       </div>
       {isOpen &&
@@ -670,6 +670,7 @@ function KeyRow({
   current: boolean
   onOpen: (key: RedisBytes) => void
 }) {
+  const typeId = useId()
   const label = bytesLabel(entry.key)
   const size = entry.type === "string" ? bytes(entry.size, 0) : grouped(entry.size)
   // The open key's row is brought into sight when it arrives and when it
@@ -686,19 +687,19 @@ function KeyRow({
       tabIndex={-1}
       aria-current={current ? "true" : undefined}
       aria-label={`Open ${label}`}
+      aria-describedby={typeId}
       title={entry.ttl >= 0 ? `${label} — expires in ${ttlWord(entry.ttl)}` : label}
       onClick={() => onOpen(entry.key)}
       style={indent(depth)}
-      className={cn(
-        ROW,
-        tree && "pr-9 pointer-coarse:pr-14",
-        current && "bg-accent hover:bg-accent",
-      )}
+      className={cn(ROW, tree && "pr-7.5 pointer-coarse:pr-12.5", current && rowChosen)}
     >
       {/* The chevron's width, so a key's mark sits under its namespace's name. */}
       {depth > 0 && <span className="w-3 shrink-0" />}
       <KindMark type={entry.type} />
-      <span className="min-w-0 truncate font-mono">{name || "(empty name)"}</span>
+      <span id={typeId} className="sr-only">
+        {kindOf(entry.type).label}
+      </span>
+      <span className="min-w-0 truncate font-id">{name || "(empty name)"}</span>
       <span className="numeric ml-auto flex shrink-0 items-baseline gap-1.5 pl-2 text-hint text-muted-foreground">
         {/* How long it has left, in words: a glyph this small read as a dot. */}
         {entry.ttl >= 0 && <span className="text-faint">{ttlShort(entry.ttl)}</span>}
@@ -780,7 +781,7 @@ function ListBody({
       aria-label="Keys"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto">
+      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-1.5">
         {list.error && !list.state ? (
           <ErrorState retryable error={list.error} onRetry={list.reload} className="m-2" />
         ) : !list.state ? (
@@ -840,7 +841,7 @@ function RailFoot({
           })
         : ""
   return (
-    <PaneFooter className="gap-2 text-hint text-muted-foreground">
+    <PaneFooter className="gap-2 text-hint text-muted-foreground max-sm:px-3">
       <span data-slot="redis-scan-progress" className="numeric min-w-0 flex-1 truncate">
         {scan.error ? `${words} — the last read failed` : words}
       </span>

@@ -167,7 +167,7 @@ export default function NetworkOverviewPage() {
       {data?.persistence.change && <NetworkChange change={data.persistence.change} />}
 
       {!failed && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Topology"
             actions={
@@ -334,8 +334,9 @@ function NetworkIdentity({
             "Network"
           ) : (
             // Beside a character of no width, so the grey block stands on a
-            // line of the title's own height.
-            <span className="inline-flex items-center">
+            // line of the title's own height, and on that line's top: on its
+            // baseline it was 2px lower than the name.
+            <span className="inline-flex items-center align-top">
               <Skeleton className="h-4 w-40" />
               &#8203;
             </span>
@@ -375,7 +376,7 @@ function NetworkIdentity({
       label="About the network"
       fallback={NetworkMark}
       title={
-        <span className="truncate font-mono">
+        <span className="truncate font-id">
           {(v4 ?? v6)?.replace(/\/\d+$/, "") ?? overview.hostname ?? "No public address"}
         </span>
       }
@@ -387,13 +388,13 @@ function NetworkIdentity({
           <Fact>
             {primary ? (
               <>
-                <span className="font-mono">{primary.device}</span>
+                <span className="font-id">{primary.device}</span>
                 {uplink?.speedMbps ? (
                   <span className="ml-1.5">· {speed(uplink.speedMbps)}</span>
                 ) : null}
                 {primary.gateway && (
                   <span className="ml-1.5">
-                    via <span className="font-mono">{primary.gateway}</span>
+                    via <span className="font-id">{primary.gateway}</span>
                   </span>
                 )}
               </>
@@ -403,7 +404,7 @@ function NetworkIdentity({
           </Fact>
           {v4 && v6 && (
             <Fact>
-              <span className="font-mono">{v6.replace(/\/\d+$/, "")}</span>
+              <span className="font-id">{v6.replace(/\/\d+$/, "")}</span>
             </Fact>
           )}
           {way && way.public !== "nic" && way.public !== "no_route" && (
@@ -435,7 +436,7 @@ function NetworkIdentity({
                 <NetworkFact ip={overview.client.address} glyph />
                 {overview.client.device && !overview.client.local && (
                   <span className="text-muted-foreground">
-                    through <span className="font-mono">{overview.client.device}</span>
+                    through <span className="font-id">{overview.client.device}</span>
                   </span>
                 )}
               </span>
@@ -475,7 +476,7 @@ function Readings({ links, live }: { links?: NetworkLink[]; live: LiveTraffic })
   const names = uplinks.map((l) => l.name).join(", ")
   const waiting = !links ? "Reading the uplink…" : "No uplink"
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Throughput"
         actions={
@@ -603,7 +604,6 @@ function TrafficChart({ links, live }: { links: NetworkLink[]; live: LiveTraffic
   const breakdown = selected ? windowBreakdown(live.series, links, selected.from, selected.to) : []
   return (
     <ChartPanel
-      plain
       title="Last 15 minutes"
       rows={rows}
       series={SERIES}
@@ -639,7 +639,7 @@ function TrafficChart({ links, live }: { links: NetworkLink[]; live: LiveTraffic
                   <li key={share.name} className="flex items-center gap-3 text-body">
                     <Link
                       href={deviceHref(share.name)}
-                      className="font-mono underline-offset-2 focus-ring hover:underline"
+                      className="font-id underline-offset-2 focus-ring hover:underline"
                     >
                       {share.name}
                     </Link>
@@ -662,7 +662,7 @@ function TrafficChart({ links, live }: { links: NetworkLink[]; live: LiveTraffic
                       {i > 0 && ", "}
                       <Link
                         href={deviceHref(l.name)}
-                        className="font-mono underline-offset-2 focus-ring hover:underline"
+                        className="font-id underline-offset-2 focus-ring hover:underline"
                       >
                         {l.name}
                       </Link>

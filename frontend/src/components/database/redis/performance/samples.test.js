@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   addSample,
   countScale,
+  failedCalls,
   micros,
   perSecond,
   rateBetween,
@@ -179,4 +180,11 @@ describe("the recorder's snapshots", () => {
     ])
     expect(statRows(samples)[1].ops).toBeCloseTo(60 / 60.01, 3)
   })
+})
+
+test("a missing failure counter stays distinct from no failures", () => {
+  expect(failedCalls({})).toBeUndefined()
+  expect(failedCalls({ failed: 0, rejected: 0 })).toBe(0)
+  expect(failedCalls({ failed: 3, rejected: 2 })).toBe(5)
+  expect(failedCalls({ rejected: 2 })).toBe(2)
 })

@@ -10,6 +10,7 @@ import { SeriesLegend } from "@/components/metrics/series-legend"
 import { Segments } from "@/components/segments"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { WindowControls } from "@/hooks/use-metrics-window"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { useWorkloadHistory, type WorkloadWindow } from "@/hooks/use-workloads"
 import { RANGES, type RangeKey } from "@/lib/metrics/range"
 import {
@@ -47,7 +48,7 @@ const STACK_SLOTS = [
 /** The stack's total, as the legend under the chart names it. */
 const TOTAL_SERIES: Series = {
   key: "total",
-  label: "Every workload",
+  label: "Total",
   color: "var(--muted-foreground)",
 }
 
@@ -119,6 +120,7 @@ export function ActivityPicture({
   selected: string
   onSelect: (key: string) => void
 }) {
+  const phone = useIsPhone()
   const history = useWorkloadHistory(WINDOWS[range], spec.measure)
   const series = history.data
   const recording = series?.recording ?? true
@@ -173,6 +175,7 @@ export function ActivityPicture({
         <Segments
           label="Resource"
           scrollable
+          fill={phone}
           value={choice}
           onChange={onChoice}
           options={[
@@ -181,7 +184,7 @@ export function ActivityPicture({
           ]}
         />
         {reason ? (
-          <span className="min-w-0 truncate text-hint text-muted-foreground" title={reason}>
+          <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground max-sm:order-last">
             {spec.label}, {reason}
           </span>
         ) : (
@@ -192,16 +195,22 @@ export function ActivityPicture({
             // than lose its second half, which is the part that warns.
             <span
               data-slot="network-covers"
-              className="min-w-0 text-hint text-muted-foreground sm:truncate"
+              className="min-w-0 text-hint text-pretty text-muted-foreground max-sm:order-last sm:flex-[1_1_16rem] sm:leading-tight"
               title={coverage?.reason ?? NETWORK_COVERS}
             >
               {NETWORK_COVERS}
             </span>
           )
         )}
-        <span className="ml-auto max-w-full min-w-0">
+        {/* On a phone the two bars take a line each, and what they answer
+            stands last, over the chart. */}
+        <span className="max-w-full min-w-0 max-sm:w-full sm:ml-auto">
           {recording ? (
-            <RangePicker controls={rangeControls(range, onRange)} ranges={ACTIVITY_RANGES} />
+            <RangePicker
+              controls={rangeControls(range, onRange)}
+              ranges={ACTIVITY_RANGES}
+              fill={phone}
+            />
           ) : (
             <span className="text-hint text-muted-foreground">
               History is not kept on this server.
@@ -252,12 +261,7 @@ export function ActivityPicture({
       {/* Its height held while there is nothing to sum, so nothing under
           it moves when the first read lands. */}
       <div data-slot="activity-totals" className="min-h-[2.8125rem]">
-        <SeriesLegend
-          rows={totals}
-          series={[TOTAL_SERIES]}
-          format={spec.format}
-          className="border-t border-hairline pt-2"
-        />
+        <SeriesLegend rows={totals} series={[TOTAL_SERIES]} format={spec.format} />
       </div>
       {/* The Metrics page's moment strip: when, the samples either side, the
           logs around it, and the one press back to now. */}
@@ -321,8 +325,10 @@ function WorkloadKey({
                 title={pressed ? "Show every workload" : `Only ${name}'s processes`}
                 onClick={() => onSelect(pressed ? "" : layer.key)}
                 className={cn(
-                  "hit-area flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-md px-2 text-hint focus-ring transition-colors sm:h-6",
-                  pressed ? "bg-accent text-foreground" : "hover:bg-row-hover",
+                  "hit-area flex h-7 max-w-56 min-w-0 items-center gap-1.5 rounded-full px-2 text-hint focus-ring transition-colors sm:h-6",
+                  pressed
+                    ? "bg-chosen text-foreground [--muted-foreground:var(--chosen-note)] forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                    : "hover:bg-row-hover",
                 )}
               >
                 {body}

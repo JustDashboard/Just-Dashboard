@@ -1,7 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -11,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/ghx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/gitx"
 )
 
@@ -114,6 +118,20 @@ func TestGitRoutesRefuseARepositoryOutsideTheRoots(t *testing.T) {
 		`{"url":"https://example.invalid/r.git","parent":"`+outside+`"}`, nil)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("clone outside the roots = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGitCloneAuditOmitsCredentialsEvenWhenRefused(t *testing.T) {
+	c, s, _, _ := gitFixture(t)
+	parent := t.TempDir() // outside the roots, so no remote is contacted
+	w := c.do(http.MethodPost, "/api/v1/git/clone",
+		`{"url":"https://user:fixture-secret@mirror.test/team/app.git?key=fixture-secret#fixture-secret","parent":"`+parent+`"}`, nil)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("clone outside roots returned %d", w.Code)
+	}
+	target, detail, status := auditEntry(t, s, "git.clone")
+	if target != parent || status != w.Code || strings.Contains(detail, "fixture-secret") || !strings.Contains(detail, "mirror.test/team/app.git") {
+		t.Fatalf("clone audit lost the destination or retained credentials: %s %d", target, status)
 	}
 }
 
@@ -348,5 +366,206 @@ func TestGitRepositoryDeleteTakesItsNameAndRefusesProtectedCheckouts(t *testing.
 		map[string]string{"X-Confirm": filepath.Base(root)})
 	if w.Code != http.StatusConflict {
 		t.Errorf("delete a root = %d %s, want 409", w.Code, w.Body.String())
+	}
+}
+
+func TestGitPullCreationRechecksWhatWasReviewed(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	c, s, _, repo := gitFixture(t)
+	s.modules.github = ghx.NewWithRunner(func(_ context.Context, dir, input string, args ...string) (string, error) {
+		if dir != repo || input != "" || len(args) < 2 || args[0] != "repo" || args[1] != "view" {
+			t.Fatalf("unexpected provider command %v", args)
+		}
+		return `{"nameWithOwner":"org/project","url":"https://example.invalid/org/project","viewerPermission":"WRITE","defaultBranchRef":{"name":"main"}}`, nil
+	})
+	main := gitOut(t, repo, "rev-parse", "main")
+	runGit(t, repo, "remote", "add", "origin", "https://example.invalid/org/project.git")
+	runGit(t, repo, "checkout", "-b", "topic")
+	runGit(t, repo, "commit", "--allow-empty", "-m", "Review this")
+	head := gitOut(t, repo, "rev-parse", "HEAD")
+	request := ghx.NewPull{
+		Title: "Reviewed", Head: "topic", Base: "main",
+		Review: &ghx.PullReview{Repository: "https://example.invalid/org/project", BaseRef: "main", BaseSHA: main, HeadSHA: head},
+	}
+	check := func(reason string) {
+		t.Helper()
+		body, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls", repo), string(body), nil)
+		if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), reason) {
+			t.Fatalf("%s: %d %s", reason, res.Code, res.Body.String())
+		}
+	}
+	// Both remotes have the same main commit. A matching push URL on the
+	// other remote cannot vouch for the repository that supplied its tip.
+	runGit(t, repo, "remote", "add", "other", "https://example.invalid/another/project.git")
+	runGit(t, repo, "remote", "set-url", "--push", "other", "https://example.invalid/org/project.git")
+	for _, remote := range []string{"origin", "other"} {
+		runGit(t, repo, "update-ref", "refs/remotes/"+remote+"/main", main)
+	}
+	request.Review.BaseRef = "other/main"
+	check("comparison changed")
+	request.Review.BaseRef = "main"
+	runGit(t, repo, "commit", "--allow-empty", "-m", "Changed while the dialog was open")
+	check("comparison changed")
+	for _, address := range []string{
+		"git@example.invalid:other/project.git",
+		"https://mirror.invalid/cache/@example.invalid/org/project.git",
+		"https://mirror.invalid/cache?mirror=@example.invalid/org/project.git",
+		"https://user:fixture-secret@mirror.invalid/cache/@example.invalid/org/project.git",
+		"/local/cache/@example.invalid:org/project.git",
+	} {
+		runGit(t, repo, "remote", "set-url", "--push", "origin", address)
+		check("push destination")
+	}
+	// Valid transports make it past the destination check to the stale tips.
+	for _, address := range []string{
+		"https://user:fixture-secret@example.invalid/org/project.git",
+		"ssh://git@example.invalid:2222/org/project.git",
+		"git@example.invalid:org/project.git",
+	} {
+		runGit(t, repo, "remote", "set-url", "--push", "origin", address)
+		check("comparison changed")
+	}
+	for _, detail := range auditDetails(t, s, "github.pull.create") {
+		if strings.Contains(detail, "fixture-secret") || !strings.Contains(detail, `"pushed":false`) {
+			t.Fatalf("refused publication audit = %q", detail)
+		}
+	}
+}
+
+// Real git over loopback, with only the provider CLI replaced. Both a topic
+// outside the shallow clone's fetch mapping and a fork's same-name branch
+// must remain comparable after GitHub refuses a request following a push.
+func TestGitPullCreationCanRetryAfterPublication(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_ALLOW_PROTOCOL", "https:file")
+	t.Setenv("GIT_SSL_NO_VERIFY", "1") // gitHTTPServer has its own test certificate.
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	for _, fork := range []bool{false, true} {
+		t.Run(map[bool]string{false: "shallow topic", true: "fork main"}[fork], func(t *testing.T) {
+			c, s, root, seed := gitFixture(t)
+			server, requests := gitHTTPServer(t, root)
+			parent := filepath.Join(root, "org", "project.git")
+			runGit(t, seed, "clone", "--bare", "--", seed, parent)
+			runGit(t, parent, "config", "http.receivepack", "true")
+			repoURL := server.URL + "/org/project"
+			dir := filepath.Join(root, "checkout")
+			runGit(t, seed, "clone", "--depth=1", "--", repoURL+".git", dir)
+			if gitOut(t, dir, "rev-parse", "--is-shallow-repository") != "true" {
+				t.Fatal("fixture is not shallow")
+			}
+			main := gitOut(t, dir, "rev-parse", "origin/main")
+			mapping := gitOut(t, dir, "config", "--get-all", "remote.origin.fetch")
+			branch, owner, source, remote := "topic", "", "org/project", parent
+			if fork {
+				branch, owner, source = "main", "ada", "ada/project"
+				remote = filepath.Join(root, "ada", "project.git")
+				runGit(t, seed, "clone", "--bare", "--", seed, remote)
+				runGit(t, remote, "config", "http.receivepack", "true")
+			} else {
+				runGit(t, dir, "checkout", "--no-track", "-b", branch)
+			}
+			runGit(t, dir, "commit", "--allow-empty", "-m", "Publish one commit")
+			head := gitOut(t, dir, "rev-parse", "HEAD")
+			request, err := json.Marshal(ghx.NewPull{
+				Title: "Reviewed", Head: branch, HeadOwner: owner, Base: "main",
+				Review: &ghx.PullReview{Repository: repoURL, BaseRef: "origin/main", BaseSHA: main, HeadSHA: head},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			creates := 0
+			s.modules.github = ghx.NewWithRunner(func(_ context.Context, path, input string, args ...string) (string, error) {
+				if path != dir || input != "" || len(args) < 2 {
+					t.Fatalf("unexpected provider call %q %v", path, args)
+				}
+				switch {
+				case args[0] == "repo" && args[1] == "view":
+					return fmt.Sprintf(`{"nameWithOwner":"org/project","url":%q,"viewerPermission":"WRITE"}`, repoURL), nil
+				case fork && args[0] == "api" && args[len(args)-1] == "user":
+					return `{"login":"ada"}`, nil
+				case fork && args[0] == "api" && args[len(args)-1] == "repos/ada/project":
+					return `{"parent":{"full_name":"org/project"},"permissions":{"push":true}}`, nil
+				case args[0] == "pr" && args[1] == "create":
+					if len(args) < 4 || args[2] != "--repo" || args[3] != strings.TrimPrefix(repoURL, "https://") {
+						t.Fatalf("publication did not retain the verified base: %v", args)
+					}
+					creates++
+					if creates == 1 {
+						return "provider refusal for https://git:fixture-secret@example.invalid/org/project.git?token=fixture-secret#fixture-secret", errors.New("refused")
+					}
+					return repoURL + "/pull/7", nil
+				default:
+					t.Fatalf("unexpected provider command %v", args)
+					return "", nil
+				}
+			})
+			endpoint := gitPath("/api/v1/git/github/pulls", dir)
+			pushURL := strings.Replace(server.URL, "https://", "https://git:fixture-secret@", 1) + "/" + source + ".git"
+			if fork {
+				runGit(t, dir, "remote", "set-url", "--push", "origin", pushURL)
+				before := len(requests())
+				res := c.do(http.MethodPost, endpoint, string(request), nil)
+				if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "separate remotes") || len(requests()) != before || creates != 0 {
+					t.Fatalf("split remote reached publication: %d %s", res.Code, res.Body.String())
+				}
+				runGit(t, dir, "config", "--unset", "remote.origin.pushurl")
+				runGit(t, dir, "remote", "add", "personal", pushURL)
+				runGit(t, dir, "config", "branch.main.pushRemote", "personal")
+			} else {
+				runGit(t, dir, "remote", "set-url", "--push", "origin", pushURL)
+			}
+			for attempt := 1; attempt <= 2; attempt++ {
+				res := c.do(http.MethodPost, endpoint, string(request), nil)
+				body := res.Body.String()
+				if creates != attempt || strings.Contains(body, "fixture-secret") {
+					t.Fatalf("attempt %d: %d provider calls, %d %s", attempt, creates, res.Code, body)
+				}
+				if attempt == 1 {
+					if res.Code != http.StatusBadRequest || !strings.Contains(body, "provider refusal") || !strings.Contains(body, "was pushed") {
+						t.Fatalf("provider refusal = %d %s", res.Code, body)
+					}
+				} else if res.Code != http.StatusOK || !strings.Contains(body, "/pull/7") || strings.Contains(body, "trackingWarning") == fork {
+					t.Fatalf("retry = %d %s", res.Code, body)
+				}
+				if gitOut(t, remote, "rev-parse", "refs/heads/"+branch) != head ||
+					gitOut(t, parent, "rev-parse", "main") != main || gitOut(t, dir, "rev-parse", "origin/main") != main ||
+					gitOut(t, dir, "config", "--get-all", "remote.origin.fetch") != mapping {
+					t.Fatal("publication missed its source or changed the comparison base or fetch rules")
+				}
+				if fork && gitOut(t, dir, "rev-parse", "--abbrev-ref", "@{upstream}") != "origin/main" {
+					t.Fatal("publication changed the live upstream")
+				}
+				_, raw, status := auditEntry(t, s, "github.pull.create")
+				// Middleware appends the safe failure message after the JSON.
+				var detail map[string]any
+				if json.NewDecoder(strings.NewReader(raw)).Decode(&detail) != nil || status != res.Code || detail["ok"] != (attempt == 2) ||
+					detail["pushed"] != true || detail["trackingFailed"] != !fork || detail["headSha"] != head ||
+					detail["source"] != source || detail["target"] != "org/project" || strings.Contains(raw, "fixture-secret") ||
+					strings.Contains(raw, "provider refusal") {
+					t.Fatalf("attempt %d audit = %d %s", attempt, status, raw)
+				}
+			}
+		})
+	}
+}
+
+// The fixture has no remote. A response about git push means the guard ran too late.
+func TestGitPullCreationRefusesInvalidRequestsBeforePush(t *testing.T) {
+	c, _, _, repo := gitFixture(t)
+	for _, tc := range []struct{ body, reason string }{
+		{`{"title":"Fix","head":"main","base":"main"}`, "different source"},
+		{`{"title":"Fix","head":"other","base":"main"}`, "source branch"},
+		{`{"title":"Fix","head":"main","base":"--flag"}`, "branch name"},
+		{`{"title":"","head":"main","base":"feature"}`, "title"},
+	} {
+		res := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls", repo), tc.body, nil)
+		if res.Code < 400 || res.Code >= 500 || !strings.Contains(res.Body.String(), tc.reason) {
+			t.Fatalf("%s: %d %s", tc.body, res.Code, res.Body.String())
+		}
 	}
 }

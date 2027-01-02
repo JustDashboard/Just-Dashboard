@@ -85,6 +85,9 @@ function IdentityMark({ account, kind }: { account?: string; kind: "app" | "cli"
   return <BadgedLogo id="terminal" badge="github" fallback={Terminal} />
 }
 
+/** How many repositories a phone's screen shows with their options still under them. */
+const SHORT_LIST = 6
+
 // Move the count and status below the identity before they squeeze its name away.
 const CONNECTION_ROW = cn(
   "@max-2xs/connections:-mx-2! @max-2xs/connections:flex-wrap @max-2xs/connections:gap-y-1 @max-2xs/connections:px-2!",
@@ -306,6 +309,7 @@ export function SourceGit({
     { key: "app", label: "From the GitHub App", repos: fromApp.filter(matches).sort(byRecency) },
     { key: "cli", label: "From the GitHub CLI", repos: fromCli.filter(matches).sort(byRecency) },
   ].filter((group) => group.repos.length > 0)
+  const CloneOptions = pickable.length > SHORT_LIST ? StickyFlowFooter : "div"
   const visibleCount = groups.reduce((total, group) => total + group.repos.length, 0)
   // The list is drawn once, when every identity that can add to it has
   // answered. The App's rows arrive first and the CLI's a `gh` round trip
@@ -339,15 +343,15 @@ export function SourceGit({
     : plural(pickable.length, "repository", "repositories")
 
   return (
-    <div className="grid min-w-0 gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill">
-      <FlowPanel className="@container/git xl:max-h-full xl:min-h-0 xl:self-start">
+    <div className="grid min-w-0 grid-cols-1 gap-6 xl:@4xl/setup:h-full xl:@4xl/setup:min-h-0 xl:@4xl/setup:grid-cols-[minmax(0,1fr)_22rem] xl:@4xl/setup:grid-rows-fill">
+      <FlowPanel className="@container/git xl:@4xl/setup:max-h-full xl:@4xl/setup:min-h-0 xl:@4xl/setup:self-start">
         <FlowPanelHeader
           title="Import Git repository"
           actions={
             <>
               <span
                 role="status"
-                className="numeric text-hint text-muted-foreground max-xl:sr-only"
+                className="numeric text-hint text-muted-foreground max-xl:sr-only @max-4xl/setup:sr-only"
               >
                 {busy
                   ? "Importing…"
@@ -358,7 +362,7 @@ export function SourceGit({
                       : null}
               </span>
               {/* With enlarged text the clear button needs the filter's entire line. */}
-              <div className="flex flex-wrap items-center gap-1 xl:hidden">
+              <div className="flex flex-wrap items-center gap-1 xl:@4xl/setup:hidden">
                 {canBrowse && <span className="@3xs/git:hidden">{refreshAction}</span>}
                 <Button variant="outline" size="xs" onClick={focusUrl}>
                   Use URL
@@ -401,7 +405,7 @@ export function SourceGit({
                   : "max-sm:basis-0",
               )}
             />
-            <span className="max-xl:@max-3xs/git:hidden">{refreshAction}</span>
+            <span className="@max-3xs/git:hidden">{refreshAction}</span>
           </div>
         )}
         {/* Confine the sticky options to the list. In landscape the header
@@ -409,7 +413,7 @@ export function SourceGit({
         <FlowPanelBody flush className="flex min-h-0 flex-1 flex-col">
           <div
             aria-busy={listing}
-            className="mx-1 my-4 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+            className="mx-1 my-4 space-y-4 px-3 xl:@4xl/setup:min-h-0 xl:@4xl/setup:flex-1 xl:@4xl/setup:overflow-y-auto"
           >
             {!failure?.manual && inspectionError}
             {status.error && (
@@ -497,7 +501,9 @@ export function SourceGit({
                 </div>
               ))}
           </div>
-          <StickyFlowFooter className="border-t border-hairline px-4 py-2">
+          {/* They float in reach of a long list. A short one ends beside them,
+              and a short phone keeps its first Import clear before any scroll. */}
+          <CloneOptions className="px-4 py-2 [@media(height<40rem)]:static!">
             <Disclosure
               quiet
               className="pointer-coarse:[&>summary]:min-h-11"
@@ -519,12 +525,12 @@ export function SourceGit({
                 />
               </OptionList>
             </Disclosure>
-          </StickyFlowFooter>
+          </CloneOptions>
         </FlowPanelBody>
       </FlowPanel>
 
       {/* Leave room for the fields' focus rings in the scrolling column. */}
-      <div className="flex min-w-0 flex-col gap-6 xl:-mx-3 xl:-my-1 xl:min-h-0 xl:overflow-y-auto xl:px-3 xl:py-1">
+      <div className="flex min-w-0 flex-col gap-6 xl:@4xl/setup:-mx-3 xl:@4xl/setup:-my-1 xl:@4xl/setup:min-h-0 xl:@4xl/setup:overflow-y-auto xl:@4xl/setup:px-3 xl:@4xl/setup:py-1">
         <GitHubConnections
           app={app}
           status={status}
@@ -533,7 +539,7 @@ export function SourceGit({
           cliCount={listing || repos.error ? undefined : fromCli.length}
           partial={pickable.length > 0 && Boolean(appRepos.error || app.error)}
         />
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Or paste a Git URL" />
           <PanelBody>
             <form
@@ -559,7 +565,7 @@ export function SourceGit({
                     value={manualUrl}
                     onChange={(event) => setManualUrl(event.target.value)}
                     placeholder="https://git.test/app"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </InputGroup>
               </Field>
@@ -567,7 +573,7 @@ export function SourceGit({
                 quiet
                 summary="Branch & authentication"
                 facts={
-                  <span className="font-mono">
+                  <span className="font-id">
                     {manualRef.trim() || "main"}
                     {credentialId ? " · Credential set" : ""}
                   </span>
@@ -582,7 +588,7 @@ export function SourceGit({
                       spellCheck={false}
                       value={manualRef}
                       onChange={(event) => setManualRef(event.target.value)}
-                      className="font-mono"
+                      className="font-id"
                     />
                   </Field>
                   <Field label="Credential" htmlFor="manual-credential">
@@ -641,10 +647,10 @@ function GitHubConnections({
     installations.some((one) => one.account.toLowerCase() === cliLogin?.toLowerCase())
   const unconnected = stage === "create" || stage === "install" ? stage : undefined
   return (
-    <Panel plain className="animate-rise">
+    <Panel className="animate-rise">
       <PanelHeader
         title="GitHub"
-        className="xl:mt-2.5"
+        className="xl:@4xl/setup:mt-2.5"
         actions={
           app.data?.installUrl ? (
             <Button variant="outline" size="xs" asChild>
@@ -811,7 +817,7 @@ function RepoRow({
       // A long organisation name must leave room for the part that
       // distinguishes two repositories, even in the narrow desktop column.
       title={
-        <span className="flex @max-3xs/choice:inline">
+        <span className="flex items-center @max-3xs/choice:inline pointer-coarse:min-h-[44px]">
           <span className="max-w-1/3 truncate text-muted-foreground @max-3xs/choice:whitespace-normal">
             {repo.owner}
           </span>
@@ -831,7 +837,7 @@ function RepoRow({
               <BranchChip
                 branch={repo.defaultBranch || "main"}
                 title={repo.defaultBranch}
-                className="max-w-24 shrink py-0 sm:hidden @max-3xs/choice:max-w-full"
+                className="max-w-24 shrink py-0 @max-3xs/choice:max-w-full @lg/choice:hidden"
               />
               {repo.description && <span className="min-w-0 truncate">{repo.description}</span>}
             </>
@@ -850,7 +856,7 @@ function RepoRow({
           <BranchChip
             branch={repo.defaultBranch || "main"}
             title={repo.defaultBranch}
-            className="hidden max-w-28 sm:inline-flex"
+            className="hidden max-w-28 @lg/choice:inline-flex"
           />
           {/* A known language keeps its mark when the list is narrow.
               Unmarked languages keep their name, bounded like a branch. */}
@@ -863,7 +869,7 @@ function RepoRow({
             </Tag>
           )}
           {repo.pushedAt && (
-            <span className="numeric hidden w-20 shrink-0 text-right text-hint text-muted-foreground sm:inline">
+            <span className="numeric hidden w-20 shrink-0 text-right text-hint text-muted-foreground @lg/choice:inline">
               {relativeTime(repo.pushedAt)}
             </span>
           )}

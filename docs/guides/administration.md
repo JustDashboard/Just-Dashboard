@@ -66,13 +66,23 @@ Revoke the API credentials at the provider and transfer responsibility for those
 ## API keys
 
 Under **Account → API keys**, search by name, prefix, role or owner and filter keys
-that have never been used, have been unused for 30 days, expire soon or have no expiry. **Replace key**
-creates a new credential for your account; copy it into your tool and check it works before choosing
-**Revoke previous key**. Revocation immediately stops access and keeps the record in the folded
-**Revoked or expired** history. An administrator can use **Delete record** there to remove inactive
-metadata; the audit trail is kept. A key's secret is shown only once.
+that have never been used, have been unused for 30 days, expire soon or have no expiry.
+
+The dashboard shows a new key only once. Copy it into your tool and choose **I have saved it**
+when you are ready to leave. If you try to dismiss the dialog, **Go back** keeps the key available
+to copy. **Close** clears it from the screen.
+
+**Replace key** creates a new credential for your account. The previous key keeps working until
+you revoke it or it expires. Check that your tool uses the new key before choosing **Revoke
+previous key** and confirming. This leaves the new key on screen. Revocation immediately stops
+access and keeps the old record in the folded **Revoked or expired** history. An administrator
+can use **Delete record** there to remove inactive metadata. The dashboard keeps the audit trail.
 
 ## Check whether an alert arrived
+
+In **Monitoring → Alerts**, select the name in a firing alert to inspect the affected resource.
+For example, a stopped container opens its container page. **Mute** controls notifications
+separately.
 
 Open **Deployments → Notifications** and choose a channel to see its attempts and next retry.
 Host, database and proxy alert histories also count how many channels are still pending. Automatic
@@ -88,6 +98,10 @@ on its way can still arrive.
 If you roll back to 0.9.27 and it sends and records a recovery, upgrading again skips older
 queued alerts for that rule and subject. During normal operation a recovery waits for the
 earlier firing on each channel.
+
+In a rule's **Tell** list, an **Unavailable channel** is still selected if its switch is on.
+If you removed that channel, turn its switch off and select a replacement before saving.
+Leaving the selection empty tells every enabled channel.
 
 ## Hear when the server goes offline
 
@@ -136,8 +150,10 @@ own tags and the [compatibility checks below](#if-an-update-fails). Keep the com
 `update` so you can pass it to `rollback` if the host has no update record at the default path.
 
 The dashboard is not at 1.0 yet because the API is still moving. Every release is in
-[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** fetches the release, pulls or builds both images and
-restarts from a container that outlives the restart. A version is offered only once it has a release
+[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself. Choose **Update to …** on the
+Version page or **Update now** in the sidebar elsewhere. Review any manual steps and the restart
+before confirming. The updater fetches the release, pulls or builds both images and restarts
+from a container that outlives the restart. A version is offered only once it has a release
 tag (`v0.8.6`) on the project's repository, which is made after that version's checks have passed, and
 the update installs exactly the tagged commit. The Version page says so beside the offer, and names a
 version that is on `main` but not released yet. The update check is one unauthenticated GET of one file

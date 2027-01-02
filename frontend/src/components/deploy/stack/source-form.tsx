@@ -123,7 +123,7 @@ export function SourceForm({
   const added = outcome?.kind === "added" ? addedWords(outcome.added) : undefined
 
   return (
-    <Panel plain data-slot="source-form" aria-busy={detail.loading || busy}>
+    <Panel data-slot="source-form" aria-busy={detail.loading || busy}>
       <PanelHeader
         title={
           <span className="flex min-w-0 items-center gap-2.5">
@@ -133,7 +133,7 @@ export function SourceForm({
         }
         count={privacy ? PRIVACY_WORD[privacy] : undefined}
       />
-      <PanelBody className="space-y-4 pt-3">
+      <PanelBody className="space-y-4">
         {detail.loading && !source && (
           <div role="status" aria-label={`Loading ${name}`}>
             <LoadingRows rows={4} />

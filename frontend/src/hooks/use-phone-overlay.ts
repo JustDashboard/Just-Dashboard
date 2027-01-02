@@ -61,7 +61,8 @@ export function holdTraversal(event: Event) {
   window.addEventListener("popstate", restore, { capture: true, once: true, signal })
 }
 
-const layers = new Set<() => void>()
+type HistoryScope = "back" | "all-traversals"
+const layers = new Map<() => void, HistoryScope>()
 let stop: (() => void) | undefined
 
 // Navigation is a standalone EventTarget. Chromium can call an earlier
@@ -76,7 +77,10 @@ export function isOverlayBack(event: Event) {
     navigationType === "traverse" &&
     destination.sameDocument &&
     current != null &&
-    destination.index === current.index - 1
+    // A one-time result must stay mounted on Forward and longer jumps too.
+    // A nested screen can still take the first close request above it.
+    (destination.index === current.index - 1 ||
+      Array.from(layers.values()).includes("all-traversals"))
   )
 }
 
@@ -87,7 +91,7 @@ export function isOverlayBack(event: Event) {
  * delayed history.back() on close can undo the route a search result opened.
  */
 function listen({ navigation, CloseWatcher }: PhoneWindow) {
-  const back = () => Array.from(layers).at(-1)?.()
+  const back = () => Array.from(layers.keys()).at(-1)?.()
   const navigate = (event: Event) => {
     if (event.defaultPrevented || !isOverlayBack(event)) return
     holdTraversal(event)
@@ -113,8 +117,8 @@ function listen({ navigation, CloseWatcher }: PhoneWindow) {
   }
 }
 
-export function watchPhoneBack(dismiss: () => void) {
-  layers.add(dismiss)
+export function watchPhoneBack(dismiss: () => void, scope: HistoryScope = "back") {
+  layers.set(dismiss, scope)
   stop ??= listen(window)
   return () => {
     layers.delete(dismiss)
@@ -143,13 +147,29 @@ function fitForm(surface: HTMLElement, body: HTMLElement) {
 function reveal(body: HTMLElement) {
   const field = document.activeElement
   if (!field || field === body || !body.contains(field)) return
-  const box = body.getBoundingClientRect()
-  const group = field.closest('[data-slot="input-group"]')?.getBoundingClientRect()
-  const input = group && group.height + 8 <= box.height ? group : field.getBoundingClientRect()
+  const top = body.getBoundingClientRect().top + body.clientTop
+  const bottom = top + body.clientHeight
+  const input = field.getBoundingClientRect()
   // Move just the form, leaving the page and the caret inside a tall editor alone.
-  if (!input.height || input.height > box.height) return
-  if (input.bottom > box.bottom) body.scrollTop += input.bottom - box.bottom + 4
-  else if (input.top < box.top) body.scrollTop -= box.top - input.top + 4
+  if (!input.height || input.height > body.clientHeight) return
+  const box = (field.closest('[data-slot="input-group"]') ?? field).getBoundingClientRect()
+  const asked = field.closest('[data-slot="field"]')?.getBoundingClientRect()
+  // An input alone above the keyboard says neither what it asks for nor what
+  // is wrong with the answer. Show the field whole, then without its last
+  // lines, then the box, then the input: the most that fits.
+  const spans = asked
+    ? [
+        [asked.top, asked.bottom],
+        [asked.top, box.bottom],
+        [box.top, box.bottom],
+      ]
+    : [[box.top, box.bottom]]
+  const [from, to] = spans.find(([a, b]) => b - a + 8 <= body.clientHeight) ?? [
+    input.top,
+    input.bottom,
+  ]
+  if (to > bottom) body.scrollTop += to - bottom + 4
+  else if (from < top) body.scrollTop -= top - from + 4
 }
 
 /**
@@ -162,7 +182,7 @@ export function usePhoneOverlay(
   onBack: () => void,
   body?: RefObject<HTMLElement | null>,
 ) {
-  const [surface, setSurface] = useState<HTMLDivElement | null>(null)
+  const [surface, setSurface] = useState<HTMLElement | null>(null)
   const dismiss = useEffectEvent(onBack)
   useLayoutEffect(() => {
     if (!open || !surface) return
@@ -195,6 +215,8 @@ export function usePhoneOverlay(
       surface.removeAttribute("data-scroll-form")
       surface.style.removeProperty("--overlay-top")
       surface.style.removeProperty("--overlay-height")
+      surface.style.removeProperty("--screen-top")
+      surface.style.removeProperty("--screen-height")
     }
     const layout = () => {
       if (!phone.matches) {
@@ -212,13 +234,12 @@ export function usePhoneOverlay(
         reset()
         return
       }
-      surface.style.setProperty(
-        "--overlay-top",
-        `calc(${viewport?.offsetTop ?? 0}px + env(safe-area-inset-top, 0px))`,
-      )
+      surface.style.setProperty("--screen-top", `${viewport?.offsetTop ?? 0}px`)
+      surface.style.setProperty("--screen-height", `${viewport?.height ?? window.innerHeight}px`)
+      surface.style.setProperty("--overlay-top", "calc(var(--screen-top) + var(--safe-top))")
       surface.style.setProperty(
         "--overlay-height",
-        `calc(${viewport?.height ?? window.innerHeight}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))`,
+        "calc(var(--screen-height) - var(--safe-top) - var(--safe-bottom))",
       )
       focus()
     }

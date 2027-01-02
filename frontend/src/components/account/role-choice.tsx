@@ -1,7 +1,7 @@
 "use client"
 
 import type { Role } from "@/lib/types"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceField, ChoiceGrid } from "@/components/choice-card"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
 import { ROLE_MARK, ROLE_NAME } from "@/components/account/role"
 
@@ -27,8 +27,7 @@ export function RoleChoice({
   roles?: Role[]
 }) {
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      <legend className="mb-1.5 text-body font-medium">{label}</legend>
+    <ChoiceField label={label}>
       <ChoiceGrid mode="single" join="always" label={label}>
         {roles.map((role) => (
           <ChoiceCard
@@ -42,6 +41,6 @@ export function RoleChoice({
           />
         ))}
       </ChoiceGrid>
-    </fieldset>
+    </ChoiceField>
   )
 }

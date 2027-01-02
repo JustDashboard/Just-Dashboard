@@ -37,13 +37,15 @@ export function PoolSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="New pool"
       description="Set a network aside for planning."
       size="md"
       footer={
         <>
-          <FormNote className="mr-auto">Planning only. Nothing is written to the host.</FormNote>
+          <FormNote className="mr-auto @max-md/overlay:basis-full">
+            Planning only. Nothing is written to the host.
+          </FormNote>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
@@ -76,7 +78,7 @@ export function PoolSheet({
               id="ipam-pool-prefix"
               value={draft.prefix}
               onChange={(event) => onDraft({ ...draft, prefix: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder="10.240.0.0/16"
               disabled={busy}
               spellCheck={false}
@@ -91,7 +93,7 @@ export function PoolSheet({
               id="ipam-allocation-bits"
               value={draft.bits}
               onChange={(event) => onDraft({ ...draft, bits: event.target.value })}
-              className="font-mono"
+              className="font-id"
               inputMode="numeric"
               disabled={busy}
             />
@@ -167,14 +169,14 @@ export function ReserveSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Reserve a block"
       description="Hold a block of a pool for a named owner."
       size="md"
       footer={
         <>
           {stale && (
-            <FormNote tone="warning" className="mr-auto">
+            <FormNote tone="warning" className="mr-auto @max-md/overlay:basis-full">
               The plan could not be refreshed.
             </FormNote>
           )}
@@ -263,7 +265,7 @@ export function ReserveSheet({
               id="ipam-reserve-resource"
               value={draft.resource}
               onChange={(event) => onDraft({ ...draft, resource: event.target.value })}
-              className="font-mono"
+              className="font-id"
               disabled={busy}
               spellCheck={false}
             />
@@ -281,7 +283,7 @@ export function ReserveSheet({
               id="ipam-reserve-exact"
               value={draft.exact}
               onChange={(event) => onDraft({ ...draft, exact: event.target.value })}
-              className="font-mono"
+              className="font-id"
               disabled={busy}
               spellCheck={false}
             />

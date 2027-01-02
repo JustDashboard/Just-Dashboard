@@ -62,10 +62,13 @@
   `netsec.OrphanRules` lists the inbound allows on single ports or lists that no socket and no Docker
   publication answers (ranges, every-port, profile and interface rules and ufw's IPv6 twins are left out).
   It reads the firewall on each call rather than through `RecentStatus`, because the page deletes an orphan
-  and ufw renumbers on every delete. The page re-reads `/firewall/` and refuses when the number now names
-  another rule, then sends the existing destructive `DELETE /firewall/rules/{n}?id=…` with the rule's
-  identity (`rulePath`), so a list renumbered in between is `409 rule_changed` and never a neighbour's
-  delete. Any signed-in account may read it, as it may read `/firewall/`.
+  and ufw renumbers on every delete. On confirmation the page reads `/ports/firewall` again. It sends
+  the destructive `DELETE /firewall/rules/{n}?id=…` only if the same number, identity and text still
+  appear together in the editable orphan list. A listener or Docker publication can still start
+  between that check and deletion. Under the dashboard's change lock the backend follows a moved identity to
+  its current number. If that identity has vanished it returns `409 rule_changed`. External UFW
+  commands do not take this lock and can still renumber the list between lookup and deletion.
+  Any signed-in account may read it, as it may read `/firewall/`.
   `GET /ports` also says what the proxy does with each socket (`proxysvc.AttachProxy` in
   `ports_routes.go`): `routes` are the enabled sites whose upstream reaches the TCP socket
   (`SitesForUpstreamPort`, shared with the container routes view: `localhost`, a loopback, `0.0.0.0` or one
@@ -1357,20 +1360,28 @@
   when every record was read. The store's cap (`storeCap`, 300,000 requests) is not kept by
   `enforceCap` during a merged read: dropping the least recently used record would drop the one the
   next poll reads first, and every poll re-read every record. After each record `settleMerged` keeps
-  the store under nine tenths of the cap without dropping any of the answer's records whole: records
-  outside the answer go first, least recently asked-about first, as far as the answer's set leaves
-  room (it gets at least half), then the set's largest records are trimmed of their oldest requests
-  to an even share of what the smaller ones leave, and marked incomplete. A trimmed record keeps its place in its file, so a poll with
-  nothing new reads nothing, and the history answers what was trimmed. While one record is read the
+  the store under nine tenths of the cap. The protected set includes the answer's records and any
+  route followed by a tail. Other records go first, least recently asked-about first, as far as
+  this set leaves room (it gets at least half). Then the largest records in the set lose their oldest
+  requests until each fits an even share of what the smaller ones leave. This marks them incomplete.
+  A trimmed record keeps its place in its file, so a poll with nothing new reads nothing.
+  The history answers what was trimmed. While one record is read the
   store can briefly hold the cap plus that record (at most `routeCap`). A single site's read keeps the
   cap with `enforceCap`: the records asked about longest ago are cut to their last 75 minutes
-  (`keepRecent`; further where an alert asks for more), and dropped only where that is not enough. A cut
-  record answers `FiguresOnly` over the part it holds, with the coverage of the whole, so the overview,
-  the cards and the alerts, which ask about every route in turn, read each log from its start once; a
-  page, a download or a wider window begins the record again (`recordFor`). One that later drops more,
-  at `routeCap` or for a merged answer, is an ordinary trimmed record from then on (`dropOldest`): it
-  begins at the first request it holds, and the history answers what is older. In
-  the `Collector` every reading is a fold that ignores feed order, so the summary (totals, classes,
+  (`keepRecent`, further where an alert asks for more), and dropped only where that is not enough.
+  Tails enforce this cap after releasing the route lock, including when a drain starts with `FromNow`.
+  Under pressure a tailed record can lose older requests but keeps its file position and sequence
+  until the idle sweep. A cut record answers `FiguresOnly` over the part it holds, with the coverage
+  of the whole. The overview, cards and alerts ask about every route in turn and read each log
+  from its start once.
+  A page, download or wider window restores earlier rows up to the saved cursor (`record.restore`).
+  It checks the retained tail before joining older rows to it. Only newly followed bytes receive
+  new sequence numbers, so a live reader can continue through restoration or rotation. A full batch
+  resumes after the last row it delivered. Downloads apply the store cap before delivering rows.
+  A record that later drops more at `routeCap`, under pressure from other tails or for a merged answer,
+  is an ordinary trimmed record from then on (`dropOldest`). It begins at the first request it holds,
+  and the history answers what is older. In the `Collector` every reading is a fold that ignores
+  feed order, so the summary (totals, classes,
   facets with `hosts`, latency, buckets, audience, slowest) is the records' as if they were one.
   The rows are not: one record's are the last fed, so `KeepNewest` swaps that buffer for a bounded
   min-heap by instant, and `entries` are the newest `limit` across every record, newest first. Each
@@ -2106,6 +2117,8 @@
     program only in nginx's own namespace. The error log is the configuration's first top-level
     `error_log` file, else the build's, read only under `/var/log` or `JD_NGINX_DIR` — the states are
     shown to every account and the dashboard runs as root. `nginx -V` is kept a minute per service.
+    When reads overlap a binary upgrade, the stream probe, module report and pending tracker each
+    keep the successful read that started most recently, even if an older read finishes last.
   - **Links and unreadable files.** The listing names a symbolic link (`link`, and "a symbolic link" in
     `unsupported`, so the form opens read-only; a save over one is `stream_handwritten`) and says a link to
     nothing links to nothing. Delete (`StreamDeletion`) removes a link as a link, leaving its target, and
@@ -2625,8 +2638,8 @@
   muted}`. The ordinary watched-check schedule still records a handshake and certificate; only an
   enabled grade rule runs the full grader. The operator chooses the minimum expected grade. The
   rules are read and edited on their own page, `/proxy/alerts` (`components/proxy/alerts-page.tsx`,
-  with the parts that do not know its kinds in the alerts kit (`components/alerts/kit.tsx`,
-  `kinds.ts`, `alert-parts.tsx`), which the host's Alerts page shares), and the overview's identity bar links there with the firing count from the same
+  using the [alerts kit](../frontend/components/alerts.md) shared with the host's Alerts page).
+  The overview's identity bar links there with the firing count from the same
   `GET /proxy/alerts`. The view also carries `absent`, the kinds that judge nothing on this server
   (`proxyAlertKindsAbsent` over `proxyAlertHost`): `engine_down` where `Engine()` finds no systemd unit
   (the Docker Caddy ingress is a container), `upstream_down`, `served_drift` and `site_errors` without

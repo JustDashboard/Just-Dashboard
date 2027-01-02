@@ -68,7 +68,10 @@ func (s *Service) nginxBuildInfo(ctx context.Context) (streamNginxBuild, error) 
 	}
 	build := parseStreamNginxBuild(out)
 	builds.Lock()
-	builds.by[s] = keptBuild{at: began, build: build}
+	// A read of the previous binary can finish after its replacement's.
+	if !builds.by[s].at.After(began) {
+		builds.by[s] = keptBuild{at: began, build: build}
+	}
 	builds.Unlock()
 	return build, nil
 }

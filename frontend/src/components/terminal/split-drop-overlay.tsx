@@ -21,14 +21,14 @@ export function SplitDropOverlay({
       data-terminal-drop={direction}
       data-drop-blocked={blocked}
       className={cn(
-        "pointer-events-none absolute z-pane flex items-center justify-center rounded-md border-2 p-2",
+        "pointer-events-none absolute z-pane flex items-center justify-center rounded-lg border-2 p-2",
         sides[direction],
         blocked ? "border-rule-danger bg-wash-danger" : "border-ring bg-wash-brand",
       )}
     >
       <span
         role="status"
-        className="rounded-md border bg-popover px-3 py-2 text-center text-xs font-medium text-popover-foreground"
+        className="rounded-lg bg-popover px-3 py-2 text-center text-xs font-medium text-popover-foreground shadow-md"
       >
         {blocked ? "Not enough space to split here" : `Drop to split ${labels[direction]}`}
       </span>

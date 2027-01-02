@@ -31,7 +31,7 @@ import { runChange, usePreview } from "@/components/database/schema/use-ddl"
 
 const START: TableDraft = { schema: "", name: "", columns: [] }
 const COLUMN_GRID =
-  "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_3rem_max(2.5rem,var(--control-regular))_var(--reorder-width)]"
+  "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_4rem_max(2.5rem,var(--control-regular))_var(--reorder-width)]"
 const COLUMN_CHECK =
   "flex items-center justify-center gap-2 max-sm:justify-start pointer-coarse:min-h-11 max-sm:pointer-coarse:pl-3.5"
 
@@ -149,7 +149,11 @@ export function NewTablePanel({
       description={`A new ${engine.nouns.object}: its columns, and the statement that makes it`}
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground" aria-live="polite">
+          <p
+            // Out of the row while it has nothing to say, so no gap stands before Cancel.
+            className="mr-auto min-w-0 text-hint text-muted-foreground empty:absolute"
+            aria-live="polite"
+          >
             {pressed && problems.summary
               ? problems.summary
               : worked(stated)
@@ -175,7 +179,7 @@ export function NewTablePanel({
         <div className="flex min-w-0 items-center gap-3">
           <EngineMark engine={engine} size="sm" />
           <div className="min-w-0">
-            <p className="truncate font-mono text-body font-medium">
+            <p className="truncate font-id text-body font-medium">
               {target ? `${target}.` : ""}
               {stated.name.trim() || <span className="text-muted-foreground">new_table</span>}
             </p>
@@ -216,7 +220,7 @@ export function NewTablePanel({
               autoFocus
               autoComplete="off"
               spellCheck={false}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               value={stated.name}
               aria-invalid={(pressed && Boolean(problems.name)) || undefined}
               onChange={(event) => set({ name: event.target.value })}
@@ -245,14 +249,14 @@ export function NewTablePanel({
             <div
               aria-hidden
               className={cn(
-                "hidden gap-2 px-px text-hint font-medium text-muted-foreground sm:grid",
+                "hidden items-end gap-2 px-px text-hint font-medium text-muted-foreground sm:grid",
                 COLUMN_GRID,
               )}
             >
               <span>Name</span>
               <span>Type</span>
               <span>Default</span>
-              <span className="text-center">Not null</span>
+              <span className="text-center">Allow NULL</span>
               <span className="text-center">Key</span>
               <span />
             </div>
@@ -271,7 +275,7 @@ export function NewTablePanel({
                       autoComplete="off"
                       spellCheck={false}
                       placeholder="name"
-                      className="h-10 font-mono text-xs sm:h-8"
+                      className="h-10 font-id text-xs sm:h-8"
                       value={column.name}
                       aria-invalid={
                         Boolean(problem) && column.name.trim() === "" ? true : undefined
@@ -296,14 +300,14 @@ export function NewTablePanel({
                     />
                     <label className={COLUMN_CHECK}>
                       <Checkbox
-                        aria-label={`${label} refuses NULL`}
-                        checked={column.notNull || column.primaryKey}
+                        aria-label={`${label} allows NULL`}
+                        checked={!column.notNull && !column.primaryKey}
                         disabled={column.primaryKey}
                         onCheckedChange={(checked) =>
-                          setColumn(column.key, { notNull: checked === true })
+                          setColumn(column.key, { notNull: checked !== true })
                         }
                       />
-                      <span className="text-hint text-muted-foreground sm:hidden">Not null</span>
+                      <span className="text-hint text-muted-foreground sm:hidden">Allow NULL</span>
                     </label>
                     <label className={COLUMN_CHECK}>
                       <Checkbox

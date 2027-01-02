@@ -1,12 +1,13 @@
 "use client"
 
 import { ErrorState } from "@/components/state"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Check, Cross } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
+import { errorMessage } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { PaneFooter } from "@/components/panel"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
@@ -19,6 +20,7 @@ import { bytesLabel, isBinary, lineSafe } from "@/components/database/redis/byte
 
 import type { RedisBytes } from "@/components/database/redis/types"
 import type { PagedStatus } from "@/components/database/redis/use-paged"
+import type { CellDraft, CellEditor } from "./use-member-editor"
 import { useRowWindow } from "@/components/database/redis/use-row-window"
 
 /** The narrowest pane two columns and a row's controls are still drawn across in. */
@@ -93,16 +95,17 @@ export function MemberTable<R>({
   filtered?: boolean
   empty: React.ReactNode
 }) {
-  const [pane, width] = useColumnWidth()
+  const { rowRef: pane, width, scale } = useColumnRoom()
   const menu = useTreeMenu()
   // A single column has nothing to put under itself: it only loses its floor.
-  const stacked = width > 0 && width < fits && columns.length > 1
+  const stacked = width > 0 && width < fits * scale && columns.length > 1
   // The virtual window counts the room each control actually takes. On
   // touch the menu on the first line and the edit on the next each need 44px.
-  const rowHeight = stacked ? (menu ? 92 : 52) : menu ? 48 : 32
-  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, rowHeight)
   const leads = columns.filter((column, at) => at === 0 || column.lead)
   const under = columns.filter((column, at) => at !== 0 && !column.lead)
+  const twoLines = stacked && under.length > 0
+  const rowHeight = Math.ceil((twoLines ? (menu ? 92 : 52) : menu ? 48 : 32) * scale)
+  const { attach, onScroll, slice, height, offset } = useRowWindow(rows.length, rowHeight)
   const template = {
     gridTemplateColumns: [
       ...columns.map((column) => column.width),
@@ -168,9 +171,15 @@ export function MemberTable<R>({
                         key={rowId(row)}
                         role="row"
                         style={{ height: rowHeight }}
-                        className="group/row flex flex-col justify-center border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
+                        className="group/row flex flex-col justify-center border-b border-hairline px-3 font-id text-xs transition-colors hover:bg-row-hover"
                       >
-                        <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-3">
+                        <div
+                          role="presentation"
+                          className={cn(
+                            "flex min-w-0 items-center gap-3",
+                            twoLines ? "h-1/2" : "h-full",
+                          )}
+                        >
                           {leads.map((column, at) => (
                             <div
                               key={column.id}
@@ -185,40 +194,45 @@ export function MemberTable<R>({
                           ))}
                           {rowActions(row)}
                         </div>
-                        <div role="presentation" className="flex h-1/2 min-w-0 items-center gap-4">
-                          {under.map((column, at) => {
-                            const word =
-                              typeof column.word === "function" ? column.word(row) : column.word
-                            return (
-                              <div
-                                key={column.id}
-                                role="cell"
-                                className={cn(
-                                  "flex min-w-0 items-center gap-1.5",
-                                  // A figure that ended its column on the
-                                  // right stands after its word here, not a
-                                  // pane's width away from it.
-                                  at === 0 && column.align !== "right" && "flex-1",
-                                  at !== 0 && "ml-auto shrink-0",
-                                )}
-                              >
-                                {word && (
-                                  <span className="shrink-0 font-sans text-hint text-muted-foreground">
-                                    {word}
-                                  </span>
-                                )}
-                                {column.cell(row)}
-                              </div>
-                            )
-                          })}
-                        </div>
+                        {twoLines && (
+                          <div
+                            role="presentation"
+                            className="flex h-1/2 min-w-0 items-center gap-4"
+                          >
+                            {under.map((column, at) => {
+                              const word =
+                                typeof column.word === "function" ? column.word(row) : column.word
+                              return (
+                                <div
+                                  key={column.id}
+                                  role="cell"
+                                  className={cn(
+                                    "flex min-w-0 items-center gap-1.5",
+                                    // A figure that ended its column on the
+                                    // right stands after its word here, not a
+                                    // pane's width away from it.
+                                    at === 0 && column.align !== "right" && "flex-1",
+                                    at !== 0 && "ml-auto shrink-0",
+                                  )}
+                                >
+                                  {word && (
+                                    <span className="shrink-0 font-sans text-hint text-muted-foreground">
+                                      {word}
+                                    </span>
+                                  )}
+                                  {column.cell(row)}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div
                         key={rowId(row)}
                         role="row"
                         style={{ ...template, height: rowHeight }}
-                        className="group/row grid items-center gap-x-3 border-b border-hairline px-3 font-mono text-xs transition-colors hover:bg-row-hover"
+                        className="group/row grid items-center gap-x-3 border-b border-hairline px-3 font-id text-xs transition-colors hover:bg-row-hover"
                       >
                         {columns.map((column) => (
                           <div
@@ -243,7 +257,7 @@ export function MemberTable<R>({
         </div>
       </div>
       {paged.state !== undefined && (
-        <PaneFooter className="gap-2 text-hint text-muted-foreground pointer-coarse:min-h-11">
+        <PaneFooter className="gap-2 px-3 text-hint text-muted-foreground pointer-coarse:min-h-11">
           <span data-slot="redis-member-count" className="numeric min-w-0 flex-1 truncate">
             {paged.error
               ? `${paged.error.message}`
@@ -309,16 +323,22 @@ export function InlineEdit({
   value,
   label,
   align,
+  cell,
   onSave,
 }: {
   value: string
   /** What is being edited, for the field's name: "Value of name". */
   label: string
   align?: "right"
+  /** Hashes and sets keep drafts by identity. List edits belong to a visible position. */
+  cell?: CellEditor
   onSave: (next: string) => Promise<void>
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [local, setLocal] = useState<CellDraft | null>(null)
+  const { draft, change } = cell ?? { draft: local, change: setLocal }
+  const { busy, error } = draft ?? {}
+  const entering = useRef(false)
+  const errorId = useId()
   const field = useRef<HTMLInputElement>(null)
   const text = useRef<HTMLButtonElement>(null)
   // The field takes the text's place and gives it back: when the edit ends,
@@ -328,6 +348,10 @@ export function InlineEdit({
   useEffect(() => {
     if (draft !== null) {
       edited.current = true
+      if (entering.current) {
+        entering.current = false
+        field.current?.focus()
+      }
     } else if (edited.current) {
       edited.current = false
       text.current?.focus()
@@ -340,7 +364,10 @@ export function InlineEdit({
         ref={text}
         type="button"
         aria-label={`Edit ${label}`}
-        onClick={() => setDraft(value)}
+        onClick={() => {
+          entering.current = true
+          change({ text: value })
+        }}
         className={cn(
           "-mx-1 h-6 min-w-6 flex-1 cursor-text truncate rounded-sm px-1 text-left focus-ring-inset hover:bg-control pointer-coarse:h-11 pointer-coarse:min-w-11",
           align === "right" && "text-right",
@@ -352,16 +379,16 @@ export function InlineEdit({
   }
 
   const save = async () => {
-    if (draft === value) return setDraft(null)
-    setBusy(true)
+    if (busy) return
+    if (draft.text === value) return change(null)
+    change({ text: draft.text, busy: true })
     try {
-      await onSave(draft)
-      setDraft(null)
+      await onSave(draft.text)
+      change(null)
     } catch (err) {
+      change({ text: draft.text, error: errorMessage(err) })
       notify.error(`Could not save ${label}`, err)
       field.current?.focus()
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -369,26 +396,32 @@ export function InlineEdit({
     <span className="-mx-1 flex min-w-0 flex-1 items-center gap-0.5">
       <Input
         ref={field}
-        autoFocus
         aria-label={label}
-        value={draft}
-        disabled={busy}
+        value={draft.text}
+        readOnly={busy}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         spellCheck={false}
         autoComplete="off"
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => change({ text: event.target.value })}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (busy || event.nativeEvent.isComposing) return
           if (event.key === "Enter") void save()
           if (event.key === "Escape") {
             event.stopPropagation()
-            setDraft(null)
+            change(null)
           }
         }}
         className={cn(
-          "flex-1 rounded-sm px-1 py-0 font-mono text-xs sm:text-xs pointer-fine:h-6",
+          "flex-1 rounded-sm px-1 py-0 font-id text-xs sm:text-xs pointer-fine:h-6",
           align === "right" && "text-right",
         )}
       />
+      {error && (
+        <span id={errorId} className="sr-only">
+          {error}
+        </span>
+      )}
       <IconAction
         type="button"
         size="icon-xs"
@@ -404,7 +437,7 @@ export function InlineEdit({
         size="icon-xs"
         label={`Discard the edit of ${label}`}
         disabled={busy}
-        onClick={() => setDraft(null)}
+        onClick={() => change(null)}
         className="pointer-coarse:size-11"
       >
         <Cross />

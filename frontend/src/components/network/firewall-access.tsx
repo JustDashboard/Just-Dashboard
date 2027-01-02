@@ -10,7 +10,9 @@ import type {
   FirewallPreflight,
   FirewallStatus,
 } from "@/lib/types"
+import { GroupSection } from "@/components/network/group-section"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { StaleNotice } from "@/components/stale"
 import { useBelow } from "@/lib/breakpoints"
@@ -70,12 +72,13 @@ export function FirewallAccessPanel({ visible }: { visible: boolean }) {
         reading="preserved access"
       />
       {checks.length > 0 && (
-        <Panel framed={!phone}>
-          <PanelHeader title="Preserved access" />
-          <PanelBody flush>
-            <AccessTable checks={checks} />
-          </PanelBody>
-        </Panel>
+        <GroupSection
+          title="Preserved access"
+          flush={!phone}
+          bodyClassName={phone ? "px-5 py-2" : undefined}
+        >
+          <AccessTable checks={checks} />
+        </GroupSection>
       )}
       {hold}
     </>
@@ -91,7 +94,7 @@ function AccessTable({ checks }: { checks: (FirewallAccessCheck & { before?: str
         {checks.map((check, index) => (
           <li key={`${check.name}:${index}`} className="space-y-1 py-2 text-body wrap-anywhere">
             <p className="font-medium">{check.name}</p>
-            <p className="font-mono text-hint text-muted-foreground">{where(check)}</p>
+            <p className="font-id text-hint text-muted-foreground">{where(check)}</p>
             <p className="flex flex-wrap items-center gap-2">
               {comparing && (
                 <>
@@ -124,7 +127,7 @@ function AccessTable({ checks }: { checks: (FirewallAccessCheck & { before?: str
           <TableRow key={`${check.name}:${check.port}:${check.family}:${check.source}:${index}`}>
             <TableCell className="whitespace-normal">
               <span className="block text-body">{check.name}</span>
-              <span className="font-mono text-hint text-muted-foreground">{where(check)}</span>
+              <span className="font-id text-hint text-muted-foreground">{where(check)}</span>
             </TableCell>
             {comparing && (
               <TableCell>
@@ -227,132 +230,146 @@ export function FirewallEnforcement({ status }: { status: FirewallStatus }) {
   const zones = status.zones ?? []
   if (detection.length + families.length + zones.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Enforcement" />
       <PanelBody className="space-y-5">
         {detection.length > 0 && (
           <section aria-label="Firewalls on this host" className="space-y-2">
             <p className="text-body font-medium">Firewalls on this host</p>
-            <ul className="divide-y divide-hairline rounded-lg border border-hairline">
-              {detection.map((d) => (
-                <li
-                  key={d.backend}
-                  className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2"
-                >
-                  <span className="w-24 shrink-0 font-mono text-xs">{d.backend}</span>
-                  <Status
-                    tone={
-                      d.active === "active"
-                        ? "running"
-                        : d.active === "unknown"
-                          ? "unknown"
-                          : "stopped"
-                    }
-                    label={!d.installed ? "not installed" : d.active.replace("_", " ")}
-                  />
-                  {d.selected && <Tag className="text-brand">in charge</Tag>}
-                  <span className="min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
-                    {d.reason}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <Panel framed>
+              <RowList>
+                {detection.map((d) => (
+                  <li
+                    key={d.backend}
+                    className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-5 py-2.5"
+                  >
+                    <span className="w-24 shrink-0 font-id text-body">{d.backend}</span>
+                    <Status
+                      tone={
+                        d.active === "active"
+                          ? "running"
+                          : d.active === "unknown"
+                            ? "unknown"
+                            : "stopped"
+                      }
+                      label={!d.installed ? "not installed" : d.active.replace("_", " ")}
+                    />
+                    {d.selected && <Tag>in charge</Tag>}
+                    <span className="min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
+                      {d.reason}
+                    </span>
+                  </li>
+                ))}
+              </RowList>
+            </Panel>
           </section>
         )}
         {families.length > 0 && (
           <section aria-label="Policy by family" className="space-y-2">
             <p className="text-body font-medium">Policy by family</p>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Family</TableHead>
-                  <TableHead>Filtered</TableHead>
-                  <TableHead>Inbound</TableHead>
-                  <TableHead>Outbound</TableHead>
-                  <TableHead>Routed</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {families.map((f) => (
-                  <TableRow key={f.family}>
-                    <TableCell className="text-xs">
-                      {f.family === "ipv6" ? "IPv6" : "IPv4"}
-                    </TableCell>
-                    <TableCell className="text-xs whitespace-normal">
-                      {f.filtered ? "yes" : "no"}
-                      {f.reason && (
-                        <span className="mt-1 block text-hint text-muted-foreground">
-                          {f.reason}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs">{f.incoming ?? "—"}</TableCell>
-                    <TableCell className="text-xs">{f.outgoing ?? "—"}</TableCell>
-                    <TableCell className="text-xs">{f.routed ?? "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Panel framed>
+              <PanelBody flush>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Family</TableHead>
+                      <TableHead>Filtered</TableHead>
+                      <TableHead>Inbound</TableHead>
+                      <TableHead>Outbound</TableHead>
+                      <TableHead>Routed</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {families.map((f) => (
+                      <TableRow key={f.family}>
+                        <TableCell className="text-xs">
+                          {f.family === "ipv6" ? "IPv6" : "IPv4"}
+                        </TableCell>
+                        <TableCell className="text-xs whitespace-normal">
+                          {f.filtered ? "yes" : "no"}
+                          {f.reason && (
+                            <span className="mt-1 block text-hint text-muted-foreground">
+                              {f.reason}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs">{f.incoming ?? "—"}</TableCell>
+                        <TableCell className="text-xs">{f.outgoing ?? "—"}</TableCell>
+                        <TableCell className="text-xs">{f.routed ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
+            </Panel>
           </section>
         )}
         {interfaces.length > 0 && (
           <section aria-label="Policy by interface" className="space-y-2">
             <p className="text-body font-medium">Policy by interface</p>
-            <ul className="divide-y divide-hairline rounded-lg border border-hairline">
-              {interfaces.map((i) => (
-                <li
-                  key={`${i.interface}:${i.zone}`}
-                  className="flex min-w-0 flex-wrap items-baseline gap-x-3 px-3 py-2 text-xs"
-                >
-                  <span className="font-mono">{i.interface}</span>
-                  {i.zone && <span className="text-muted-foreground">zone {i.zone}</span>}
-                  <span>inbound {i.incoming || "—"}</span>
-                  <span className="numeric text-muted-foreground">
-                    {i.rules} rule{i.rules === 1 ? "" : "s"}
-                  </span>
-                  {i.reason && (
-                    <span className="basis-full text-hint text-muted-foreground">{i.reason}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <Panel framed>
+              <RowList>
+                {interfaces.map((i) => (
+                  <li
+                    key={`${i.interface}:${i.zone}`}
+                    className="flex min-w-0 flex-wrap items-baseline gap-x-3 px-5 py-2.5 text-xs"
+                  >
+                    <span className="font-id">{i.interface}</span>
+                    {i.zone && <span className="text-muted-foreground">zone {i.zone}</span>}
+                    <span>inbound {i.incoming || "—"}</span>
+                    <span className="numeric text-muted-foreground">
+                      {i.rules} rule{i.rules === 1 ? "" : "s"}
+                    </span>
+                    {i.reason && (
+                      <span className="basis-full text-hint text-muted-foreground">{i.reason}</span>
+                    )}
+                  </li>
+                ))}
+              </RowList>
+            </Panel>
           </section>
         )}
         {zones.length > 0 && (
           <section aria-label="Active zones" className="space-y-2">
             <p className="text-body font-medium">Active zones</p>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Zone</TableHead>
-                  <TableHead>Target</TableHead>
-                  <TableHead>Bound</TableHead>
-                  <TableHead className="text-right">Rules</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {zones.map((z) => (
-                  <TableRow key={z.name}>
-                    <TableCell className="text-xs">
-                      <span className="font-mono">{z.name}</span>
-                      {z.default && <Tag className="ml-2">default</Tag>}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{z.target}</TableCell>
-                    <TableCell className="font-mono text-xs whitespace-normal">
-                      {[...z.interfaces, ...z.sources].join(", ") ||
-                        (z.default ? "every unbound interface" : "—")}
-                    </TableCell>
-                    <TableCell className="numeric text-right text-xs">{z.rules.length}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Panel framed>
+              <PanelBody flush>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Zone</TableHead>
+                      <TableHead>Target</TableHead>
+                      <TableHead>Bound</TableHead>
+                      <TableHead className="text-right">Rules</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {zones.map((z) => (
+                      <TableRow key={z.name}>
+                        <TableCell className="text-xs">
+                          <span className="font-id">{z.name}</span>
+                          {z.default && <Tag className="ml-2">default</Tag>}
+                        </TableCell>
+                        <TableCell className="font-id text-xs">{z.target}</TableCell>
+                        <TableCell className="font-id text-xs whitespace-normal">
+                          {[...z.interfaces, ...z.sources].join(", ") ||
+                            (z.default ? "every unbound interface" : "—")}
+                        </TableCell>
+                        <TableCell className="numeric text-right text-xs">
+                          {z.rules.length}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
+            </Panel>
           </section>
         )}
         {(status.foreign?.length ?? 0) > 0 && (
           <p className="text-hint text-muted-foreground">
             Other nftables tables keep enforcing beside the dashboard&rsquo;s own and are not
-            changed from here: <span className="font-mono">{status.foreign!.join(", ")}</span>. An
+            changed from here: <span className="font-id">{status.foreign!.join(", ")}</span>. An
             accept in the dashboard&rsquo;s table cannot override a drop in theirs.
           </p>
         )}

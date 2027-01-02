@@ -36,6 +36,7 @@ func (c *Client) StopOwnedForIsolation(ctx context.Context, id string, labels ma
 	_, updateErr := cli.ContainerUpdate(ctx, id, container.UpdateConfig{
 		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyDisabled},
 	})
+	c.inspections.forget(id)
 	if detail.State != nil && detail.State.Paused {
 		if err := cli.ContainerUnpause(ctx, id); err != nil && !cerrdefs.IsNotModified(err) {
 			return errors.Join(updateErr, err)

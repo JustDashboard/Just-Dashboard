@@ -2,11 +2,12 @@
 
 import { FirewallCheck, Gauge, Globe, Trash, Warning } from "@/components/icons"
 import { del, get } from "@/lib/api"
-import type { FirewallStatus, ListenerFirewall, PortsFirewall } from "@/lib/types"
+import type { FirewallRule, ListenerFirewall, PortsFirewall } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
 import { rulePath } from "@/components/network/firewall-reading"
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { RowList } from "@/components/row-list"
 import { Status, type Verdict } from "@/components/status-dot"
 import type { Verb } from "@/components/verbs"
 import type { Socket } from "@/components/proxy/ports"
@@ -209,6 +210,21 @@ export function firewallHandoffs(
   return verbs
 }
 
+// A listener or a Docker publication can appear without changing the rule.
+// Check the port again on every confirmation, including a retry after a refusal.
+export async function deleteOrphanRule(rule: FirewallRule, confirm: string) {
+  const now = await get<PortsFirewall>("/ports/firewall")
+  const same = now.orphanRules.some(
+    (r) => r.number === rule.number && r.id === rule.id && r.raw === rule.raw,
+  )
+  if (!now.available || !now.editable || !rule.id || !rule.number || !same) {
+    throw new Error(
+      `Rule ${rule.number} has changed or its port may now be in use. The rule was not deleted.`,
+    )
+  }
+  await del(rulePath(rule), { confirm })
+}
+
 /**
  * Rules with nothing behind them: an allow for a port no socket listens on
  * and Docker does not publish, left from a service that moved or was
@@ -225,80 +241,76 @@ export function OrphanRules({
 }) {
   const { confirm, dialog } = useConfirm()
   const rules = firewall?.orphanRules ?? []
-  // A refused delete leaves its dialog open, over a list that may have emptied.
-  if (rules.length === 0) return dialog
   const writable = admin && firewall?.editable
-  return (
-    <Panel plain>
+  const panel = rules.length > 0 && (
+    <Panel>
       <PanelHeader
         title="Rules with nothing behind them"
         actions={<span className="numeric text-hint text-muted-foreground">{rules.length}</span>}
       />
       <PanelBody flush>
-        <ul className="divide-y divide-hairline">
-          {rules.map((rule) => (
-            <li key={rule.number ?? rule.raw} className="flex min-w-0 items-center gap-3 py-2.5">
-              <span className="numeric w-10 shrink-0 font-mono text-hint text-muted-foreground">
-                {rule.number}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-body wrap-anywhere">
-                  {rule.port}
-                  {rule.protocol ? `/${rule.protocol}` : ""}
-                  <span className="ml-2 text-hint text-muted-foreground">
-                    {rule.action} from {rule.from || "Anywhere"}
-                  </span>
-                </p>
-                {(rule.service || rule.comment) && (
-                  <p className="truncate text-hint text-muted-foreground">
-                    {[rule.service, rule.comment].filter(Boolean).join(" · ")}
+        <Panel framed>
+          <RowList>
+            {rules.map((rule) => (
+              <li
+                key={rule.number ?? rule.raw}
+                className="flex min-w-0 items-center gap-3 px-5 py-2.5"
+              >
+                <span className="numeric w-10 shrink-0 font-id text-hint text-muted-foreground">
+                  {rule.number}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-id text-body wrap-anywhere">
+                    {rule.port}
+                    {rule.protocol ? `/${rule.protocol}` : ""}
+                    <span className="ml-2 text-hint text-muted-foreground">
+                      {rule.action} from {rule.from || "Anywhere"}
+                    </span>
                   </p>
+                  {(rule.service || rule.comment) && (
+                    <p className="truncate text-hint text-muted-foreground">
+                      {[rule.service, rule.comment].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                </div>
+                {writable && rule.number !== undefined && (
+                  <IconAction
+                    label={`Delete rule ${rule.number}`}
+                    className="text-destructive"
+                    onClick={() =>
+                      confirm({
+                        title: "Delete firewall rule",
+                        confirmLabel: "Delete",
+                        description: <p className="font-mono text-xs">{rule.raw}</p>,
+                        action: async (c) => {
+                          try {
+                            await deleteOrphanRule(rule, c)
+                          } finally {
+                            onChange()
+                          }
+                        },
+                      })
+                    }
+                  >
+                    <Trash />
+                  </IconAction>
                 )}
-              </div>
-              {writable && rule.number !== undefined && (
-                <IconAction
-                  label={`Delete rule ${rule.number}`}
-                  className="text-destructive"
-                  onClick={() =>
-                    confirm({
-                      title: "Delete firewall rule",
-                      confirmLabel: "Delete",
-                      description: <p className="font-mono text-xs">{rule.raw}</p>,
-                      action: async (c) => {
-                        // ufw renumbers after every delete, so a number is
-                        // checked against the rule it names now, not the one
-                        // listed a poll ago, and the delete names the rule by
-                        // its identity: the server finds it again as it
-                        // deletes, and refuses when it is gone.
-                        const now = await get<FirewallStatus>("/firewall/")
-                        const same = now.rules.find((r) => r.number === rule.number)
-                        if (same?.raw !== rule.raw) {
-                          onChange()
-                          throw new Error(
-                            `Rule ${rule.number} has changed since this list was read. The list has been refreshed.`,
-                          )
-                        }
-                        try {
-                          await del(rulePath(rule), { confirm: c })
-                        } finally {
-                          onChange()
-                        }
-                      },
-                    })
-                  }
-                >
-                  <Trash />
-                </IconAction>
-              )}
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </RowList>
+        </Panel>
       </PanelBody>
       <PanelFooter className="mt-3 text-hint text-muted-foreground">
         No socket listens on these ports and Docker publishes none of them, so each rule holds a
         port open for whatever binds it next.
       </PanelFooter>
-      {dialog}
     </Panel>
+  )
+  // Keep the dialog mounted, including its busy state, if a poll removes the last row.
+  return (
+    <>
+      {panel}
+      {dialog}
+    </>
   )
 }

@@ -3,6 +3,7 @@ package hostexec
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
@@ -35,6 +36,114 @@ func recorded(run func(ctx context.Context, line string) (string, error)) (*read
 		defer mu.Unlock()
 		return seen[line]
 	}
+}
+
+func TestCancelledReadersStartNoCommands(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var started atomic.Int32
+		share, _ := recorded(func(context.Context, string) (string, error) {
+			started.Add(1)
+			return "", nil
+		})
+		old := reads
+		reads = share
+		defer func() { reads = old }()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		for _, caller := range []context.Context{ctx, WithSharedReads(ctx)} {
+			for _, r := range []Read{
+				{Near: true, Name: "systemctl", Args: []string{"is-active", "wg-quick@wg0"}},
+				{Near: true, Name: "ss", Args: []string{"-tinpH"}},
+			} {
+				Ahead(caller, r)
+				if _, _, err := r.Run(caller); !errors.Is(err, context.Canceled) {
+					t.Errorf("%s returned %v", r.Name, err)
+				}
+			}
+		}
+		synctest.Wait()
+		if got := started.Load(); got != 0 {
+			t.Fatalf("cancelled callers started %d commands", got)
+		}
+	})
+}
+
+func TestAReadSlowerThanTheCacheLifetimeStillHasOneRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		share, ran := recorded(func(context.Context, string) (string, error) {
+			time.Sleep(2 * readsKept)
+			return "active", nil
+		})
+		ctx := WithSharedReads(t.Context())
+		ask := func() {
+			out, err := share.combined(ctx, "systemctl", []string{"is-active", "wg-quick@wg0"})
+			if err != nil || out != "active" {
+				t.Errorf("got %q, %v", out, err)
+			}
+		}
+		var wg sync.WaitGroup
+		wg.Go(ask)
+		synctest.Wait()
+		time.Sleep(readsKept + time.Millisecond)
+		wg.Go(ask)
+		wg.Wait()
+		const query = "systemctl is-active wg-quick@wg0"
+		if got := ran(query); got != 1 {
+			t.Fatalf("two overlapping reads started %d runs", got)
+		}
+		ask()
+		if got := ran(query); got != 2 {
+			t.Fatalf("a slow answer was kept after completion, got %d runs", got)
+		}
+	})
+}
+
+func TestAheadBoundsOutstandingCommandsAcrossRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var active atomic.Int32
+		share, ran := recorded(func(context.Context, string) (string, error) {
+			active.Add(1)
+			defer active.Add(-1)
+			time.Sleep(time.Second)
+			return "active", nil
+		})
+		old := reads
+		reads = share
+		defer func() { reads = old }()
+		ctx := WithSharedReads(t.Context())
+		var questions []Read
+		for i := range 100 {
+			for _, verb := range []string{"is-enabled", "is-active"} {
+				r := Question("systemctl", verb, fmt.Sprintf("wg-quick@wg%d", i))
+				r.Near = true
+				questions = append(questions, r)
+			}
+		}
+		Ahead(ctx, questions...)
+		synctest.Wait()
+		peak := active.Load()
+		if peak != maxAhead {
+			t.Errorf("started %d speculative commands together, want %d", peak, maxAhead)
+		}
+		// Invalidation cannot release the slots of commands still running.
+		ForgetReads()
+		Ahead(ctx, questions...)
+		synctest.Wait()
+		if got := active.Load(); got != peak {
+			t.Errorf("another request raised peak concurrency from %d to %d", peak, got)
+		}
+		// A hint skipped at capacity must still be answered on demand.
+		if out, _, err := questions[len(questions)-1].Run(ctx); err != nil || out != "active" {
+			t.Fatalf("on demand: %q, %v", out, err)
+		}
+		synctest.Wait()
+		Ahead(ctx, questions[0])
+		synctest.Wait()
+		if got := ran("systemctl is-enabled wg-quick@wg0"); got != 2 {
+			t.Errorf("completed commands did not release their slots, got %d runs", got)
+		}
+		_, _, _ = questions[0].Run(ctx)
+	})
 }
 
 func TestReadRequestsShareARun(t *testing.T) {
@@ -285,6 +394,11 @@ func TestAReadRequestForgetsNothing(t *testing.T) {
 	if ran("ufw status") != 1 || ran("fail2ban-client status") != 2 {
 		t.Fatalf("ufw %d, fail2ban %d", ran("ufw status"), ran("fail2ban-client status"))
 	}
+	_, _ = share.combined(t.Context(), "nft", []string{"-t", "-j", "list", "table", "inet", "jd_gateway"})
+	_, _ = share.combined(ctx, "ufw", []string{"status"})
+	if ran("ufw status") != 1 {
+		t.Fatal("sampling gateway counters discarded unrelated answers")
+	}
 	_, _ = share.combined(t.Context(), "fail2ban-client", []string{"reload"})
 	_, _ = share.combined(ctx, "ufw", []string{"status"})
 	if ran("ufw status") != 2 {
@@ -321,6 +435,9 @@ func TestWhatIsSharedIsAQuestion(t *testing.T) {
 		"iptables -L -v -n":                            false,
 		"iptables -I INPUT 1 -j DROP":                  false,
 		"nft -t -j list ruleset":                       true,
+		"nft -t -j list table inet jd_gateway":         false,
+		"nft -j list table inet jd_gateway":            false,
+		"nft list counters":                            false,
 		"nft -f /tmp/rules":                            false,
 		"nft delete table inet x":                      false,
 		"nft reset counters":                           false,

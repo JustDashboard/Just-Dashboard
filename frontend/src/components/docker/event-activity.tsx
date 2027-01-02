@@ -13,10 +13,10 @@ import {
   type ContainerActivity,
   type EventOutcome,
 } from "@/lib/docker-events"
-import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { ROW_BLEED } from "@/components/row-list"
+import { BLED_CORNER, BLED_LINES } from "@/components/docker/owned-row"
+import { ROW_BLEED, rowChosen } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -32,7 +32,6 @@ import {
 import { EventMark } from "@/components/docker/event-marks"
 import { EventSource } from "@/components/docker/event-feed"
 import { stateWord } from "@/components/docker/container-cells"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
  * Each outcome in the hue that reads it: a failure red, a restart or a check
@@ -271,7 +270,7 @@ function Mark({ event, left, fresh }: { event: DockerEvent; left: number; fresh:
         className={cn(
           "relative",
           dot
-            ? "size-2 rounded-full ring-2 ring-background"
+            ? "size-2 rounded-full ring-2 ring-[var(--panel-ground,var(--background))]"
             : outcome === "restarted" || outcome === "started" || outcome === "changed"
               ? "h-3 w-0.5 rounded-full"
               : "h-2 w-px",
@@ -296,11 +295,12 @@ function Mark({ event, left, fresh }: { event: DockerEvent; left: number; fresh:
  * going, then a container that failed, then by when it was last touched.
  *
  * A press narrows the feed under it to that container; its name opens the
- * container's own page while Docker still lists it. Wide, from `xl`, the
- * columns are fixed and the lane takes what is left; below it the same row is
- * drawn down instead of across, its lane the row's whole width.
+ * container's own page while Docker still lists it. In a wide table the
+ * lane takes whatever is left after the fixed columns. In a compact row
+ * it uses the full width below the name.
  */
 export function ActivityTable({
+  wide,
   rows,
   containers,
   span,
@@ -308,6 +308,7 @@ export function ActivityTable({
   selected,
   onSelect,
 }: {
+  wide: boolean
   rows: ContainerActivity[]
   containers?: Container[]
   span: Span
@@ -316,15 +317,14 @@ export function ActivityTable({
   onSelect: (key: string) => void
 }) {
   const arrived = useArrivals(rows.map((row) => row.key))
-  const wide = useBreakpoint("xl")
   const live = (row: ContainerActivity) => listed(row, containers)
 
   if (wide) {
     return (
-      <Table className="table-fixed" containerClassName="max-h-rail">
+      <Table className="table-fixed" containerClassName="@container/lanes max-h-rail">
         <TableHeader className={stickyTableHeader}>
           <TableRow>
-            <TableHead className="w-56">Container</TableHead>
+            <TableHead className="w-56 @5xl/lanes:w-68">Container</TableHead>
             <TableHead className="w-44 px-2">State</TableHead>
             <TableHead>
               <span className="sr-only">Activity</span>
@@ -333,7 +333,7 @@ export function ActivityTable({
             <TableHead className="w-16 text-right">Failed</TableHead>
             <TableHead className="w-20 text-right">Restarts</TableHead>
             <TableHead className="w-24 px-2 text-right">Last</TableHead>
-            <TableHead className="w-32 2xl:w-36">Who</TableHead>
+            <TableHead className="w-32 xl:w-36">Who</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -377,10 +377,10 @@ export function ActivityTable({
   }
 
   return (
-    <div className="@container/activity px-4">
+    <div className="@container/activity">
       {/* One axis over every lane, where the table puts it in its head. */}
-      <LaneAxis span={span} className="mt-3 @3xs/activity:ml-11" />
-      <ul className="divide-y divide-hairline">
+      <LaneAxis span={span} className="mx-5 mt-3 @3xs/activity:ml-16" />
+      <ul className={BLED_LINES}>
         {rows.map((row) => (
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row takes the keyboard itself: Enter on it does what a press does
           <li
@@ -389,8 +389,10 @@ export function ActivityTable({
             tabIndex={0}
             data-state={selected === row.key ? "selected" : undefined}
             className={cn(
-              "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover data-[state=selected]:bg-accent",
+              "group min-w-0 cursor-pointer py-3 focus-ring-inset transition-colors hover:bg-row-hover",
               ROW_BLEED,
+              BLED_CORNER,
+              selected === row.key && rowChosen,
               arrived.has(row.key) && "animate-rise",
             )}
             onClick={(event) => surfacePress(event, () => onSelect(row.key))}
@@ -447,7 +449,7 @@ export function listed(row: ContainerActivity, containers?: Container[]) {
 /**
  * The container as its product, with its last outcome in the corner, its
  * name — the way onto its own page while it exists — and its project and
- * service in the project's lane hue over its image.
+ * service before its image.
  */
 function Identity({ row, container }: { row: ContainerActivity; container?: Container }) {
   return (
@@ -477,9 +479,9 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
         <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground @max-3xs/activity:flex-col @max-3xs/activity:items-start @max-3xs/activity:gap-0 @max-3xs/activity:*:max-w-full @max-3xs/activity:*:wrap-anywhere @max-3xs/activity:*:whitespace-normal">
           {row.stack && (
             <span
-              className="truncate"
+              // Whose it is stays whole while the image beside it gives way.
+              className="max-w-3/4 shrink-0 truncate text-foreground"
               title={[row.stack, row.service].filter(Boolean).join("/")}
-              style={{ color: hueFor(row.stack, LANES) }}
             >
               {row.stack}
               {row.service && <span className="text-muted-foreground">/{row.service}</span>}
@@ -491,7 +493,7 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
             </span>
           )}
           {row.image && (
-            <span className="truncate font-mono" title={row.image}>
+            <span className="truncate font-id" title={row.image}>
               {row.image}
             </span>
           )}
@@ -592,10 +594,10 @@ function StateNow({
 
 function Failures({ row }: { row: ContainerActivity }) {
   const count = row.failures + row.unhealthy
-  if (count === 0) return <span className="font-mono text-faint">0</span>
+  if (count === 0) return <span className="font-id text-faint">0</span>
   return (
     <div className="flex flex-col items-end">
-      <span className="numeric font-mono font-medium text-destructive">{count}</span>
+      <span className="numeric font-id font-medium text-destructive">{count}</span>
       {row.oom && <Tag tone="danger">oom</Tag>}
     </div>
   )
@@ -605,7 +607,7 @@ function Restarts({ row }: { row: ContainerActivity }) {
   return (
     <span
       className={cn(
-        "numeric font-mono",
+        "numeric font-id",
         row.restarts === 0
           ? "text-faint"
           : row.looping || row.restarts >= 3
@@ -626,7 +628,7 @@ function Who({ row }: { row: ContainerActivity }) {
   const others = row.actors.filter((actor) => actor !== row.last.trigger?.actor)
   const outside = row.last.source === "docker" && !row.last.trigger ? row.outside - 1 : row.outside
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 @3xs/activity:flex @3xs/activity:items-center @3xs/activity:gap-2">
       <EventSource event={row.last} />
       {(others.length > 0 || outside > 0) && (
         <p className="truncate text-hint text-muted-foreground">

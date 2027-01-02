@@ -3,11 +3,12 @@
 import Link from "next/link"
 import { ArrowUpRight, Copy, Crosshair, Layers, Logs, Warning } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
-import { Keycaps } from "@/components/keycaps"
+import { KeyHint } from "@/components/keycaps"
 import { MoveBar } from "@/components/move-bar"
 import { ARROW_CAPS, type Direction } from "@/components/map/canvas-keys"
-import { Status } from "@/components/status-dot"
 import { PaneSection } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
+import { Tile } from "@/components/tile"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -18,10 +19,11 @@ import { SYSTEM_LABEL, systemTitle, type System, type SystemNode } from "@/lib/s
 import { cn } from "@/lib/utils"
 import type { MapBoard } from "@/components/map/board"
 import { VIA_LABEL, wireLabel } from "@/components/map/edges"
-import { ItemMark, KIND_GLYPH, TONE_DOT } from "@/components/map/marks"
+import { ItemMark, ItemState, KIND_GLYPH } from "@/components/map/marks"
 import type { UnreadNotice } from "@/components/map/unread"
 import { MissingLine } from "@/components/missing-thing"
 import { Spinner } from "@/components/loading"
+import { ServerEvidence } from "@/components/server-evidence"
 import { nodeKindLabel } from "@/components/map/nodes"
 
 type Point = (id: string | null) => void
@@ -94,7 +96,7 @@ export function MapInspector({
       aria-label="Inspector"
       className="flex min-h-0 min-w-0 flex-col border-l border-hairline"
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-hairline px-4">
+      <div className="flex h-11 shrink-0 items-center gap-2 px-4 max-sm:px-5">
         {HeadGlyph && <HeadGlyph aria-hidden className="size-3.5 text-muted-foreground" />}
         <span className="eyebrow">
           {node
@@ -116,7 +118,7 @@ export function MapInspector({
       {/* A phone scrolls the reports and the view together. An expanded
           report cannot push the view out of the pane. At a desk the
           reports stay in place as the reader moves between boxes. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:contents">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-sm:px-1 lg:contents">
         {notices.length > 0 && <UnreadNotices notices={notices} />}
         <div
           key={node?.id ?? system?.id ?? "server"}
@@ -142,45 +144,30 @@ export function MapInspector({
 
       {/* In the foot, so it stays put while the inspector above it scrolls. */}
       {onMove && moving && (
-        <MoveBar name={moving} onMove={onMove} className="border-t border-hairline px-4 py-2" />
-      )}
-      {onSize && moving && (
-        <MoveBar
-          name={moving}
-          onMove={onSize}
-          verb="Size"
-          can={canSize}
-          className="border-t border-hairline px-4 py-2"
-        />
+        <div className="shrink-0 space-y-2 border-t border-hairline px-4 pt-2.5 pb-1">
+          <MoveBar name={moving} onMove={onMove} docked />
+          {onSize && <MoveBar name={moving} onMove={onSize} verb="Size" can={canSize} docked />}
+        </div>
       )}
 
       {/* The canvas's keys. A key means nothing under a finger, so a touch
           screen is not shown them. */}
       <div
         data-slot="map-keys"
-        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-4 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
+        className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
       >
         {/* The arrows slide the canvas until Enter picks a box or a frame,
             then move it, as on a database's diagram. Shift's longer step is
             said here, where a keyboard and a reader without a pointer see
             it; the legend wraps rather than hide it in a title. */}
-        <Key cap="F">Fit</Key>
-        <Key cap="I">Panel</Key>
-        <Key cap="↵">Pick, open</Key>
-        <Key cap="Esc">Let go</Key>
-        <Key cap={ARROW_CAPS}>Slide, move</Key>
-        <Key cap="Shift">Longer step</Key>
+        <KeyHint keys="F">Fit</KeyHint>
+        <KeyHint keys="I">Panel</KeyHint>
+        <KeyHint keys="↵">Pick, open</KeyHint>
+        <KeyHint keys="Esc">Let go</KeyHint>
+        <KeyHint keys={ARROW_CAPS}>Slide, move</KeyHint>
+        <KeyHint keys="Shift">Longer step</KeyHint>
       </div>
     </aside>
-  )
-}
-
-function Key({ cap, children }: { cap: string; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <Keycaps keys={cap} />
-      {children}
-    </span>
   )
 }
 
@@ -196,11 +183,11 @@ function Identity({
   actions?: React.ReactNode
 }) {
   return (
-    <div className="space-y-4 border-b border-hairline p-4 last:border-b-0">
+    <div className="space-y-4 px-4 pt-1 pb-3">
       <div className="flex min-w-0 items-start gap-3">
         {mark}
         <div className="min-w-0 flex-1 pt-0.5">
-          <h2 className="text-title leading-snug font-semibold break-words">{title}</h2>
+          <h2 className="text-title font-semibold break-words">{title}</h2>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-hint text-muted-foreground">
             {line}
           </div>
@@ -304,11 +291,11 @@ function NodeView({
   return (
     <>
       <Identity
-        mark={<ItemMark item={item} kind={node.kind} className="size-11" />}
+        mark={<ItemMark item={item} kind={node.kind} size="md" />}
         title={item.name}
         line={
           <>
-            <Status tone={TONE_DOT[item.tone]} label={item.state} />
+            <ItemState item={item} />
             <span aria-hidden>·</span>
             <span>in {systemTitle(system)}</span>
           </>
@@ -362,7 +349,7 @@ function NodeView({
                 title={other.item.name}
                 line={
                   <>
-                    <Status tone={TONE_DOT[other.item.tone]} label={other.item.state} />
+                    <ItemState item={other.item} />
                     {edge.sessions ? (
                       <span className="numeric shrink-0">· {plural(edge.sessions, "session")}</span>
                     ) : null}
@@ -456,11 +443,11 @@ function SystemView({
       <Identity
         mark={
           loose ? (
-            <span className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-background">
-              <Layers className="size-4 text-muted-foreground" />
-            </span>
+            <Tile>
+              <Layers />
+            </Tile>
           ) : (
-            <ItemMark item={system.anchor} kind={system.anchorKind} className="size-11" />
+            <ItemMark item={system.anchor} kind={system.anchorKind} size="md" />
           )
         }
         title={systemTitle(system)}
@@ -469,7 +456,7 @@ function SystemView({
             <span>What no system above takes</span>
           ) : (
             <>
-              <Status tone={TONE_DOT[system.anchor.tone]} label={system.anchor.state} />
+              <ItemState item={system.anchor} />
               <span aria-hidden>·</span>
               <span>{SYSTEM_LABEL[system.kind]}</span>
             </>
@@ -500,7 +487,7 @@ function SystemView({
               title={n.item.name}
               line={
                 <>
-                  <Status tone={TONE_DOT[n.item.tone]} label={n.item.state} />
+                  <ItemState item={n.item} />
                   <span aria-hidden>·</span>
                   <span className="truncate">{nodeKindLabel(n)}</span>
                 </>
@@ -532,7 +519,7 @@ export function UnreadNotices({
     <ul
       aria-label="Not read"
       data-slot="map-unread"
-      className={cn("shrink-0 space-y-2 border-b border-hairline px-4 py-3", className)}
+      className={cn("shrink-0 space-y-2 px-4 py-3", className)}
     >
       {notices.map((notice) => (
         <li key={notice.key} className="min-w-0 space-y-1">
@@ -548,16 +535,8 @@ export function UnreadNotices({
               {notice.sentence}
             </span>
           </MissingLine>
-          {notice.raw && (
-            <details className="min-w-0 text-hint">
-              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {notice.raw}
-              </pre>
-            </details>
-          )}
+          {/* React Flow takes Space for panning, even outside the canvas. */}
+          {notice.raw && <ServerEvidence raw={notice.raw} className="nokey text-hint" />}
         </li>
       ))}
     </ul>
@@ -583,9 +562,9 @@ function WholeView({
     <>
       <Identity
         mark={
-          <span className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-background">
-            <Layers className="size-4 text-muted-foreground" />
-          </span>
+          <Tile>
+            <Layers />
+          </Tile>
         }
         title={whole.title}
         line={<span>{whole.line}</span>}
@@ -610,7 +589,7 @@ function WholeView({
                       onClick={() => onKinds?.(pressed ? null : own)}
                       className={cn(
                         "flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-body focus-ring transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
-                        pressed && "bg-accent",
+                        pressed && rowChosen,
                       )}
                     >
                       <Glyph
@@ -641,14 +620,9 @@ function WholeView({
 export function SystemMark({ system, className }: { system: System; className?: string }) {
   if (system.kind === "loose") {
     return (
-      <span
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background",
-          className,
-        )}
-      >
-        <Layers className="size-3.5 text-muted-foreground" />
-      </span>
+      <Tile size="sm" className={className}>
+        <Layers />
+      </Tile>
     )
   }
   return <ItemMark item={system.anchor} kind={system.anchorKind} size="sm" className={className} />

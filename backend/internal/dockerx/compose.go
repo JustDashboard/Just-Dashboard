@@ -506,6 +506,7 @@ type ComposeResult struct {
 // user input.
 func (c *Client) RunCompose(ctx context.Context, project ComposeProject, action ComposeAction, service string) (*ComposeResult, error) {
 	defer c.forgetDiskUsage()
+	defer c.listing.changed()
 	base, err := project.composeBase()
 	if err != nil {
 		return nil, err

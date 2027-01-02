@@ -1,12 +1,12 @@
 "use client"
 
 import { useEffect } from "react"
-import { ChevronDown, Cross, Trash } from "@/components/icons"
+import { ChevronDown, Trash } from "@/components/icons"
+import { ProjectDot } from "@/components/docker/shared"
 import { FilterChoices } from "@/components/filter-choices"
-import { ChipStrip, FilterChip } from "@/components/chips"
-import { SearchInput } from "@/components/search-input"
+import { FilterChip } from "@/components/chips"
 import { Segments } from "@/components/segments"
-import { ListToolbar } from "@/components/toolbar"
+import { InventoryCount, InventoryToolbar } from "./inventory-toolbar"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
@@ -22,7 +22,6 @@ import { MenuItemText } from "@/components/ui/menu-item-text"
 import { bytes, plural } from "@/lib/format"
 import {
   STANDING_COLOR,
-  holderHue,
   type OwnerShare,
   type Show,
   type VolumeOwnerKind,
@@ -65,6 +64,7 @@ const KIND_HEADS: { kind: VolumeOwnerKind; label: string }[] = [
  */
 export function VolumeToolbar({
   query,
+  sort,
   onQuery,
   counts,
   show,
@@ -83,6 +83,7 @@ export function VolumeToolbar({
   onClear,
 }: {
   query: string
+  sort: React.ReactNode
   onQuery: (query: string) => void
   /** How many each chip would keep; undefined for a chip that cannot be asked (no coverage). */
   counts: Partial<Record<Exclude<Show, "all">, number>>
@@ -92,7 +93,7 @@ export function VolumeToolbar({
   /** The chosen owner's key, or "" for every one. */
   holder: string
   onHolder: (key: string) => void
-  view: VolumeView
+  view?: VolumeView
   onView: (view: VolumeView) => void
   shown: number
   total: number
@@ -118,26 +119,16 @@ export function VolumeToolbar({
   const said = loaded && narrowed
   const chosen = owners.find((each) => each.owner.key === holder)?.owner
   return (
-    <ListToolbar
-      search={
-        <SearchInput
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="Volume, container or path"
-          aria-label="Find volumes"
-        />
-      }
+    <InventoryToolbar
+      inventory="volumes"
+      query={query}
+      onQuery={onQuery}
+      sort={sort}
+      onClear={narrowed ? onClear : undefined}
       actions={
         <div className="flex min-w-0 flex-wrap items-center gap-4">
-          {/* Said only while narrowed, its room held from `sm` either way, so
-              the line does not move when a key narrows the list. */}
-          <span
-            aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last max-sm:empty:hidden sm:min-w-32 sm:text-right"
-          >
-            {said ? `${shown} of ${total} shown` : ""}
-          </span>
-          {((!loaded && !failed && manyOwners) || owners.length > 1) && (
+          <InventoryCount inventory="volumes" shown={shown} total={total} visible={said} />
+          {view && ((!loaded && !failed && manyOwners) || owners.length > 1) && (
             <Segments
               label="Show"
               value={view}
@@ -147,52 +138,37 @@ export function VolumeToolbar({
                 { value: "list", label: "List" },
                 { value: "holders", label: "By holder" },
               ]}
-              className="max-md:hidden"
             />
           )}
           {reclaim && <Reclaim {...reclaim} loaded={loaded} failed={failed} />}
         </div>
       }
-      chips={
-        <ChipStrip
-          role="group"
-          aria-label="Filters"
-          bleed={false}
-          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
-        >
-          <VolumeFilters
-            counts={counts}
-            show={show}
-            onShow={onShow}
-            total={total}
-            loaded={loaded}
-            failed={failed}
-          />
-          {/* Its room is held before the list lands where the list had
-              holders to choose between last time, as the toggle's is: on a
-              tablet with the sidebar open it is what takes the chips to a
-              second line. */}
-          {(owners.length > 1 || holder !== "" || (!loaded && !failed && manyOwners)) && (
-            <HolderMenu
-              owners={owners}
-              holder={holder}
-              chosen={chosen}
-              total={total}
-              onHolder={onHolder}
-              disabled={!loaded}
-            />
-          )}
-          {narrowed && (
-            // An action, not a filter that is on: the outline every chip has
-            // at rest, and no pressed state for a reader to hear.
-            <FilterChip aria-label="Clear every filter" onClick={onClear}>
-              Clear
-              <Cross aria-hidden className="size-3" />
-            </FilterChip>
-          )}
-        </ChipStrip>
-      }
-    />
+    >
+      <VolumeFilters
+        counts={counts}
+        show={show}
+        onShow={onShow}
+        total={total}
+        loaded={loaded}
+        failed={failed}
+      />
+      {/* The room the chips' counts will take. Without it the menu after them
+          went to a second line on a tablet as the list landed, and the rows
+          under it moved down. */}
+      {!loaded && !failed && <span aria-hidden className="w-15 shrink-0 max-sm:hidden" />}
+      {/* Its room is held before the list lands where the list had holders to
+          choose between last time, as the toggle's is. */}
+      {(owners.length > 1 || holder !== "" || (!loaded && !failed && manyOwners)) && (
+        <HolderMenu
+          owners={owners}
+          holder={holder}
+          chosen={chosen}
+          total={total}
+          onHolder={onHolder}
+          disabled={!loaded}
+        />
+      )}
+    </InventoryToolbar>
   )
 }
 
@@ -284,6 +260,7 @@ function Reclaim({
       size="sm"
       variant="outline"
       data-slot="volume-reclaim"
+      className="max-w-full @max-3xs/inventory:h-auto @max-3xs/inventory:min-h-11 @max-3xs/inventory:whitespace-normal"
       disabled={waiting}
       title={
         share
@@ -341,7 +318,7 @@ function HolderMenu({
             chosen ? `Holder: ${chosen.name}` : holder ? "Holder" : "Holder: every holder"
           }
         >
-          {chosen?.kind === "stack" && <Hue owner={chosen} />}
+          {chosen?.kind === "stack" && <ProjectDot name={chosen.name} />}
           {/* A remembered holder waiting for the containers to say whose is
               whose has no name yet, and is not every holder either. */}
           <span className="max-w-40 truncate">
@@ -371,7 +348,7 @@ function HolderMenu({
                 </DropdownMenuLabel>
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
-                    {each.owner.kind === "stack" && <Hue owner={each.owner} />}
+                    {each.owner.kind === "stack" && <ProjectDot name={each.owner.name} />}
                     <MenuItemText
                       inlineHint
                       hint={each.size ? `${bytes(each.size)} · ${each.count}` : each.count}
@@ -399,16 +376,5 @@ function HolderMenu({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** A compose project's lane hue, the swatch its rows and chips carry. */
-function Hue({ owner }: { owner: OwnerShare["owner"] }) {
-  return (
-    <span
-      aria-hidden
-      className="size-1.5 shrink-0 rounded-full"
-      style={{ background: holderHue({ kind: "stack", name: owner.name }) }}
-    />
   )
 }

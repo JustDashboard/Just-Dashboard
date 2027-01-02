@@ -38,6 +38,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectItem } from "@/components/ui/select"
 import { rawUrl } from "@/components/files/preview-panel"
 import { PaneFooter, PaneHeader } from "@/components/panel"
+import { useEdgeFade } from "@/components/tabs"
 
 /**
  * Crop, rotate, resize and re-encode a picture, in the browser.
@@ -209,6 +210,7 @@ export function ImageEditor({
 
   const viewRef = useRef<HTMLCanvasElement>(null)
   const current = history[history.length - 1]
+  const preview = compare && original ? original : current
   const dirty = !!current && (current !== (savedCanvas ?? original) || filterFor(adjust) !== "none")
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -287,14 +289,13 @@ export function ImageEditor({
   // stack, one per pointer event.
   useEffect(() => {
     const view = viewRef.current
-    if (!view || !current) return
-    const source = compare ? (original ?? current) : current
-    view.width = source.width
-    view.height = source.height
+    if (!view || !preview) return
+    view.width = preview.width
+    view.height = preview.height
     const ctx = view.getContext("2d")
     if (!ctx) return
-    drawAdjusted(ctx, source, compare ? undefined : adjust)
-  }, [current, adjust, compare, cropping, original])
+    drawAdjusted(ctx, preview, compare ? undefined : adjust)
+  }, [preview, adjust, compare, cropping])
 
   const push = useCallback((canvas: HTMLCanvasElement) => {
     // Ten steps of undo, which is more than anybody needs for a crop and a
@@ -496,16 +497,7 @@ export function ImageEditor({
     return <p className="p-4 text-body text-destructive">{error}</p>
   }
 
-  const facts = (
-    <>
-      <span className="numeric truncate text-hint text-muted-foreground">
-        {current.width} × {current.height}
-      </span>
-      <span className="text-hint text-muted-foreground">
-        {dirty ? "Unsaved edits" : savedCanvas ? "Saved" : "Original"}
-      </span>
-    </>
-  )
+  const facts = <ImageFacts preview={preview} dirty={dirty} saved={!!savedCanvas} />
   const openFull = !destination && (
     <Button
       size="sm"
@@ -535,13 +527,21 @@ export function ImageEditor({
       <span className="max-lg:pointer-coarse:sr-only">Open full editor</span>
     </Button>
   )
+  // On a phone's one line it follows Cancel, where the strip's end cannot cut it.
+  const apply = cropping && crop && crop.w >= 1 && crop.h >= 1 && (
+    <Button size="sm" onClick={applyCrop}>
+      Apply {Math.round(crop.w)}×{Math.round(crop.h)}
+    </Button>
+  )
+  // Every strip starts on the edge its own head does: a sheet's, or a pane's.
+  const edge = destination ? "px-3" : "px-4"
   return (
     <div
       inert={opening}
       className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:pointer-coarse:overflow-y-auto"
     >
       {!touch && (
-        <PaneHeader className="flex-wrap gap-2 px-3 py-2">
+        <PaneHeader className={cn("flex-wrap gap-2 py-2", edge)}>
           <FileIcon
             entry={{ name: path.split("/").pop() ?? "", path, isDir: false, isSymlink: false }}
             className="size-5"
@@ -550,8 +550,8 @@ export function ImageEditor({
           {openFull}
         </PaneHeader>
       )}
-      <PaneHeader className="flex-wrap gap-1.5 px-3 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto">
-        {touch && openFull}
+      <ImageTools edge={edge}>
+        {touch && !cropping && openFull}
         <div
           className={cn(
             "contents max-lg:pointer-coarse:[&>button]:w-10",
@@ -583,7 +583,6 @@ export function ImageEditor({
         <Button
           size="sm"
           variant="ghost"
-          aria-pressed={cropping}
           onClick={() => {
             setCropping((v) => !v)
             setCompare(false)
@@ -592,8 +591,9 @@ export function ImageEditor({
           }}
         >
           <Crop className="size-3" />
-          Crop
+          {cropping ? "Cancel crop" : "Crop"}
         </Button>
+        {touch && apply}
         {cropping && (
           <>
             <Select
@@ -613,11 +613,8 @@ export function ImageEditor({
             </Select>
           </>
         )}
-        {cropping && crop && crop.w >= 1 && crop.h >= 1 && (
-          <Button size="sm" onClick={applyCrop}>
-            Apply {Math.round(crop.w)}×{Math.round(crop.h)}
-          </Button>
-        )}
+        {!touch && apply}
+        {touch && cropping && openFull}
         <span className="flex-1" />
         <Button
           size="sm"
@@ -626,6 +623,8 @@ export function ImageEditor({
           onClick={() => {
             setRedo((prev) => [...prev, current])
             setHistory((prev) => prev.slice(0, -1))
+            setCompare(false)
+            setCropping(false)
             setCrop(null)
             setResizeDraft(null)
           }}
@@ -640,6 +639,8 @@ export function ImageEditor({
           onClick={() => {
             setHistory((prev) => [...prev, redo[redo.length - 1]])
             setRedo((prev) => prev.slice(0, -1))
+            setCompare(false)
+            setCropping(false)
             setCrop(null)
             setResizeDraft(null)
           }}
@@ -682,7 +683,7 @@ export function ImageEditor({
             </SelectItem>
           ))}
         </Select>
-      </PaneHeader>
+      </ImageTools>
 
       {/* Fit follows the space left by the tool strip and Save. The settings
            below the picture scroll with it, even while a crop is open. */}
@@ -711,12 +712,12 @@ export function ImageEditor({
                   ? "max-h-[45svh] max-w-full max-lg:pointer-coarse:max-h-[min(45svh,calc(100cqh-1rem))]"
                   : "max-w-none",
               )}
-              style={zoom === "fit" ? undefined : { width: (current.width * Number(zoom)) / 100 }}
+              style={zoom === "fit" ? undefined : { width: (preview.width * Number(zoom)) / 100 }}
             />
           </ReactCrop>
         </div>
 
-        <div className="grid shrink-0 gap-3 border-t border-hairline p-3 lg:grid-cols-2">
+        <div className={cn("grid shrink-0 gap-3 py-3 lg:grid-cols-2", edge)}>
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground">Size</Label>
             <div className="flex flex-wrap items-center gap-2">
@@ -724,7 +725,7 @@ export function ImageEditor({
                 value={resizeDraft?.w ?? String(current.width)}
                 aria-label="Image width"
                 inputMode="numeric"
-                className="h-8 w-24 font-mono text-xs"
+                className="h-8 w-24 font-id text-xs"
                 onChange={(e) => {
                   const w = e.target.value
                   setResizeDraft((prev) => ({
@@ -741,7 +742,7 @@ export function ImageEditor({
                 value={resizeDraft?.h ?? String(current.height)}
                 aria-label="Image height"
                 inputMode="numeric"
-                className="h-8 w-24 font-mono text-xs"
+                className="h-8 w-24 font-id text-xs"
                 onChange={(e) => {
                   const h = e.target.value
                   setResizeDraft((prev) => ({
@@ -802,33 +803,8 @@ export function ImageEditor({
           </div>
         </div>
       </div>
-      {conflict && (
-        <div>
-          <Notice
-            title="Image changed on the server"
-            tone="warning"
-            live="alert"
-            className="mx-3 my-2"
-          >
-            <p>Your edits are kept. Save as a new file to keep both.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" asChild>
-                <a
-                  href={rawUrl(path, new Date().toISOString())}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Review current image
-                </a>
-              </Button>
-              <Button size="sm" variant="outline" onClick={reload}>
-                Reload current image
-              </Button>
-            </div>
-          </Notice>
-        </div>
-      )}
-      <PaneFooter className="flex-wrap gap-2 px-3 py-2 max-lg:pointer-coarse:flex-nowrap">
+      {conflict && <ImageConflict path={path} edge={edge} onReload={reload} />}
+      <PaneFooter className={cn("flex-wrap gap-2 py-2 max-lg:pointer-coarse:flex-nowrap", edge)}>
         {touch && <div className="flex min-w-0 flex-1 flex-col truncate">{facts}</div>}
         <ImageExport
           touch={touch}
@@ -842,6 +818,8 @@ export function ImageEditor({
         />
         <Button
           size="sm"
+          // While a crop is drawn, Apply is the command.
+          variant={cropping ? "outline" : "default"}
           onClick={() => save()}
           pending={saving}
           disabled={
@@ -858,6 +836,78 @@ export function ImageEditor({
       </PaneFooter>
       {dialog}
     </div>
+  )
+}
+
+/** Mount the edge observer with the tools, once the image has loaded. */
+function ImageTools({ edge, children }: { edge: string; children: React.ReactNode }) {
+  const { className, ...strip } = useEdgeFade<HTMLDivElement>()
+  return (
+    <PaneHeader
+      {...strip}
+      className={cn(
+        "flex-wrap gap-1.5 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto",
+        edge,
+        className,
+      )}
+    >
+      {children}
+    </PaneHeader>
+  )
+}
+
+/** Someone else saved the picture meanwhile: what is on the server, beside the edits held here. */
+function ImageConflict({
+  path,
+  edge,
+  onReload,
+}: {
+  path: string
+  edge: string
+  onReload: () => void
+}) {
+  return (
+    <div className={edge}>
+      <Notice title="Image changed on the server" tone="warning" live="alert" className="my-2">
+        <p>Your edits are kept. Save as a new file to keep both.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <a
+              href={rawUrl(path, new Date().toISOString())}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Review current image
+            </a>
+          </Button>
+          <Button size="sm" variant="outline" onClick={onReload}>
+            Reload current image
+          </Button>
+        </div>
+      </Notice>
+    </div>
+  )
+}
+
+/** Dimensions describe the visible bitmap. Unsaved edits belong to the working copy. */
+function ImageFacts({
+  preview,
+  dirty,
+  saved,
+}: {
+  preview: HTMLCanvasElement
+  dirty: boolean
+  saved: boolean
+}) {
+  return (
+    <>
+      <span className="numeric truncate text-hint text-muted-foreground">
+        {preview.width} × {preview.height}
+      </span>
+      <span className="text-hint text-muted-foreground">
+        {dirty ? "Unsaved edits" : saved ? "Saved" : "Original"}
+      </span>
+    </>
   )
 }
 
@@ -915,7 +965,7 @@ function ImageExport({
         aria-label="Save image as"
         onChange={(e) => setSaveAs(e.target.value)}
         placeholder={name}
-        className="h-8 w-44 font-mono text-xs max-lg:pointer-coarse:w-full"
+        className="h-8 w-44 font-id text-xs max-lg:pointer-coarse:w-full"
       />
       {!touch && <span className="flex-1" />}
       <Button
@@ -930,7 +980,7 @@ function ImageExport({
   )
   if (!touch) return fields
   return (
-    <Popover>
+    <Popover phoneTitle="Export image">
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline">
           {format.slice(6).toUpperCase()}

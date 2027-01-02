@@ -76,7 +76,7 @@ export function TtlControl({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={label} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -253,7 +253,7 @@ function TtlForm({
               autoComplete="off"
               placeholder="90, 5m, 2h, 7d"
               aria-invalid={Boolean(problem) || undefined}
-              className="font-mono"
+              className="font-id"
               onChange={(event) => {
                 setSpan(event.target.value)
                 setTouched(true)
@@ -265,7 +265,7 @@ function TtlForm({
                 <FilterChip
                   key={preset}
                   selected={span.trim() === preset}
-                  className="justify-center font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  className="justify-center font-id pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   onClick={() => {
                     setSpan(preset)
                     setRefused("")

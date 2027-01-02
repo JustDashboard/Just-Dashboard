@@ -77,7 +77,7 @@ export function RunCheckSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Run a check"
       description="Ask a controlled source to measure one approved service."
       size="md"
@@ -158,7 +158,7 @@ export function RunCheckSheet({
           />
         </Field>
         {scope && (
-          <FormNote className="font-mono break-all">
+          <FormNote className="font-id wrap-anywhere">
             Approved destinations: {scope.addresses.join(", ")}. A DNS answer outside this set stops
             before TCP.
           </FormNote>
@@ -212,7 +212,7 @@ export function EnrollSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={enrollment ? `${enrollment.vantage.name} can enroll` : "Enroll a source"}
       description="Create a ten-minute, one-use enrollment for a machine you control."
       size="md"
@@ -270,7 +270,7 @@ export function EnrollSheet({
               id="enrollment-vantage"
               value={enrollment.vantage.id}
               readOnly
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </div>
@@ -330,7 +330,7 @@ export function EnrollSheet({
                 onChange={(event) => change("target", event.target.value)}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 disabled={busy}
               />
             </Field>
@@ -343,7 +343,7 @@ export function EnrollSheet({
                 id="enroll-addresses"
                 value={draft.addresses}
                 onChange={(event) => change("addresses", event.target.value)}
-                className="font-mono"
+                className="font-id"
                 spellCheck={false}
                 disabled={busy}
               />
@@ -354,7 +354,7 @@ export function EnrollSheet({
                   id="enroll-ports"
                   value={draft.ports}
                   onChange={(event) => change("ports", event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   disabled={busy}
                 />
               </Field>
@@ -424,13 +424,13 @@ export function CompareSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Compare measurements"
       description="Read two retained measurements side by side."
       size="md"
       footer={
         <>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Close
           </Button>
           <Button
@@ -445,10 +445,22 @@ export function CompareSheet({
     >
       <div className="space-y-6">
         <Field label="First measurement" htmlFor="external-before">
-          <Picker id="external-before" value={before} onChange={onBefore} options={options} />
+          <Picker
+            id="external-before"
+            disabled={busy}
+            value={before}
+            onChange={onBefore}
+            options={options}
+          />
         </Field>
         <Field label="Second measurement" htmlFor="external-after">
-          <Picker id="external-after" value={after} onChange={onAfter} options={options} />
+          <Picker
+            id="external-after"
+            disabled={busy}
+            value={after}
+            onChange={onAfter}
+            options={options}
+          />
         </Field>
         {comparison && (
           <p role="status" className="text-body">

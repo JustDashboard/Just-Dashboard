@@ -1,21 +1,16 @@
 "use client"
 
-import { ActivityLines } from "@/components/database/home/activity-lines"
 import { BusiestCommands } from "@/components/database/home/busiest"
 import { REDIS_VIEWS } from "@/components/database/home/charts"
 import { LargestNamespacesBlock } from "@/components/database/home/largest"
-import { Pair } from "@/components/database/home/layout"
+import { HomeSections } from "@/components/database/home/layout"
 import { read, record } from "@/components/database/home/read"
-import { Keyspaces, ServerLines, useBackups } from "@/components/database/home/reference"
-import { ReadBy } from "@/components/database/home/readers"
+import { Keyspaces } from "@/components/database/home/reference"
 import { gauge, redisSample } from "@/components/database/home/samples"
-import { ServerLog } from "@/components/database/home/server-log"
-import { StateRegion } from "@/components/database/home/state-region"
 import type { RedisServer, RedisStats, RedisTree } from "@/components/database/home/types"
 import { useSamples } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { usePoll } from "@/hooks/use-poll"
-import { ErrorState } from "@/components/state"
 
 export function KeyValueHome() {
   const { id, engine } = useDatabase()
@@ -54,39 +49,18 @@ export function KeyValueHome() {
     [id],
     { enabled: engine.can("serverInfo") },
   )
-  const backups = useBackups(engine.can("dump"))
-
-  const samples = stats.samples
-  const unread = stats.error && samples.length === 0 ? stats.error : undefined
-  const loading = stats.loading || !walked
 
   return (
-    <>
-      <StateRegion />
-      {unread && (
-        <ErrorState what="the server's statistics" error={unread} onRetry={stats.refresh} />
-      )}
-      <ServerLines
-        backups={engine.can("dump") ? backups : undefined}
-        uptimeSeconds={gauge(samples, "uptime_in_seconds")}
-      />
-      <ReadBy />
-      <ActivityLines
-        hours={stats.hours}
-        onHours={stats.setHours}
-        retentionHours={stats.retentionHours}
-        views={REDIS_VIEWS}
-        samples={samples}
-        loading={loading}
-        error={stats.error}
-      />
-      {engine.has("logs") && <ServerLog />}
-      <Pair>
-        {engine.can("commandStats") && <BusiestCommands />}
-        {walks && <LargestNamespacesBlock poll={tree} />}
-      </Pair>
-      {engine.can("serverInfo") && <Keyspaces server={server} />}
-    </>
+    <HomeSections
+      stats={stats}
+      views={REDIS_VIEWS}
+      waiting={!walked}
+      uptimeSeconds={gauge(stats.samples, "uptime_in_seconds")}
+      inventory={engine.can("serverInfo") && <Keyspaces server={server} />}
+    >
+      {engine.can("commandStats") && <BusiestCommands />}
+      {walks && <LargestNamespacesBlock poll={tree} />}
+    </HomeSections>
   )
 }
 

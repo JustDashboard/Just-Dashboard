@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Fact, FactLine } from "@/components/fact-line"
 import {
   Bug,
+  ChartActivity,
   ChevronDown,
   Cross,
   DesktopDevice,
@@ -60,6 +61,9 @@ import { useBelow, useShortTouch } from "@/lib/breakpoints"
 import { useRequestBlocks } from "@/components/deploy/use-request-blocks"
 import { RequestChart, type ChartMarker } from "@/components/deploy/request-chart"
 import { RequestConsole } from "@/components/deploy/request-console"
+import { LogInspection } from "@/components/logs/inspection"
+import { useFilterHint } from "@/components/logs/use-log-size"
+import { RowPopover } from "@/components/row-popover"
 import { RequestInspector } from "@/components/deploy/request-inspector"
 import { WindowHeadline } from "@/components/deploy/window-headline"
 import {
@@ -98,7 +102,7 @@ type Answer = { window: DeploymentRequests; asked: ReturnType<typeof requestPara
  * Requests is the rows; Insights is what they add up to — the same window
  * and filter, the window in a sentence, the charts, and under them the
  * response times, pages, clients, agents, sources and slowest routes. On the
- * deployment's page (`inspect`) Requests is the rows alone, the whole height
+ * deployment's page Requests is the rows alone, the whole height
  * of the pane, and reads on past the window's newest 500 as it is scrolled;
  * a host's and a site's panes keep their chart over the rows. A window and a live tail rather
  * than two tabs: the window is what every reading is computed over; "Live" is
@@ -129,7 +133,9 @@ export function RequestsWorkspace({
   traceLink,
   renderInline,
   scope,
-  inspect,
+  showChart = true,
+  paging = false,
+  recordDetails = false,
   headlineAside,
   merged,
   siteLabel,
@@ -186,31 +192,31 @@ export function RequestsWorkspace({
   traceLink?: (traceId: string | undefined) => { href: string; label: string } | undefined
   /**
    * What the record's owner knows about one request that the record does
-   * not, drawn in the opened row under its verbs: the lines a deployment's
+   * not, drawn in the inspector under its verbs: the lines a deployment's
    * container and its proxy wrote while it was in flight, what a site's
    * error log said about a failure. Called only for the row that is open,
    * with the window it was read in — which names the proxy that answered.
    */
-  renderInline?: (entry: RequestEntry, window: DeploymentRequests) => React.ReactNode
-  /**
-   * A pressed request opens in an inspector beside the rows (a pane of its
-   * own on a phone) rather than under its row. The deployment's Logs page,
-   * where the rows are the page's whole width and a row that grew pushed the
-   * next one away from the pointer reaching for it.
-   */
-  inspect?: boolean
+  renderInline?: (
+    entry: RequestEntry,
+    window: DeploymentRequests,
+    remember: () => void,
+  ) => React.ReactNode
+  /** Host and site records keep the window's chart above Requests when it fits. */
+  showChart?: boolean
+  /** Continue into older rows on the project's Requests page. */
+  paging?: boolean
+  /** The deployment API alone offers a second, privileged read of a record. */
+  recordDetails?: boolean
   /** The end of the window's second line: what watches this record. */
   headlineAside?: React.ReactNode
 }) {
   const { can } = useAuth()
-  const [selected, setSelected] = useState<RequestEntry | null>(null)
   // The window's sentence opens Insights, where it took the place of five
   // audience tiles. The deployment's Requests is its rows and nothing over
   // them; a host's and a site's pane keep their chart, with its own count.
   const sentence = view === "insights"
-  const charted = view === "insights" || !inspect
-  // Below `lg` the inspector is the pane: the rows step aside for it.
-  const narrow = useBelow("lg")
+  const charted = view === "insights" || showChart
   const [live, setLive] = useState(false)
   const narrowing = useMemo(() => requestNarrowing(query), [query])
 
@@ -254,8 +260,8 @@ export function RequestsWorkspace({
     // Turning Live off or on starts again too: the rows that arrived live are
     // not in the window an older page was joined to.
     question: JSON.stringify([base, scope, query, live]),
-    asked: inspect ? poll.data?.asked : undefined,
-    windowRows: inspect ? poll.data?.window.entries : undefined,
+    asked: paging ? poll.data?.asked : undefined,
+    windowRows: paging ? poll.data?.window.entries : undefined,
     total: poll.data?.window.summary.total ?? 0,
   })
 
@@ -329,11 +335,13 @@ export function RequestsWorkspace({
     )
   }
 
-  const bar = (
+  const bar = (compact = false, short = false, collapsedChart?: React.ReactNode) => (
     <div className="@container/requests shrink-0">
       <RequestFilterBar
         query={query}
-        groupOnPhone={inspect}
+        compact={compact}
+        short={short}
+        chart={collapsedChart}
         onQueryChange={onQueryChange}
         methods={data?.summary.methods.map((facet) => facet.value) ?? []}
         latencyKnown={data?.latency ?? false}
@@ -351,7 +359,7 @@ export function RequestsWorkspace({
   if (!data) {
     return (
       <>
-        {bar}
+        {bar()}
         {/* Drawn as it will be read — the alerts at the second line's end —
             so what follows does not move when the window lands. */}
         {sentence && (
@@ -363,7 +371,7 @@ export function RequestsWorkspace({
           />
         )}
         {charted && (
-          <div className="shrink-0 border-b border-hairline px-3 py-3">
+          <div className="shrink-0 px-3 pb-3">
             <Skeleton className="h-36 w-full" />
           </div>
         )}
@@ -416,12 +424,11 @@ export function RequestsWorkspace({
 
   const filterPath = (path: string) => onQueryChange({ ...query, path })
   const filterClient = (client: string) => onQueryChange({ ...query, client })
-  const inline = renderInline && ((entry: RequestEntry) => renderInline(entry, data))
 
   if (view === "insights") {
     return (
       <>
-        {bar}
+        {bar()}
         <div
           aria-busy={settling}
           className={cn(
@@ -448,190 +455,114 @@ export function RequestsWorkspace({
             blockUnavailable={blocks.unavailable}
             dockerIngress={data.driver === "docker-caddy"}
           />
-          <WindowNotes
-            data={data}
-            labelOf={siteLabel}
-            className="border-t border-hairline px-3 py-2"
-          />
+          <WindowNotes data={data} labelOf={siteLabel} className="px-3 py-2" />
         </div>
       </>
     )
   }
 
-  // The request the inspector reads, and its neighbours in the list it was
-  // picked from. A request that the next read no longer lists — a newer
-  // window, a narrowing — stays open as it was, without neighbours.
-  const shown = inspect && selected ? selected : null
-  const at = shown
-    ? rows.findIndex((entry) => requestIdentity(entry) === requestIdentity(shown))
-    : -1
-  const newer = at > 0 ? rows[at - 1] : undefined
-  const older = at >= 0 && at < rows.length - 1 ? rows[at + 1] : undefined
-  const inspector = shown && (
-    <InspectorKeys
-      onClose={() => setSelected(null)}
-      onNewer={newer ? () => setSelected(newer) : undefined}
-      onOlder={older ? () => setSelected(older) : undefined}
-    >
-      <RequestInspector
-        entry={shown}
-        summary={data.summary}
-        latencyKnown={data.latency}
-        base={base}
-        scope={scope}
-        driver={data.driver}
-        phone={narrow}
-        onClose={() => setSelected(null)}
-        onNewer={newer ? () => setSelected(newer) : undefined}
-        onOlder={older ? () => setSelected(older) : undefined}
-        onFilterPath={filterPath}
-        onFilterClient={filterClient}
-        onBlock={onBlock}
-        blockState={blockState}
-        blockUnavailable={blocks.unavailable}
-        onEventsAround={onEventsAround}
-        onOutput={outputFor?.(shown)}
-        trace={traceLink?.(shown.traceId)}
-        inline={inline?.(shown)}
-      />
-    </InspectorKeys>
-  )
-
   return (
-    <>
-      {bar}
-      {chart}
-      <div className="flex min-h-0 flex-1">
-        <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", narrow && shown && "hidden")}>
-          <RequestConsole
-            entries={rows}
-            summary={data.summary}
-            latencyKnown={data.latency}
-            paused={live ? tail.paused : undefined}
-            onPausedChange={live ? tail.setPaused : undefined}
-            held={tail.held}
-            onFilterPath={filterPath}
-            onFilterClient={filterClient}
-            onBlock={onBlock}
-            blockState={blockState}
-            blockUnavailable={blocks.unavailable}
-            onEventsAround={onEventsAround}
-            outputFor={outputFor}
-            traceLink={traceLink}
-            renderInline={inline}
-            originOf={
-              siteLabel &&
-              ((entry: RequestEntry) => (entry.site ? siteLabel(entry.site) : undefined))
-            }
-            selected={inspect ? shown : undefined}
-            onSelect={
-              inspect
-                ? (entry) =>
-                    setSelected((current) =>
-                      current && requestIdentity(current) === requestIdentity(entry) ? null : entry,
-                    )
-                : undefined
-            }
-            leading={
-              <ClassChips
-                selected={query.classes}
-                counts={counts}
-                onChange={(classes) => onQueryChange({ ...query, classes })}
-              />
-            }
-            // The window's total is the headline's and the chips' sum, so
-            // the footer starts at what neither says: the stream's state, or
-            // how many of the window were page views.
-            status={
-              live ? (
-                <Status {...socketReading(tail.state)} className="text-hint" />
-              ) : !query.pages ? (
-                <span className="numeric whitespace-nowrap">
-                  {plural(data.summary.pages, "page view")}
-                </span>
-              ) : undefined
-            }
-            footer={<WindowNotes data={data} labelOf={siteLabel} percentiles />}
-            paging={
-              inspect
-                ? {
-                    total: data.summary.total,
-                    more: backlog.more,
-                    loading: backlog.loading,
-                    error: backlog.error,
-                    // Only once there is something older on screen to come back from.
-                    held: !live && Boolean(backlog.rows?.length),
-                    onLoad: backlog.load,
-                    onNewest: backlog.reset,
-                    end: backlog.capped ? (
-                      `${ROWS_HELD.toLocaleString()} requests are on screen. Export takes the whole window.`
-                    ) : (
-                      <WindowEnd data={data} since={askedFrom} />
-                    ),
-                  }
-                : undefined
-            }
-            empty={
-              <EmptyState
-                title="No requests in this window"
-                description={
-                  narrowed
-                    ? "Nothing matched. Widen the window or clear the filters."
-                    : merged
-                      ? "No request arrived in the window you chose. Widen it to read further back."
-                      : "No request arrived in the window you chose. Widen it, or turn Live on and watch for the first one."
+    <LogInspection
+      key={record}
+      bookmark={`requests.${record}`}
+      entries={rows}
+      keys={rows.map(requestIdentity)}
+      header={(room) => (
+        <>
+          {bar(!room.wide, room.short, !room.chart && chart)}
+          {room.chart && chart}
+        </>
+      )}
+      detail={(entry, controls) => (
+        <RequestInspector
+          entry={entry}
+          controls={controls}
+          summary={data.summary}
+          latencyKnown={data.latency}
+          base={base}
+          scope={scope}
+          driver={data.driver}
+          recordDetails={recordDetails}
+          site={entry.site && siteLabel?.(entry.site)}
+          onFilterPath={filterPath}
+          onFilterClient={filterClient}
+          onBlock={onBlock}
+          blockState={blockState}
+          blockUnavailable={blocks.unavailable}
+          onEventsAround={onEventsAround}
+          onOutput={outputFor?.(entry)}
+          trace={traceLink?.(entry.traceId)}
+          inline={renderInline?.(entry, data, () => controls.remember("error-log"))}
+        />
+      )}
+    >
+      {(list) => (
+        <RequestConsole
+          entries={rows}
+          summary={data.summary}
+          latencyKnown={data.latency}
+          paused={live ? tail.paused : undefined}
+          onPausedChange={live ? tail.setPaused : undefined}
+          held={tail.held}
+          list={list}
+          originOf={
+            siteLabel && ((entry: RequestEntry) => (entry.site ? siteLabel(entry.site) : undefined))
+          }
+          leading={
+            <ClassChips
+              selected={query.classes}
+              counts={counts}
+              onChange={(classes) => onQueryChange({ ...query, classes })}
+            />
+          }
+          // The window's total is the headline's and the chips' sum, so
+          // the footer starts at what neither says: the stream's state, or
+          // how many of the window were page views.
+          status={
+            live ? (
+              <Status {...socketReading(tail.state)} className="text-hint" />
+            ) : !query.pages ? (
+              <span className="numeric whitespace-nowrap">
+                {plural(data.summary.pages, "page view")}
+              </span>
+            ) : undefined
+          }
+          footer={<WindowNotes data={data} labelOf={siteLabel} percentiles />}
+          paging={
+            paging
+              ? {
+                  total: data.summary.total,
+                  more: backlog.more,
+                  loading: backlog.loading,
+                  error: backlog.error,
+                  // Only once there is something older on screen to come back from.
+                  held: !live && Boolean(backlog.rows?.length),
+                  onLoad: backlog.load,
+                  onNewest: backlog.reset,
+                  end: backlog.capped ? (
+                    `${ROWS_HELD.toLocaleString()} requests are on screen. Export takes the whole window.`
+                  ) : (
+                    <WindowEnd data={data} since={askedFrom} />
+                  ),
                 }
-              />
-            }
-          />
-        </div>
-        {inspector && (
-          <div
-            className={cn(
-              "flex min-h-0 flex-col",
-              narrow ? "min-w-0 flex-1" : "w-[min(26rem,42%)] shrink-0 border-l border-hairline",
-            )}
-          >
-            {inspector}
-          </div>
-        )}
-      </div>
-    </>
+              : undefined
+          }
+          empty={
+            <EmptyState
+              title="No requests in this window"
+              description={
+                narrowed
+                  ? "Nothing matched. Widen the window or clear the filters."
+                  : merged
+                    ? "No request arrived in the window you chose. Widen it to read further back."
+                    : "No request arrived in the window you chose. Widen it, or turn Live on and watch for the first one."
+              }
+            />
+          }
+        />
+      )}
+    </LogInspection>
   )
-}
-
-/**
- * The inspector's keys while it is open: ↑ and ↓ walk the list, Escape
- * closes it. Not while a field has the caret, where the arrows are the
- * field's and Escape clears it.
- */
-function InspectorKeys({
-  onClose,
-  onNewer,
-  onOlder,
-  children,
-}: {
-  onClose: () => void
-  onNewer?: () => void
-  onOlder?: () => void
-  children: React.ReactNode
-}) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest("input, textarea, select, [contenteditable], [role=menu], [role=dialog]"))
-        return
-      if (event.key === "Escape") onClose()
-      else if (event.key === "ArrowUp" && onNewer) onNewer()
-      else if (event.key === "ArrowDown" && onOlder) onOlder()
-      else return
-      event.preventDefault()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [onClose, onNewer, onOlder])
-  return <>{children}</>
 }
 
 /**
@@ -792,12 +723,14 @@ function ClassChips({
  * group), the narrowings in force as chips with their marks, the methods, and
  * the window, Live and Export.
  *
- * A deployment's phone view groups the audience and HTTP methods beside
+ * A narrow reader groups the audience and HTTP methods beside
  * the path. The response codes and the first request stay in view.
  */
 function RequestFilterBar({
   query,
-  groupOnPhone,
+  compact,
+  short,
+  chart,
   onQueryChange,
   methods,
   latencyKnown,
@@ -808,7 +741,9 @@ function RequestFilterBar({
   exportable = true,
 }: {
   query: RequestQuery
-  groupOnPhone?: boolean
+  compact: boolean
+  short: boolean
+  chart?: React.ReactNode
   onQueryChange: (next: RequestQuery) => void
   methods: string[]
   /** The record carries durations, so a band of them can be asked for. */
@@ -822,8 +757,9 @@ function RequestFilterBar({
   /** False for a record that cannot be exported: Export is then not drawn. */
   exportable?: boolean
 }) {
-  const shortTouch = useShortTouch()
-  const grouped = (useBelow("sm") && groupOnPhone) || shortTouch
+  const shortTouch = useShortTouch() || short
+  const grouped = useBelow("sm") || compact || shortTouch
+  const [pathRef, pathHint] = useFilterHint("Filter by path", "Path")
   const network = query.client ? networkOf(query.client) : undefined
   const Place = network ? NETWORK_GLYPH[network.kind] : undefined
   const agent = query.agent ? agentProduct(query.agent) : undefined
@@ -857,7 +793,7 @@ function RequestFilterBar({
         onClick={() => onQueryChange({ ...query, host: "" })}
       >
         <Globe aria-hidden className="size-3 text-muted-foreground" />
-        <span className="font-mono">{query.host}</span>
+        <span className="font-id">{query.host}</span>
         <Cross aria-hidden className="size-3 text-muted-foreground" />
       </FilterChip>
     ),
@@ -871,7 +807,7 @@ function RequestFilterBar({
           onQueryChange({ ...query, statuses: query.statuses.filter((c) => c !== code) })
         }
       >
-        <span className={cn("numeric font-mono", CLASS_TEXT[statusClass(code)])}>{code}</span>
+        <span className={cn("numeric font-id", CLASS_TEXT[statusClass(code)])}>{code}</span>
         <Cross aria-hidden className="size-3 text-muted-foreground" />
       </FilterChip>
     )),
@@ -942,9 +878,9 @@ function RequestFilterBar({
   // The window's methods are counted after the filter, so choosing POST
   // leaves only POST — and the chosen chip is the one way back. The chosen
   // ones stay drawn whatever the window now holds, as the class chips do.
-  // The label is plain: in a row of chips a blue POST read as the chosen one
-  // (§3 — selection is the chip's fill, never a hue), and the method's hue
-  // belongs to the rows it describes.
+  // The label is plain: in a row of chips an emphasised POST read as the
+  // chosen one (§3 — selection is the chip's fill), and the emphasis belongs
+  // to the rows it describes.
   const methodList = [...new Set([...query.methods, ...methods])]
   const methodChips =
     methodList.length > 1 || query.methods.length > 0
@@ -964,7 +900,7 @@ function RequestFilterBar({
                 })
               }
             >
-              <span className="truncate font-mono text-hint">{method}</span>
+              <span className="truncate font-id text-hint">{method}</span>
             </FilterChip>
           )
         })
@@ -986,14 +922,14 @@ function RequestFilterBar({
   return (
     <div
       className={cn(
-        "scroll-affordance flex shrink-0 items-center gap-2 border-b border-hairline px-3 @max-2xs/requests:compact-toolbar @max-2xs/requests:flex-nowrap @max-2xs/requests:overflow-x-auto",
+        "scroll-affordance flex shrink-0 items-center gap-2 px-3 @max-2xs/requests:compact-toolbar @max-2xs/requests:flex-nowrap @max-2xs/requests:overflow-x-auto",
         shortTouch ? "min-w-0 [scrollbar-width:none] overflow-x-auto py-1" : "flex-wrap py-2",
       )}
     >
       <InputGroup
         className={
           shortTouch
-            ? "min-w-52 flex-1"
+            ? "min-w-56 flex-1"
             : grouped
               ? "flex-1 @max-2xs/requests:min-w-full"
               : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0 @max-2xs/requests:min-w-full"
@@ -1003,11 +939,12 @@ function RequestFilterBar({
           <MagnifyingGlass />
         </InputGroupAddon>
         <InputGroupInput
+          ref={pathRef}
           value={query.path}
           onChange={(event) => onQueryChange({ ...query, path: event.target.value })}
-          placeholder="Filter by path"
+          placeholder={pathHint}
           aria-label="Filter requests by path"
-          className="font-mono placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
+          className="font-id placeholder:font-sans sm:text-body @max-2xs/requests:px-1.5"
         />
         {/* Page views: the number a person means by "visits". Off by default,
             because the honest record is everything the proxy answered. */}
@@ -1054,8 +991,8 @@ function RequestFilterBar({
 
       <div
         className={cn(
-          "ml-auto flex items-center gap-1.5 @max-2xs/requests:flex-none",
-          shortTouch ? "shrink-0" : "max-sm:basis-full",
+          "ml-auto flex items-center gap-1.5 @max-2xs/requests:flex-none pointer-coarse:min-h-[44px]",
+          shortTouch ? "shrink-0" : "max-sm:basis-full max-sm:overflow-x-auto",
         )}
       >
         <TimeWindow
@@ -1086,6 +1023,25 @@ function RequestFilterBar({
             tail is open, sits still in amber while it connects, goes grey when
             the socket drops — the footer's words, in the same tones — and is
             not drawn at all while Live is off. */}
+        {chart && (
+          <RowPopover
+            title="Request chart"
+            back="Back to the requests"
+            wide
+            trigger={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Show request chart"
+                className="shrink-0 pointer-coarse:size-[44px]"
+              >
+                <ChartActivity />
+              </Button>
+            }
+          >
+            {chart}
+          </RowPopover>
+        )}
         {latencyKnown && <TookFilter query={query} onQueryChange={onQueryChange} />}
 
         {onLiveChange && (
@@ -1095,10 +1051,7 @@ function RequestFilterBar({
             aria-pressed={live}
             onClick={() => onLiveChange(!live)}
             title="Follow new requests as they arrive, on top of this window"
-            className={cn(
-              "shrink-0 gap-2 px-2.5 font-normal",
-              live && "border-border-strong bg-accent",
-            )}
+            className="shrink-0 gap-2 px-2.5 font-normal"
           >
             {live ? <LiveDot state={liveState} /> : <StatusDot tone="stopped" />}
             <span className="text-body">Live</span>
@@ -1109,7 +1062,7 @@ function RequestFilterBar({
           <Button
             size="sm"
             variant="outline"
-            className="shrink-0 px-2.5 font-normal max-sm:px-3"
+            className="shrink-0 px-2.5 font-normal max-sm:px-3 pointer-coarse:min-w-[44px]"
             asChild
           >
             <a
@@ -1128,7 +1081,7 @@ function RequestFilterBar({
             variant="outline"
             disabled
             aria-label="Export"
-            className="shrink-0 px-2.5 font-normal max-sm:px-3"
+            className="shrink-0 px-2.5 font-normal max-sm:px-3 pointer-coarse:min-w-[44px]"
           >
             <Download className="size-3.5 text-muted-foreground" />
             <span className="text-body max-sm:hidden">Export</span>
@@ -1156,15 +1109,13 @@ function PhoneRequestFilters({
     .filter(Boolean)
     .join(" · ")
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Request filters" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           size="sm"
           variant="outline"
-          className={cn(
-            "h-11 max-w-1/2 shrink-0 gap-1.5 px-2.5 font-normal",
-            active && "border-border-strong bg-accent",
-          )}
+          aria-pressed={Boolean(active)}
+          className="h-11 max-w-1/2 shrink-0 gap-1.5 px-2.5 font-normal"
         >
           Filters
           {active && <span className="truncate font-medium">{active}</span>}
@@ -1223,6 +1174,7 @@ function TookFilter({
   }
   return (
     <Popover
+      phoneTitle="Request duration"
       open={open}
       onOpenChange={(next) => {
         if (next) {
@@ -1238,10 +1190,7 @@ function TookFilter({
           variant="outline"
           aria-pressed={banded}
           title="Only requests that took between two durations"
-          className={cn(
-            "shrink-0 gap-1.5 px-2.5 font-normal",
-            banded && "border-border-strong bg-accent",
-          )}
+          className="shrink-0 gap-1.5 px-2.5 font-normal"
         >
           <Stopwatch aria-hidden className="size-3.5 text-muted-foreground" />
           {/* Out of sight on a phone rather than gone: the word is the
@@ -1405,7 +1354,7 @@ function WindowNotes({
   return (
     <span
       className={cn(
-        "ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground",
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground sm:ml-auto",
         className,
       )}
     >

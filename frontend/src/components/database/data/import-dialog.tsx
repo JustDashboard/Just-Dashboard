@@ -315,7 +315,7 @@ export function ImportDialog({
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
         name: (
-          <span className="font-mono">
+          <span className="font-id">
             {detail.schema ? `${detail.schema}.` : ""}
             {detail.name}
           </span>
@@ -327,7 +327,7 @@ export function ImportDialog({
       description: (
         <p>
           Every row the table holds is removed and the rows of{" "}
-          <span className="font-mono">{file?.name}</span> are written in their place
+          <span className="font-id">{file?.name}</span> are written in their place
           {engine.capabilities.importAtomic === true
             ? ". If the import fails the table is left as it was."
             : ". This engine has no transaction around it: if the import fails, the table stays empty."}
@@ -393,7 +393,7 @@ export function ImportDialog({
                   {run.error.message}
                 </p>
               ) : (
-                <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+                <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
                   {report
                     ? detail
                       ? `${grouped(report.rowsRead)} rows read from the start of the file · ${mapped} of ${columns.length} columns go in`
@@ -428,7 +428,7 @@ export function ImportDialog({
           <div className="flex min-w-0 items-center gap-3">
             <EngineMark engine={engine} size="sm" />
             <div className="min-w-0 space-y-0.5">
-              <p className="flex min-w-0 items-center gap-2 font-mono text-body font-medium">
+              <p className="flex min-w-0 items-center gap-2 font-id text-body font-medium">
                 <span className="min-w-0 truncate">
                   {detail || table ? qualified : `A new ${engine.nouns.object}`}
                 </span>
@@ -495,7 +495,7 @@ export function ImportDialog({
                     spellCheck={false}
                     autoComplete="off"
                     placeholder="orders_2026"
-                    className="max-w-sm font-mono sm:h-8"
+                    className="max-w-sm font-id sm:h-8"
                     onChange={(event) => setName(event.target.value)}
                   />
                 </Field>
@@ -544,7 +544,7 @@ export function ImportDialog({
                           value={settings.nullToken}
                           placeholder="(an empty field)"
                           spellCheck={false}
-                          className="font-mono sm:h-8"
+                          className="font-id sm:h-8"
                           onChange={(event) =>
                             setSettings((held) => ({ ...held, nullToken: event.target.value }))
                           }
@@ -559,7 +559,7 @@ export function ImportDialog({
                             maxLength={1}
                             placeholder={report?.format === "tsv" ? "tab" : ","}
                             spellCheck={false}
-                            className="font-mono sm:h-8"
+                            className="font-id sm:h-8"
                             onChange={(event) =>
                               setSettings((held) => ({ ...held, delimiter: event.target.value }))
                             }
@@ -612,9 +612,7 @@ export function ImportDialog({
                               >
                                 {keys.map((key, at) => (
                                   <SelectItem key={key.label} value={String(at)} hint={key.label}>
-                                    <span className="font-mono text-xs">
-                                      {key.columns.join(", ")}
-                                    </span>
+                                    <span className="font-id">{key.columns.join(", ")}</span>
                                   </SelectItem>
                                 ))}
                               </Select>
@@ -622,7 +620,7 @@ export function ImportDialog({
                           )}
                           <FormNote>
                             A row of the file whose{" "}
-                            <span className="font-mono">
+                            <span className="font-id">
                               {(report?.key ?? matchedBy?.columns ?? []).join(", ")}
                             </span>{" "}
                             is already in the table updates that row; the others are added.
@@ -653,10 +651,10 @@ export function ImportDialog({
                       <FormSection
                         title={detail ? "Which column goes where" : "The columns it is made of"}
                       >
-                        {/* Framed: a table owns its sideways scroll (§2). */}
+                        {/* A well: a table owns its sideways scroll (§2). */}
                         <div
                           className={cn(
-                            "overflow-hidden rounded-lg border",
+                            "overflow-hidden rounded-lg bg-surface-sunken",
                             plan.pending && "opacity-70",
                           )}
                         >
@@ -682,7 +680,7 @@ export function ImportDialog({
                                     key={`${column.index}:${column.source}`}
                                     className="hover:bg-transparent"
                                   >
-                                    <TableCell className="py-1.5 font-mono font-medium">
+                                    <TableCell className="py-1.5 font-id font-medium">
                                       {column.source}
                                     </TableCell>
                                     <TableCell className="py-1.5 text-muted-foreground">
@@ -695,7 +693,7 @@ export function ImportDialog({
                                           onValueChange={(next) => pick(column.source, next)}
                                           size="sm"
                                           aria-label={`Where ${column.source} goes`}
-                                          className="h-7 w-48 font-mono text-xs sm:data-[size=sm]:h-7"
+                                          className="h-7 w-48 font-id text-xs sm:data-[size=sm]:h-7"
                                         >
                                           <SelectItem value={SKIP} className="text-xs italic">
                                             Not imported
@@ -704,7 +702,7 @@ export function ImportDialog({
                                             <SelectItem
                                               key={entry.name}
                                               value={entry.name}
-                                              className="font-mono text-xs"
+                                              className="font-id"
                                             >
                                               {entry.name}
                                             </SelectItem>
@@ -717,7 +715,7 @@ export function ImportDialog({
                                           placeholder="Left out"
                                           spellCheck={false}
                                           autoComplete="off"
-                                          className="h-7 w-44 font-mono placeholder:italic sm:text-xs"
+                                          className="h-7 w-44 font-id placeholder:italic sm:text-xs"
                                           onChange={(event) =>
                                             pick(column.source, event.target.value)
                                           }
@@ -738,7 +736,7 @@ export function ImportDialog({
                                           disabled={goes === ""}
                                           spellCheck={false}
                                           autoComplete="off"
-                                          className="h-7 w-36 font-mono sm:text-xs"
+                                          className="h-7 w-36 font-id sm:text-xs"
                                           onChange={(event) =>
                                             override(column.source, { type: event.target.value })
                                           }
@@ -757,7 +755,7 @@ export function ImportDialog({
                                         />
                                       </TableCell>
                                     )}
-                                    <TableCell className="max-w-72 truncate py-1.5 font-mono text-muted-foreground">
+                                    <TableCell className="max-w-72 truncate py-1.5 font-id text-muted-foreground">
                                       {column.examples.join(" · ")}
                                     </TableCell>
                                   </TableRow>
@@ -770,12 +768,12 @@ export function ImportDialog({
 
                       {report.preview && report.preview.rows.length > 0 && (
                         <FormSection title="The first rows, as they would be written">
-                          <div className="overflow-hidden rounded-lg border">
+                          <div className="overflow-hidden rounded-lg bg-surface-sunken">
                             <Table containerClassName="max-h-64">
                               <TableHeader>
                                 <TableRow className="hover:bg-transparent">
                                   {report.preview.columns.map((column) => (
-                                    <TableHead key={column} className="h-8 font-mono">
+                                    <TableHead key={column} className="h-8 font-id">
                                       {column}
                                     </TableHead>
                                   ))}
@@ -787,7 +785,7 @@ export function ImportDialog({
                                     {row.map((value, at) => (
                                       <TableCell
                                         key={at}
-                                        className="max-w-64 truncate py-1.5 font-mono"
+                                        className="max-w-64 truncate py-1.5 font-id"
                                       >
                                         {value === null ? (
                                           <span className="text-faint italic">NULL</span>
@@ -862,7 +860,7 @@ function ImportResult({ report }: { report: DbImportReport }) {
                 <span className="numeric w-24 shrink-0 text-muted-foreground">
                   row {grouped(error.row)}, line {grouped(error.line)}
                 </span>
-                <span className="min-w-0 font-mono break-words">{error.message}</span>
+                <span className="min-w-0 font-id break-words">{error.message}</span>
               </li>
             ))}
           </ul>

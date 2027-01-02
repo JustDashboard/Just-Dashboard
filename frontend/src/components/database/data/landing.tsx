@@ -56,10 +56,10 @@ export function SchemaLanding({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         className={cn(
-          "mx-auto flex w-full max-w-xl animate-rise flex-col gap-6 px-6 py-10",
+          "flex w-full max-w-3xl animate-rise flex-col gap-6 px-5 py-5",
           // With no list under them the few figures stand in the middle of
           // the frame, not at the top of an empty one.
-          figures.largest.length === 0 && "min-h-full justify-center",
+          figures.largest.length === 0 && "mx-auto min-h-full max-w-xl justify-center",
         )}
       >
         <SchemaHead engine={engine} schema={catalog.schema} name={name} facts={facts} />

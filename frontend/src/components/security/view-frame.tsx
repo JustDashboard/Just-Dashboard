@@ -3,13 +3,12 @@
 import { cn } from "@/lib/utils"
 import { useShortTouch } from "@/lib/breakpoints"
 import { LoadingRows } from "@/components/loading"
+import { FRAME_FOOT, PAGE_FOOT } from "@/components/page"
 import { Pane } from "@/components/panel"
 import { TabsContent } from "@/components/ui/tabs"
 
 /** The page's gutter: 20px on a phone, 32px from `md`. */
 const GUTTER = "px-(--page-inset) page-inset"
-
-export const HEAD_LINE = "border-b-0 pb-0"
 
 /**
  * A view's box, which scrolls what is under the head and keeps the
@@ -29,13 +28,13 @@ export const HEAD_LINE = "border-b-0 pb-0"
  * there is to tell a phone from it by, and a phone losing 15px of its log
  * costs more.
  *
- * A field reached by Tab stops short of the bars the bottom stack holds, as
- * in the shell's own scroller (`--bottom-occupied`, globals.css). A form's
- * inline save bar is one of them (`FloatingBar` joins the stack sticky or
- * floating), so sshd's Settings need no room of their own for it.
+ * It runs to the foot of the window, so on a phone what it holds goes on
+ * beneath the tabs, as any page's does (`Page under`), and it clears them at
+ * its end. As in the shell, a field reached by Tab clears the docks and bars.
+ * The stack already includes a sticky save bar in sshd's Settings.
  */
 export const VIEW_SCROLL =
-  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-occupied,0px)+0.5rem)]"
+  "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] scroll-pb-(--focus-scroll-padding)"
 
 /**
  * The fixed head of the frame, its
@@ -100,11 +99,13 @@ export function ReadingView({
       className={cn(
         VIEW_SCROLL,
         PANEL_INSET,
-        "has-[[data-slot=settings-index]]:scroll-pt-10",
+        // Keep absolutely positioned form controls inside this scrolling view
+        // after the opening animation releases its containing block.
+        "relative has-[[data-slot=settings-index]]:scroll-pt-10",
         open && "animate-rise",
       )}
     >
-      <div className={cn("flex min-w-0 flex-col gap-8 pb-10", className)}>{children}</div>
+      <div className={cn("flex min-w-0 flex-col gap-8", PAGE_FOOT, className)}>{children}</div>
     </TabsContent>
   )
 }
@@ -128,6 +129,8 @@ export function WorkbenchView({ value, children }: { value: string; children: Re
         VIEW_SCROLL,
         "flex flex-col",
         PANEL_INSET,
+        // The lines scroll inside the pane, so the pane ends above a phone's tabs.
+        FRAME_FOOT,
         "max-sm:-ml-(--page-inset) max-sm:px-0",
       )}
     >
@@ -169,7 +172,7 @@ export function LogPaneWaiting({ label }: { label: string }) {
 export function ViewInstead({ children }: { children: React.ReactNode }) {
   return (
     <div className={cn(WIDE, VIEW_SCROLL)}>
-      <div className={cn(GUTTER, "pt-5 pb-6 md:pb-8")}>{children}</div>
+      <div className={cn(GUTTER, "pt-5", PAGE_FOOT)}>{children}</div>
     </div>
   )
 }

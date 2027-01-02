@@ -54,6 +54,7 @@ export function Topology({
       {nodes.map((node) => (
         <ReadingLine
           key={node.id}
+          className="[&_.text-hint]:h-auto [&_.text-hint]:whitespace-normal"
           href={node.href}
           mark={node.mark}
           name={
@@ -179,9 +180,9 @@ export function TopologyLoading({
 function hintLine(first: React.ReactNode, devices: NetworkLink[]) {
   const rates = linkRates(devices)
   return (
-    <span className="flex min-w-0 items-baseline gap-1 @max-3xs/readings:flex-wrap @max-3xs/readings:gap-y-0">
-      <span className="truncate @max-3xs/readings:whitespace-normal">{first}</span>
-      {rates && <span className="numeric max-w-full shrink-0">· {rates}</span>}
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+      <span className="min-w-0 wrap-anywhere">{first}</span>
+      {rates && <span className="numeric max-w-full shrink-0 wrap-anywhere">{rates}</span>}
     </span>
   )
 }
@@ -206,7 +207,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
     eyebrow: uplinks.length > 0 ? `Uplink · ${uplinks.map((l) => l.name).join(", ")}` : "No uplink",
     title: unfiltered ? "The internet · no firewall filters it" : "The internet",
     hint: hintLine(
-      <span className="font-mono">
+      <span className="font-id">
         {anyPublic ? anyPublic.replace(/\/\d+$/, "") : "no public address"}
         {overview.publicAddresses.length > 1 && ` +${overview.publicAddresses.length - 1}`}
       </span>,
@@ -246,7 +247,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
         ) : l.kind === "wireguard" && overview.vpn.wireguard.installed ? (
           `${overview.vpn.wireguard.online} of ${overview.vpn.wireguard.peers} peers online`
         ) : (
-          <span className="font-mono">{address ? address.replace(/\/(32|128)$/, "") : l.name}</span>
+          <span className="font-id">{address ? address.replace(/\/(32|128)$/, "") : l.name}</span>
         ),
         down ? [] : [l],
       ),
@@ -276,7 +277,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
         </span>
       ),
       hint: hintLine(
-        <span className="font-mono">{network.subnets[0] ?? network.bridge}</span>,
+        <span className="font-id">{network.subnets[0] ?? network.bridge}</span>,
         bridge ? [bridge] : [],
       ),
       href: `/docker/networks/${encodeURIComponent(network.name)}`,
@@ -307,9 +308,9 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
           : l.role === "vlan"
             ? `VLAN${l.vlanId ? ` ${l.vlanId}` : ""}`
             : "Network card",
-      title: <span className="font-mono">{l.name}</span>,
+      title: <span className="font-id">{l.name}</span>,
       hint: hintLine(
-        <span className="font-mono">{!l.adminUp ? "down" : (address ?? "no address")}</span>,
+        <span className="font-id">{!l.adminUp ? "down" : (address ?? "no address")}</span>,
         l.adminUp ? [l] : [],
       ),
       href: deviceHref(l.name),

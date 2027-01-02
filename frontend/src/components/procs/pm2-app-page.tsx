@@ -20,12 +20,12 @@ import { Fact } from "@/components/fact-line"
 import { ProductLogo, ProductLogos, hasProductLogo, pm2Product } from "@/components/product-logo"
 import { EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useDaemonVerbs, usePM2Control } from "@/components/procs/pm2-actions"
 import { usePM2AppControl, usePM2AppVerbs } from "@/components/procs/pm2-app-actions"
 import { PM2AppOverview } from "@/components/procs/pm2-app-overview"
@@ -194,11 +194,10 @@ function AppAbsent({
           // menu's places held, so nothing under it moves when it lands (D11).
           <IdentityHeader
             loading
-            className="border-b-0 pb-0"
             slot="pm2-app-identity"
             mark="pm2"
             fallback={ChartActivity}
-            title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+            title={name}
             state
             command
             menu={false}
@@ -206,7 +205,7 @@ function AppAbsent({
         }
       >
         <PageViewsWaiting>
-          <LoadingRows />
+          <LoadingRows label={`Reading ${name}`} />
         </PageViewsWaiting>
       </AppFrame>
     )
@@ -232,7 +231,7 @@ function AppAbsent({
               {resolved.apps.map((app) => (
                 <Button key={app.key} size="sm" variant="outline" asChild>
                   <Link href={pm2AppHref(app, { tab, account: true })}>
-                    {name} <span className="font-mono text-muted-foreground">{app.daemonId}</span>
+                    {name} <span className="font-id text-muted-foreground">{app.daemonId}</span>
                   </Link>
                 </Button>
               ))}
@@ -515,21 +514,12 @@ function AppIdentity({
     <IdentityHeader
       label={`About ${app.name}`}
       slot="pm2-app-identity"
-      className="animate-rise border-b-0 pb-0"
-      logo={
-        <ProductLogo
-          id={pm2Product(app.interpreter)}
-          fallback={ChartActivity}
-          className="size-10 rounded-lg [&_img]:size-6"
-        />
-      }
+      className="animate-rise"
+      logo={<ProductLogo id={pm2Product(app.interpreter)} fallback={ChartActivity} />}
       title={<span className="truncate">{app.name}</span>}
       state={
         busy ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-            <StatusDot tone="notice" />
-            <TextShimmer>{`${busy}…`}</TextShimmer>
-          </span>
+          <PendingStatus verb={busy} />
         ) : state.partial ? (
           <Status tone="warning" label={state.word} />
         ) : (

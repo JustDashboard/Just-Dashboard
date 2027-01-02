@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { JobCell, ScheduleCell } from "@/components/procs/cron-jobs"
+import { SYSTEM_TABLE } from "@/components/procs/reading-layout"
 import { RunAt } from "@/components/procs/timers"
 
 /**
@@ -66,54 +67,52 @@ export function SystemCronPanel({
   const lines = files.reduce((n, file) => n + file.jobs.length, 0)
 
   return (
-    // One frame groups the file rows in their own table below the timers.
-    <Panel framed={files.length > 0}>
+    <section className="flex min-w-0 flex-col gap-3">
       <PanelHeader
+        plain
+        className="pb-0"
         title="System cron files"
         advanced
-        actions={
-          files.length > 0 && (
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(lines, "line")} in {plural(files.length, "file")} · read-only
-            </span>
-          )
+        count={
+          files.length > 0 &&
+          `${plural(lines, "line")} in ${plural(files.length, "file")} · read-only`
         }
       />
-      <PanelBody flush>
-        {system.loading && !system.data && <LoadingRows rows={4} className="pt-3" />}
-        {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
-        {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
-        {files.length > 0 && (
-          <Table
-            className="table-fixed @max-2xs/schedules:compact-toolbar"
-            containerClassName="@container/schedules"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                {/* The whole row on a phone: the file rows span four columns, and a
-                    fixed table gave the three hidden ones a share of the width. */}
-                <TableHead className="max-md:w-full">Job</TableHead>
-                <TableHead className="hidden w-[30%] lg:table-cell">Schedule</TableHead>
-                <TableHead className="hidden w-24 xl:table-cell">Runs as</TableHead>
-                <TableHead className="hidden w-36 md:table-cell">Next run</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {files.map((file) => (
-                <FileRows
-                  key={file.source}
-                  file={file}
-                  zone={zone}
-                  systemd={systemd}
-                  timers={timers}
-                  onOpen={onOpen}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </PanelBody>
-    </Panel>
+      {/* One frame groups the file rows in their own table below the timers. */}
+      <Panel framed={files.length > 0}>
+        <PanelBody flush>
+          {system.loading && !system.data && <LoadingRows rows={4} className="pt-3" />}
+          {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
+          {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
+          {files.length > 0 && (
+            <Table className={SYSTEM_TABLE} containerClassName="@container/schedules">
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead>Job</TableHead>
+                  <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
+                    Schedule
+                  </TableHead>
+                  <TableHead className="hidden w-24 @5xl/schedules:table-cell">Runs as</TableHead>
+                  <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {files.map((file) => (
+                  <FileRows
+                    key={file.source}
+                    file={file}
+                    zone={zone}
+                    systemd={systemd}
+                    timers={timers}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </PanelBody>
+      </Panel>
+    </section>
   )
 }
 
@@ -132,12 +131,12 @@ function FileRows({
 }) {
   return (
     <>
-      <TableRow className="bg-surface-header hover:bg-surface-header">
-        <TableCell colSpan={4} className="py-2">
+      <TableRow className="hover:bg-transparent">
+        <TableCell colSpan={4} className="pt-4 pb-2">
           <div className="flex min-w-0 items-baseline gap-3 @max-2xs/schedules:flex-wrap @max-2xs/schedules:gap-y-1">
             <Link
               href={`/files?path=${encodeURIComponent(file.source)}`}
-              className="truncate font-mono text-xs font-medium hover:underline @max-2xs/schedules:wrap-anywhere @max-2xs/schedules:whitespace-normal"
+              className="truncate font-id text-xs font-medium hover:underline @max-2xs/schedules:wrap-anywhere @max-2xs/schedules:whitespace-normal"
             >
               {file.source}
             </Link>
@@ -196,22 +195,22 @@ function SystemLine({
       {job.schedule.toLowerCase() === "@reboot" ? "at boot" : "never"}
     </span>
   )
-  // Narrower than md the row is the cron jobs' shape: the name and the
+  // Below 42rem the row is the cron jobs' shape: the name and the
   // command, with when it runs under them. The next run's own column took a
   // fixed 144px there and left the name a cell of no width.
   return (
     <TableRow className="group" onActivate={onOpen} data-system-line={job.line}>
       <TableCell className="whitespace-normal">
         <JobCell job={job} onOpen={onOpen} dim={quiet} />
-        <div className="mt-1.5 pl-10 text-xs md:hidden">{when}</div>
+        <div className="mt-1 pl-11 @2xl/schedules:hidden">{when}</div>
       </TableCell>
-      <TableCell className="hidden whitespace-normal lg:table-cell">
+      <TableCell className="hidden whitespace-normal @4xl/schedules:table-cell">
         <ScheduleCell schedule={job.schedule} dim={quiet} />
       </TableCell>
-      <TableCell className="hidden text-muted-foreground xl:table-cell">
+      <TableCell className="hidden text-muted-foreground @5xl/schedules:table-cell">
         {job.user || "—"}
       </TableCell>
-      <TableCell className="hidden whitespace-normal md:table-cell">{when}</TableCell>
+      <TableCell className="hidden whitespace-normal @2xl/schedules:table-cell">{when}</TableCell>
     </TableRow>
   )
 }

@@ -12,7 +12,7 @@ import {
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle } from "@/components/choice-card"
+import { AlertChoice } from "@/components/alerts/alert-choice"
 import { ChoiceRow } from "@/components/choice-row"
 import { Explain } from "@/components/explain"
 import { ChannelNames } from "@/components/deploy/settings/traffic-alerts"
@@ -33,12 +33,12 @@ import {
   meterOf,
   sentence,
 } from "@/components/database/ops/alerts-model"
+import { COMPACT_ROW } from "@/components/database/ops/compact-list"
 import type {
   DbAlertEvent,
   DbAlertRule,
   DbAlertSubject,
 } from "@/components/database/ops/alerts-types"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /** Each kind's glyph, on its card, its tile and its rows. */
 export const KIND_GLYPH: Record<DbAlertKind, Icon> = {
@@ -50,25 +50,17 @@ export const KIND_GLYPH: Record<DbAlertKind, Icon> = {
   backup_missed: Clock,
 }
 
-export function KindTile({ kind, className }: { kind: DbAlertKind; className?: string }) {
-  return <ProductLogo size="sm" fallback={KIND_GLYPH[kind]} className={className} />
-}
-
 /** A rule to start from, for a database with none: it opens the form set to it. */
 export function StarterCard({ kind, onClick }: { kind: DbAlertKind; onClick: () => void }) {
-  const Glyph = KIND_GLYPH[kind]
   const words = ALERT_KINDS[kind]
   const start = draftFor(undefined, kind, "this")
   return (
-    <ChoiceCard onClick={onClick} className="min-h-0 gap-1 p-2.5">
-      <span className="flex min-w-0 items-center gap-2">
-        <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <ChoiceCardTitle className="truncate">{words.label}</ChoiceCardTitle>
-      </span>
-      <ChoiceCardHint>
-        {words.describe({ threshold: Number(start.threshold), minutes: Number(start.minutes) })}
-      </ChoiceCardHint>
-    </ChoiceCard>
+    <AlertChoice
+      glyph={KIND_GLYPH[kind]}
+      label={words.label}
+      hint={words.describe({ threshold: Number(start.threshold), minutes: Number(start.minutes) })}
+      onClick={onClick}
+    />
   )
 }
 
@@ -126,6 +118,7 @@ function standing(
  */
 export function AlertRow({
   rule,
+  wide,
   subjects,
   away,
   empty,
@@ -135,6 +128,7 @@ export function AlertRow({
   className,
 }: {
   rule: DbAlertRule
+  wide: boolean
   /** What the rule watches here: this database, or the backup jobs that dump it. */
   subjects: DbAlertSubject[]
   /** Why a rule for every database does not watch this one: its engine lacks the kind. */
@@ -151,7 +145,6 @@ export function AlertRow({
   // The status and its mark stand beside the name only where the page is wide
   // enough to keep the name whole; under that they are the card's second line,
   // on every card, so the cards stay one height there too.
-  const wide = useBreakpoint("lg")
   const words = ALERT_KINDS[rule.kind]
   const focus = focusOf(subjects)
   const stand = standing(rule, subjects, Boolean(away))
@@ -178,7 +171,7 @@ export function AlertRow({
   const every = rule.connectionId === null
   const behind = Boolean(said || checked || follows || channels || every)
   const status = behind ? (
-    <Popover>
+    <Popover phoneTitle={`What ${words.label} read`}>
       <PopoverTrigger
         title="What it read"
         className="hit-area flex max-w-full min-w-0 rounded-sm text-left focus-ring"
@@ -212,14 +205,21 @@ export function AlertRow({
   )
   return (
     <ChoiceRow
-      leading={<KindTile kind={rule.kind} className={cn(!rule.enabled && "opacity-60")} />}
+      leading={
+        <ProductLogo
+          size="sm"
+          fallback={KIND_GLYPH[rule.kind]}
+          className={cn(!rule.enabled && "opacity-60")}
+        />
+      }
       title={words.label}
+      wrapTitle
       verb={`Edit ${sentence(rule)}`}
       description={
-        <>
-          <span className="font-mono">{words.describe(rule)}</span>
+        <span className="block wrap-anywhere whitespace-normal">
+          <span className="font-id">{words.describe(rule)}</span>
           {every && " · every database"}
-        </>
+        </span>
       }
       onSelect={onEdit}
       disabled={!onEdit}
@@ -237,7 +237,7 @@ export function AlertRow({
       className={cn(!rule.enabled && "opacity-80", className)}
     >
       {!wide && (
-        <div className="flex min-w-0 items-center gap-3 pl-11">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 pl-11 @max-xs/choice:pl-0">
           <span className="flex min-w-0 flex-1">{status}</span>
           {mark}
         </div>
@@ -279,7 +279,7 @@ export function EventRow({ event, ruleGone }: { event: DbAlertEvent; ruleGone: b
   const rule = ALERT_KINDS[event.kind]?.label ?? event.kind
   const subject = [event.label, ruleGone && "rule removed"].filter(Boolean).join(" · ")
   return (
-    <li className="min-w-0 space-y-0.5 py-2.5 first:pt-0 last:pb-0">
+    <li className={cn(COMPACT_ROW, "space-y-0.5 py-2.5")}>
       {/* Wrap when narrow so a long rule name, subject or removed state stays readable without detail. */}
       <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-body">
         <Status
@@ -288,15 +288,23 @@ export function EventRow({ event, ruleGone }: { event: DbAlertEvent; ruleGone: b
           className="shrink-0"
         />
         <span className="min-w-0 font-medium wrap-anywhere">{rule}</span>
-        {subject && <span className="min-w-0 wrap-anywhere text-muted-foreground">{subject}</span>}
-        {event.detail && (
-          <Explain
-            label={`Details for ${rule} on ${event.label}`}
-            entry={{ title: event.label, body: event.detail }}
-          />
-        )}
+        {/* The details stay beside the words they explain, never alone on a line. */}
+        <span className="flex min-w-0 items-center gap-x-1.5">
+          {subject && (
+            <span className="min-w-0 wrap-anywhere text-muted-foreground">{subject}</span>
+          )}
+          {event.failed === 0 && event.detail && (
+            <Explain
+              label={`Details for ${rule} on ${event.label}`}
+              entry={{ title: event.label, body: event.detail }}
+            />
+          )}
+        </span>
       </p>
-      <p className="text-hint text-muted-foreground">
+      {event.failed > 0 && event.detail && (
+        <p className="text-hint wrap-anywhere">{event.detail}</p>
+      )}
+      <p className="text-hint wrap-anywhere text-muted-foreground">
         {relativeTime(event.createdAt)} ·{" "}
         <span className={cn(event.failed > 0 && "text-destructive")}>{eventOutcome(event)}</span>
       </p>

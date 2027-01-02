@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test"
+import { frameFoot, tabBar } from "./phone-frame"
+import { expectGlassBudget } from "./live-glass"
 import { mockFleet, refusal } from "./database-fleet-fixture"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
@@ -10,6 +12,48 @@ for (const [path, query, id, name, mock] of [
   ["/map", "?system=system:project:1", "system:project:1/db:1", "shop-db", mockServerMap],
   ["/databases/map", "?database=1", "system:db:1/db:1", "shop", mockFleet],
 ] as const) {
+  test(`Large text leaves the map, selection and editing controls in reach on ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mock(page)
+    await page.goto(path + query)
+    const canvas = page.locator("[data-slot=server-map]")
+    const bar = page.getByRole("navigation", { name: "Map panes" })
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    await expect(frame).toBeVisible({ timeout: 15000 })
+    await expect(bar).toHaveCount(0)
+    await expectGlassBudget(page, `${path} with zoom and view controls`)
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%"
+      })
+      await expect(bar).toBeVisible()
+      await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(600)
+      const fit = canvas.getByRole("button", { name: "Fit", exact: true })
+      await fit.tap()
+      await stillFrame(page)
+      await expect(frame).toBeInViewport()
+      await expectPressBoxes(
+        canvas.getByRole("button", { name: /^(Zoom |Fit$|All$|Show the inspector|Full screen$)/ }),
+      )
+      const viewport = page.locator(".react-flow__viewport")
+      const transform = await viewport.evaluate((el) => getComputedStyle(el).transform)
+      await bar.getByRole("button", { name: "Inspector" }).tap()
+      await expect(page.getByRole("button", { name: /^Frame actions for / })).toBeInViewport()
+      await expect(canvas).toHaveAttribute("inert", "")
+      await page.goBack()
+      await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
+      await expect(viewport).toHaveCSS("transform", transform)
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("font-size")
+    })
+    await expect(bar).toHaveCount(0)
+    await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible()
+  })
+
   test(`Frame actions stay full size in the tablet inspector on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
     await mock(page)
@@ -64,7 +108,7 @@ for (const [path, query, id, name, mock] of [
     await expect(canvas.getByRole("button", { name: /Show the inspector/ })).toBeVisible()
   })
 
-  test(`A linked system fits in landscape and its Open action clears the bar on ${path}`, async ({
+  test(`A linked system fits in landscape and its Open action clears the tab bar on ${path}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 844, height: 390 })
@@ -74,15 +118,18 @@ for (const [path, query, id, name, mock] of [
     await expect(frame).toBeVisible()
     await stillFrame(page)
     const bar = page.getByRole("navigation", { name: "Map panes" })
-    const foot = (await bar.boundingBox())!
+    const tabs = (await tabBar(page).boundingBox())!
     const system = (await frame.boundingBox())!
-    expect(system.y + system.height).toBeLessThanOrEqual(foot.y)
+    const fit = page.getByRole("button", { name: "Fit system" })
+    expect(system.y + system.height).toBeLessThanOrEqual((await fit.boundingBox())!.y)
     await page.locator(`.react-flow__node[data-id="${id}"]`).tap()
     const open = page.getByRole("link", { name: `Open ${name}`, exact: true })
     await expect(open).toBeInViewport({ ratio: 1 })
-    const action = (await open.boundingBox())!
-    expect(action.y + action.height).toBeLessThan(foot.y)
-    // Toasts and docks must clear the action, then reclaim its space on the other panes.
+    const actions = page.locator(".glass-bar").filter({ has: open })
+    const action = (await actions.boundingBox())!
+    expect(action.y + action.height).toBeLessThan(tabs.y)
+    await expectGlassBudget(page, `${path} with a destination on a landscape phone`)
+    // Toasts and docks must clear the actions, then reclaim their space on the other panes.
     const occupied = () =>
       page.evaluate(() =>
         parseFloat(
@@ -91,10 +138,52 @@ for (const [path, query, id, name, mock] of [
       )
     await expect.poll(occupied).toBeCloseTo(390 - action.y, 0)
     await bar.getByRole("button", { name: "Inspector" }).tap()
-    await expect.poll(occupied).toBeCloseTo(foot.height, 0)
+    await expect.poll(occupied).toBeCloseTo(390 - tabs.y, 0)
     await bar.getByRole("button").first().tap()
     await page.locator("[data-pane=systems] [data-system]").last().tap()
     await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
+  })
+
+  test(`A chosen node zooms to readable size and fits back into its system on ${path}`, async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto(path + query)
+    const box = page.locator(`.react-flow__node[data-id="${id}"]`)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await stillFrame(page)
+    const viewport = page.locator(".react-flow__viewport")
+    const zoom = () => viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+    const initial = await zoom()
+    await box.tap()
+    const focus = page.getByRole("button", { name: `Zoom to node ${name}`, exact: true })
+    const fit = page.getByRole("button", { name: "Fit system", exact: true })
+    await expectPressBoxes(focus.or(fit))
+    await focus.tap()
+    await expect.poll(zoom).toBeGreaterThanOrEqual(1)
+    await stillFrame(page)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    const selected = await zoom()
+    const bar = page.getByRole("navigation", { name: "Map panes" })
+    await bar.getByRole("button", { name: "Inspector" }).tap()
+    await expect(
+      page
+        .getByRole("complementary", { name: "Inspector" })
+        .getByRole("heading", { name, exact: true }),
+    ).toBeVisible()
+    await page.goBack()
+    await expect(focus).toBeVisible()
+    expect(await zoom()).toBeCloseTo(selected)
+    await fit.tap()
+    await expect.poll(zoom).toBeLessThanOrEqual(initial + 0.02)
+    await stillFrame(page)
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    const system = (await frame.boundingBox())!
+    expect(system.y + system.height).toBeLessThanOrEqual((await fit.boundingBox())!.y)
+    await expect(page.getByRole("link", { name: `Open ${name}`, exact: true })).toHaveAttribute(
+      "href",
+      "/databases/1",
+    )
   })
 
   test(`Map and Back leave Inspector at the same box and zoom on ${path}`, async ({
@@ -176,7 +265,7 @@ test("In landscape, the last failed source and the filters remain reachable", as
   const notes = page.getByRole("list", { name: "Not read" })
   await expect(notes).toBeVisible()
   await stillFrame(page)
-  const foot = (await bar.boundingBox())!
+  const over = (await bar.boundingBox())!
   const canvas = (await page.locator("[data-slot=server-map]").boundingBox())!
   const first = (await page.locator('[data-id="frame:system:dashboard:self"]').boundingBox())!
   expect(first.y - canvas.y).toBeLessThan(canvas.height / 2)
@@ -194,7 +283,7 @@ test("In landscape, the last failed source and the filters remain reachable", as
   await expect(inspector.locator("pre").last()).toBeVisible()
   await filter.tap()
   await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
-  expect((await bar.boundingBox())!.y).toBe(foot.y)
+  expect((await bar.boundingBox())!.y).toBe(over.y)
 })
 
 test("A long topology error leaves room for the linked database in landscape", async ({ page }) => {
@@ -218,7 +307,5 @@ test("A long topology error leaves room for the linked database in landscape", a
   const last = (await reports.locator("p").last().boundingBox())!
   const system = (await frame.boundingBox())!
   expect(last.y + last.height).toBeLessThanOrEqual(system.y)
-  expect(system.y + system.height).toBeLessThanOrEqual(
-    (await page.locator("[data-slot=pane-bar]").boundingBox())!.y,
-  )
+  expect(system.y + system.height).toBeLessThanOrEqual(await frameFoot(page))
 })

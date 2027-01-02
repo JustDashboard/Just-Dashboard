@@ -41,7 +41,7 @@ export function RowLink({
         // it to the title column's cap, `min-w-0` lets it shrink where the row
         // lays its title out with flex.
         "max-w-full min-w-0 truncate text-left text-body font-medium hover:underline",
-        mono && "font-mono text-xs",
+        mono && "font-id text-xs",
         className,
       )}
     >

@@ -87,6 +87,7 @@ export function SwitchRow({
   checked,
   onCheckedChange,
   disabled,
+  pending,
   className,
 }: {
   /** The glyph or product the switch is about, before its name. */
@@ -99,21 +100,26 @@ export function SwitchRow({
   checked: boolean
   onCheckedChange: (checked: boolean) => void
   disabled?: boolean
+  /** An immediate setting keeps focus while the server answers the first press. */
+  pending?: boolean
   className?: string
 }) {
   const id = useId()
   const name = `${id}-name`
+  const blocked = disabled || pending
   return (
-    <div data-slot="switch-row" className={cn("@container/switch min-w-0", className)}>
+    // Keep Radix's absolute form checkbox inside its row. Otherwise offscreen
+    // rows can extend the shell and let it scroll the floating Save bar away.
+    <div data-slot="switch-row" className={cn("@container/switch relative min-w-0", className)}>
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the name is the label a keyboard and a reader reach the switch by */}
       <div
         onClick={(event) => {
           // The label and Radix's hidden form checkbox each carry their own click.
-          surfacePress(event, () => onCheckedChange(!checked), { disabled })
+          surfacePress(event, () => onCheckedChange(!checked), { disabled: blocked })
         }}
         className={cn(
-          "-mx-3 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-3 transition-colors hover:bg-row-hover sm:min-h-10 @max-3xs/switch:pointer-coarse:gap-0",
-          !disabled && "cursor-pointer",
+          "-mx-3 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-3 transition-colors hover:bg-row-hover sm:min-h-10",
+          !blocked && "cursor-pointer",
         )}
       >
         <label
@@ -121,16 +127,14 @@ export function SwitchRow({
           id={name}
           className={cn(
             "flex min-w-0 items-center gap-2 text-sm leading-snug font-medium @max-3xs/switch:flex-1",
-            !disabled && "cursor-pointer",
+            !blocked && "cursor-pointer",
           )}
         >
           {leading && <span className="contents @max-3xs/switch:hidden">{leading}</span>}
-          <span className="min-w-0 truncate @max-3xs/switch:wrap-anywhere @max-3xs/switch:whitespace-normal">
-            {title}
-          </span>
+          <span className="min-w-0 wrap-anywhere">{title}</span>
         </label>
         {info && (
-          <Explain label="What this setting does" className="@max-3xs/switch:pointer-coarse:m-0">
+          <Explain label="What this setting does" layout="control">
             {info}
           </Explain>
         )}
@@ -138,10 +142,12 @@ export function SwitchRow({
         {trailing && <span className="shrink-0 text-hint text-muted-foreground">{trailing}</span>}
         <Switch
           id={id}
-          className="shrink-0"
+          className="shrink-0 aria-busy:cursor-progress"
           aria-labelledby={name}
+          aria-busy={pending || undefined}
+          aria-disabled={pending || undefined}
           checked={checked}
-          onCheckedChange={onCheckedChange}
+          onCheckedChange={pending ? undefined : onCheckedChange}
           disabled={disabled}
         />
       </div>
@@ -157,8 +163,8 @@ export function EditedTag() {
 /**
  * A run of one-line notices under a page's identity line, a hairline between
  * each: a `Status` in the colour of what it means, what it is about in a few
- * muted words, and the verb that answers it at the far end. Where a framed
- * `Notice` with a paragraph stood between the header and the page.
+ * muted words, and the verb that answers it at the far end. For what would
+ * not fill a `Notice`.
  */
 export function NoticeLines({ className, ...props }: React.ComponentProps<"ul">) {
   return (
@@ -189,7 +195,9 @@ export function NoticeLine({
         label={title}
         className="max-w-full min-w-0 font-medium wrap-anywhere whitespace-normal"
       />
-      {detail && <span className="min-w-0 flex-1 text-hint text-muted-foreground">{detail}</span>}
+      {detail && (
+        <span className="min-w-0 flex-[1_1_7rem] text-hint text-muted-foreground">{detail}</span>
+      )}
       {children && (
         <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">{children}</span>
       )}

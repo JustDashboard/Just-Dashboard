@@ -3,7 +3,12 @@
 import { useEffect, useRef } from "react"
 import dynamic from "next/dynamic"
 import { cn } from "@/lib/utils"
-import { EditorLoading, loadEditorModule } from "@/components/monaco-runtime"
+import {
+  defineEditorTheme,
+  EDITOR_THEME,
+  EditorLoading,
+  loadEditorModule,
+} from "@/components/monaco-runtime"
 
 const MonacoEditor = dynamic(loadEditorModule, { ssr: false, loading: EditorLoading })
 
@@ -16,12 +21,9 @@ export type EditorCommands = {
 /**
  * Monaco, wired to the dashboard's palette.
  *
- * Three places embedded the editor and all three hard-coded `theme="vs-dark"`,
- * which put a slate-grey slab inside a card in every one of the three light
- * palettes. Monaco has no notion of our tokens, so the fix is in two parts:
- * pick its built-in light or dark base from the active mode, and let the
- * container behind it own the ground (see `.monaco-host` in globals.css) so
- * the editor blends into whatever surface it was dropped onto.
+ * Monaco has no notion of our tokens: its dark theme gives the code its
+ * colours, and the container behind it owns the ground (`.monaco-host` in
+ * globals.css), so the editor takes whatever surface it stands on.
  */
 export function CodeEditor({
   value,
@@ -132,11 +134,15 @@ export function CodeEditor({
         loading={<EditorLoading />}
         height="100%"
         path={filePath}
-        theme="vs-dark"
+        theme={EDITOR_THEME}
+        beforeMount={defineEditorTheme}
         language={language}
         value={value}
         onChange={(v) => onChange?.(v ?? "")}
         onMount={(editor, monaco) => {
+          // The React wrapper creates Monaco under display:none, then shows it.
+          // Measure now so the first wrap and reveal use the visible pane.
+          editor.layout()
           mountedRef.current = { editor, monaco }
           onReady?.({
             run: (action) => {

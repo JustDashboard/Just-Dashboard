@@ -128,6 +128,7 @@ func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, a
 // the whole sequence, including a second step and any port-conflict retry.
 func (c *Client) FollowCompose(ctx context.Context, project ComposeProject, action ComposeAction, service string, emit func(LogLine) error) (int, error) {
 	defer c.forgetDiskUsage()
+	defer c.listing.changed()
 	steps, err := composeSteps(action, service)
 	if err != nil {
 		return -1, err
@@ -201,6 +202,7 @@ func (c *Client) RunComposeRelease(
 	emit func(LogLine) error,
 ) error {
 	defer c.forgetDiskUsage()
+	defer c.listing.changed()
 	if !validComposeProjectName(spec.ProjectName) || !dirExists(spec.ProjectDirectory) ||
 		len(spec.Files) == 0 || len(spec.Files) > 16 || graceSeconds < 0 || graceSeconds > 300 {
 		return errors.New("invalid deployment Compose invocation")
@@ -964,9 +966,19 @@ func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) (
 	if err != nil {
 		return nil, err
 	}
+	asked := time.Now()
+	stamp, known, err := declaredInputs(filepath.Clean(project.Dir), base)
+	if err != nil {
+		return nil, err
+	}
+	if known {
+		if kept, ok := c.declaredFor(base, stamp, asked); ok {
+			return kept, nil
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(base, "config", "--services")...)
+	cmd := hostexec.CommandInDir(ctx, filepath.Clean(project.Dir), "docker", append(slices.Clip(base), "config", "--services")...)
 	cmd.Env = composeEnvironment()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -978,6 +990,9 @@ func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) (
 		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
 		}
+	}
+	if known {
+		c.keepDeclared(base, stamp, asked, out)
 	}
 	return out, nil
 }

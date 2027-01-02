@@ -1,6 +1,7 @@
 import { Archive, RefreshClockwise, type Icon } from "@/components/icons"
 import { LogoGlyph } from "@/components/logo"
 import { ProductLogo } from "@/components/product-logo"
+import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 
 /**
@@ -10,36 +11,31 @@ import { cn } from "@/lib/utils"
  */
 export type Mark = { product?: string; glyph?: Icon; hue?: string; brand?: boolean }
 
-const TILE =
-  "flex shrink-0 items-center justify-center rounded-lg border border-hairline bg-background"
-
-export function MarkTile({ mark, className }: { mark: Mark; className?: string }) {
-  if (mark.product) return <ProductLogo id={mark.product} size="sm" className={className} />
+export function MarkTile({
+  mark,
+  size = "sm",
+  className,
+}: {
+  mark: Mark
+  size?: "sm" | "md"
+  className?: string
+}) {
+  if (mark.product) return <ProductLogo id={mark.product} size={size} className={className} />
   const Glyph = mark.glyph
   return (
-    <span aria-hidden className={cn(TILE, "size-8", className)}>
+    <Tile aria-hidden size={size} className={className}>
       {mark.brand || !Glyph ? (
-        <LogoGlyph className="h-4 w-auto text-brand" />
+        <LogoGlyph className={cn("w-auto text-brand", size === "sm" ? "h-4" : "h-5")} />
       ) : (
-        <Glyph className="size-4" style={{ color: mark.hue }} />
+        <Glyph style={{ color: mark.hue }} />
       )}
-    </span>
+    </Tile>
   )
 }
 
-/** The scope cards' size of the same tile. */
-export function LargeMarkTile({ mark }: { mark: Mark }) {
-  if (mark.product) return <ProductLogo id={mark.product} />
-  const Glyph = mark.glyph
-  return (
-    <span aria-hidden className={cn(TILE, "size-10")}>
-      {mark.brand || !Glyph ? (
-        <LogoGlyph className="h-5 w-auto text-brand" />
-      ) : (
-        <Glyph className="size-5" style={{ color: mark.hue }} />
-      )}
-    </span>
-  )
+/** The regular J on a square identifies a link to either peer. */
+export function LinkTile() {
+  return <MarkTile mark={{ brand: true }} size="md" />
 }
 
 /**

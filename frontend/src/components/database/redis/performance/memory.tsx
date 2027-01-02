@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import { LANES, hueFor } from "@/lib/hue"
+import { cn } from "@/lib/utils"
 import { useMemoryState } from "@/lib/view-state"
 import { RankList, type RankItem } from "@/components/rank-list"
 import { Segments } from "@/components/segments"
@@ -77,7 +78,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
   }
 
   const controls = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={cn("flex flex-wrap items-center gap-2", !result && "justify-center")}>
       <DbPicker
         server={server.data}
         db={db}
@@ -87,7 +88,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
         }}
       />
       <Segments label="Keys to measure" value={sample} onChange={setSample} options={SAMPLES} />
-      <Button size="sm" pending={running} onClick={() => void analyse()}>
+      <Button size="sm" variant="outline" pending={running} onClick={() => void analyse()}>
         {result ? "Analyse again" : "Analyse memory"}
       </Button>
     </div>
@@ -243,7 +244,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
       </div>
       {error && <ErrorState retryable error={error} onRetry={() => void analyse()} />}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="By type" />
         <PanelBody>
           <TypeComposition
@@ -258,7 +259,7 @@ export function MemoryView({ redis }: { redis: Redis }) {
       </Panel>
 
       <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="By namespace"
             actions={
@@ -273,20 +274,20 @@ export function MemoryView({ redis }: { redis: Redis }) {
             <RankList items={namespaces} emptyLabel="No key was measured." />
           </PanelBody>
         </Panel>
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Largest keys" />
           <PanelBody>
             <RankList items={top} emptyLabel="No key was measured." />
           </PanelBody>
         </Panel>
-        <Panel plain>
+        <Panel>
           <PanelHeader title="When it is given back" />
           <PanelBody>
             <RankList items={expiry} />
           </PanelBody>
         </Panel>
         {encodings.length > 0 && (
-          <Panel plain>
+          <Panel>
             <PanelHeader title="How it is stored" />
             <PanelBody>
               <RankList items={encodings} />

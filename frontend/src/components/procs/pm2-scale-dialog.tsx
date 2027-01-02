@@ -1,15 +1,15 @@
 "use client"
 
 import { INLINE_LINK } from "@/components/inline-link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { PM2Process } from "@/lib/types"
 import { post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useMetrics } from "@/hooks/use-metrics"
-import { ChartActivity, Minus, Plus } from "@/components/icons"
-import { IconAction } from "@/components/icon-action"
+import { ChartActivity } from "@/components/icons"
+import { validWorkers, WorkerCount } from "@/components/procs/pm2-workers"
 import { Modal } from "@/components/modal"
 import { ProductLogo, pm2Product } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
@@ -34,13 +34,16 @@ export function PM2ScaleDialog({
 }) {
   const { snapshot } = useMetrics()
   const coreCount = snapshot?.cpu?.cores || snapshot?.cpu?.perCore?.length || 0
+  const workers = useRef<HTMLInputElement>(null)
   const current = process.instances || 1
-  const [count, setCount] = useState(current)
+  const [draft, setDraft] = useState(String(current))
+  const valid = validWorkers(draft, 1)
+  const count = valid ? Number(draft) : current
   const [busy, setBusy] = useState(false)
-  const set = (value: number) => setCount(Math.max(1, Math.min(128, Math.round(value))))
   const change = count - current
 
   const submit = async () => {
+    if (busy || change === 0) return
     setBusy(true)
     try {
       await post(
@@ -61,25 +64,28 @@ export function PM2ScaleDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      initialFocus={workers}
+      onOpenChange={(open) => !busy && !open && onClose()}
       title={
         <span className="flex min-w-0 items-center gap-2">
           <ProductLogo id={pm2Product(process.interpreter)} size="sm" fallback={ChartActivity} />
-          <span className="truncate">Scale {process.name}</span>
+          <span className="wrap-anywhere">Scale {process.name}</span>
         </span>
       }
       description="Set how many cluster workers run"
       size="sm"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
-            {change === 0
-              ? "No change"
-              : change > 0
-                ? `Starts ${plural(change, "worker")}; the running ones keep serving.`
-                : `Stops ${plural(-change, "worker")}; the rest keep serving.`}
+          <span className="mr-auto text-hint text-muted-foreground max-sm:basis-full">
+            {!valid
+              ? "A whole number from 1 to 128 is required."
+              : change === 0
+                ? "No change"
+                : change > 0
+                  ? `Starts ${plural(change, "worker")}; the running ones keep serving.`
+                  : `Stops ${plural(-change, "worker")}; the rest keep serving.`}
           </span>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button size="sm" disabled={change === 0 || busy} onClick={() => void submit()}>
@@ -89,50 +95,32 @@ export function PM2ScaleDialog({
       }
     >
       <div className="space-y-5">
-        <div className="flex items-center justify-center gap-4">
-          <IconAction
-            label="One worker fewer"
-            size="icon"
-            variant="outline"
-            disabled={count <= 1 || busy}
-            onClick={() => set(count - 1)}
-          >
-            <Minus className="size-4" />
-          </IconAction>
-          <label className="flex flex-col items-center">
-            <span className="sr-only">Workers</span>
-            <input
-              type="number"
-              min={1}
-              max={128}
-              value={count}
-              onChange={(event) => set(Number(event.target.value) || 1)}
-              className="numeric w-24 [appearance:textfield] rounded-md bg-transparent text-center text-2xl font-semibold tracking-tight focus-ring [&::-webkit-inner-spin-button]:appearance-none"
-            />
-            <span className="text-hint text-muted-foreground">
-              {count === 1 ? "worker" : "workers"} · {current} now
-            </span>
-          </label>
-          <IconAction
-            label="One worker more"
-            size="icon"
-            variant="outline"
-            disabled={count >= 128 || busy}
-            onClick={() => set(count + 1)}
-          >
-            <Plus className="size-4" />
-          </IconAction>
+        <div className="mx-auto max-w-48 space-y-1 text-center">
+          <WorkerCount
+            ref={workers}
+            aria-label="Workers"
+            aria-invalid={!valid}
+            aria-describedby="workers-now"
+            minimum={1}
+            value={draft}
+            onChange={setDraft}
+            disabled={busy}
+          />
+          <p id="workers-now" className="text-hint text-muted-foreground">
+            {plural(current, "worker")} now
+          </p>
         </div>
 
         <WorkerStrip current={current} target={count} />
 
-        {coreCount > 0 && count !== coreCount && (
+        {coreCount > 0 && coreCount <= 128 && count !== coreCount && (
           <p className="text-center text-hint text-muted-foreground">
             This host has {plural(coreCount, "core")}.{" "}
             <button
               type="button"
               className={cn(INLINE_LINK, "hit-area font-medium text-foreground")}
-              onClick={() => set(coreCount)}
+              disabled={busy}
+              onClick={() => setDraft(String(coreCount))}
             >
               One worker per core
             </button>
@@ -166,8 +154,8 @@ function WorkerStrip({ current, target }: { current: number; target: number }) {
             className={cn(
               "h-6 w-3 rounded-sm transition-colors",
               kept && "bg-chart-1",
-              added && "animate-rise border border-dashed border-brand bg-brand/10",
-              !kept && !added && "border border-hairline bg-muted-foreground/20 opacity-50",
+              added && "animate-rise bg-chart-1/45",
+              !kept && !added && "bg-muted-foreground/25",
             )}
           />
         )

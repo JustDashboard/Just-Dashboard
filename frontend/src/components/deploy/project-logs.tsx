@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useMemo, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Tabs as TabsPrimitive } from "radix-ui"
@@ -121,6 +121,29 @@ function isDisruption(event: DockerEvent) {
  * stops of a bar along its foot (`components/phone-panes.tsx`).
  */
 export function ProjectLogs() {
+  // Links and Back can change just the search string without unmounting
+  // Logs. Read those arrivals in full, including a bare link to the default
+  // view. Our own edits to the address must leave the inspector, the live
+  // stream and each view's place intact.
+  const search = useSearchParams().toString()
+  const [address, setAddress] = useState({ seen: search, written: search, visit: 0 })
+  if (search !== address.seen) {
+    setAddress({
+      seen: search,
+      written: search,
+      visit: search === address.written ? address.visit : address.visit + 1,
+    })
+  }
+  const replace = useCallback((url: URL) => {
+    if (url.href === window.location.href) return
+    const written = url.searchParams.toString()
+    setAddress((current) => ({ ...current, written }))
+    window.history.replaceState(null, "", url)
+  }, [])
+  return <LogsWorkbench key={address.visit} replace={replace} />
+}
+
+function LogsWorkbench({ replace }: { replace: (url: URL) => void }) {
   const project = useProject()
   const search = useSearchParams()
   const { can } = useAuth()
@@ -140,8 +163,7 @@ export function ProjectLogs() {
   const planned = project.configuration ? project.configuration.domains.length > 0 : undefined
   const fallback = defaultView(project.detail.deployment.profile, routed ?? planned)
 
-  // What the address asked for, read once on arrival: afterwards the page
-  // writes it rather than reads it.
+  // Each visit starts with the view, service, moment and query in its link.
   const [arrival] = useState(() => arrivalOf(search, Date.now()))
   const [asked, setAsked] = useState<LogsView | undefined>(arrival.view)
   const view = asked ?? fallback
@@ -196,8 +218,8 @@ export function ProjectLogs() {
         params.set(key, value)
       }
     }
-    window.history.replaceState(null, "", url)
-  }, [view, fallback, moment, service, queryWords])
+    replace(url)
+  }, [view, fallback, moment, service, queryWords, replace])
 
   // The last hour, read once a minute for two things the views do not hold:
   // which proxy answers (Output reads its lines beside the containers'), and
@@ -373,7 +395,9 @@ export function ProjectLogs() {
             markers={markers}
             alerts={alerts.data?.alerts}
             routed={routed}
-            inspect
+            showChart={false}
+            paging
+            recordDetails
             headlineAside={alertsWords}
             emptyAction={
               <Button size="sm" variant="outline" asChild>
@@ -448,7 +472,7 @@ export function ProjectLogs() {
   )
 }
 
-/** Each view's glyph on the phone's bar. */
+/** Each view's glyph on the phone's row of views. */
 const VIEW_GLYPH: Record<LogsView, React.ReactNode> = {
   requests: <Globe />,
   insights: <ChartActivity />,
@@ -486,14 +510,13 @@ function arrivalOf(search: URLSearchParams, now: number) {
 export function LogsSkeleton() {
   return (
     <div data-slot="logs-workbench" className="flex min-h-0 flex-1 flex-col bg-card">
-      <div className="h-12 shrink-0 border-b border-hairline bg-surface-header" />
       <div className="h-12 shrink-0 border-b border-hairline" />
-      <div className="flex shrink-0 flex-col gap-2 border-b border-hairline px-4 py-3">
+      <div className="h-12 shrink-0" />
+      <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
         <Skeleton className="h-3.5 w-96 max-w-full" />
         <Skeleton className="h-3 w-48" />
       </div>
       <LoadingRows rows={8} className="min-h-0 flex-1 p-3" />
-      <div aria-hidden className="h-14 shrink-0 border-t border-hairline md:hidden" />
     </div>
   )
 }

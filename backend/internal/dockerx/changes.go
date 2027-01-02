@@ -15,42 +15,53 @@ import (
 // every few seconds is the busiest thing on a server where nothing happens.
 // The stream already says when something does.
 type changeCount struct {
-	mu        sync.Mutex
-	count     uint64
-	following bool
-	since     time.Time
+	mu         sync.Mutex
+	count      uint64
+	following  bool
+	reliableAt time.Time
 }
 
-// changesSettle is how long after the stream connects it is relied on: the
-// daemon answers the request a moment before it has subscribed it.
-const changesSettle = 2 * time.Second
+const (
+	// The daemon answers the request a moment before subscribing it.
+	changesSettle = 2 * time.Second
+	// A network or pause event can precede the corresponding change in
+	// Docker's container listing. Allow it to settle before trusting a pass.
+	changedListingSettle = time.Second
+)
 
 // connected records the stream connecting or ending. Both count as a change,
 // because what happened while it was away was not heard.
 func (c *changeCount) connected(v bool, now time.Time) {
 	c.mu.Lock()
 	c.count++
-	c.following, c.since = v, now
+	c.following, c.reliableAt = v, now.Add(changesSettle)
 	c.mu.Unlock()
 }
 
-func (c *changeCount) moved() {
+func (c *changeCount) moved(ev Event) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.count++
-	c.mu.Unlock()
+	if ev.Type == "network" || ev.Type == "container" && (ev.Action == "pause" || ev.Action == "unpause") {
+		// Start at receipt so a different daemon clock cannot cut the wait
+		// short. A change during startup must preserve the subscription wait.
+		if ready := time.Now().Add(changedListingSettle); ready.After(c.reliableAt) {
+			c.reliableAt = ready
+		}
+	}
 }
 
 func (c *changeCount) read(now time.Time) (uint64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.count, c.following && now.Sub(c.since) >= changesSettle
+	return c.count, c.following && !now.Before(c.reliableAt)
 }
 
 // Changes is a number that moves on every event the log keeps, a network's
-// joins included, and whenever the stream connects or ends. following is false
-// while the stream cannot be relied on, and the caller must then look for
-// itself. Read it before looking: an event that arrives during the look moves
-// the number, and the next comparison finds it.
+// joins included, and whenever the stream connects or ends. Only compare
+// counts from before two passes when following is true for both. It is false
+// while disconnected or while the subscription or Docker's listing settles.
+// Reading before the pass catches events that arrive during it on the next one.
 func (e *EventLog) Changes() (count uint64, following bool) {
 	if e == nil {
 		return 0, false

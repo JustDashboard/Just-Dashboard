@@ -14,20 +14,23 @@ import {
   type DNSServiceChange,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
+import { NativeReading } from "@/components/network/dns/service-reading"
+import { CopyValue } from "@/components/copy"
 import { Explain } from "@/components/explain"
 import { Field, OptionRow } from "@/components/form"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyNote, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { dnsDraftLines, dnsStageProblem } from "./service-form"
 import { DNSServicePolicyForm, type DNSPolicyAction } from "./service-policy-form"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
- * A section of the inventory: a title, its count at the far
- * end where it counts rows (design-system §5).
+ * A section of the inventory: a title, its count at the far end where it
+ * counts rows (design-system §5), and one group that holds what it says.
  */
 function InventorySection({
   title,
@@ -39,34 +42,23 @@ function InventorySection({
   children: ReactNode
 }) {
   return (
-    <Panel plain aria-label={title}>
-      <PanelHeader
-        title={title}
-        actions={
-          count !== undefined && (
-            <span
-              className="numeric text-hint text-muted-foreground"
-              aria-label={`${count} ${title.toLowerCase()}`}
-            >
-              {count}
-            </span>
-          )
-        }
-      />
-      <PanelBody className="space-y-4">{children}</PanelBody>
-    </Panel>
-  )
-}
-
-function Reading({ label, value }: { label: string; value: DNSNativeReading }) {
-  return (
-    <div className="min-w-0 text-body">
-      <p className="font-medium">
-        {label} · {value.state}
-      </p>
-      <p className="text-hint break-words text-muted-foreground">Basis: {value.basis}</p>
-      <p className="break-words text-muted-foreground">{value.summary}</p>
-    </div>
+    <GroupSection
+      aria-label={title}
+      title={title}
+      actions={
+        count !== undefined && (
+          <span
+            className="numeric text-hint text-muted-foreground"
+            aria-label={`${count} ${title.toLowerCase()}`}
+          >
+            {count}
+          </span>
+        )
+      }
+      bodyClassName="space-y-4 px-5 py-3"
+    >
+      {children}
+    </GroupSection>
   )
 }
 
@@ -106,8 +98,8 @@ function Values({ values, empty }: { values: string[]; empty: string }) {
   return values.length ? (
     <ul className="min-w-0 space-y-1 text-body">
       {values.map((value, index) => (
-        <li key={`${index}-${value}`} className="font-mono break-all">
-          {value}
+        <li key={`${index}-${value}`} className="font-id wrap-anywhere">
+          <MonoValue value={value} />
         </li>
       ))}
     </ul>
@@ -130,19 +122,21 @@ function Groups({ groups }: { groups: DNSNativeGroup[] }) {
                 ? "Enabled"
                 : "Disabled"}
           </p>
-          <p className="break-all">
+          <p className="wrap-anywhere">
             Client scopes: {group.clientScopes.join(", ") || "None declared"}
           </p>
-          <p className="break-all">
+          <p className="wrap-anywhere">
             Listener scopes: {group.listenerScopes.join(", ") || "None declared"}
           </p>
-          <p className="break-all">Domains: {group.domains.join(", ") || "None declared"}</p>
+          <p className="wrap-anywhere">Domains: {group.domains.join(", ") || "None declared"}</p>
           {group.translations && (
             <dl className="min-w-0">
               {Object.entries(group.translations).map(([from, to]) => (
                 <div key={from} className="grid min-w-0 gap-1 sm:grid-cols-2">
-                  <dt className="font-mono break-all">{from}</dt>
-                  <dd className="font-mono break-all">→ {to}</dd>
+                  <dt className="font-id wrap-anywhere">
+                    <MonoValue value={from} />
+                  </dt>
+                  <dd className="font-id wrap-anywhere">→ {to}</dd>
                 </div>
               ))}
             </dl>
@@ -176,10 +170,19 @@ export function DNSEngineReadings({
   const snapshot = view.snapshot
   if (!snapshot)
     return (
-      <p className="text-body text-muted-foreground">
-        No authenticated native inventory is available. Refresh the connection to inspect its
-        current owner.
-      </p>
+      <div className="space-y-3">
+        <p className="text-body text-muted-foreground">
+          No authenticated native inventory is available. Refresh the connection to inspect its
+          current owner.
+        </p>
+        {tab === "overview" && (
+          <CopyValue
+            value={view.connection.endpoint}
+            label="Copy management origin"
+            wrap="anywhere"
+          />
+        )}
+      </div>
     )
   return (
     <div className="flex min-w-0 flex-col gap-8" aria-label="Native DNS service inventory">
@@ -192,6 +195,13 @@ export function DNSEngineReadings({
                   {dayMinuteAt(new Date(snapshot.observedAt))}
                 </time>{" "}
                 · generation {view.connection.generation}
+              </Line>
+              <Line label="Management origin">
+                <CopyValue
+                  value={view.connection.endpoint}
+                  label="Copy management origin"
+                  wrap="anywhere"
+                />
               </Line>
               <Line label="Ownership">{view.connection.ownership}</Line>
               <Line label="Roles">{snapshot.roles.join(", ") || "none declared"}</Line>
@@ -214,7 +224,7 @@ export function DNSEngineReadings({
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.listeners.map((listener, index) => (
                 <li key={index} className="min-w-0 py-3 text-body">
-                  <p className="font-mono break-all">
+                  <p className="font-id wrap-anywhere">
                     {listener.address.includes(":") && !listener.address.startsWith("[")
                       ? `[${listener.address}]`
                       : listener.address}
@@ -262,7 +272,7 @@ export function DNSEngineReadings({
             title="Client access policy"
             count={snapshot.allowedClients.length + snapshot.deniedClients.length}
           >
-            <Reading label="Native access" value={snapshot.access} />
+            <NativeReading label="Native access" value={snapshot.access} />
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <p className="text-body font-medium">
@@ -290,7 +300,7 @@ export function DNSEngineReadings({
               snapshot.clientEvidence.state === "configured" ? snapshot.clients.length : undefined
             }
           >
-            <Reading label="Client evidence" value={snapshot.clientEvidence} />
+            <NativeReading label="Client evidence" value={snapshot.clientEvidence} />
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.clients.map((client, index) => (
                 <li key={`${index}-${client.id}`} className="min-w-0 space-y-1 py-3 text-body">
@@ -298,7 +308,7 @@ export function DNSEngineReadings({
                     {client.name || client.id} ·{" "}
                     {client.inherited ? "Inherited settings" : "Client-specific settings"}
                   </p>
-                  <p className="font-mono break-all">
+                  <p className="font-id wrap-anywhere">
                     ID {client.id} · {client.addresses.join(", ") || "No declared addresses"}
                   </p>
                   <p>
@@ -315,7 +325,7 @@ export function DNSEngineReadings({
             </ul>
           </InventorySection>
           <InventorySection title="Native views" count={snapshot.viewGroups.length}>
-            <Reading label="View evidence" value={snapshot.views} />
+            <NativeReading label="View evidence" value={snapshot.views} />
             <Groups groups={snapshot.viewGroups} />
           </InventorySection>
           <InventorySection
@@ -329,7 +339,7 @@ export function DNSEngineReadings({
                   className="grid min-w-0 gap-1 py-3 text-body sm:grid-cols-[12rem_minmax(0,1fr)]"
                 >
                   <dt className="font-medium break-words">{name}</dt>
-                  <dd className="font-mono break-all">
+                  <dd className="font-id wrap-anywhere">
                     {scopes.join(", ") || "No declared scopes"}
                   </dd>
                 </div>
@@ -361,7 +371,7 @@ export function DNSEngineReadings({
                   ? "Enabled"
                   : "Disabled"}
             </p>
-            <Reading label="App client evidence" value={snapshot.appClientEvidence} />
+            <NativeReading label="App client evidence" value={snapshot.appClientEvidence} />
             <Groups groups={snapshot.filterGroups} />
           </InventorySection>
         </>
@@ -369,11 +379,11 @@ export function DNSEngineReadings({
       {tab === "records" && (
         <>
           <InventorySection title="Authoritative zones" count={snapshot.zones.length}>
-            <Reading label="Zone evidence" value={snapshot.zoneEvidence} />
+            <NativeReading label="Zone evidence" value={snapshot.zoneEvidence} />
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.zones.map((zone, index) => (
                 <li key={`${index}-${zone.name}`} className="min-w-0 py-3 text-body">
-                  <p className="font-mono break-all">
+                  <p className="font-id wrap-anywhere">
                     {zone.name} · {zone.type} · {zone.disabled ? "Disabled" : "Enabled"}
                   </p>
                   <p className="text-muted-foreground">
@@ -385,12 +395,12 @@ export function DNSEngineReadings({
             </ul>
           </InventorySection>
           <InventorySection title="Local overrides" count={snapshot.localOverrides.length}>
-            <Reading label="Override evidence" value={snapshot.overrideEvidence} />
+            <NativeReading label="Override evidence" value={snapshot.overrideEvidence} />
             <ul className="min-w-0 divide-y divide-hairline">
               {snapshot.localOverrides.map((override, index) => (
                 <li
                   key={`${index}-${override.name}`}
-                  className="min-w-0 py-3 font-mono text-body break-all"
+                  className="min-w-0 py-3 font-id text-body wrap-anywhere"
                 >
                   {override.name} · {override.type} → {override.value}
                   {override.enabled === undefined
@@ -407,14 +417,14 @@ export function DNSEngineReadings({
       {tab === "queries" && (
         <>
           <InventorySection title="Native query history" count={snapshot.queries.length}>
-            <Reading label="Query evidence" value={snapshot.queryEvidence} />
+            <NativeReading label="Query evidence" value={snapshot.queryEvidence} />
             <ol className="min-w-0 divide-y divide-hairline">
               {snapshot.queries.map((query, index) => (
                 <li key={`${index}-${query.at}`} className="min-w-0 space-y-1 py-3 text-body">
-                  <p className="font-mono break-all">
+                  <p className="font-id wrap-anywhere">
                     {query.name} · {query.type} · {query.status}
                   </p>
-                  <p className="break-all text-muted-foreground">
+                  <p className="wrap-anywhere text-muted-foreground">
                     {query.at} · client {query.client} · protocol {query.protocol || "Unspecified"}
                   </p>
                 </li>
@@ -601,6 +611,7 @@ function ChangeForm({
             key={choice.action}
             selected={action === choice.action}
             title={choice.label}
+            className="min-h-11"
             verb={`Review ${choice.label.toLowerCase()}`}
             disabled={busy}
             onClick={() => {
@@ -647,7 +658,7 @@ function ChangeForm({
             >
               <Textarea
                 id={`${id}-upstreams`}
-                className="font-mono"
+                className="font-id"
                 value={upstreams}
                 onChange={(event) => setUpstreams(event.target.value)}
                 disabled={Boolean(problem) || busy}
@@ -667,7 +678,7 @@ function ChangeForm({
               >
                 <Textarea
                   id={`${id}-allowed`}
-                  className="font-mono"
+                  className="font-id"
                   value={allowedClients}
                   onChange={(event) => setAllowedClients(event.target.value)}
                   disabled={Boolean(problem) || busy}
@@ -683,7 +694,7 @@ function ChangeForm({
               >
                 <Textarea
                   id={`${id}-denied`}
-                  className="font-mono"
+                  className="font-id"
                   value={deniedClients}
                   onChange={(event) => setDeniedClients(event.target.value)}
                   disabled={Boolean(problem) || busy}
@@ -702,7 +713,7 @@ function ChangeForm({
             >
               <Input
                 id={`${id}-zone`}
-                className="font-mono"
+                className="font-id"
                 value={zone}
                 onChange={(event) => setZone(event.target.value)}
                 disabled={Boolean(problem) || busy}

@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation"
 import { pressInventoryRow } from "@/components/docker/shared"
 import { LockClosed, NetworkDevice, Slash, Warning } from "@/components/icons"
 import { membersKnown } from "@/lib/docker-networks"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useTableRoom } from "@/components/docker/use-table-room"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { rate } from "@/lib/format"
 import type { Container, DockerNetwork, NetworkDetail, RemoteTask } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -25,7 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
 
-import { CONFIGURATION_HEADER } from "./detail-views"
+import { TOOL_HEADER } from "./detail-views"
 import { NetworkAddress } from "./network-address"
 import type { ContainerTraffic } from "@/components/docker/network-members"
 import {
@@ -36,13 +37,14 @@ import {
   resolvesNames,
   type MemberReading,
 } from "@/components/docker/networks"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Who is on a network, as a list that is the pane: a strip with a filter and
  * the count where it says something (Attach is the head's, one press away on
  * every view, so the strip does not say it again), over a table whose
  * heading holds to the top as it scrolls (D7, drawn as the Containers list
- * is). With 696px of pane width a row is one line across, read down its columns in the
+ * is). Off a phone, with 43.5rem of pane width a row is one line across, read down its columns in the
  * order a reader asks about a member: which container, at what address, by
  * which names, what else it joins this network to, how it is, and where the
  * pane has the room, what it moves.
@@ -90,7 +92,9 @@ export function NetworkMembersTab({
   const shown = useMemo(() => filterMembers(members, query, named), [members, query, named])
   const count = known && members.length > 0 ? memberCount(members, shown.length) : ""
   const filter = useRef<HTMLInputElement>(null)
-  const [scroller, width] = useColumnWidth()
+  const [scroller, width] = useTableRoom()
+  // Swapping out the row during a turn would also unmount its open name list.
+  const phone = usePhoneScreen()
   const remote = detail?.remote ?? []
   const row: RowProps = {
     named,
@@ -108,7 +112,7 @@ export function NetworkMembersTab({
     >
       {/* Over nothing the strip would be an empty band: nothing to filter or count. */}
       {(members.length > 0 || remote.length > 0) && (
-        <PaneHeader className={CONFIGURATION_HEADER}>
+        <PaneHeader className={TOOL_HEADER}>
           {members.length > 0 && (
             <SearchInput
               ref={filter}
@@ -150,16 +154,13 @@ export function NetworkMembersTab({
       <div
         ref={scroller}
         data-slot="member-scroller"
-        className="@container min-h-0 flex-1 overflow-y-auto px-(--focus-inset)"
+        className="@container min-h-0 flex-1 overflow-y-auto px-(--tool-inset)"
       >
         {members.length === 0 ? (
           known && (
             <EmptyState
               icon={NetworkDevice}
               title="Nothing attached"
-              // The pane is the frame: a dashed box flush with the sheet's
-              // edges would be a frame in a frame.
-              className="border-0 py-12"
               action={
                 // Outline: the head's Attach is the page's one brand-faced command.
                 canAttach && (
@@ -182,7 +183,7 @@ export function NetworkMembersTab({
           >
             Nothing matches this filter
           </EmptyNote>
-        ) : width >= 696 ? (
+        ) : !phone && width >= 43.5 ? (
           <WideTable members={shown} {...row} />
         ) : (
           <NarrowList members={shown} {...row} />
@@ -298,7 +299,7 @@ function WideRow({
       <div role="cell" className="min-w-0">
         <AlsoOn member={member} />
       </div>
-      <div role="cell" className="min-w-0">
+      <div role="cell" className="flex min-w-0">
         <Status state={member.state} label={member.state} className="font-normal" truncate />
       </div>
       <div role="cell" className="hidden min-w-0 @5xl:block">
@@ -449,7 +450,7 @@ function Names({ member, namesState }: { member: MemberReading; namesState: Name
       </Tag>
       {extra.length > 1 && (
         <More label={`Every name ${member.name} answers to`} count={extra.length - 1}>
-          <ul className="flex flex-col gap-0.5 px-2 py-1.5 font-mono text-hint">
+          <ul className="flex flex-col gap-0.5 px-2 py-1.5 font-id text-hint">
             {names.map((name) => (
               <li key={name} className="wrap-anywhere">
                 {name}
@@ -467,7 +468,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
   const [first, ...rest] = member.others
   if (!first) return null
   const link =
-    "min-w-0 truncate rounded-sm font-mono text-hint focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:leading-11"
+    "min-w-0 truncate rounded-sm font-id text-hint focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:leading-11"
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <Link href={networkHref(first)} className={cn(link, "text-foreground")} title={first}>
@@ -480,9 +481,9 @@ function AlsoOn({ member }: { member: MemberReading }) {
               <li key={name}>
                 <Link
                   href={networkHref(name)}
-                  className="flex items-center rounded-md px-2 py-1.5 font-mono text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
+                  className="flex items-center rounded-lg px-2 py-1.5 font-id text-hint wrap-anywhere focus-ring hover:bg-row-hover pointer-coarse:min-h-11"
                 >
-                  {name}
+                  <MonoValue value={name} />
                 </Link>
               </li>
             ))}
@@ -504,14 +505,14 @@ function More({
   children: React.ReactNode
 }) {
   return (
-    <Popover>
+    <Popover phoneTitle={label}>
       <PopoverTrigger asChild>
         <Button
           type="button"
           variant="ghost"
           size="xs"
           aria-label={`+${count} more: ${label}`}
-          className="numeric min-w-6 rounded-sm px-1 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
+          className="numeric min-w-6 px-1.5 text-hint font-normal text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11"
         >
           +{count}
         </Button>
@@ -585,7 +586,7 @@ function NoticeLine({ words, reason }: { words: string; reason: string }) {
   return (
     <p
       data-slot="member-notice"
-      className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-(--focus-inset) text-hint text-warning"
+      className="flex h-9 shrink-0 items-center gap-2 px-(--tool-inset) text-hint text-warning"
     >
       <Warning aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{words}</span>
@@ -607,7 +608,7 @@ function RemoteCount({ tasks }: { tasks: RemoteTask[] }) {
 
 function RemoteList({ tasks }: { tasks: RemoteTask[] }) {
   return (
-    <ul className="flex flex-col gap-0.5 font-mono text-hint">
+    <ul className="flex flex-col gap-0.5 font-id text-hint">
       {tasks.map((task) => (
         <li key={task.name} className="truncate">
           {task.name}

@@ -132,7 +132,7 @@ export type DbSubscription = {
 export type DbSlotLag = {
   exists: boolean
   active: boolean
-  /** WAL the source wrote that the target has not confirmed. Zero is caught up. */
+  /** WAL bytes outstanding. Zero is caught up, -1 means no position confirmed yet. */
   bytes: number
 }
 

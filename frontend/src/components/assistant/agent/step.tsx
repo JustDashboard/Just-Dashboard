@@ -93,7 +93,7 @@ function CommandLine({ command, className }: { command: string; className?: stri
     <pre
       data-slot="agent-command"
       className={cn(
-        "max-h-40 overflow-auto rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-hint leading-relaxed break-all whitespace-pre-wrap",
+        "max-h-40 overflow-auto rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap",
         className,
       )}
     >
@@ -184,8 +184,8 @@ export function StepRow({ step, replayed }: { step: AgentStep; replayed?: boolea
           <span
             aria-hidden
             className={cn(
-              "relative grid size-6 shrink-0 place-items-center rounded-md border transition-colors duration-300",
-              quiet ? "border-transparent" : "border-hairline bg-surface-header",
+              "relative grid size-6 shrink-0 place-items-center rounded-sm border border-transparent transition-colors duration-300",
+              !quiet && "bg-fill",
               running && !quiet && "border-signal/50",
             )}
           >
@@ -304,9 +304,7 @@ function StepDetails({ step }: { step: AgentStep }) {
         <ApiRoute route={step.call.route!} />
       ) : (
         step.call.operation && (
-          <p className="truncate font-mono text-hint text-muted-foreground">
-            {step.call.operation}
-          </p>
+          <p className="truncate font-id text-hint text-muted-foreground">{step.call.operation}</p>
         )
       )}
       {step.call.reason && !step.change && (
@@ -365,7 +363,10 @@ function DiffOutput({ diff }: { diff: string }) {
   return (
     <Well data-slot="agent-diff" className="max-h-56 p-2.5 text-hint" aria-label="What it changed">
       {diff.split("\n").map((line, at) => (
-        <div key={at} className={cn("break-all whitespace-pre-wrap", DIFF_TONE[diffTone(line)])}>
+        <div
+          key={at}
+          className={cn("wrap-anywhere whitespace-pre-wrap", DIFF_TONE[diffTone(line)])}
+        >
           {line || " "}
         </div>
       ))}
@@ -400,14 +401,14 @@ function ChangeCard({
       className="mx-1 mt-1 mb-1.5 animate-rise sm:mr-0 sm:ml-10.5"
     >
       {change.diff && change.diff.length > 0 && (
-        <ul className="space-y-0.5 font-mono text-hint">
+        <ul className="space-y-0.5 font-id text-hint">
           {change.diff.map((line) => (
             <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className="text-muted-foreground">{line.path}</span>
               {line.from && (
-                <span className="break-all text-destructive line-through">{line.from}</span>
+                <span className="wrap-anywhere text-destructive line-through">{line.from}</span>
               )}
-              {line.to && <span className="break-all text-success">{line.to}</span>}
+              {line.to && <span className="wrap-anywhere text-success">{line.to}</span>}
             </li>
           ))}
         </ul>
@@ -443,7 +444,7 @@ export function LinkCard({ link }: { link: AgentLink }) {
   return (
     <div
       data-slot="agent-link"
-      className="flex min-w-0 animate-rise flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-hairline bg-card p-2.5"
+      className="flex min-w-0 animate-rise flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-track p-2.5"
     >
       <p className="min-w-0 flex-1 basis-48 text-body text-muted-foreground">{link.note}</p>
       <Shortcut label={link.label} href={link.href} />
@@ -460,7 +461,7 @@ function InputLines({ input }: { input: unknown }) {
       {lines.map((line) => (
         <li key={line.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span className="text-muted-foreground">{line.path}</span>
-          <span className="min-w-0 break-all">{line.value}</span>
+          <span className="min-w-0 wrap-anywhere">{line.value}</span>
         </li>
       ))}
       {more > 0 && <li className="text-muted-foreground">and {more} more</li>}
@@ -509,7 +510,7 @@ export function ApprovalCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: EASE }}
       className={cn(
-        "space-y-2.5 rounded-xl border border-hairline p-3",
+        "space-y-2.5 rounded-group bg-track p-3.5",
         active &&
           (destructive
             ? "agent-attention [--agent-attention:var(--destructive)]"
@@ -534,7 +535,7 @@ export function ApprovalCard({
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
                 <span
                   aria-hidden
-                  className="grid size-6 shrink-0 place-items-center rounded-md border border-hairline bg-card"
+                  className="grid size-6 shrink-0 place-items-center rounded-sm bg-fill"
                 >
                   {mark.product ? (
                     <ProductGlyph id={mark.product} className="size-3.5" />
@@ -565,7 +566,14 @@ export function ApprovalCard({
                       >
                         <Button
                           size="xs"
-                          variant={step.call.kind === "destructive" ? "destructive" : "default"}
+                          // With more than one to decide, Allow all is the command.
+                          variant={
+                            step.call.kind === "destructive"
+                              ? "destructive"
+                              : open.length > 1
+                                ? "outline"
+                                : "default"
+                          }
                           aria-label={`Allow: ${step.call.label}`}
                           onClick={() => onDecide(step.call.id, true)}
                         >
@@ -600,7 +608,7 @@ export function ApprovalCard({
                   <pre
                     data-slot="agent-file-text"
                     aria-label={FILE_TEXT_WORDS[key] ?? key}
-                    className="max-h-40 overflow-auto rounded-md bg-card px-2.5 py-1.5 font-mono text-hint leading-relaxed whitespace-pre"
+                    className="max-h-40 overflow-auto rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-hint leading-relaxed whitespace-pre"
                   >
                     {text}
                   </pre>
@@ -611,7 +619,7 @@ export function ApprovalCard({
         })}
       </ul>
       {active && open.length > 1 && (
-        <div className="flex flex-wrap gap-2 border-t border-hairline pt-2.5">
+        <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" onClick={() => onDecide("all", true)}>
             Allow all
           </Button>
@@ -642,7 +650,7 @@ function TerminalNote({ step }: { step: AgentStep }) {
     <div
       data-slot="agent-terminal"
       data-state={held.state}
-      className="mx-1 mt-1 mb-1.5 flex min-w-0 animate-rise flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-hairline bg-surface-header px-2.5 py-2 sm:mr-0 sm:ml-10.5"
+      className="mx-1 mt-1 mb-1.5 flex min-w-0 animate-rise flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg bg-fill px-2.5 py-2 sm:mr-0 sm:ml-10.5"
     >
       <TerminalWindow aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 basis-40 text-hint leading-snug">
@@ -651,7 +659,7 @@ function TerminalNote({ step }: { step: AgentStep }) {
         ) : (
           <>
             <span className="text-muted-foreground">Asking </span>
-            <span className="font-mono">{held.prompt}</span>
+            <span className="font-id">{held.prompt}</span>
           </>
         )}
       </span>
@@ -687,7 +695,7 @@ function PasswordField({ step }: { step: AgentStep }) {
     <div
       data-slot="agent-terminal"
       data-state="password"
-      className="mx-1 mt-1 mb-1.5 animate-rise space-y-2 rounded-lg border border-hairline px-2.5 py-2 sm:mr-0 sm:ml-10.5"
+      className="mx-1 mt-1 mb-1.5 animate-rise space-y-2 rounded-lg bg-fill px-2.5 py-2 sm:mr-0 sm:ml-10.5"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="min-w-0 flex-1 basis-40 text-hint leading-snug wrap-anywhere">
@@ -696,7 +704,7 @@ function PasswordField({ step }: { step: AgentStep }) {
             {state === "sent" ? "Sent to the terminal" : "Waiting for your password"}
           </span>
           {held.prompt && state !== "sent" && (
-            <span className="font-mono text-muted-foreground"> · {held.prompt}</span>
+            <span className="font-id text-muted-foreground"> · {held.prompt}</span>
           )}
         </span>
         <Shortcut label="Terminal" href={terminalHref(held.session)} />

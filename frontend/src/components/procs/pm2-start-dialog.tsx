@@ -13,6 +13,7 @@ import {
   ChoiceCardHint,
   ChoiceCardTitle,
   ChoiceGrid,
+  ChoiceMark,
   ProductCard,
 } from "@/components/choice-card"
 import { ShellWords } from "@/components/code"
@@ -23,10 +24,17 @@ import { Well } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
+import { validWorkers, WorkerCount } from "@/components/procs/pm2-workers"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 
 type Mode = "fork" | "cluster" | "max"
+
+const MODES: { value: Mode; label: string; hint: string }[] = [
+  { value: "fork", label: "One process", hint: "Fork mode. Any interpreter." },
+  { value: "cluster", label: "A cluster", hint: "Workers sharing one port. Node only." },
+  { value: "max", label: "One per core", hint: "As many workers as cores." },
+]
 
 /**
  * What PM2 may run the file with, each as the product it is. "Decide from the
@@ -109,9 +117,7 @@ export function PM2StartDialog({
     memory && !/^[0-9]{1,6}[KMG]?$/.test(memory) ? "A size such as 300M or 1G." : undefined
   const count = Number(instances)
   const instancesError =
-    mode === "cluster" && (!Number.isInteger(count) || count < 2 || count > 128)
-      ? "A whole number from 2 to 128."
-      : undefined
+    mode === "cluster" && !validWorkers(instances, 2) ? "A whole number from 2 to 128." : undefined
 
   const request = useMemo<PM2StartRequest>(() => {
     const req: PM2StartRequest = { account: chosenAccount, script: script.trim() }
@@ -150,11 +156,10 @@ export function PM2StartDialog({
     Boolean(chosenAccount && request.script) &&
     !scriptError &&
     !nameError &&
-    !cwdError &&
-    !memoryError &&
-    !instancesError
+    (ecosystem || (!cwdError && !memoryError && !instancesError))
 
   const submit = async () => {
+    if (busy || !valid) return
     setBusy(true)
     try {
       await post("/pm2/start", request)
@@ -174,19 +179,21 @@ export function PM2StartDialog({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={
         <span className="flex min-w-0 items-center gap-2">
           <ProductLogo id="pm2" size="sm" />
-          <span className="truncate">Start an application</span>
+          <span className="min-w-0 wrap-anywhere">Start an application</span>
         </span>
       }
       description="Register a script or an ecosystem file with PM2 and run it"
       size="lg"
       footer={
         <>
-          <FormNote className="mr-auto">Not in the startup list until it is saved.</FormNote>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <FormNote className="mr-auto max-sm:basis-full">
+            Not in the startup list until it is saved.
+          </FormNote>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button size="sm" disabled={!valid || busy} onClick={() => void submit()}>
@@ -195,7 +202,7 @@ export function PM2StartDialog({
         </>
       }
     >
-      <div className="space-y-6">
+      <div className="space-y-6" inert={busy}>
         <FormSection title="What to run">
           <Field
             label="Script or ecosystem file"
@@ -217,7 +224,7 @@ export function PM2StartDialog({
                 value={script}
                 onChange={(e) => setScript(e.target.value)}
                 placeholder="/srv/api/dist/server.js"
-                className="font-mono"
+                className="font-id"
                 spellCheck={false}
               />
             </div>
@@ -274,7 +281,7 @@ export function PM2StartDialog({
                   value={cwd}
                   onChange={(e) => setCwd(e.target.value)}
                   placeholder="/srv/api"
-                  className="font-mono"
+                  className="font-id"
                   spellCheck={false}
                 />
               </Field>
@@ -308,22 +315,24 @@ export function PM2StartDialog({
 
             <FormSection title="How many">
               <ChoiceGrid columns={3} role="group" aria-label="Mode">
-                <ChoiceCard selected={mode === "fork"} onClick={() => setMode("fork")}>
-                  <ChoiceCardTitle>One process</ChoiceCardTitle>
-                  <ChoiceCardHint>Fork mode. Any interpreter.</ChoiceCardHint>
-                </ChoiceCard>
-                <ChoiceCard selected={mode === "cluster"} onClick={() => setMode("cluster")}>
-                  <ChoiceCardTitle>A cluster</ChoiceCardTitle>
-                  <ChoiceCardHint>Workers sharing one port. Node only.</ChoiceCardHint>
-                </ChoiceCard>
-                <ChoiceCard selected={mode === "max"} onClick={() => setMode("max")}>
-                  <ChoiceCardTitle>One per core</ChoiceCardTitle>
-                  <ChoiceCardHint>
-                    {coreCount > 0
-                      ? `${plural(coreCount, "worker")} on this host.`
-                      : "As many workers as cores."}
-                  </ChoiceCardHint>
-                </ChoiceCard>
+                {MODES.map((option) => (
+                  <ChoiceCard
+                    key={option.value}
+                    selected={mode === option.value}
+                    onClick={() => setMode(option.value)}
+                    className="min-h-0"
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-2">
+                      <ChoiceCardTitle className="min-w-0 flex-1">{option.label}</ChoiceCardTitle>
+                      {mode === option.value && <ChoiceMark />}
+                    </span>
+                    <ChoiceCardHint>
+                      {option.value === "max" && coreCount > 0
+                        ? `${plural(coreCount, "worker")} on this host.`
+                        : option.hint}
+                    </ChoiceCardHint>
+                  </ChoiceCard>
+                ))}
               </ChoiceGrid>
               <FieldRow>
                 {mode === "cluster" && (
@@ -333,14 +342,12 @@ export function PM2StartDialog({
                     hint="Workers in the cluster."
                     error={instancesError}
                   >
-                    <Input
+                    <WorkerCount
                       id="pm2-instances"
-                      type="number"
-                      min={2}
-                      max={128}
+                      minimum={2}
                       value={instances}
-                      onChange={(e) => setInstances(e.target.value)}
-                      className="font-mono"
+                      disabled={busy}
+                      onChange={setInstances}
                     />
                   </Field>
                 )}
@@ -355,7 +362,7 @@ export function PM2StartDialog({
                     value={memory}
                     onChange={(e) => setMemory(e.target.value.toUpperCase())}
                     placeholder="300M"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
               </FieldRow>
@@ -402,7 +409,7 @@ export function PM2StartDialog({
               </Button>
             )}
           </div>
-          <Well className="max-h-44 text-hint leading-relaxed break-all whitespace-pre-wrap">
+          <Well className="max-h-44 text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {command ? (
               <ShellWords command={command} />
             ) : (

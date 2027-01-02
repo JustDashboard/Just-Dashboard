@@ -47,7 +47,6 @@ export function AddressesStep({
   stackId,
   canChange,
   pendingChanges,
-  first,
   onStarted,
   onSettled,
 }: {
@@ -58,8 +57,6 @@ export function AddressesStep({
   canChange: boolean
   /** The deployment has changes saved but not deployed, which the release takes with it. */
   pendingChanges: boolean
-  /** The page's one next step, so its command wears the brand. */
-  first: boolean
   onStarted: (answer: SmartStackAddressesStarted) => void
   /** Nothing was missing after all: the page reads the stack again. */
   onSettled: () => void
@@ -77,7 +74,7 @@ export function AddressesStep({
       </p>
       {canChange ? (
         <div className="pt-1">
-          <Button size="sm" variant={first ? "default" : "outline"} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
             <Globe />
             {republish ? "Deploy again" : "Give every app its address"}
           </Button>
@@ -263,7 +260,7 @@ function AddressesDialog({
               value={typed ?? suggested}
               onChange={(event) => setTyped(event.target.value)}
               placeholder="media.example.com"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -273,7 +270,7 @@ function AddressesDialog({
           {names.map((entry) => (
             <li key={entry.service} className="flex h-9 min-w-0 items-center gap-3">
               <span className="w-28 shrink-0 truncate text-body">{entry.title}</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-hint text-foreground">
+              <span className="min-w-0 flex-1 truncate font-id text-body text-foreground">
                 {entry.hostname || "beside the domain"}
               </span>
             </li>

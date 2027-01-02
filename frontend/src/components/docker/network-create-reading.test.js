@@ -71,3 +71,41 @@ test("overlap uses address families and containment in either direction", () => 
     ).ipam,
   ).toEqual([{ subnet: "fd00:2::/64" }])
 })
+
+test("an invalid value identifies its own network field, including the address family", () => {
+  const base = {
+    ...EMPTY_NETWORK,
+    name: "app",
+    subnet: "192.0.2.0/24",
+    ipv6: true,
+    ipv6Subnet: "fd00:1::/64",
+  }
+  for (const [field, value] of [
+    ["name", "app!"],
+    ["driver", "host"],
+    ["subnet", "192.0.2.1/24"],
+    ["ipRange", "192.0.2.9/25"],
+    ["gateway", "192.0.3.1"],
+    ["ipv6Subnet", "fd00:1::/140"],
+    ["ipv6Gateway", "192.0.2.1"],
+    ["ipv6Range", "fd00:2::/65"],
+    ["labels", "com.docker.compose.project=x"],
+    ["options", "parent"],
+  ]) {
+    const error = caught(() => networkCreation({ ...base, [field]: value }))
+    expect(error?.field).toBe(field)
+  }
+  const conflict = caught(() =>
+    networkCreation(base, [{ name: "taken", subnets: ["fd00:1::/64"] }]),
+  )
+  expect(conflict?.field).toBe("ipv6Subnet")
+  expect(conflict?.message).toContain("overlaps taken")
+})
+
+function caught(read) {
+  try {
+    read()
+  } catch (error) {
+    return error
+  }
+}

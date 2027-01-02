@@ -5,7 +5,7 @@ import { Cpu, Layers, Play, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
 import type { DockerEventFeed, DockerNetwork, PortRoute, StackDetail } from "@/lib/types"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useTableRoom } from "@/components/docker/use-table-room"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useSettled } from "@/hooks/use-settled"
 import { HUE, LiveBytes } from "@/components/live-figure"
@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button"
 import { coresOf } from "@/components/procs/shared"
 import { StackReach } from "@/components/docker/stack-reach"
 import { StackRecent } from "@/components/docker/stack-recent"
-import { ServicesPanel, TABLE_WIDTH } from "@/components/docker/stack-services-table"
+import { ServicesPanel, SERVICE_TABLE_REM } from "@/components/docker/stack-services-table"
 import {
   chipCounts,
   chipOf,
@@ -91,7 +91,7 @@ const LIVE_WAIT_MS = 5_000
  * It replaced the Services view (0.9.22): the `StackUsageBand` of
  * `BarReading`s, retired with them, is two reading lines; the wiring picture
  * of ports, services and networks (`StackMap`) is the Ports and Networks
- * tables, no illustrations being wanted; the framed table lost its footer.
+ * tables, no illustrations being wanted; the services table lost its footer.
  * Recent stands last, after the tables, since it is read from its own feed
  * and drawn only when there is something: at the foot its arrival moves
  * nothing under it. The Networks table, the host-network line and Recent
@@ -130,8 +130,8 @@ function Created({
   // The services are a table when their column holds its fixed columns and a
   // name beside them; narrower, each is drawn down its row. The column, not
   // the window: a phone, a tablet and a narrowed window all read as narrow.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= TABLE_WIDTH
+  const [column, columnWidth] = useTableRoom()
+  const wide = columnWidth >= SERVICE_TABLE_REM
   const counts = useMemo(() => chipCounts(readings), [readings])
   const visible = state ? readings.filter((r) => chipOf(r) === state) : readings
   const published = readings.some((r) => r.service.ports.some((p) => p.publicPort))
@@ -291,7 +291,7 @@ function StackReadings({
               <span className={near ? "text-warning" : undefined}>
                 {usage.heaviest.key} the heaviest
                 {usage.heaviest.limit
-                  ? `, ${percent(usage.heaviest.share ?? 0, 0)} of its ${bytes(usage.heaviest.limit, 0)} limit`
+                  ? `, ${percent(usage.heaviest.share ?? 0, 0)} of ${bytes(usage.heaviest.limit, 0)}`
                   : `, ${bytes(usage.heaviest.memory)}`}
               </span>
             ) : undefined

@@ -97,8 +97,8 @@ export function mongoDropRequest(
     },
     description: (
       <p>
-        Removes the user from <span className="font-mono">{user.db}</span>. Whatever signs in with
-        it stops signing in.
+        Removes the user from <span className="font-id">{user.db}</span>. Whatever signs in with it
+        stops signing in.
       </p>
     ),
     action: async () => {
@@ -141,10 +141,10 @@ export function RolePicker({
               setRole("")
             }}
             id={`${field}-db`}
-            className="w-full font-mono"
+            className="w-full font-id"
           >
             {databases.map((one) => (
-              <SelectItem key={one} value={one} className="font-mono">
+              <SelectItem key={one} value={one} className="font-id">
                 {one}
               </SelectItem>
             ))}
@@ -156,11 +156,11 @@ export function RolePicker({
             onValueChange={setRole}
             disabled={!roles.data}
             id={`${field}-role`}
-            className="w-full font-mono"
+            className="w-full font-id"
             placeholder={roles.data ? "Choose a role" : "Reading the roles…"}
           >
             {offered.map((one) => (
-              <SelectItem key={one.role} value={one.role} className="font-mono">
+              <SelectItem key={one.role} value={one.role} className="font-id">
                 {one.role}
               </SelectItem>
             ))}
@@ -230,14 +230,9 @@ export function UserPassword({
         title="Password changed"
         description={`${user.user} has a new password; it is shown once`}
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
-        cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
-        onRun={onClose}
+        oneTime="password"
         onClose={onClose}
       >
         <SecretShown
@@ -261,7 +256,12 @@ export function UserPassword({
         />
         {user.self && (
           <FormNote>
-            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
+            <a
+              href={`${href("settings")}#connection`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={INLINE_LINK}
+            >
               Open Settings
             </a>
           </FormNote>
@@ -280,6 +280,7 @@ export function UserPassword({
       }}
       dirty={false}
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Only the password changes. Whatever uses the old one stops signing in."
       command="Change password"

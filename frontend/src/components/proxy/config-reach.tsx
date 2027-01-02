@@ -12,6 +12,7 @@ import {
   type FileGroup,
   type IncludeFolder,
 } from "@/components/proxy/config-tree"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** What a folder holds, in the words its row says. */
 function folderWords(node: IncludeFolder, known: boolean): string {
@@ -52,7 +53,7 @@ export function ConfigFolderPicker({
       onValueChange={(value) => onFolder(value === "all" ? null : value.slice(4))}
       size="sm"
       aria-label="Filter by folder"
-      className="w-36 sm:w-52"
+      className="w-36 max-w-full @max-xs/files:w-full @lg/files:w-52"
       displayValue={
         <span className="truncate">{folder === null ? "All folders" : label(folder)}</span>
       }
@@ -93,7 +94,7 @@ export function ConfigFolderPicker({
               )
             }
           >
-            <span className="font-mono break-all">{label(name)}</span>
+            <MonoValue value={label(name)} />
           </SelectItem>
         )
       })}

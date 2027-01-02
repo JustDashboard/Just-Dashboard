@@ -1,10 +1,17 @@
 "use client"
 
+import { useId } from "react"
 import { Eye } from "@/components/icons"
 import { scopeAllows, scopeName, SCOPES } from "@/lib/account-link"
 import type { AccountLinkScope } from "@/lib/types"
-import { LargeMarkTile, type Mark } from "@/components/account-link/marks"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { MarkTile, type Mark } from "@/components/account-link/marks"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 
 /**
  * Each scope drawn as what it lets the site touch: Observe only reads, Operate reaches Docker,
@@ -31,20 +38,28 @@ export function ScopeCards({
   onChange: (scope: AccountLinkScope) => void
   disabled?: boolean
 }) {
+  const id = useId()
   return (
-    <ChoiceGrid columns={3} role="group" aria-label="Scope">
-      {SCOPES.map((scope, index) => (
+    <ChoiceGrid columns="fill" role="group" aria-label="Scope" className="auto-rows-auto">
+      {SCOPES.map((scope) => (
         <ChoiceCard
           key={scope}
-          verb={`Choose the ${scopeName(scope)} scope`}
-          title={scopeName(scope)}
-          description={scopeAllows(scope)}
-          logo={<LargeMarkTile mark={MARK[scope]} />}
-          index={index}
+          aria-label={`Choose the ${scopeName(scope)} scope`}
+          aria-describedby={`${id}-${scope}`}
+          className="h-full flex-row gap-3 @max-3xs/choice-grid:flex-col"
           selected={value === scope}
           disabled={disabled}
           onClick={() => onChange(scope)}
-        />
+        >
+          <MarkTile mark={MARK[scope]} size="md" />
+          <span className="flex w-full min-w-0 flex-col gap-1 wrap-anywhere">
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <ChoiceCardTitle>{scopeName(scope)}</ChoiceCardTitle>
+              {scope === value && <ChoiceMark />}
+            </span>
+            <ChoiceCardHint id={`${id}-${scope}`}>{scopeAllows(scope)}</ChoiceCardHint>
+          </span>
+        </ChoiceCard>
       ))}
     </ChoiceGrid>
   )

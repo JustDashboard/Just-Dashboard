@@ -1388,7 +1388,7 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     await page.goto(`/docker/containers/${DB}?tab=logs`)
     await expect(page.getByLabel("Log lines").getByText("deadlock", { exact: true })).toBeVisible()
     expect(await overflow(), `the container's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
-    // A phone has the views on the bar at the pane's foot, a desk in the strip.
+    // A phone has the views on the bar over the pane, a desk in the strip.
     await page
       .getByRole(width < 768 ? "button" : "tab", { name: /^Events/ })
       .first()
@@ -2045,7 +2045,9 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   page,
 }) => {
   await mockDocker(page)
-  const inventory = Array.from({ length: 80 }, (_, index) => ({
+  // Keep the target more than a viewport down with room below it. The entire
+  // inventory mounts three times, including once from a full reload.
+  const inventory = Array.from({ length: 42 }, (_, index) => ({
     ...containers[0],
     id: String(index + 1).padStart(16, "0"),
     name: `web-${String(index).padStart(2, "0")}`,
@@ -2053,11 +2055,11 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) =>
     socket.send(JSON.stringify({ type: "containers", data: inventory })),
   )
-  await page.route("**/api/v1/docker/containers/0000000000000051", (route) =>
-    json(route, { ...detail, id: "0000000000000051", name: "web-50" }),
+  await page.route("**/api/v1/docker/containers/0000000000000031", (route) =>
+    json(route, { ...detail, id: "0000000000000031", name: "web-30" }),
   )
   await page.goto("/docker/containers")
-  const row = page.getByRole("button", { name: "web-50", exact: true })
+  const row = page.getByRole("button", { name: "web-30", exact: true })
   await row.scrollIntoViewIfNeeded()
   await row.focus()
   // The list scrolls with the page, so the sheet's scroll is where the place is kept.
@@ -2065,7 +2067,7 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   const before = await shell.evaluate((element) => element.scrollTop)
   expect(before).toBeGreaterThan(1000)
   await page.keyboard.press("Enter")
-  await expect(page).toHaveURL(/0000000000000051$/)
+  await expect(page).toHaveURL(/0000000000000031$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/docker\/containers$/)
   // Back on the row's name, its place (ROW_NAME), not on the row around it.
@@ -2257,6 +2259,8 @@ test("a phone trace identifies a loopback binding even when the path starts outs
     json(route, { ...detail, exposure: [...detail.exposure, local] }),
   )
   const rule = "x".repeat(200)
+  const address = "2001:0db8:abcd:1234:abcd:1234:abcd:1234"
+  const checkedAt = new Date(Date.parse(now) - 2000).toISOString()
   let family: string | null = null
   await page.route(`**/api/v1/docker/containers/${detail.id}/published/443?**`, (route) => {
     family = new URL(route.request().url()).searchParams.get("family")
@@ -2265,7 +2269,7 @@ test("a phone trace identifies a loopback binding even when the path starts outs
         vantage: "published_port",
         source: "Outside this host",
         target: "web",
-        address: "fd00::14",
+        address,
         family: "inet6",
         protocol: "tcp",
         port: 443,
@@ -2282,7 +2286,7 @@ test("a phone trace identifies a loopback binding even when the path starts outs
           scope: "nat table, DOCKER chain",
           basis: "observed",
           state: "observed",
-          checkedAt: now,
+          checkedAt,
           summary: "Docker translates the host port.",
           facts: [{ label: "Rule", value: rule }],
           limitations: ["Applies to local traffic."],
@@ -2292,6 +2296,18 @@ test("a phone trace identifies a loopback binding even when the path starts outs
   })
   await page.goto(`/docker/containers/${detail.id}/published/tcp-443-ipv6`)
   await expect(page.getByText("[::1]:443")).toBeVisible()
+  const target = page.getByText(address, { exact: true })
+  await expect(target).toBeVisible()
+  await expect(page.locator(`time[datetime="${now}"]`)).toBeVisible()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(
+      // The address is drawn inline; its value cell is what has a width to stay inside.
+      await target
+        .locator("..")
+        .evaluate((node) => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1),
+    ).toBe(true)
+  }
   expect(family).toBe("inet6")
   await expect(page.getByText("8096/tcp", { exact: true })).toBeVisible()
   await expect(page.getByText(/Only this server can connect directly/)).toBeVisible()
@@ -2299,6 +2315,7 @@ test("a phone trace identifies a loopback binding even when the path starts outs
   await page.getByRole("button", { name: "Inspect Docker NAT" }).click()
   const layer = page.getByRole("dialog", { name: "Docker NAT" })
   await expect(layer.getByText(rule)).toBeVisible()
+  await expect(layer.locator("time")).toHaveAttribute("datetime", checkedAt)
   await expect(layer.getByText("Applies to local traffic.")).toBeVisible()
   expect(await layer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await layer.getByText(rule).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

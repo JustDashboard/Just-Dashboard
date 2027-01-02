@@ -86,6 +86,15 @@ export function parseBudget(raw: string): number | undefined {
   return value >= UNITS.m && value <= 2 ** 50 ? value : undefined
 }
 
+/** The server measures calendar periods beginning at midnight UTC. */
+export function quotaReset({ period, periodStart }: Pick<WGQuota, "period" | "periodStart">) {
+  if (!periodStart) return
+  const reset = new Date(periodStart * 1000)
+  if (period === "month") reset.setUTCMonth(reset.getUTCMonth() + 1, 1)
+  else reset.setUTCDate(reset.getUTCDate() + (period === "day" ? 1 : 7))
+  return reset.toISOString().slice(0, 10)
+}
+
 /** How much of a budget is used, 0–100; a passed budget reads 100. */
 export function quotaPercent(q: Pick<WGQuota, "usedBytes" | "limitBytes">) {
   if (q.limitBytes <= 0) return 0

@@ -2,11 +2,11 @@
 
 import { useState } from "react"
 import { CheckCircle, Clock, Copy, CrossCircle, GitHubMark, Slash } from "@/components/icons"
-import { Fact, FactLine } from "@/components/fact-line"
+import { Fact } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { PullStateMark, PullStateWord } from "@/components/git/pull-state"
-import { Markdown } from "@/components/markdown"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Segments } from "@/components/segments"
@@ -21,6 +21,7 @@ import {
   RepoDetailBody,
   RepoDetailEmpty,
   RepoDetailHead,
+  RepoDetailSummary,
   RepoListBody,
   RepoListRow,
   RepoListWorkbench,
@@ -30,17 +31,19 @@ import {
 } from "@/components/github/repo/list-workbench"
 import {
   AbilityButton,
-  LabelTag,
   useActReason,
   usePages,
   useReadAgain,
   useRepo,
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
-import { errorMessage, get, post } from "@/lib/api"
+import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
+import { repositoryMergeTarget } from "@/lib/git-pull-target"
+import { MERGE_LABEL, MergeTarget } from "@/components/git/merge-pull-dialog"
 import { useNow } from "@/hooks/use-now"
+import { useConnectedLogin } from "@/components/github/use-connected-login"
 import { ago, plural, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
@@ -51,6 +54,7 @@ import type {
   GitHubPullDetail,
   GitHubPullPage,
 } from "@/lib/github-types"
+import { cn } from "@/lib/utils"
 
 type PullFilter = "open" | "closed" | "merged" | "all"
 const FILTERS: { value: PullFilter; label: string }[] = [
@@ -135,7 +139,7 @@ export function RepoPullsWorkbench() {
               meta={
                 <>
                   {pull.author} ·{" "}
-                  <span className="font-mono">
+                  <span className="font-id">
                     {pull.head.ref} → {pull.base.ref}
                   </span>
                 </>
@@ -157,6 +161,7 @@ export function RepoPullsWorkbench() {
             number={showing}
             round={round}
             onBack={pick.back}
+            onAct={() => pick.keep(showing)}
             onChanged={() => {
               pick.keep(showing)
               pages.reload()
@@ -174,11 +179,13 @@ function PullDetail({
   number,
   round,
   onBack,
+  onAct,
   onChanged,
 }: {
   number: number
   round: number
   onBack: () => void
+  onAct: () => void
   /** The request changed state, so the list's row may have too. */
   onChanged: () => void
 }) {
@@ -194,7 +201,9 @@ function PullDetail({
   )
   // The page's Refresh reads it again with the request kept in the pane.
   useReadAgain(round, read.refresh)
-  const [merging, setMerging] = useState(false)
+  // Hold the revision and methods the operator chose to review while the
+  // mergeability poll and the page refresh keep reading the request.
+  const [merging, setMerging] = useState<GitHubPullDetail>()
   const pull = read.data
   if (pull && read.lastSuccess !== undefined && read.lastSuccess !== settle.at) {
     const unsettled = pull.state === "open" && pull.mergeable === null
@@ -232,33 +241,60 @@ function PullDetail({
       {head(
         <PullVerbs
           pull={pull}
-          onMerge={() => setMerging(true)}
+          onAct={onAct}
+          onMerge={() => {
+            onAct()
+            setMerging(pull)
+          }}
           onChanged={() => {
             read.refresh()
             onChanged()
           }}
         />,
       )}
-      <RepoDetailBody label={`Pull request #${pull.number}`}>
-        <div className="flex min-w-0 flex-col gap-6" data-slot="github-pull">
-          <PullFacts pull={pull} />
-          <div className="min-w-0">
-            {pull.body.trim() ? (
-              <Markdown source={pull.body} repoUrl={repo.htmlUrl} sameTab />
-            ) : (
-              <p className="text-body text-muted-foreground">No description.</p>
+      <RepoDetailSummary
+        kind="pull"
+        item={pull}
+        repoUrl={repo.htmlUrl}
+        facts={
+          <>
+            {/* Bot branches can run past the width of a phone without a space. */}
+            <Fact className="wrap-anywhere">
+              <span className="text-foreground">{pull.author}</span> wants{" "}
+              <span className="font-id text-foreground">{pull.head.ref}</span> into{" "}
+              <span className="font-id text-foreground">{pull.base.ref}</span>
+            </Fact>
+            <Fact className="numeric" data-slot="github-pull-size">
+              <span className="text-success">+{pull.additions}</span>{" "}
+              <span className="text-destructive">−{pull.deletions}</span>
+            </Fact>
+            <Fact className="numeric">{plural(pull.changedFiles, "file")}</Fact>
+            <Fact className="numeric">{plural(pull.commits, "commit")}</Fact>
+            {pull.state === "open" && (
+              <Fact>
+                {pull.mergeable === null ? (
+                  "still being worked out"
+                ) : pull.mergeable ? (
+                  <span className="text-success">merges cleanly</span>
+                ) : (
+                  <span className="text-destructive">has conflicts</span>
+                )}
+              </Fact>
             )}
-          </div>
-          <PullChecks pull={pull} />
-          <PullReviews pull={pull} />
-        </div>
-      </RepoDetailBody>
+          </>
+        }
+      >
+        <PullChecks pull={pull} />
+        <PullReviews pull={pull} />
+      </RepoDetailSummary>
       {merging && (
         <MergeDialog
-          pull={pull}
-          onClose={() => setMerging(false)}
+          pull={merging}
+          current={pull}
+          onRefresh={read.refresh}
+          onClose={() => setMerging(undefined)}
           onMerged={() => {
-            setMerging(false)
+            setMerging(undefined)
             read.refresh()
             onChanged()
             refresh()
@@ -275,15 +311,17 @@ function PullDetail({
  * the way to it on GitHub, in the same tab.
  */
 function PullVerbs({
+  onAct,
   pull,
   onMerge,
   onChanged,
 }: {
   pull: GitHubPullDetail
+  onAct: () => void
   onMerge: () => void
   onChanged: () => void
 }) {
-  const { path, confirm } = useRepo()
+  const { path, confirm, repo } = useRepo()
   const phone = useBelow("sm")
   const stateReason = useActReason("pulls")
   const open = pull.state === "open"
@@ -293,15 +331,22 @@ function PullVerbs({
       ? "It has conflicts with its base. Resolve them first."
       : pull.mergeMethods.length === 0
         ? "This repository allows no merge method."
-        : undefined
-  const setState = () =>
+        : !repositoryMergeTarget(pull, repo.fullName)
+          ? "Refresh and check the repository, base branch and full head commit before merging."
+          : undefined
+  const setState = () => {
+    onAct()
     confirm({
       title: open ? `Close #${pull.number}` : `Reopen #${pull.number}`,
       confirmLabel: open ? "Close" : "Reopen",
-      description: open ? (
-        <p>Closes it without merging. It can be reopened.</p>
-      ) : (
-        <p>Opens it again for review and merging.</p>
+      tone: open ? undefined : "command",
+      description: (
+        <p className="wrap-anywhere">
+          <span className="block font-medium">{pull.title}</span>
+          {open
+            ? "Closes it without merging. It can be reopened."
+            : "Opens it again for review and merging."}
+        </p>
       ),
       action: async () => {
         await post<GitHubPull>(path(`/pulls/${pull.number}/state`), {
@@ -310,6 +355,7 @@ function PullVerbs({
         onChanged()
       },
     })
+  }
   const canChangeState = pull.state !== "merged"
   const verbs: VerbSpec[] = [
     ...(phone && canChangeState
@@ -349,58 +395,11 @@ function PullVerbs({
   )
 }
 
-/** Who wants what where, its size, and whether it merges: the facts not in the head. */
-function PullFacts({ pull }: { pull: GitHubPullDetail }) {
-  const now = useNow(60_000)
-  return (
-    <FactLine className="text-hint text-muted-foreground" data-slot="github-pull-facts">
-      {/* A branch name has no spaces to break at (a bot's runs past a phone's
-          width), so it breaks anywhere rather than being cut at the line's edge. */}
-      <Fact className="wrap-anywhere">
-        <span className="text-foreground">{pull.author}</span> wants{" "}
-        <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
-        <span className="font-mono text-foreground">{pull.base.ref}</span>
-      </Fact>
-      <Fact className="numeric" data-slot="github-pull-size">
-        <span className="text-success">+{pull.additions}</span>{" "}
-        <span className="text-destructive">−{pull.deletions}</span>
-      </Fact>
-      <Fact className="numeric">{plural(pull.changedFiles, "file")}</Fact>
-      <Fact className="numeric">{plural(pull.commits, "commit")}</Fact>
-      {pull.state === "open" && (
-        <Fact>
-          {pull.mergeable === null ? (
-            "still being worked out"
-          ) : pull.mergeable ? (
-            <span className="text-success">merges cleanly</span>
-          ) : (
-            <span className="text-destructive">has conflicts</span>
-          )}
-        </Fact>
-      )}
-      <Fact className="numeric" title={timestamp(pull.updatedAt)}>
-        updated {ago(Date.parse(pull.updatedAt), now)}
-      </Fact>
-      {/* A row draws its labels only on a list widened past its default, so
-          the request read says them. */}
-      {pull.labels.length > 0 && (
-        <Fact>
-          <span className="inline-flex items-center gap-1 align-middle">
-            {pull.labels.map((label) => (
-              <LabelTag key={label.name} label={label} />
-            ))}
-          </span>
-        </Fact>
-      )}
-    </FactLine>
-  )
-}
-
 /** The checks on its head, one row each; a line where GitHub would not say. */
 function PullChecks({ pull }: { pull: GitHubPullDetail }) {
   if (pull.checksReadable && pull.checks.length === 0) return null
   return (
-    <Panel plain aria-label="Checks">
+    <Panel aria-label="Checks">
       <PanelHeader
         level={3}
         title="Checks"
@@ -414,14 +413,17 @@ function PullChecks({ pull }: { pull: GitHubPullDetail }) {
         ) : (
           <ul className="divide-y divide-hairline" data-slot="github-checks">
             {pull.checks.map((check, index) => (
-              <li key={`${check.name}-${index}`} className="flex h-10 min-w-0 items-center gap-2.5">
+              <li
+                key={`${check.name}-${index}`}
+                className="flex min-h-10 min-w-0 items-center gap-2.5 pointer-coarse:min-h-11"
+              >
                 <CheckMark check={check} />
                 <span className="min-w-0 flex-1 truncate text-body">{check.name}</span>
                 {check.detailsUrl && (
                   <a
                     href={check.detailsUrl}
                     rel="noopener noreferrer"
-                    className="shrink-0 rounded-sm text-hint text-brand focus-ring hover:underline"
+                    className={cn("hit-area shrink-0 text-hint text-muted-foreground", INLINE_LINK)}
                   >
                     Details
                   </a>
@@ -440,7 +442,7 @@ function PullReviews({ pull }: { pull: GitHubPullDetail }) {
   const now = useNow(60_000)
   if (pull.reviews.length === 0) return null
   return (
-    <Panel plain aria-label="Reviews">
+    <Panel aria-label="Reviews">
       <PanelHeader level={3} title="Reviews" count={pull.reviews.length} />
       <PanelBody flush>
         <ul className="divide-y divide-hairline" data-slot="github-reviews">
@@ -504,33 +506,51 @@ function CheckMark({ check }: { check: GitHubCheck }) {
   )
 }
 
-const METHOD_LABEL = { merge: "Merge commit", squash: "Squash", rebase: "Rebase" } as const
-
 /**
- * Merging, with the method the repository allows and the head the reader
- * saw: GitHub refuses the merge if the head moved since, which is the point
- * of sending it. A refusal (a conflict, a required check) is GitHub's own
- * sentence, said in the dialog.
+ * The server rechecks the reviewed target even after the mergeability poll
+ * settles. A changed target needs a new review, even with an unchanged SHA.
  */
 function MergeDialog({
+  current,
   pull,
+  onRefresh,
   onClose,
   onMerged,
 }: {
   pull: GitHubPullDetail
+  current: GitHubPullDetail
+  onRefresh: () => void
   onClose: () => void
   onMerged: () => void
 }) {
-  const { path } = useRepo()
+  const { path, repo, connection } = useRepo()
+  const login = useConnectedLogin(connection)
   const [method, setMethod] = useState(pull.mergeMethods[0])
   const [title, setTitle] = useState("")
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
+  const [refusedTarget, setRefusedTarget] = useState(false)
+  const target = repositoryMergeTarget(pull, repo.fullName)
+  const changed =
+    refusedTarget ||
+    !target ||
+    current.number !== pull.number ||
+    current.base.repo?.toLowerCase() !== pull.base.repo?.toLowerCase() ||
+    current.head.ref !== pull.head.ref ||
+    current.head.repo !== pull.head.repo ||
+    current.fork !== pull.fork ||
+    current.head.sha !== pull.head.sha ||
+    current.base.ref !== pull.base.ref ||
+    current.state !== "open" ||
+    current.draft ||
+    current.mergeable === false ||
+    !current.mergeMethods.includes(method)
   const merge = async () => {
+    if (!target || changed || busy) return
     setBusy(true)
     setRefused(undefined)
     try {
-      const body: GitHubMergeRequest = { method, sha: pull.head.sha }
+      const body: GitHubMergeRequest = { method, ...target }
       if (title.trim() && method !== "rebase") body.title = title.trim()
       const result = await post<GitHubMergeResult>(path(`/pulls/${pull.number}/merge`), body)
       if (!result.merged) {
@@ -540,7 +560,10 @@ function MergeDialog({
       notify.success(`Merged #${pull.number}`)
       onMerged()
     } catch (err) {
-      setRefused(errorMessage(err))
+      if (err instanceof ApiError && err.code === "pull_request_changed") {
+        setRefusedTarget(true)
+        onRefresh()
+      } else setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -556,23 +579,28 @@ function MergeDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={merge} pending={busy}>
+          <Button onClick={merge} pending={busy} disabled={changed}>
             Merge
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <p className="text-body wrap-anywhere">
-          <span className="font-mono">{pull.head.ref}</span> at{" "}
-          <span className="font-mono">{pull.head.sha.slice(0, 7)}</span> into{" "}
-          <span className="font-mono">{pull.base.ref}</span>.
-        </p>
-        {pull.mergeMethods.length > 1 && (
-          <Field label="Method">
+        <MergeTarget
+          title={pull.title}
+          head={pull.fork && pull.head.repo ? pull.head.repo + ":" + pull.head.ref : pull.head.ref}
+          base={pull.base.ref}
+          sha={pull.head.sha}
+          repository={pull.base.repo}
+          login={login}
+        />
+        {pull.mergeMethods.length === 1 ? (
+          <p className="text-hint text-muted-foreground">Merge method · {MERGE_LABEL[method]}</p>
+        ) : (
+          <Field label="Merge method">
             <Segments
               value={method}
-              options={pull.mergeMethods.map((m) => ({ value: m, label: METHOD_LABEL[m] }))}
+              options={pull.mergeMethods.map((m) => ({ value: m, label: MERGE_LABEL[m] }))}
               onChange={setMethod}
               size="field"
             />
@@ -587,6 +615,11 @@ function MergeDialog({
               onChange={(event) => setTitle(event.target.value)}
             />
           </Field>
+        )}
+        {changed && (
+          <p role="alert" className="text-body text-warning">
+            This request changed. Cancel and review #{pull.number} again before merging.
+          </p>
         )}
         {refused && (
           <p role="alert" className="text-body text-destructive">

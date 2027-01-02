@@ -29,7 +29,7 @@ import { editorHref } from "@/components/files/search"
 import { VersionHistory, type HistoryAgainst } from "@/components/files/version-history"
 import { editorKey, editorSearch, historySearch, sameEditorFile } from "@/components/files/versions"
 import { useAuth } from "@/hooks/use-auth"
-import { CONFIRMED_TRAVERSAL, holdTraversal, isOverlayBack } from "@/hooks/use-phone-overlay"
+import { guardHistory, useUnloadGuard } from "@/hooks/use-route-guard"
 import { useViewState } from "@/lib/view-state"
 import { watchWorkspaceViewport } from "@/lib/workspace-viewport"
 import { guardLinks } from "@/lib/link-guard"
@@ -143,25 +143,11 @@ export default function FileEditorPage() {
     return () => window.removeEventListener("keydown", keyboard, true)
   }, [])
 
+  useUnloadGuard(unsaved)
   useEffect(() => {
-    const navigation = (
-      window as Window & {
-        navigation?: EventTarget & {
-          traverseTo(key: string, options: { info: symbol }): { committed: Promise<unknown> }
-        }
-      }
-    ).navigation
-    const traverse = (event: Event) => {
-      const move = event as Event & {
-        navigationType: string
-        destination: { key: string; url: string }
-        info?: unknown
-      }
-      if (move.defaultPrevented || !move.cancelable || move.navigationType !== "traverse") return
-      if (move.info === CONFIRMED_TRAVERSAL || isOverlayBack(move)) return
-      if (!dirty.current || sameEditorFile(move.destination.url, window.location.href)) return
-      holdTraversal(move)
-      const key = move.destination.key
+    const leaves = (to: URL) => dirty.current && !sameEditorFile(to.href, window.location.href)
+    const links = guardLinks(leaves, requestNavigate)
+    const history = guardHistory(leaves, (resume) => {
       confirm({
         title: "Leave without saving?",
         description: <p>The current file has changes that have not been written to disk.</p>,
@@ -169,29 +155,17 @@ export default function FileEditorPage() {
         action: async () => {
           dirty.current = false
           try {
-            await navigation?.traverseTo(key, { info: CONFIRMED_TRAVERSAL }).committed
+            await resume()
           } catch (error) {
             dirty.current = true
             throw error
           }
         },
       })
-    }
-    const unload = (event: BeforeUnloadEvent) => {
-      if (!dirty.current) return
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    const unguard = guardLinks(
-      (to) => dirty.current && !sameEditorFile(to.href, window.location.href),
-      requestNavigate,
-    )
-    window.addEventListener("beforeunload", unload)
-    navigation?.addEventListener("navigate", traverse)
+    })
     return () => {
-      window.removeEventListener("beforeunload", unload)
-      navigation?.removeEventListener("navigate", traverse)
-      unguard()
+      links()
+      history?.()
     }
   }, [confirm, requestNavigate])
 
@@ -206,12 +180,10 @@ export default function FileEditorPage() {
     )
 
   return (
-    <Page fill="workspace" className="gap-2">
-      {/* One surface held to the sheet, because both the tree and the editor
-          own their scrolling; the sheet is its frame. Below `lg` it shows one
-          of the two, picked on the bar at its foot: beside each other on a
-          phone the tree was a drawer over the code, opened from a glyph in the
-          strip. */}
+    <Page fill="workspace">
+      {/* One surface to the window's edges, because both the tree and the
+          editor own their scrolling. Below `lg` it shows one of the two at a
+          time, picked on the bar under its name. */}
       <div
         ref={fitEditor}
         className={cn(
@@ -236,12 +208,12 @@ export default function FileEditorPage() {
           name={
             <Popover key={path}>
               <PopoverTrigger
-                className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-md text-left focus-ring hover:bg-accent"
+                className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg text-left focus-ring hover:bg-fill"
                 title={path}
               >
                 <span className="min-w-0">
                   <span className="block truncate">{name}</span>
-                  <span className="block truncate font-mono text-micro font-normal text-muted-foreground">
+                  <span className="block truncate font-id text-micro font-normal text-muted-foreground">
                     {parentOf(path)}
                   </span>
                 </span>
@@ -268,7 +240,7 @@ export default function FileEditorPage() {
           state={
             unsaved &&
             shown !== "editor" && (
-              <span className={cn("text-hint text-warning", !history && "lg:hidden")}>
+              <span className={cn("text-hint text-warning", !history && "lg:@4xl/editor:hidden")}>
                 Unsaved changes
               </span>
             )
@@ -295,7 +267,7 @@ export default function FileEditorPage() {
               </Button>
               <IconAction
                 label={sidebar ? "Hide file tree" : "Show file tree"}
-                className="hidden size-8 lg:inline-flex"
+                className="hidden size-8 lg:@4xl/editor:inline-flex"
                 aria-pressed={sidebar}
                 onClick={() => setSidebar(!sidebar)}
               >
@@ -324,9 +296,9 @@ export default function FileEditorPage() {
             <aside
               aria-label="File explorer"
               className={cn(
-                "flex shrink-0 flex-col border-hairline max-lg:min-h-0 max-lg:min-w-0 max-lg:flex-1 lg:w-64 lg:border-r",
-                !sidebar && "lg:hidden",
-                paneShown(shown === "tree"),
+                "flex min-h-0 min-w-0 flex-1 flex-col border-hairline lg:@4xl/editor:w-64 lg:@4xl/editor:flex-none lg:@4xl/editor:border-r",
+                !sidebar && "lg:@4xl/editor:hidden",
+                paneShown(shown === "tree", "editor"),
               )}
             >
               <FileTree
@@ -342,16 +314,7 @@ export default function FileEditorPage() {
                   if (next !== path) requestNavigate(editorHref(next, root))
                   else if (history) router.push(editorSearch(params), { scroll: false })
                 }}
-                onConfirm={(request) =>
-                  confirm({
-                    title: request.title,
-                    description: request.body,
-                    confirmLabel: request.confirmLabel,
-                    action: async () => {
-                      await request.run()
-                    },
-                  })
-                }
+                onConfirm={confirm}
                 onChanged={() => setRefresh((v) => v + 1)}
                 refreshTick={refresh}
                 openInFiles={requestNavigate}
@@ -361,7 +324,7 @@ export default function FileEditorPage() {
           <div
             className={cn(
               "flex min-h-0 min-w-0 flex-1",
-              paneShown(shown === "editor"),
+              paneShown(shown === "editor", "editor"),
               // Out of sight while the history is open, and still mounted:
               // the draft in it survives the look.
               history && "hidden",
@@ -398,7 +361,7 @@ export default function FileEditorPage() {
               path={path}
               versionId={version}
               against={against}
-              pane={shown === "compare" ? "compare" : "versions"}
+              pane={shown === "versions" || shown === "compare" ? shown : null}
               hrefFor={(id) => historySearch(params, id, against)}
               onPick={(id) => router.replace(historySearch(params, id, against), { scroll: false })}
               onAgainst={(next) =>
@@ -414,6 +377,7 @@ export default function FileEditorPage() {
           )}
         </div>
         <PaneBar
+          until="editor"
           label="File editor"
           className="group-data-[typing]/editor:hidden"
           stops={history ? HISTORY_PANES : PANES}

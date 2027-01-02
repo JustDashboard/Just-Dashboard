@@ -85,6 +85,18 @@ describe("SplitBar", () => {
 })
 
 describe("RankList", () => {
+  test("essential hints keep their own line and reserve it while loading", () => {
+    const items = [{ key: "a", label: "orders", hint: "Read by reporting-replica", value: "8 MB" }]
+    const draw = (wrapHint) => renderToStaticMarkup(createElement(RankList, { items, wrapHint }))
+    const wait = (wrapHint) =>
+      renderToStaticMarkup(createElement(RankSkeleton, { rows: 1, pressable: false, wrapHint }))
+    expect(draw(true)).toMatch(/wrap-anywhere[^>]*>Read by reporting-replica/)
+    expect(draw()).toMatch(/truncate[^>]*>Read by reporting-replica/)
+    expect(wait(true)).toContain("@max-3xs/ranks:h-16")
+    expect(wait(true).match(/data-slot="skeleton"/g)).toHaveLength(3)
+    expect(wait().match(/data-slot="skeleton"/g)).toHaveLength(2)
+  })
+
   test("loading rows reserve touch height only for a list with actions", () => {
     const drawRows = (props) =>
       renderToStaticMarkup(createElement(RankSkeleton, { rows: 3, ...props }))
@@ -168,7 +180,7 @@ describe("RankList", () => {
         ],
       }),
     )
-    expect(html).toMatch(/<span class="[^"]*font-mono[^"]*">postgres<\/span>/)
+    expect(html).toMatch(/<span class="[^"]*font-id[^"]*">postgres<\/span>/)
     expect(html).not.toContain('aria-hidden="true" class="max-w-full')
     // The tip is on the box round the press, so it is not read as the press's
     // description (the name and the hint again); the press has no title then.
@@ -206,8 +218,6 @@ describe("RankList", () => {
       /<span aria-hidden="true"[^>]*><span>GET \/api\/&lt;\*&gt;<\/span><\/span>/,
     )
     // Without `shows` a component's words cannot be known, so they stay readable.
-    expect(html).toMatch(
-      /<span class="[^"]*font-mono[^"]*"><span>deadlock detected<\/span><\/span>/,
-    )
+    expect(html).toMatch(/<span class="[^"]*font-id[^"]*"><span>deadlock detected<\/span><\/span>/)
   })
 })

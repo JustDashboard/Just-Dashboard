@@ -31,6 +31,9 @@ func TestALoopSkipsItsPassWhileDockerIsQuiet(t *testing.T) {
 	following = false
 	step(5*time.Second, "b", true, "the stream is not connected")
 	step(5*time.Second, "b", true, "and still is not")
+	following = true
+	step(5*time.Second, "b", true, "the stream settled without reporting an event")
+	step(5*time.Second, "b", false, "nothing happened since the first reliable pass")
 }
 
 func TestALoopWithNoEventStreamAlwaysPasses(t *testing.T) {

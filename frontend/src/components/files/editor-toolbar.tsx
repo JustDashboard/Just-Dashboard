@@ -1,6 +1,9 @@
 "use client"
 
 import { useRef } from "react"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { useBelow } from "@/lib/breakpoints"
+import { cn } from "@/lib/utils"
 import {
   ArrowLeftRight,
   CodeWrap,
@@ -17,17 +20,17 @@ import {
 import type { EditorCommands } from "@/components/code-editor"
 import { IconAction } from "@/components/icon-action"
 import { VerbMenu } from "@/components/verbs"
-import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
+import { StripGroup } from "@/components/files/strip"
+import { JOINED_PART } from "@/components/joined-bar"
 import { Button } from "@/components/ui/button"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import {
+  DropdownMenuBranch,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectItem } from "@/components/ui/select"
 
@@ -106,9 +109,14 @@ export function EditorToolbar({
   // focus to its button lands afterwards and shuts what was just opened.
   const afterClose = useRef<(() => void) | null>(null)
   const replace = () => commands?.run("editor.action.startFindReplaceAction")
+  // More commands opens in a portal. Measure the strip once so that it
+  // and the menu agree where Replace, formatting and review are available.
+  const [row, width] = useColumnWidth("rem")
+  const compact = useBelow("lg") || (!onOpenFull && width > 0 && width < 45)
 
   const toolbar = (
     <div
+      ref={row}
       data-slot="editor-toolbar"
       className="flex min-w-0 flex-1 items-center gap-2 lg:flex-wrap max-sm:pointer-coarse:gap-1"
     >
@@ -128,24 +136,25 @@ export function EditorToolbar({
         ))}
       </Select>
 
-      <StripGroup aria-label="Find in this file">
+      <StripGroup label="Find in this file">
         <Button
           size="sm"
           variant="ghost"
           aria-label="Find"
           disabled={!commands}
-          className="h-full rounded-none px-2.5 focus-ring-inset max-lg:w-(--control-compact) max-lg:has-[>svg]:px-0"
+          // Its word on a phone, and only its glyph where even that has no room.
+          className="h-full rounded-none px-2.5 focus-ring-inset @max-xs/editor:w-(--control-compact) @max-xs/editor:has-[>svg]:px-0 max-lg:@min-xs/editor:has-[>svg]:px-3"
           onClick={() => commands?.run("actions.find")}
         >
           <MagnifyingGlass className="size-3.5 max-lg:hidden @max-xs/editor:inline!" />
           <span className="@max-xs/editor:hidden">Find</span>
         </Button>
-        {canEdit && (
+        {canEdit && !compact && (
           <Button
             size="sm"
             variant="ghost"
             disabled={!commands}
-            className="h-full rounded-none px-2.5 focus-ring-inset max-lg:hidden"
+            className="h-full rounded-none px-2.5 focus-ring-inset"
             onClick={replace}
           >
             Replace
@@ -155,10 +164,10 @@ export function EditorToolbar({
 
       {/* A reader has nothing to take back, so is not shown two dead arrows. */}
       {canEdit && (
-        <StripGroup aria-label="History">
+        <StripGroup label="History">
           <IconAction
             label="Undo"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!commands}
             onClick={() => commands?.undo()}
           >
@@ -166,7 +175,7 @@ export function EditorToolbar({
           </IconAction>
           <IconAction
             label="Redo"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!commands}
             onClick={() => commands?.redo()}
           >
@@ -175,30 +184,32 @@ export function EditorToolbar({
         </StripGroup>
       )}
 
-      <StripGroup aria-label="How the text is drawn" className="max-lg:hidden">
-        <IconAction
-          label="Wrap long lines"
-          aria-pressed={wrap}
-          className={STRIP_SEGMENT}
-          onClick={() => onWrap(!wrap)}
-        >
-          <CodeWrap />
-        </IconAction>
-        <IconAction
-          label="Minimap"
-          aria-pressed={minimap}
-          className={STRIP_SEGMENT}
-          onClick={() => onMinimap(!minimap)}
-        >
-          <Location />
-        </IconAction>
-      </StripGroup>
+      {!compact && (
+        <StripGroup label="How the text is drawn">
+          <IconAction
+            label="Wrap long lines"
+            aria-pressed={wrap}
+            className={JOINED_PART}
+            onClick={() => onWrap(!wrap)}
+          >
+            <CodeWrap />
+          </IconAction>
+          <IconAction
+            label="Minimap"
+            aria-pressed={minimap}
+            className={JOINED_PART}
+            onClick={() => onMinimap(!minimap)}
+          >
+            <Location />
+          </IconAction>
+        </StripGroup>
+      )}
 
-      {canEdit && (
-        <StripGroup aria-label="Your changes" className="max-lg:hidden">
+      {canEdit && !compact && (
+        <StripGroup label="Your changes">
           <IconAction
             label="Format this document"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!commands}
             onClick={onFormat}
           >
@@ -207,7 +218,7 @@ export function EditorToolbar({
           <IconAction
             label={reviewing ? "Back to editing" : "Review the changes before saving"}
             aria-pressed={reviewing}
-            className={STRIP_SEGMENT}
+            className={cn(JOINED_PART, reviewing && onOpenFull && "phone-screen:hidden")}
             disabled={!dirty}
             onClick={() => onReview(!reviewing)}
           >
@@ -215,7 +226,7 @@ export function EditorToolbar({
           </IconAction>
           <IconAction
             label="Discard changes and reload from disk"
-            className={STRIP_SEGMENT}
+            className={JOINED_PART}
             disabled={!dirty}
             onClick={onRevert}
           >
@@ -239,6 +250,7 @@ export function EditorToolbar({
 
       <VerbMenu
         label="More editor commands"
+        phoneTitle="Editor commands"
         variant="outline"
         contentClassName="w-56"
         onCloseAutoFocus={(event) => {
@@ -249,44 +261,45 @@ export function EditorToolbar({
           run()
         }}
       >
-        {/* What the strip draws from `lg` and has no room for below it. */}
-        <div className="lg:hidden">
-          {canEdit && (
-            <DropdownMenuItem
-              disabled={!commands}
-              onSelect={() => {
-                afterClose.current = replace
-              }}
-            >
-              Replace
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuCheckboxItem checked={wrap} onCheckedChange={onWrap}>
-            Wrap long lines
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem checked={minimap} onCheckedChange={onMinimap}>
-            Minimap
-          </DropdownMenuCheckboxItem>
-          {canEdit && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={!commands} onSelect={onFormat}>
-                Format this document
-              </DropdownMenuItem>
-              <DropdownMenuCheckboxItem
-                checked={reviewing}
-                disabled={!dirty}
-                onCheckedChange={onReview}
+        {compact && (
+          <>
+            {canEdit && (
+              <DropdownMenuItem
+                disabled={!commands}
+                onSelect={() => {
+                  afterClose.current = replace
+                }}
               >
-                Review the changes
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuItem disabled={!dirty} onSelect={onRevert}>
-                Discard changes
+                Replace
               </DropdownMenuItem>
-            </>
-          )}
-          <DropdownMenuSeparator />
-        </div>
+            )}
+            <DropdownMenuCheckboxItem checked={wrap} onCheckedChange={onWrap}>
+              Wrap long lines
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem checked={minimap} onCheckedChange={onMinimap}>
+              Minimap
+            </DropdownMenuCheckboxItem>
+            {canEdit && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={!commands} onSelect={onFormat}>
+                  Format this document
+                </DropdownMenuItem>
+                <DropdownMenuCheckboxItem
+                  checked={reviewing}
+                  disabled={!dirty}
+                  onCheckedChange={onReview}
+                >
+                  Review the changes
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuItem disabled={!dirty} onSelect={onRevert}>
+                  Discard changes
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuSeparator />
+          </>
+        )}
         {/* The size is pressed more than once, so the menu stays for it. */}
         <DropdownMenuItem
           disabled={fontSize <= FONT.min}
@@ -307,21 +320,23 @@ export function EditorToolbar({
         >
           Larger text
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            Indentation
-            <span className="numeric ml-auto text-hint text-muted-foreground">{indent} spaces</span>
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-36">
-            <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>
-              {INDENTS.map((size) => (
-                <DropdownMenuRadioItem key={size} value={size}>
-                  {size} spaces
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <DropdownMenuBranch
+          title="Indentation"
+          className="w-36"
+          trigger={
+            <MenuItemText inlineHint hint={`${indent} spaces`}>
+              Indentation
+            </MenuItemText>
+          }
+        >
+          <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>
+            {INDENTS.map((size) => (
+              <DropdownMenuRadioItem key={size} value={size}>
+                {size} spaces
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuBranch>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={!commands}

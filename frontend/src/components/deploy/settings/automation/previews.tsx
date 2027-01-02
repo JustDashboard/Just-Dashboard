@@ -17,6 +17,7 @@ import type {
   DeploymentTrigger,
 } from "@/lib/types"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
@@ -34,7 +35,14 @@ import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { VariablesPanel } from "@/components/deploy/settings/variables"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
-import { RunStatus, hostOf, humanize, isActiveRun } from "@/components/deploy/vocabulary"
+import {
+  RunStatus,
+  hostOf,
+  humanize,
+  isActiveRun,
+  MENU_ROW,
+  rowVerbs,
+} from "@/components/deploy/vocabulary"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import type { SourceHint } from "@/components/deploy/settings/automation/webhooks"
 import { PROVIDERS } from "@/components/deploy/settings/automation/marks"
@@ -158,7 +166,7 @@ export function AddressLine({
   const host = hostOf(url) ?? url
   if (!published)
     return (
-      <span title="Not reachable until the preview is deployed" className="truncate font-mono">
+      <span title="Not reachable until the preview is deployed" className="truncate font-id">
         {host}
       </span>
     )
@@ -171,7 +179,7 @@ export function AddressLine({
       target="_blank"
       rel="noreferrer"
       className={cn(
-        "rounded-sm font-mono text-foreground underline-offset-2 focus-ring hover:underline",
+        "rounded-sm font-id text-foreground underline-offset-2 focus-ring hover:underline",
         standalone && "hit-area",
       )}
     >
@@ -224,8 +232,8 @@ export function Previews({
   const [reviewing, setReviewing] = useState<DeploymentPreviewApproval>()
   // A card's facts and readings share one line where the lists' own column
   // has room for both, and the readings take a second line where it has not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 560
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 35
   const triggerOf = (id: number) => triggers.data?.find((trigger) => trigger.id === id)
   const approvalOf = (preview: DeploymentPreview) =>
     approvals.data?.find(
@@ -279,12 +287,13 @@ export function Previews({
   return (
     <SettingSection
       id="previews"
+      sectionPending={automation.previewsPending}
       title="Preview environments"
       state={
         previewTriggers.length === 0
           ? "Off — no webhook creates them"
           : patterns.length > 0 && (
-              <span className="font-mono text-foreground">{patterns.join(", ")}</span>
+              <span className="font-id text-foreground">{patterns.join(", ")}</span>
             )
       }
       actions={
@@ -298,7 +307,11 @@ export function Previews({
     >
       <div ref={column} className="min-w-0 space-y-5">
         {approvals.error && !approvals.data && (
-          <ErrorState error={approvals.error} onRetry={approvals.refresh} />
+          <ErrorState
+            what="the pull requests waiting for review"
+            error={approvals.error}
+            onRetry={approvals.refresh}
+          />
         )}
         {pending.length > 0 && (
           <section className="space-y-2">
@@ -326,7 +339,11 @@ export function Previews({
         {previews.loading && !previews.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : previews.error && !previews.data ? (
-          <ErrorState error={previews.error} onRetry={previews.refresh} />
+          <ErrorState
+            what="the preview environments"
+            error={previews.error}
+            onRetry={previews.refresh}
+          />
         ) : list.length === 0 ? (
           // The head says whether a webhook creates them; this says when one
           // appears, which is the question an empty list leaves.
@@ -386,11 +403,11 @@ export function Previews({
 
 /**
  * One revision waiting for a decision, on one line: drawn as the person who
- * opened it, named by its pull request, with who opened it, the repository
- * and branch it comes from, its commit and when it asked under the name, and
- * where it stands at the other end. A fork is said there too, before the
- * state, where the end of the line cannot cut it off: code from outside the
- * repository is the one fact to weigh before approving.
+ * opened it, named by its pull request with where it stands beside it, and
+ * with who opened it, the repository and branch it comes from, its commit and
+ * when it asked under the name. A fork is said at the other end, where the
+ * end of the line cannot cut it off: code from outside the repository is the
+ * one fact to weigh before approving.
  *
  * One line, so Reject stands on the card's middle: the branch, the fork, the
  * commit and the time were a second band under the name, which left it level
@@ -420,13 +437,14 @@ function ApprovalCard({
   onReject: () => void
 }) {
   const rejected = approval.state === "rejected"
+  const stateLook = "shrink-0 animate-rise font-normal"
   // Keyed on the decision, so a rejection rises into place over the request.
   const status = rejected ? (
-    <Status key="rejected" tone="stopped" label="Rejected" className="animate-rise" />
+    <Status key="rejected" tone="stopped" label="Rejected" className={stateLook} />
   ) : approval.state === "pending" ? (
-    <Status key="pending" tone="warning" label="Awaiting approval" className="animate-rise" />
+    <Status key="pending" tone="warning" label="Awaiting approval" className={stateLook} />
   ) : (
-    <Status key="setup" tone="warning" label="Setup incomplete" className="animate-rise" />
+    <Status key="setup" tone="warning" label="Setup incomplete" className={stateLook} />
   )
   const fork = forkOf(approval) && <Tag tone="warning">fork</Tag>
   return (
@@ -444,40 +462,34 @@ function ApprovalCard({
         />
       }
       title={
-        <span className={cn(rejected && "text-muted-foreground")}>PR {approval.providerRef}</span>
-      }
-      description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          {approval.author || "unknown author"} ·{" "}
-          <span className="font-mono">{approval.headRepository || approval.repository}</span>
-          {approval.headRef && (
-            <>
-              <SourceBranch aria-hidden className="mx-1 glyph-inline size-3" />
-              <span className="font-mono">{approval.headRef}</span>
-            </>
-          )}
-          {" · "}
-          <span className="font-mono">{approval.revision.slice(0, 7)}</span>
-          {` · ${relativeTime(approval.updatedAt)}`}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", rejected && "text-muted-foreground")}>
+            PR {approval.providerRef}
+          </span>
+          {wide && status}
         </span>
       }
-      trailing={
-        wide && (
-          <span className="flex items-center gap-4">
-            {fork}
-            {status}
-          </span>
-        )
+      description={
+        <FactLine nowrap={wide}>
+          <Fact>{approval.author || "unknown author"}</Fact>
+          <Fact mono>{approval.headRepository || approval.repository}</Fact>
+          {approval.headRef && (
+            <Fact mono>
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+                <SourceBranch aria-hidden className="size-3 shrink-0" />
+                <span className="truncate">{approval.headRef}</span>
+              </span>
+            </Fact>
+          )}
+          <Fact code>{approval.revision.slice(0, 7)}</Fact>
+          <Fact>{relativeTime(approval.updatedAt)}</Fact>
+        </FactLine>
       }
+      trailing={wide && fork}
       actions={
         approval.state === "pending" &&
         canReview && (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="text-destructive hover:text-destructive"
-            onClick={onReject}
-          >
+          <Button size="xs" variant="danger" onClick={onReject}>
             Reject
           </Button>
         )
@@ -592,7 +604,7 @@ function ReviewModal({
               </Button>
             }
           >
-            <Well className="break-all select-all">{approval.revision}</Well>
+            <Well className="wrap-anywhere select-all">{approval.revision}</Well>
           </Field>
           {url && (
             <Button size="sm" variant="outline" asChild>
@@ -631,10 +643,10 @@ export function usePreviewRuns(
 
 /**
  * One preview as a card that opens its sheet, on one line: its author's face,
- * its slug, and under them the pull request, the address it answers at while
- * it is open — a link once it does — its title, author and commit. At its
- * other end are how its last run went, whether it is isolated, and its last
- * runs as a strip.
+ * its slug with whether it is open and isolated beside it, and under them the
+ * pull request, the address it answers at while it is open — a link once it
+ * does — its title, author and commit. At its other end are how its last run
+ * went and its last runs as a strip.
  *
  * One line, so the verbs stand on the card's middle: the address, the strip,
  * its tags and when it last changed were a second band under the name, which
@@ -681,76 +693,75 @@ function PreviewCard({
   const revision = preview.revision ?? approval?.revision
   // Each rises into its new state: a run starting, the run it ended as, the
   // preview opening, closing or being stopped for isolation.
-  const readings = (
-    <>
-      {active ? (
-        // Said as the webhook card says its own: the run, not its stage. The
-        // stage made the far end long enough to take the line the name and
-        // facts need, and the run page draws it as the release path.
-        <span key={`active-${active.id}`} className="flex animate-rise">
-          <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
-            {`deploying #${active.runNumber}`}
-          </TextShimmer>
-        </span>
-      ) : (
-        recent[0] && (
-          <span key={`${recent[0].id}-${recent[0].state}`} className="flex animate-rise">
-            <RunStatus state={recent[0].state} />
-          </span>
-        )
-      )}
-      <Status
-        key={isolation.label}
-        tone={isolation.tone}
-        label={isolation.label}
-        className="animate-rise"
-      />
-    </>
+  const reading = active ? (
+    // Said as the webhook card says its own: the run, not its stage. The
+    // stage made the far end long enough to take the line the name and
+    // facts need, and the run page draws it as the release path.
+    <span key={`active-${active.id}`} className="flex animate-rise">
+      <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
+        {`Deploying #${active.runNumber}`}
+      </TextShimmer>
+    </span>
+  ) : (
+    recent[0] && (
+      <span key={`${recent[0].id}-${recent[0].state}`} className="flex animate-rise">
+        <RunStatus state={recent[0].state} />
+      </span>
+    )
   )
   const strip = recent.length > 0 && <DeploymentRuns runs={recent} />
   return (
     <ChoiceRow
       verb={`Open ${preview.environmentSlug}`}
+      className={MENU_ROW}
       index={index}
       href={previewHref(projectId, preview.id)}
       busy={deploying || Boolean(active)}
       // A closed preview is said by its state and the name's muted ink (FND-07).
       leading={<AuthorFace login={author} trigger={trigger} />}
       title={
-        <span className={cn("font-mono", !open && "text-muted-foreground")}>
-          {preview.environmentSlug}
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate font-id", !open && "text-muted-foreground")}>
+            {preview.environmentSlug}
+          </span>
+          <Status
+            key={isolation.label}
+            tone={isolation.tone}
+            label={isolation.label}
+            className="shrink-0 animate-rise font-normal"
+          />
         </span>
       }
       description={
-        <span className={cn(!wide && "whitespace-normal")}>
-          PR #{preview.providerRef}
+        <FactLine>
+          <Fact>PR #{preview.providerRef}</Fact>
           {address && (
-            <>
-              {" · "}
+            <Fact>
               <AddressLine url={address} published={preview.address?.published ?? true} />
-            </>
+            </Fact>
           )}
-          {preview.title && ` · ${preview.title}`}
-          {author && ` · ${author}`}
-          {revision && (
-            <>
-              {" · "}
-              <span className="font-mono">{revision.slice(0, 7)}</span>
-            </>
+          {preview.title && (
+            <Fact className="wrap-anywhere whitespace-normal">{preview.title}</Fact>
           )}
-        </span>
+          {author && <Fact>{author}</Fact>}
+          {revision && <Fact code>{revision.slice(0, 7)}</Fact>}
+        </FactLine>
       }
       trailing={
         wide && (
           <span className="flex items-center gap-4">
-            {readings}
+            {reading}
             <span className="flex w-27.5 justify-end">{strip}</span>
           </span>
         )
       }
       actions={
         verbs.length > 0 && (
-          <VerbActions dim verbs={verbs} menuLabel={`Actions for ${preview.environmentSlug}`} />
+          <VerbActions
+            dim
+            verbs={rowVerbs(verbs, wide)}
+            menuLabel={`Actions for ${preview.environmentSlug}`}
+          />
         )
       }
     >
@@ -758,7 +769,9 @@ function PreviewCard({
         <div className="space-y-2 sm:pl-11">
           {!wide && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{readings}</span>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {reading || "Not deployed yet"}
+              </span>
               {strip}
             </div>
           )}

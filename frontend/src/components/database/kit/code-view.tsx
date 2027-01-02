@@ -43,7 +43,7 @@ export function CodeView({
     // Framed: an editor is a working region with its own scroll (§2).
     <Pane data-slot="code-view" className={cn("h-72", className)}>
       <PaneHeader className="gap-2">
-        <span className={cn("min-w-0 flex-1 truncate text-xs", !label && "font-mono")}>
+        <span className={cn("min-w-0 flex-1 truncate text-xs", !label && "font-id")}>
           {label ?? filename}
         </span>
         {actions}

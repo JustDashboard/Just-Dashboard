@@ -316,6 +316,33 @@ func TestNginxsBuildIsNotKeptFromAnEarlierRead(t *testing.T) {
 // The page asks for a fresh report once a module is installed. One begun
 // before that, and slower, is not kept over it.
 func TestAModuleReportOvertakenByAnotherIsNotKept(t *testing.T) {
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	checkOvertakenNginxRead(t, func(ctx context.Context, fresh bool) (string, error) {
+		report, err := svc.NginxModules(ctx, fresh)
+		if err != nil {
+			return "", err
+		}
+		return report.Version, nil
+	})
+}
+
+func TestAStreamBuildOvertakenByAnotherIsNotKept(t *testing.T) {
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	checkOvertakenNginxRead(t, func(ctx context.Context, _ bool) (string, error) {
+		build, err := svc.nginxBuildInfo(ctx)
+		return build.version, err
+	})
+}
+
+func TestAPendingBuildOvertakenByAnotherIsNotKept(t *testing.T) {
+	tracker := new(pendingTracker)
+	checkOvertakenNginxRead(t, func(ctx context.Context, _ bool) (string, error) {
+		return tracker.nginxBuild(ctx).prefix, nil
+	})
+}
+
+func checkOvertakenNginxRead(t *testing.T, read func(context.Context, bool) (string, error)) {
+	t.Helper()
 	dir := t.TempDir()
 	at := func(name string) string { return filepath.Join(dir, name) }
 	put := func(name, content string) {
@@ -325,43 +352,66 @@ func TestAModuleReportOvertakenByAnotherIsNotKept(t *testing.T) {
 		}
 	}
 	put("nginx", `#!/bin/sh
-version=$(cat '`+at("version")+`')
-if [ -e '`+at("slow")+`' ]; then
-	touch '`+at("reading")+`'
-	while [ -e '`+at("slow")+`' ]; do sleep 0.01; done
-fi
-echo "nginx version: nginx/$version" >&2
+: > '`+at("reading")+`'
+while [ -e '`+at("slow")+`' ]; do sleep 0.01; done
+echo 'nginx version: nginx/1.18.0' >&2
+echo 'configure arguments: --prefix=/nginx/1.18.0' >&2
 `)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	put("version", "1.18.0")
 	put("slow", "")
-	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
-	slow := make(chan error)
-	go func() {
-		_, err := svc.NginxModules(t.Context(), false)
-		slow <- err
-	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	check := func(fresh bool, want string) error {
+		got, err := read(ctx, fresh)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(got, want) {
+			return fmt.Errorf("got %q, want nginx %s", got, want)
+		}
+		return nil
+	}
+	slow := make(chan error, 1)
+	go func() { slow <- check(false, "1.18.0") }()
 	for {
 		if _, err := os.Stat(at("reading")); err == nil {
 			break
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
 		}
-		time.Sleep(5 * time.Millisecond)
+		select {
+		case err := <-slow:
+			t.Fatalf("the old nginx finished before the replacement: %v", err)
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for the old nginx to start")
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 	// A new file, as a package puts it there: the running script reads its own.
 	if err := os.Remove(at("nginx")); err != nil {
 		t.Fatal(err)
 	}
-	put("nginx", "#!/bin/sh\necho 'nginx version: nginx/1.26.3' >&2\n")
-	if report, err := svc.NginxModules(t.Context(), true); err != nil || !strings.Contains(report.Version, "1.26.3") {
-		t.Fatalf("%+v, %v", report, err)
+	put("nginx", `#!/bin/sh
+echo 'nginx version: nginx/1.26.3' >&2
+echo 'configure arguments: --prefix=/nginx/1.26.3' >&2
+`)
+	if err := check(true, "1.26.3"); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Remove(at("slow")); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-slow; err != nil {
-		t.Fatal(err)
+	select {
+	case err := <-slow:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for the old nginx to finish")
 	}
-	if report, err := svc.NginxModules(t.Context(), false); err != nil || !strings.Contains(report.Version, "1.26.3") {
-		t.Fatalf("the older report was kept: %+v, %v", report, err)
+	// A retry cannot stand in for keeping the newer result.
+	put("nginx", "#!/bin/sh\nexit 1\n")
+	if err := check(false, "1.26.3"); err != nil {
+		t.Fatalf("after the older read finished: %v", err)
 	}
 }

@@ -16,8 +16,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { PAGE_LABEL, PageEditor } from "@/components/proxy/page-editor"
-import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
+import { PAGE_LABEL, PageEditor, type usePageDrafts } from "@/components/proxy/page-editor"
+import { SiteField, Part, SiteListField } from "@/components/proxy/site-form/fields"
 
 const ERROR_CODES: ErrorPageCode[] = [404, 502, 503, 504]
 
@@ -137,14 +137,15 @@ export function PagesSection({
   spec,
   set,
   site,
+  drafts,
 }: {
+  drafts: ReturnType<typeof usePageDrafts>
   spec: SiteSpec
   set: <K extends keyof SiteSpec>(key: K, value: SiteSpec[K]) => void
   /** The saved site's name, when there is one to hold page files. */
   site: string | null
 }) {
   const [editingPage, setEditingPage] = useState<SitePageName | null>(null)
-  const [page, setPage] = useState<SitePageName>("maintenance")
   const [finding, setFinding] = useState(false)
   const maintenance = spec.maintenance
   const codes = spec.errorPages ?? []
@@ -183,11 +184,6 @@ export function PagesSection({
     [site],
     { enabled: Boolean(site && wellKnown && spec.securityTxt) },
   )
-  const edit = (name: SitePageName) => {
-    setPage(name)
-    setEditingPage(name)
-  }
-
   return (
     <Part title="Pages & files">
       <OptionList>
@@ -201,7 +197,7 @@ export function PagesSection({
       </OptionList>
       {maintenance && (
         <>
-          <Field
+          <SiteField
             label="Retry after"
             htmlFor="site-retry-after"
             tip="Seconds clients and crawlers are told to wait. 0 sends no Retry-After."
@@ -211,9 +207,9 @@ export function PagesSection({
               value={String(maintenance.retryAfter ?? 0)}
               inputMode="numeric"
               onChange={(e) => setMaintenance({ retryAfter: Number(e.target.value) || 0 })}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
-          </Field>
+          </SiteField>
           <SiteListField
             id="site-bypass"
             label="Let these addresses past"
@@ -275,7 +271,7 @@ export function PagesSection({
         (site ? (
           <div className="flex flex-wrap gap-2">
             {pages.map((name) => (
-              <Button key={name} size="sm" variant="outline" onClick={() => edit(name)}>
+              <Button key={name} size="sm" variant="outline" onClick={() => setEditingPage(name)}>
                 Edit {PAGE_LABEL[name]}
               </Button>
             ))}
@@ -287,7 +283,7 @@ export function PagesSection({
         ))}
       {site && (
         <PageEditor
-          key={`${site}:${page}`}
+          drafts={drafts}
           open={editingPage !== null}
           onOpenChange={(open) => {
             if (open) return
@@ -295,7 +291,7 @@ export function PagesSection({
             securityWarning.refresh()
           }}
           site={site}
-          page={page}
+          page={editingPage ?? "maintenance"}
         />
       )}
     </Part>

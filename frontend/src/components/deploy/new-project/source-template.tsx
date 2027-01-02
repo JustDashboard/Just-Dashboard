@@ -39,6 +39,7 @@ import { useSourceInspection } from "./use-source-inspection"
 import { BlueprintField, useSuggestedDomain } from "./blueprint-field"
 import { templateDraftSource, templateInputErrors } from "./template-inputs"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a template is *for*, which is how somebody looking for one thinks.
@@ -356,7 +357,6 @@ export function SourceTemplate({
       {/* On a phone the form loads above the catalogue. Anchoring to a card
           while it loads would scroll the new heading and first fields away. */}
       <Panel
-        plain
         id="template-catalogue"
         aria-label="Application templates"
         tabIndex={-1}
@@ -437,7 +437,7 @@ export function SourceTemplate({
           {/* Padded by the cards' own lit edge, which would otherwise run
               under the scrollbar, and pulled back out so the cards still start
               where the search field does. */}
-          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+          <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:scroll-fade-foot">
             {catalogue.data && showYours && (yoursMatched.length > 0 || !needle) && (
               <section aria-label="Your templates">
                 {yoursMatched.length > 0 ? (
@@ -558,7 +558,7 @@ export function SourceTemplate({
                   {stackServices.length > 0 ? (
                     <Tag>Compose stack</Tag>
                   ) : (
-                    <p className="font-mono text-foreground">{definition.image.reference}</p>
+                    <p className="font-id text-foreground">{definition.image.reference}</p>
                   )}
                   <p className="numeric">
                     {stackServices.length > 0
@@ -673,7 +673,7 @@ export function SourceTemplate({
 
 function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
   return (
-    <div className="space-y-1 border-t border-hairline pt-3 text-hint text-muted-foreground">
+    <div className="space-y-1 text-hint text-muted-foreground">
       <p>{templateProvenance(definition)}</p>
       <p>Licence · {definition.provenance.license}</p>
       {definition.update.notes && <p>{definition.update.notes}</p>}
@@ -815,7 +815,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
   return (
     <div className="min-w-0 space-y-2">
       <p className="eyebrow">Services</p>
-      <ul className="min-w-0 divide-y divide-border/60" aria-label="Services this template runs">
+      <ul className="min-w-0 divide-y divide-hairline" aria-label="Services this template runs">
         {services.map((service) => {
           const owner = service === publicService
           return (
@@ -823,7 +823,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
               <ProductLogo id={imageProduct(service.image.reference)} size="sm" />
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-body text-foreground">{service.name}</span>
+                  <span className="font-id text-body text-foreground">{service.name}</span>
                   <Tag tone={owner ? "success" : "default"}>
                     {owner ? "Public" : ROLE_LABELS[service.role]}
                   </Tag>
@@ -834,9 +834,10 @@ function StackServices({ services }: { services: BlueprintService[] }) {
                 <span className="block text-hint leading-relaxed text-muted-foreground">
                   {service.purpose}
                 </span>
-                <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
-                  {service.image.reference}
-                </span>
+                <MonoValue
+                  value={service.image.reference}
+                  className="block text-hint text-muted-foreground"
+                />
               </span>
             </li>
           )
@@ -845,8 +846,8 @@ function StackServices({ services }: { services: BlueprintService[] }) {
       <ul className="min-w-0 list-disc space-y-1 pl-4 text-hint leading-relaxed text-muted-foreground">
         {publicService && (
           <li>
-            Only <span className="font-mono text-foreground">{publicService.name}</span> is
-            reachable, through the project&apos;s address.{" "}
+            Only <span className="font-id text-foreground">{publicService.name}</span> is reachable,
+            through the project&apos;s address.{" "}
             {privateServices.length > 0 &&
               (privateServices.length === 1
                 ? `${listNames(privateServices)} publishes no port and stays on a private network with no route out`
@@ -955,7 +956,7 @@ function GameVersionField({
           id="blueprint-version"
           value={value}
           placeholder="LATEST"
-          className="font-mono"
+          className="font-id"
           onChange={(event) => onChange(event.target.value)}
         />
       )}
@@ -1020,7 +1021,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
             disabled={busy}
             value={path}
             placeholder="/srv/minecraft"
-            className="min-w-0 flex-1 font-mono"
+            className="min-w-0 flex-1 font-id"
             onChange={(event) => setPath(event.target.value)}
           />
           <Button
@@ -1063,7 +1064,7 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
             ).map(([label, values]) => (
               <div key={label} className="contents">
                 <dt className="text-muted-foreground">{label}</dt>
-                <dd className="min-w-0 break-all">
+                <dd className="min-w-0 wrap-anywhere">
                   {values.length === 0 ? "None found" : values.join(", ")}
                 </dd>
               </div>
@@ -1074,8 +1075,8 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
               <p className="text-muted-foreground">How it was identified</p>
               <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
                 {preview.evidence.map((item) => (
-                  <li key={item.path + item.reason} className="break-all">
-                    <span className="font-mono">{item.path}</span> — {item.reason}
+                  <li key={item.path + item.reason} className="wrap-anywhere">
+                    <span className="font-id">{item.path}</span> — {item.reason}
                   </li>
                 ))}
               </ul>

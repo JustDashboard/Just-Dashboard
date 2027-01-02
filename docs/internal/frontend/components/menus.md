@@ -7,11 +7,41 @@ context menus they are drawn into; and the selects, from the same menu styles.
 `DANGER_AT_REST` (`components/verbs.tsx`); `ui/dropdown-menu`, `ui/context-menu`, `ui/select`,
 `ui/menu-styles.ts`, `MenuItemText`, `useCollisionPadding`.
 
-For menus and selects, leave 8px inside the device’s safe area. Popovers and tips use
+## The surface
+
+Menus, selects, right-click menus and popovers are one floating surface, `menuSurfaceClasses` in
+`ui/menu-styles.ts`. It is a leaf of `glass-menu` with 6px round its rows.
+
+| Part | How it is drawn |
+| --- | --- |
+| the leaf | 20px corners. It grows from the corner nearest its control in 220ms and leaves in half the time. |
+| a row | 32px tall, 44px under a finger, 14px corners, concentric with the leaf |
+| the row under the pointer or the keyboard | `glass-hover`, a denser neutral fill, with no fade behind it |
+| the current choice | a tick at the end of the row, never a blue fill |
+| the name of a group of rows | small muted words written as a sentence is |
+| the line between two groups | a faint line inset to the words |
+| the shortcut | small muted text at the end |
+| a destructive verb | red words, also on the highlight |
+| a second leaf | a submenu, and nothing deeper on a desk |
+
+The labels on glass are the first ink or the muted one, never the faint one.
+
+## Placing it
+
+For anchored menus and selects, leave 8px inside the device’s safe area. Popovers and tips use
 their own gap inside the same edges. `useCollisionPadding` in `lib/portal-container.ts`
 adds the four insets from the root stylesheet and updates on rotation. A portal is
 positioned against the viewport, outside the body’s padding. Keep the height and width
 within the space Radix reports, including for a submenu beside a cutout.
+
+For a list of destinations, give `DropdownMenuContent` or `VerbMenu` a `phoneTitle`.
+`VerbMenu` also uses its label as the title when `hasMenuSections` finds a change
+of `group` among the remaining actions. An unnamed first section counts. Keep short
+commands beside their row. A separator before Delete alone does not need a screen.
+The [phone screen](overlays-confirm.md#the-phone) keeps the list's keyboard behaviour
+and adds Back as the first item. Use menu items for every action that the arrow keys
+must reach. A press on a phone completes before the list opens so releasing the
+pointer cannot choose a row underneath it. A click without a pointer works too.
 
 A touch select scrolls natively. Keep the scroll arrows for fine pointers. When either
 arrow mounts, Radix can move the list back to the focused option during a swipe. Check
@@ -62,11 +92,15 @@ use [`Segments`](tabs-chips-segments.md). A command belongs in a verb menu.
   such as `"none"`. A hidden native select can report `""` when a saved value is missing, so
   `onValueChange` ignores it. `displayValue` can name that missing value, as `CredentialSelect`
   does. `leading` stays beside the value as the choice changes.
-- `Select` owns the outline button and menu. Pass `disabled`, `id`, `autoFocus`, `size`
+- `Select` owns the field and the menu. Closed, it is a field with a flat fill, no line and 12px
+  corners, like `Input`. Pass `disabled`, `id`, `autoFocus`, `size`
   (`default` or `sm`), `className`, `style` and ARIA attributes on `Select`. The button takes
   its label, descriptions and invalid state from [`Field`](forms.md). Outside a field, or in
   `Field group`, name each control. `align` (`start` by default, or `end`) and
-  `contentClassName` apply to the menu.
+  `contentClassName` apply to the menu. A section selector can take `phoneTitle` so
+  it stays open as a full screen through rotation. Leave it out for field choices.
+  On that screen Tab and Shift+Tab move between Back and the selected option. With no
+  enabled selection, they return to the first enabled option without choosing it.
 
 ## The verb
 
@@ -104,7 +138,7 @@ tab, copied, and middle-clicked.
   for spacing. On touch screens, leave 4px between 40px controls so each action has its own
   44px target, including the last action beside the menu.
 - **`VerbBar({ verbs, menuLabel })`** — a detail surface's controls: the inline verbs as named
-  `xs` outline buttons (`short` where given), the rest behind the menu.
+  `xs` grey buttons (`short` where given), the rest behind the menu.
 - **`VerbMenu`** opens from an ellipsis with an accessible `label` or a custom `trigger`. A choice
   closes the menu. Keep the default focus trap unless a verb opens an inline editor during the
   same press. The database and file trees and the assistant's Rename action use `modal={false}`
@@ -113,7 +147,8 @@ tab, copied, and middle-clicked.
   for a menu that needs room for a command. Alignment defaults to the end of the trigger.
   Set `side` when the toolbar leaves more room in one direction. Terminal actions opens to the
   left on short touch screens so Clear screen stays within reach.
-  Use `variant="outline"` for an ellipsis in an outlined strip, as in Files.
+  Use `variant="outline"` for an ellipsis beside grey buttons, as in Files. Controls that act on one
+  thing together, such as a command and the menu of its variants, stand in one joined group.
   The file editor passes children and `onCloseAutoFocus` for the indentation radio group,
   checkboxes and text size commands. They keep their keyboard behavior and return focus to
   the editor when a command takes over. Use verb lists for ordinary commands.
@@ -127,13 +162,30 @@ separator. Use the flat list with `group` for named sections.
 
 ## Danger
 
-A danger verb in a menu is the destructive item, under a hairline from the rest. A danger verb drawn
-as a control of its own is in the muted ink at rest at every width and turns destructive only under
+A danger verb in a menu is the destructive item, last and under a faint line from the rest. A danger verb drawn
+as an icon of its own is in the muted ink at rest at every width and turns destructive only under
 the pointer or the keyboard (`DANGER_AT_REST`): a phone has no hover to keep a row's reveal grey,
 and a list of dumps showed a red bin on every card. The red is for the moment of pressing and for
-the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)).
+the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)). One drawn with its word, as
+`VerbBar` draws its inline verbs, is the `danger` button: red words on grey ([`forms.md`](forms.md)).
+A verb is a danger verb when what it acts on stops or is gone afterwards: Stop, Delete, Empty. Restart
+is not one, though it asks first where it interrupts somebody, because it brings its subject back.
 
 ## The phone
+
+In a full-screen list such as **Files → More**, a choice with children opens the next
+level in the same screen. `DestinationPath` records the key and scroll position of
+each parent. `VerbItems` resolves the current choices from the live actions. Back,
+Escape and Left return focus to the row that opened that level. Right enters it.
+Choosing an action closes the list and returns to the calling control. The desktop
+menu and a context menu still open their choices beside the parent.
+
+For controls such as the editor's **Indentation**, make `DropdownMenuBranch` a direct
+child of `DropdownMenuContent` or `VerbMenu` with a `phoneTitle`. Put the choices in the
+branch, use `title` for the heading and supply `trigger` if the row also shows a reading.
+Give a changing or repeated title a stable `branchKey`, as **Split terminal** does for
+each window. Keep the branch outside fragments and groups so the menu can read its
+current choices after a selection or a resize.
 
 Let action labels wrap. Keep a short count at the end with `ChipCount menu`. For a name
 and a reading such as disk use, `MenuItemText inlineHint` puts the reading beside the name
@@ -146,7 +198,7 @@ pointer (`IconAction`'s `hit-area`). Reveal rows show their controls at rest.
 Set a preferred minimum width on the content with `[--menu-min:--spacing(56)]`. The shared
 surface limits it to the space Radix measures. A direct `min-w-*` wins over the maximum
 and can put the count and check mark off screen when someone enlarges the text. If less
-than 8rem remains beside a submenu trigger, `menu-width` lets the choices overlap their
+than 8rem remains beside an anchored submenu trigger, `menu-width` lets the choices overlap their
 parent. The keyboard still moves between levels with the arrow keys.
 
 Selects and dropdowns scroll within the space Radix finds above or below the trigger. To cap a
@@ -186,11 +238,15 @@ Otherwise the closing menu can dismiss the new one on the very press that opened
 Files spec pauses the exit after **Show hidden files**, reopens the folder menu and checks
 that **New folder here** still puts focus in the name field.
 
-`PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
+An anchored `PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
 measures the room on the chosen side of the trigger. The surface fits that width and height
 and scrolls inside when needed. Callers set the width they want and leave the limits there.
-The short form of `Explain` uses the same height limit. Only the words scroll, leaving
-the arrow visible.
+The short form of `Explain` uses the same height limit. Only the words scroll.
+
+On a phone, reading a record or searching a list takes a full task screen. Use
+[`Popover phoneTitle`](overlays-confirm.md) and let its body scroll. Keep a short
+explanation, an immediate command or a choice in a single field by the trigger.
+The body of a screen and its Back control both respect the row's propagation guard.
 
 A link item is handed the item's role and keys through
 `asChild`. A checked verb is `menuitemcheckbox` with `aria-checked`.

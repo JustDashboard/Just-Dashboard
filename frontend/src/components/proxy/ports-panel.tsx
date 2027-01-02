@@ -161,10 +161,10 @@ function PortsLoading() {
         state={<Status tone="unknown" label="Reading" />}
         facts={<TextShimmer>Reading the sockets…</TextShimmer>}
       />
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Listening sockets" />
         <ListToolbar
-          className="mb-3"
+          className="mb-3 max-sm:*:w-full"
           search={
             <SearchInput
               disabled
@@ -177,7 +177,7 @@ function PortsLoading() {
               disabled
               value={sortParam(DEFAULT_SORT)}
               size="sm"
-              className="w-48 max-w-full"
+              className="w-48 max-w-full max-sm:grow"
               aria-label="Sort"
             >
               {SORT_CHOICES.map((choice) => (
@@ -197,7 +197,7 @@ function PortsLoading() {
           }
         />
         <PanelBody flush>
-          <ChoiceListSkeleton rows={7} />
+          <ChoiceListSkeleton rows={7} lines={2} />
         </PanelBody>
       </Panel>
     </Page>
@@ -266,10 +266,12 @@ function PortsView() {
   const live = shared.data as Reading<SeenListener[]> | undefined
   const [paused, setPaused] = useState(false)
   const [held, setHeld] = useState<Reading<SeenListener[]>>()
-  // A refresh is under way until a new reading or a new failure answers it.
-  const [asked, setAsked] = useState<{ at?: number; error?: Error } | null>(null)
+  // Two replies can share a clock tick. The reading itself identifies a new
+  // answer, including a refresh just after resuming a paused list.
+  const [asked, setAsked] = useState<{ reading?: typeof live; error?: Error } | null>(null)
   const refreshing =
-    asked !== null && asked.at === live?.at && asked.error === shared.error && !paused
+    asked !== null && asked.reading === live && asked.error === shared.error && !paused
+  if (asked && !refreshing) setAsked(null)
   const data = paused ? (held ?? live) : live
   const error = paused ? undefined : shared.error
   const meta = usePoll((signal) => get<PortsMeta>("/ports/meta", undefined, signal), 0)
@@ -367,8 +369,9 @@ function PortsView() {
     setOnlyNew(false)
   }
   const refreshNow = () => {
-    setAsked({ at: live?.at, error: shared.error })
+    setAsked({ reading: live, error: shared.error })
     setPaused(false)
+    setHeld(undefined)
     shared.refresh()
     firewall.refresh()
   }
@@ -563,7 +566,7 @@ function PortsView() {
         </Notice>
       )}
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Listening sockets"
           count={visible.length === all.length ? all.length : `${visible.length} of ${all.length}`}
@@ -571,7 +574,7 @@ function PortsView() {
         {/* With nothing listening there is nothing to search or narrow. */}
         {all.length > 0 && (
           <ListToolbar
-            className="mb-3"
+            className="mb-3 max-sm:*:w-full"
             search={
               <SearchInput
                 value={query}
@@ -596,7 +599,7 @@ function PortsView() {
                 value={sortParam(sort)}
                 onValueChange={setSort}
                 size="sm"
-                className="w-48 max-w-full"
+                className="w-48 max-w-full max-sm:grow"
                 aria-label="Sort"
               >
                 {SORT_CHOICES.map((choice) => (
@@ -771,21 +774,22 @@ function SocketRow({
 }) {
   return (
     <ChoiceRow
+      wrapTitle
       workspaceItem={{
         id: `${socket.protocol}-${socket.address}-${socket.port}`,
         name: `${socket.port} ${ownerTitle(socket)}`,
       }}
       href={portHref(socket, all)}
       verb={`Open ${socket.protocol} ${formatEndpoint(socket.address, socket.port)}`}
-      leading={<ProcessMark listener={socket} className="size-8 rounded-lg [&_img]:size-5" />}
+      leading={<ProcessMark listener={socket} />}
       title={
         <span
           data-slot="port-row"
           className="flex min-w-0 items-baseline gap-2 @max-xs/choice:flex-wrap @max-xs/choice:gap-y-0"
         >
-          <span className="numeric shrink-0 font-mono font-semibold">{socket.port}</span>
-          <span className="shrink-0 text-hint font-normal text-muted-foreground uppercase">
-            {socket.protocol}
+          <span className="numeric shrink-0 font-id">{socket.port}</span>
+          <span className="shrink-0 text-hint font-normal text-muted-foreground">
+            {socket.protocol.toUpperCase()}
           </span>
           <NewMark socket={socket} now={listedAt} />
           <span className="max-w-[70%] min-w-0 shrink-0 truncate @max-xs/choice:max-w-full @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal">
@@ -799,7 +803,7 @@ function SocketRow({
         <span className="flex min-w-0 items-center gap-2 @max-xs/choice:flex-col @max-xs/choice:items-start @max-xs/choice:gap-y-0.5">
           <ReachWord socket={socket} className="max-w-full shrink-0" />
           <span
-            className="min-w-0 truncate font-mono @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal"
+            className="min-w-0 truncate font-id @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal"
             title={addressLine(socket)}
           >
             {addressLine(socket)}
@@ -852,7 +856,7 @@ function OwnerDetail({ socket }: { socket: Socket }) {
     <span
       className={cn(
         "min-w-0 truncate text-hint font-normal text-muted-foreground max-sm:hidden @max-xs/choice:hidden",
-        !label && "font-mono",
+        !label && "font-id",
       )}
       title={[label, proxy, command, nat ? undefined : who].filter(Boolean).join("\n")}
     >
@@ -942,7 +946,10 @@ function GroupHead({ group }: { group: SocketGroup }) {
       label={group.process}
       count={group.sockets.length}
       leading={
-        <ProcessMark listener={group.sockets[0]} className="size-5 rounded-sm [&_img]:size-3.5" />
+        <ProcessMark
+          listener={group.sockets[0]}
+          className="size-5 rounded-check [&_img]:size-3.5"
+        />
       }
       detail={[
         group.user || "unknown user",

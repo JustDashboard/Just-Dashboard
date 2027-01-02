@@ -419,10 +419,11 @@ func TestContainerWorkloadIsMeasuredAtItsInterfaces(t *testing.T) {
 	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	c := &clock{at: at}
 	counters := map[int32][2]uint64{50: {1000, 2000}, 60: {0, 0}}
-	ifs := &ifaceSampler{now: c.now, maxWindow: netMaxWindow, prev: map[string]ifaceBase{}, devRead: func(pid int32) (uint64, uint64, bool) {
+	ifs := &ifaceSampler{now: c.now, maxWindow: netMaxWindow, prev: map[string]ifaceBase{}}
+	devRead := func(pid int32) (uint64, uint64, bool) {
 		v, ok := counters[pid]
 		return v[0], v[1], ok
-	}}
+	}
 	started := at.Add(-time.Hour)
 	rows := []Process{
 		{PID: 50, Name: "node", Manager: "container", ManagerName: "aaaaaaaaaaaa", State: "sleeping", CreateTime: started, netNS: "4:50"},
@@ -434,7 +435,7 @@ func TestContainerWorkloadIsMeasuredAtItsInterfaces(t *testing.T) {
 	}
 	scan := func() ProcessList {
 		r := &netReading{at: c.at, window: 4 * time.Second, status: netMeasured, ns: "4:1", byPID: map[int32]byteCounts{}, unsure: map[int32]bool{}}
-		nc := &netContext{reading: r, hostNS: "4:1", ifaces: ifs.measure(rows, "4:1")}
+		nc := &netContext{reading: r, hostNS: "4:1", ifaces: ifs.measure(rows, "4:1", devRead)}
 		for i := range rows {
 			nc.apply(&rows[i])
 		}

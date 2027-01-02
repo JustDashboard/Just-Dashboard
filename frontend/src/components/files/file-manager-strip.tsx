@@ -28,7 +28,9 @@ import { FolderColourMenu } from "@/components/files/folder-colour"
 import type { TileSize } from "@/components/files/grid-view"
 import { PathBar } from "@/components/files/path-bar"
 import { PlacesMenu } from "@/components/files/places-menu"
-import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
+import { StripGroup } from "@/components/files/strip"
+import { JOINED_PART } from "@/components/joined-bar"
+import { KEYCAP } from "@/components/keycaps"
 import type { FileSearchMode } from "@/components/files/quick-open"
 import { homeFor } from "@/components/files/search"
 import { VerbMenu, type MenuVerb } from "@/components/verbs"
@@ -101,25 +103,37 @@ export type StripProps = {
  * controls dropped among them, so nothing said which buttons belonged
  * together and the boxed ones read as the only ones that were buttons.
  *
- * With one pane there is one row of it and no more: the way back, the path, find
- * and New, and one button for the rest. Wrapped, it was three rows of glyphs
- * over a phone's listing; the places and the details it had no room to offer
- * at all are panes on the bar at the foot.
+ * In one pane the strip has Back, the path, Find, New and a button for the
+ * rest. When text grows, the strip becomes a grid, by the room `/strip` gives
+ * it rather than the width of the files. The path and Search
+ * span two columns each, so Find cannot squeeze the current folder out.
+ * Those spans are inert when the same strip is one flex row.
  *
  * Held inside a place, the strip keeps what works there: the places menu, the
  * star, the colour for every folder and the GitHub account are the Files
  * page's, and the path cannot be typed past the place's top.
  */
 export function FileManagerStrip(props: StripProps) {
+  return (
+    // On a page with an inset of its own the strip stands on that, and breaks by
+    // what it leaves.
+    <div className="@container/strip shrink-0 px-[var(--tool-inset,0px)]">
+      <StripControls {...props} />
+    </div>
+  )
+}
+
+function StripControls(props: StripProps) {
   const { root, path, here, canWrite, navigation, compact } = props
   const wideOnly = compact ? "hidden" : undefined
   return (
     <PaneHeader
       className={cn(
-        "gap-x-2 gap-y-1.5 px-2 py-1.5",
+        // The strip's own 8px, less the inset it already stands on.
+        "gap-x-2 gap-y-1.5 px-[max(0px,0.5rem-var(--tool-inset,0px))] py-1.5",
         // A path must still have room for a folder and its menu after text grows.
         compact
-          ? "@max-xs/files:grid @max-xs/files:compact-toolbar @max-xs/files:grid-cols-start-main-end @max-xs/files:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1 pointer-coarse:px-1.5"
+          ? "@max-xs/strip:grid @max-xs/strip:compact-toolbar @max-xs/strip:grid-cols-start-main-end @max-xs/strip:[--control-compact:max(44px,1.5rem)] pointer-coarse:gap-x-1 pointer-coarse:px-[max(0px,0.375rem-var(--tool-inset,0px))]"
           : "flex-wrap",
       )}
     >
@@ -150,10 +164,13 @@ export function FileManagerStrip(props: StripProps) {
         </div>
       )}
 
-      <StripGroup aria-label="Folder navigation">
+      <StripGroup
+        label="Folder navigation"
+        className={cn(compact && "[&>:first-child]:rounded-full")}
+      >
         <IconAction
           label="Back to previous folder"
-          className={STRIP_SEGMENT}
+          className={JOINED_PART}
           disabled={!navigation.canBack}
           onClick={navigation.back}
         >
@@ -161,7 +178,7 @@ export function FileManagerStrip(props: StripProps) {
         </IconAction>
         <IconAction
           label="Forward to next folder"
-          className={cn(STRIP_SEGMENT, wideOnly)}
+          className={cn(JOINED_PART, wideOnly)}
           disabled={!navigation.canForward}
           onClick={navigation.forward}
         >
@@ -169,13 +186,13 @@ export function FileManagerStrip(props: StripProps) {
         </IconAction>
         <IconAction
           label="Go to parent folder"
-          className={cn(STRIP_SEGMENT, wideOnly)}
+          className={cn(JOINED_PART, wideOnly)}
           disabled={!props.up}
           onClick={() => props.up && props.navigate(props.up)}
         >
           <ArrowUp />
         </IconAction>
-        <IconAction label="Refresh" className={cn(STRIP_SEGMENT, wideOnly)} onClick={props.reload}>
+        <IconAction label="Refresh" className={cn(JOINED_PART, wideOnly)} onClick={props.reload}>
           <RefreshClockwise />
         </IconAction>
       </StripGroup>
@@ -187,9 +204,7 @@ export function FileManagerStrip(props: StripProps) {
         className={cn(
           fieldSurface,
           "flex h-(--control-compact) min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg px-0.5 focus-ring-within transition-[background-color,border-color] duration-fast",
-          compact
-            ? "@max-xs/files:col-span-2"
-            : "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
+          compact ? "col-span-2" : "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
         )}
       >
         {here &&
@@ -203,7 +218,7 @@ export function FileManagerStrip(props: StripProps) {
                 type="button"
                 aria-label="Colour all folders"
                 className={cn(
-                  "hit-area inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent pointer-coarse:size-10",
+                  "hit-area inline-flex size-7 shrink-0 items-center justify-center rounded-full focus-ring-inset transition-colors hover:bg-fill pointer-coarse:size-10",
                   wideOnly,
                 )}
               >
@@ -240,8 +255,8 @@ export function FileManagerStrip(props: StripProps) {
       </div>
 
       <StripGroup
-        aria-label="Search"
-        className={cn(compact && "@max-xs/files:col-span-2 @max-xs/files:justify-self-start")}
+        label="Search"
+        className={cn(compact && "col-span-2 justify-self-start [&>:first-child]:rounded-full")}
       >
         <Tooltip>
           <TooltipTrigger asChild>
@@ -254,21 +269,16 @@ export function FileManagerStrip(props: StripProps) {
               className={cn(
                 "h-full gap-2 rounded-none font-normal text-muted-foreground focus-ring-inset hover:text-foreground",
                 compact
-                  ? "w-(--control-compact) has-[>svg]:px-0 @max-xs/files:w-auto @max-xs/files:px-1.5!"
+                  ? "w-(--control-compact) has-[>svg]:px-0 @max-xs/strip:w-auto @max-xs/strip:px-1.5!"
                   : "w-44 pointer-coarse:w-auto",
               )}
               onClick={() => props.search("names")}
             >
               <MagnifyingGlass className="size-4 shrink-0" />
-              <span className={cn("flex-1 text-left @max-xs/files:inline", wideOnly)}>
+              <span className={cn("flex-1 text-left @max-xs/strip:inline", wideOnly)}>
                 Find files
               </span>
-              <kbd
-                className={cn(
-                  "rounded-sm border border-hairline px-1 font-mono text-micro pointer-coarse:sr-only",
-                  wideOnly,
-                )}
-              >
+              <kbd className={cn(KEYCAP, "font-normal pointer-coarse:sr-only", wideOnly)}>
                 Ctrl P
               </kbd>
             </Button>
@@ -277,7 +287,7 @@ export function FileManagerStrip(props: StripProps) {
         </Tooltip>
         <IconAction
           label="Search inside files"
-          className={cn(STRIP_SEGMENT, wideOnly)}
+          className={cn(JOINED_PART, wideOnly)}
           onClick={() => props.search("content")}
         >
           <PreviewDocument />
@@ -332,7 +342,9 @@ export function FileManagerStrip(props: StripProps) {
               onSymlink={props.newSymlink}
               onLink={props.fetchLink}
             />
+            {/* Held inside another page, the blue is that page's to give. */}
             <UploadMenu
+              variant={props.root ? "outline" : "default"}
               className={wideOnly}
               onFiles={props.uploadFiles}
               onFolder={props.uploadFolder}
@@ -348,7 +360,9 @@ export function FileManagerStrip(props: StripProps) {
         >
           {props.showInspector ? <SidebarRightClose /> : <SidebarRightOpen />}
         </IconAction>
-        {compact && <VerbMenu label="More" variant="outline" groups={props.moreVerbs} />}
+        {compact && (
+          <VerbMenu label="More" phoneTitle="Files" variant="outline" groups={props.moreVerbs} />
+        )}
       </div>
     </PaneHeader>
   )

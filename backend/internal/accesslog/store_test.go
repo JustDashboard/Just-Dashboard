@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -168,7 +169,7 @@ func line(at time.Time, path string, status int) string {
 		at.Format(time.RFC3339Nano), path, status)
 }
 
-func newTestStore(reader *fakeReader, clock *fakeClock) *Store {
+func newTestStore(reader Reader, clock *fakeClock) *Store {
 	s := NewStore(func(context.Context, string) (Reader, Facts, error) {
 		return reader, Facts{Driver: "fake", Format: FormatCaddyJSON, Latency: true}, nil
 	})
@@ -313,6 +314,162 @@ func TestStoreRollWhoseOldGenerationWasDeleted(t *testing.T) {
 	}
 	if w.Coverage.Complete {
 		t.Fatal("the old generation's tail is gone, and the record must say so")
+	}
+}
+
+type rollDuringListing struct {
+	Reader
+	before bool
+	roll   func()
+}
+
+func (r rollDuringListing) Rolled(ctx context.Context) ([]FileStat, error) {
+	if r.before {
+		r.roll()
+	} else {
+		defer r.roll()
+	}
+	return r.Reader.Rolled(ctx)
+}
+
+func TestRolloverKeepsTheFileThatWasLiveWhenListingBegan(t *testing.T) {
+	for _, before := range []bool{false, true} {
+		disk, clock := newFake()
+		store := newTestStore(disk, clock)
+		disk.append(line(clock.Now(), "/first", 200))
+		_, cursor, err := store.After(t.Context(), "r", FromNow, Filter{}, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		disk.roll()
+		disk.append(line(clock.Now(), "/between", 200))
+		// A second roll puts /between either in the listing or outside
+		// it. Both cases must deliver that generation exactly once.
+		store.routes["r"].reader = rollDuringListing{disk, before, sync.OnceFunc(func() {
+			disk.roll()
+			disk.append(line(clock.Now(), "/last", 200))
+		})}
+		var got []Entry
+		for range 2 {
+			clock.Advance(time.Second)
+			batch, next, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, cursor = append(got, batch...), next
+		}
+		if !slices.Equal(paths(got), []string{"/between", "/last"}) || cursor != 3 {
+			t.Fatalf("roll before listing = %v, tail got %v, cursor %d", before, paths(got), cursor)
+		}
+	}
+}
+
+// A roll reads several files in one refresh. The ingress can disappear
+// after the rolled files have answered but before the new live one does.
+type failingLiveReader struct {
+	*fakeReader
+	failures int
+}
+
+func (r *failingLiveReader) Read(ctx context.Context, identity string, offset, limit int64, fn func(string)) (FileStat, FileStat, int64, error) {
+	if r.failures > 0 && limit > 0 && (identity == "" || identity == r.live.identity) {
+		r.failures--
+		return FileStat{}, FileStat{}, offset, errors.New("live file unavailable")
+	}
+	return r.fakeReader.Read(ctx, identity, offset, limit, fn)
+}
+
+func TestFailedRolloverPublishesEachRequestOnce(t *testing.T) {
+	for _, failures := range []int{1, 3} {
+		t.Run(fmt.Sprintf("%d failures", failures), func(t *testing.T) {
+			disk, clock := newFake()
+			reader := &failingLiveReader{fakeReader: disk}
+			store := newTestStore(reader, clock)
+			now := clock.Now()
+			reader.append(line(now.Add(-2*time.Hour), "/old", 200))
+			reader.append(line(now, "/first", 200))
+			_, cursor, err := store.After(t.Context(), "r", FromNow, Filter{}, 10)
+			if err != nil || cursor != 2 {
+				t.Fatalf("seed cursor %d, %v", cursor, err)
+			}
+			rec := store.routes["r"]
+			if rec.keepRecent(now) != 1 {
+				t.Fatal("expected a cut before the roll")
+			}
+			saved := rec.cursor
+			clock.Advance(time.Second)
+			reader.append(line(clock.Now(), "/tail", 200))
+			reader.roll()
+			reader.append(line(clock.Now(), "/between", 200))
+			reader.roll()
+			reader.append(line(clock.Now(), "/live", 200))
+			reader.failures = failures
+			for i := range failures {
+				w, err := store.Window(t.Context(), "r", Filter{})
+				if err != nil || !w.Coverage.Stale || w.Coverage.Cursor != cursor || rec.cursor != saved ||
+					!slices.Equal(paths(w.Result.Entries), []string{"/first", "/old"}) || heldBy(store) != 2 {
+					t.Fatalf("failed refresh %d published partial data: %+v, cursor %+v, %v", i, w.Coverage, rec.cursor, err)
+				}
+				clock.Advance(time.Second)
+			}
+			got, next, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+			if err != nil || !slices.Equal(paths(got), []string{"/tail", "/between", "/live"}) || next != cursor+3 {
+				t.Fatalf("after recovery got %v, cursor %d, %v", paths(got), next, err)
+			}
+			clock.Advance(time.Second)
+			w, err := store.Window(t.Context(), "r", Filter{})
+			if err != nil || w.Coverage.Stale || !w.Coverage.Complete || w.Coverage.Cursor != next || w.Coverage.Held != 5 {
+				t.Fatalf("next refresh got %+v, %v", w.Coverage, err)
+			}
+		})
+	}
+}
+
+func TestFailedSeedNeverPublishesAPartialRecord(t *testing.T) {
+	disk, clock := newFake()
+	disk.append(line(clock.Now(), "/rolled", 200))
+	disk.roll()
+	disk.append(line(clock.Now(), "/live", 200))
+	reader := &failingLiveReader{fakeReader: disk, failures: 2}
+	store := newTestStore(reader, clock)
+	for range 2 {
+		if _, err := store.Window(t.Context(), "r", Filter{}); err == nil || heldBy(store) != 0 {
+			t.Fatalf("failed seed kept %d rows, %v", heldBy(store), err)
+		}
+	}
+	got, next, err := store.After(t.Context(), "r", 0, Filter{}, 10)
+	if err != nil || !slices.Equal(paths(got), []string{"/rolled", "/live"}) || next != 2 {
+		t.Fatalf("after recovery got %v, cursor %d, %v", paths(got), next, err)
+	}
+}
+
+func TestFailedRolloverStaysWithinTheRouteCap(t *testing.T) {
+	disk, clock := newFake()
+	reader := &failingLiveReader{fakeReader: disk}
+	store := newTestStore(reader, clock)
+	one := line(clock.Now(), "/first", 200)
+	for range routeCap {
+		disk.append(one)
+	}
+	_, cursor, err := store.After(t.Context(), "r", FromNow, Filter{}, 1)
+	if err != nil || cursor != routeCap {
+		t.Fatalf("seed cursor %d, %v", cursor, err)
+	}
+	disk.roll()
+	disk.append(line(clock.Now(), "/middle", 200))
+	disk.roll()
+	disk.append(line(clock.Now(), "/last", 200))
+	reader.failures = 3
+	for range 3 {
+		clock.Advance(time.Second)
+		got, next, err := store.After(t.Context(), "r", cursor, Filter{}, 1)
+		if err != nil || len(got) != 0 || next != cursor || heldBy(store) != routeCap {
+			t.Fatalf("failed roll got %v, cursor %d, holding %d, %v", paths(got), next, heldBy(store), err)
+		}
+	}
+	got, next, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+	if err != nil || !slices.Equal(paths(got), []string{"/middle", "/last"}) || next != cursor+2 || heldBy(store) > routeCap {
+		t.Fatalf("recovered roll got %v, cursor %d, holding %d, %v", paths(got), next, heldBy(store), err)
 	}
 }
 

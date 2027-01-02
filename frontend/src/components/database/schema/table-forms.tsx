@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react"
 import { ArrowRight, Plus, Trash } from "@/components/icons"
+import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { Segments } from "@/components/segments"
 import { Field, FieldRow, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -55,10 +56,32 @@ type TableFormProps = {
 
 const tableOf = (detail: DbTableDetail) => qualified(detail.schema, detail.name)
 
+function Nullability({
+  nullable,
+  onChange,
+  hint,
+}: {
+  nullable: boolean
+  onChange: (nullable: boolean) => void
+  hint?: string
+}) {
+  return (
+    <OptionList>
+      <OptionRow
+        title="Allow NULL in this column"
+        hint={hint}
+        checked={nullable}
+        onCheckedChange={onChange}
+      />
+    </OptionList>
+  )
+}
+
 export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
   const ids = useId()
-  const [draft, setDraft] = useState({ name: "", type: "", notNull: false, default: "" })
-  const request = addColumnRequest(detail.schema, detail.name, draft)
+  const [draft, setDraft] = useState({ name: "", type: "", nullable: true, default: "" })
+  const { nullable, ...column } = draft
+  const request = addColumnRequest(detail.schema, detail.name, { ...column, notNull: !nullable })
   const taken = detail.columns.some(
     (column) => column.name.toLowerCase() === draft.name.trim().toLowerCase(),
   )
@@ -79,7 +102,7 @@ export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
       }
       command="Add column"
       done={`Added ${draft.name.trim()} to ${detail.name}`}
-      dirty={draft.name !== "" || draft.type !== "" || draft.default !== ""}
+      dirty={draft.name !== "" || draft.type !== "" || draft.default !== "" || !nullable}
     >
       <FieldRow>
         <Field
@@ -92,7 +115,7 @@ export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
             autoFocus
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             aria-invalid={taken || undefined}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
@@ -117,18 +140,15 @@ export function AddColumnDialog({ detail, onClose, onDone }: TableFormProps) {
           onChange={(event) => setDraft({ ...draft, default: event.target.value })}
         />
       </Field>
-      <OptionList>
-        <OptionRow
-          title="Refuse NULL in this column"
-          hint={
-            detail.estimatedRows !== 0
-              ? "Rows the table already holds need the default above to take."
-              : undefined
-          }
-          checked={draft.notNull}
-          onCheckedChange={(notNull) => setDraft({ ...draft, notNull })}
-        />
-      </OptionList>
+      <Nullability
+        nullable={nullable}
+        onChange={(nullable) => setDraft({ ...draft, nullable })}
+        hint={
+          detail.estimatedRows !== 0
+            ? "If you turn this off, existing rows need a default."
+            : undefined
+        }
+      />
     </ChangeDialog>
   )
 }
@@ -258,7 +278,7 @@ export function EditColumnDialog({
             id={`${ids}-using`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={edit.using}
             onChange={(event) => setEdit({ ...edit, using: event.target.value })}
           />
@@ -278,13 +298,10 @@ export function EditColumnDialog({
       {nullability?.supported === false ? (
         <FormNote>{nullability.reason}</FormNote>
       ) : (
-        <OptionList>
-          <OptionRow
-            title="Allow NULL in this column"
-            checked={edit.nullable}
-            onCheckedChange={(nullable) => setEdit({ ...edit, nullable })}
-          />
-        </OptionList>
+        <Nullability
+          nullable={edit.nullable}
+          onChange={(nullable) => setEdit({ ...edit, nullable })}
+        />
       )}
     </ChangeDialog>
   )
@@ -343,7 +360,7 @@ export function RenameDialog({
           autoFocus
           autoComplete="off"
           spellCheck={false}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={to}
           aria-invalid={taken || undefined}
           onFocus={(event) => event.target.select()}
@@ -452,7 +469,7 @@ export function AddIndexDialog({ detail, onClose, onDone }: TableFormProps) {
             id={`${ids}-name`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
           />
@@ -588,10 +605,10 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 set({ refSchema, refTable: "", refColumns: draft.refColumns.map(() => "") })
               }
               id={`${ids}-schema`}
-              className="w-full font-mono text-xs"
+              className="w-full font-id"
             >
               {schemas.map((schema) => (
-                <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
+                <SelectItem key={schema.name} value={schema.name} className="font-id">
                   {schema.name}
                 </SelectItem>
               ))}
@@ -607,11 +624,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
             value={draft.refTable}
             onValueChange={chooseTable}
             id={`${ids}-table`}
-            className="w-full font-mono text-xs"
+            className="w-full font-id"
             placeholder={catalog.data ? "Choose a table" : "Reading the tables…"}
           >
             {tables.map((table) => (
-              <SelectItem key={table.name} value={table.name} className="font-mono text-xs">
+              <SelectItem key={table.name} value={table.name} className="font-id">
                 {table.name}
               </SelectItem>
             ))}
@@ -627,11 +644,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 value={column}
                 onValueChange={(value) => pair(index, "columns", value)}
                 aria-label={`Column ${index + 1} of ${detail.name}`}
-                className="min-w-0 flex-1 font-mono text-xs"
+                className="min-w-0 flex-1 font-id"
                 placeholder="Column"
               >
                 {own.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}
@@ -642,11 +659,11 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
                 disabled={draft.refTable === ""}
                 onValueChange={(value) => pair(index, "refColumns", value)}
                 aria-label={`Column ${index + 1} of ${draft.refTable || "the referenced table"}`}
-                className="min-w-0 flex-1 font-mono text-xs"
+                className="min-w-0 flex-1 font-id"
                 placeholder={draft.refTable ? `Column of ${draft.refTable}` : "Its column"}
               >
                 {refColumns.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}
@@ -669,7 +686,7 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
           <Button
             size="xs"
             variant="ghost"
-            className="text-muted-foreground"
+            className="-ml-1.5 text-muted-foreground"
             onClick={() =>
               set({ columns: [...draft.columns, ""], refColumns: [...draft.refColumns, ""] })
             }
@@ -680,7 +697,15 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
         </div>
       </Field>
 
-      <FieldRow columns={notes.onDelete.length > 1 && notes.onUpdate.length > 1 ? 3 : 2}>
+      <FieldRow
+        // The two actions' names need half the form each, or one takes a second
+        // line and its field stands lower than the other's.
+        className={cn(
+          notes.onDelete.length > 1 &&
+            notes.onUpdate.length > 1 &&
+            "[&>*:last-child]:col-span-full",
+        )}
+      >
         {notes.onDelete.length > 1 && (
           <Field label="When the row it points at is deleted" htmlFor={`${ids}-delete`}>
             <ActionSelect
@@ -706,7 +731,7 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
             id={`${ids}-name`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
           />
@@ -822,7 +847,7 @@ function MethodField({
           The engine&rsquo;s default
         </SelectItem>
         {methods.map((method) => (
-          <SelectItem key={method} value={method} className="font-mono text-xs">
+          <SelectItem key={method} value={method} className="font-id">
             {method}
           </SelectItem>
         ))}
@@ -839,7 +864,7 @@ function MethodField({
           autoComplete="off"
           spellCheck={false}
           placeholder="hnsw"
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={value}
           onChange={(event) => onChange(event.target.value, true)}
         />
@@ -889,6 +914,7 @@ export function AddConstraintDialog({ detail, onClose, onDone }: TableFormProps)
       {kinds.length > 1 && (
         <Field label="Kind">
           <Segments
+            activation="manual"
             label="Kind of constraint"
             value={draft.type}
             options={kinds}
@@ -927,7 +953,7 @@ export function AddConstraintDialog({ detail, onClose, onDone }: TableFormProps)
           id={`${ids}-name`}
           autoComplete="off"
           spellCheck={false}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           value={draft.name}
           onChange={(event) => set({ name: event.target.value })}
         />

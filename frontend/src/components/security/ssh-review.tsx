@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { get, post } from "@/lib/api"
 import type { Job, SSHDConfig } from "@/lib/types"
+import { useHostName } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { TextLink } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
@@ -43,6 +44,8 @@ export function ApplyReview({
   onClose: () => void
   onApplied: (job: Job) => void
 }) {
+  const host = useHostName()
+  const cancel = useRef<HTMLButtonElement>(null)
   const [confirmAfter, setConfirmAfter] = useState(true)
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
@@ -63,7 +66,9 @@ export function ApplyReview({
   )
   const jailed = fail2ban.data?.jails?.some((jail) => jail.name === "sshd")
 
+  const blocked = busy || boundary.checking || crossing === "refused"
   const apply = async () => {
+    if (blocked) return
     setBusy(true)
     onBusy(true)
     setRefusal(undefined)
@@ -95,30 +100,31 @@ export function ApplyReview({
       open
       onOpenChange={(open) => !open && !busy && onClose()}
       title="Apply SSH changes"
+      initialFocus={cancel}
       description="What changes, what it does to the way the dashboard is reached, and how it is undone."
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button ref={cancel} variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            onClick={() => void apply()}
-            pending={busy}
-            disabled={busy || boundary.checking || crossing === "refused"}
-          >
+          <Button onClick={() => void apply()} pending={busy} disabled={blocked}>
             Test and apply
           </Button>
         </>
       }
     >
-      <div className="space-y-4 text-body leading-relaxed">
+      <div className="space-y-4 text-body leading-relaxed wrap-anywhere">
+        <p>
+          Review SSH access on <strong>{host || "this server"}</strong>. Existing sessions stay
+          open.
+        </p>
         <ul aria-label="Staged changes" className="space-y-1">
           {keys.map((key) => {
             const s = config.settings.find((candidate) => candidate.key === key)
             return (
               <li key={key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                 <span className="font-medium">{s?.label ?? key}</span>
-                <span className="font-mono text-hint text-muted-foreground">
+                <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
                   {s?.value || "unset"} → {changes[key] || "unset"}
                 </span>
               </li>
@@ -126,14 +132,13 @@ export function ApplyReview({
           })}
         </ul>
         <p>
-          Written to <code className="font-mono">{config.managedFile}</code>, tested with
-          sshd&rsquo;s own parser and put back if the test fails or sshd does not take the value.
-          Existing sessions stay open.
+          Written to <code className="font-id">{config.managedFile}</code>, tested with sshd&rsquo;s
+          own parser and put back if the test fails or sshd does not take the value.
         </p>
         {config.legacyFile && (
           <p data-slot="ssh-legacy-fold">
-            The lines of <code className="font-mono">{config.legacyFile}</code> move there too, and
-            it is removed. A line another file was beating moves as a comment.
+            The lines of <code className="font-id">{config.legacyFile}</code> move there too, and it
+            is removed. A line another file was beating moves as a comment.
           </p>
         )}
         {conditional.length > 0 && (
@@ -142,7 +147,7 @@ export function ApplyReview({
               <li key={`${key}-${block.file}-${block.line}`}>
                 <span className="font-mono">Match {block.criteria}</span> keeps its own{" "}
                 {config.settings.find((s) => s.key === key)?.label ?? key} for whom it matches.{" "}
-                <span className="font-mono text-hint text-muted-foreground">
+                <span className="font-id text-hint text-muted-foreground">
                   {block.file}:{block.line}
                 </span>
               </li>
@@ -152,23 +157,24 @@ export function ApplyReview({
         {moved.length > 0 && (
           <ul aria-label="Before sshd moves" className="space-y-1" data-slot="ssh-port-move">
             <li>
-              The firewall must already allow <span className="font-mono">{moved.join(", ")}</span>.{" "}
+              The firewall must already allow <span className="font-id">{moved.join(", ")}</span>.{" "}
               <TextLink href="/network/firewall">Firewall</TextLink>
             </li>
             {jailed && (
               <li>
-                fail2ban&rsquo;s sshd jail bans on port <span className="font-mono">ssh</span>,
-                which is 22. <TextLink href="/security/intrusion/jails/sshd">Jail</TextLink>
+                fail2ban&rsquo;s sshd jail bans on port <span className="font-id">ssh</span>, which
+                is 22. <TextLink href="/security/intrusion/jails/sshd">Jail</TextLink>
               </li>
             )}
           </ul>
         )}
         <BoundaryImpacts impacts={boundary.impacts} />
         {recoverable && (
-          <label className="flex min-h-9 items-center justify-between gap-4 border-y border-hairline py-2 font-medium">
+          <label className="flex min-h-9 items-center justify-between gap-4 py-2 font-medium">
             Restore unless confirmed within 90 seconds
             <Switch
               checked={confirmAfter}
+              disabled={busy}
               onCheckedChange={setConfirmAfter}
               aria-label="Restore unless confirmed after reconnecting"
             />

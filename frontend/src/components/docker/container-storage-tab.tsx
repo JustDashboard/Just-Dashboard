@@ -89,11 +89,14 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
     return <NoMounts layer={layer} />
   }
 
-  const pick = (key: string) => {
+  const pick = (key: string, showFolder: () => void) => {
     const at = mounts.findIndex((m) => mountKey(m) === key)
     const source = sources.data?.[at]
-    if (source?.state === "file" && source.entry) setFile(source.entry)
-    else setChosen(key)
+    // A single file opens over Mounts. Keep its row mounted for focus
+    // return even when the file manager can show only one pane.
+    if (source?.state === "file" && source.entry) return setFile(source.entry)
+    setChosen(key)
+    showFolder()
   }
 
   // Writing into a live database's own files is how a volume stops being
@@ -119,10 +122,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
           sources={sources.data}
           current={current}
           notKept={unknown ? undefined : notKept.length}
-          onPick={(key) => {
-            pick(key)
-            shown()
-          }}
+          onPick={(key) => pick(key, shown)}
         />
       ),
     },
@@ -175,6 +175,7 @@ export function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose
         onOpenEditor={setEdit}
       />
       <FileEditorSheet
+        grouped
         path={entry && !media ? (edit ?? entry.path) : null}
         onOpenChange={(open) => {
           if (open) return
@@ -190,7 +191,7 @@ export function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose
 function NoMounts({ layer }: { layer: React.ReactNode }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
-      <Quiet className={layer ? "flex-none border-b border-hairline py-8" : undefined}>
+      <Quiet className={layer ? "flex-none py-8" : undefined}>
         Nothing is mounted: everything it writes is lost when it is replaced.
       </Quiet>
       {layer}
@@ -214,7 +215,7 @@ export function Quiet({ children, className }: { children: React.ReactNode; clas
 /** A running database's own files are open: one line, the reason behind it on hover. */
 export function DatabaseLine() {
   return (
-    <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-warning">
+    <p className="flex items-center gap-2 px-(--tool-inset) py-1.5 text-hint text-warning">
       <Warning aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">A running database&apos;s files</span>
       <Explain label="Why this matters">
@@ -228,7 +229,7 @@ export function DatabaseLine() {
 /** A mount the container cannot write to, open here where it can be written. */
 export function ReadOnlyLine() {
   return (
-    <p className="flex items-center gap-2 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground">
+    <p className="flex items-center gap-2 px-(--tool-inset) py-1.5 text-hint text-muted-foreground">
       <LockClosed aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">Read-only inside the container</span>
       <Explain label="What read-only means here">

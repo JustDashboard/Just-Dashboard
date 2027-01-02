@@ -20,7 +20,7 @@ function typingIn(target: EventTarget | null) {
  * its ancestors up to the body, the way a modal dialog hides the page behind
  * it. Returns the undo. A live region is left alone, so a toast still speaks.
  */
-function inertOthers(root: HTMLElement) {
+export function inertOthers(root: HTMLElement) {
   const held: HTMLElement[] = []
   for (let node: HTMLElement | null = root; node && node !== document.body;) {
     const parent: HTMLElement | null = node.parentElement

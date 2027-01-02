@@ -66,7 +66,7 @@ export const Activity = memo(function Activity({
       : "The recorder is collecting activity; rates need two saved readings."
   return (
     // The block is found by its name, as the page's other blocks are.
-    <Panel plain aria-label="Activity" className="min-w-0">
+    <Panel aria-label="Activity" className="min-w-0">
       <PanelHeader
         title="Activity"
         actions={
@@ -118,8 +118,9 @@ export function HistoryFact({
       // Beside the actions from `sm`, the actions' own 6px from them. On a
       // phone a row of its own under the title's: the words grow when the
       // record lands, and in the actions' run they pushed the range under
-      // the title, so everything below the head moved down a line.
-      className="min-w-0 truncate text-hint text-muted-foreground max-sm:order-last max-sm:w-full sm:-mr-2.5 sm:ml-auto"
+      // the title, so everything below the head moved down a line. Nothing on
+      // that row is pressed, so it stands right under the title.
+      className="min-w-0 truncate text-hint text-muted-foreground max-sm:order-last max-sm:w-full sm:-mr-2.5 sm:ml-auto max-sm:pointer-coarse:-mt-3"
       title={`Collected every ${SAMPLE_EVERY_MS / 1000} seconds, including while this page is closed.`}
     >
       {held > 0 && (
@@ -171,6 +172,7 @@ export const ViewChart = memo(function ViewChart({
   events,
   note,
   wide,
+  lastLabel,
   className,
 }: {
   view: ChartView
@@ -178,6 +180,7 @@ export const ViewChart = memo(function ViewChart({
   events?: MetricEvent[]
   note: string
   wide?: boolean
+  lastLabel?: string
   className?: string
 }) {
   const rows = useMemo(
@@ -237,8 +240,9 @@ export const ViewChart = memo(function ViewChart({
       className={cn("min-w-0", wide && "lg:col-span-2", className)}
     >
       <ChartPanel
-        plain
+        level={3}
         title={view.label}
+        lastLabel={lastLabel}
         actions={reading}
         rows={rows}
         series={view.series}

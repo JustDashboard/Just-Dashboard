@@ -131,7 +131,16 @@ export function UploadDump({
       dirty={Boolean(file) || note.trim() !== ""}
       busy={busy}
       refusal={refusal}
-      note="It is kept with the other dumps. Nothing is restored."
+      note={
+        file && !problem ? (
+          <>
+            Keep <span className="font-id">{name.trim()}</span> with the dumps of {conn.name}.
+            Nothing is restored.
+          </>
+        ) : (
+          "It is kept with the other dumps. Nothing is restored."
+        )
+      }
       command="Upload"
       commandIcon={CloudUpload}
       disabled={!file || Boolean(problem) || noteBytes > NOTE_BYTES}
@@ -179,7 +188,7 @@ export function UploadDump({
               onChange={(event) => setName(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field

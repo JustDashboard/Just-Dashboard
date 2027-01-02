@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -159,11 +161,8 @@ func (p ghPull) pullRequest() PullRequest {
 	return pr
 }
 
-// RepoInfo reads the repository behind the checkout's remote.
-//
-// It is a separate call from the pull request list because it answers a
-// different question and is wanted at a different time — the list feeds a tab
-// that polls, this feeds the create dialog when it opens.
+// RepoInfo reads gh's default repository for the checkout. A fork's origin
+// and the repository gh uses for its pull requests can differ.
 func (s *Service) RepoInfo(ctx context.Context, dir string) (*Repo, error) {
 	if !s.Available() {
 		return nil, ErrNotInstalled
@@ -194,15 +193,27 @@ func (s *Service) RepoInfo(ctx context.Context, dir string) (*Repo, error) {
 	}, nil
 }
 
-// ListPulls returns pull requests, newest first. state is open, closed,
-// merged or all; anything else reads as open.
-func (s *Service) ListPulls(ctx context.Context, dir, state string, limit int) ([]PullRequest, error) {
+// ListPulls returns gh's target with the list, even when it is empty.
+func (s *Service) ListPulls(ctx context.Context, dir, state string, limit int) (*Repo, []PullRequest, error) {
 	switch state {
 	case "open", "closed", "merged", "all":
 	default:
 		state = "open"
 	}
-	return s.listPulls(ctx, dir, nil, state, limit)
+	repo, err := s.checkoutRepository(ctx, dir, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	pulls, err := s.listPulls(ctx, dir, []string{"--repo", repo.selector()}, state, limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, pull := range pulls {
+		if !repo.contains(pull) {
+			return nil, nil, ErrPullChanged
+		}
+	}
+	return repo.Repo, pulls, nil
 }
 
 // ListPullsIn lists the pull requests of a named repository rather than of a
@@ -262,7 +273,11 @@ const pullDetailFields = pullFields + ",mergeable,additions,deletions,changedFil
 // ViewPull reads one pull request in full: the list's fields plus whether
 // GitHub thinks it applies cleanly, the size of the change and its body.
 func (s *Service) ViewPull(ctx context.Context, dir string, number int) (*PullRequest, error) {
-	return s.viewPull(ctx, dir, nil, number)
+	repo, err := s.checkoutRepository(ctx, dir, "")
+	if err != nil {
+		return nil, err
+	}
+	return s.checkoutPull(ctx, dir, repo, number)
 }
 
 // ViewPullIn reads one pull request of a named repository; dir chooses the
@@ -295,58 +310,72 @@ func (s *Service) viewPull(ctx context.Context, dir string, where []string, numb
 	return &pr, nil
 }
 
-// MergePull merges a pull request on GitHub, the way the button on the
-// request's page does. method is merge, squash or rebase; deleteBranch
-// removes the head branch afterwards, which is what that page offers too.
-// headSHA, when given, is the commit the operator looked at: GitHub refuses
-// the merge if the branch has moved since, so a push that lands between the
-// review and the press merges nothing unseen. Empty leaves the head unpinned.
-//
-// This changes the base branch on the remote, so it sits under
-// service.control with a confirmation rather than being a click: it is the
-// most consequential thing this page can do to a shared repository, and it
-// is also exactly the thing an operator reviewing from a phone wants.
-func (s *Service) MergePull(ctx context.Context, dir string, number int, method string, deleteBranch bool, headSHA string) error {
-	return s.mergePull(ctx, dir, nil, number, method, deleteBranch, headSHA)
+// MergePull rechecks the base immediately before the merge. GitHub only
+// offers an atomic precondition for the head, so keep --match-head-commit
+// even after the fresh read. Reconcile previews for this same repository.
+func (s *Service) MergePull(ctx context.Context, dir string, number int, method string, deleteBranch bool, target PullTarget) (*Repo, error) {
+	if method == "" {
+		method = "merge"
+	}
+	flag, err := mergeFlag(method)
+	if err != nil {
+		return nil, err
+	}
+	repo, p, err := s.reviewedPull(ctx, dir, number, target)
+	if err != nil {
+		return nil, err
+	}
+	return repo.Repo, s.mergePull(ctx, dir, repo.selector(), p, flag, deleteBranch)
 }
 
-// MergePullIn merges a pull request of a named repository; dir chooses the
-// credential the way ListPullsIn describes.
-func (s *Service) MergePullIn(ctx context.Context, dir, nameWithOwner string, number int, method string, deleteBranch bool, headSHA string) error {
-	if !validRepoName(nameWithOwner) {
-		return fmt.Errorf("%q is not an owner/repository name", nameWithOwner)
+// MergePullIn uses the deployment's configured repository and the dashboard's
+// own login for both calls. Neither the submitted URL nor gh's default host
+// may choose where the merge goes.
+func (s *Service) MergePullIn(ctx context.Context, nameWithOwner string, number int, method string, deleteBranch bool, target PullTarget) error {
+	if !validRepoName(nameWithOwner) || number <= 0 || target.Base == "" || !fullSHA.MatchString(target.HeadSHA) {
+		return fmt.Errorf("a pull request, repository, base branch and full head SHA are required")
 	}
-	return s.mergePull(ctx, dir, []string{"--repo", nameWithOwner}, number, method, deleteBranch, headSHA)
+	selector := DefaultHost + "/" + nameWithOwner
+	repo := Repo{NameWithOwner: nameWithOwner, URL: "https://" + selector}
+	if !strings.EqualFold(target.Repository, repo.URL) {
+		return ErrPullChanged
+	}
+	flag, err := mergeFlag(method)
+	if err != nil {
+		return err
+	}
+	p, err := s.viewPull(ctx, "", []string{"--repo", selector}, number)
+	if err != nil {
+		return err
+	}
+	if p.Number != number || !repo.contains(*p) || p.Base != target.Base || !strings.EqualFold(p.HeadSHA, target.HeadSHA) {
+		return ErrPullChanged
+	}
+	return s.mergePull(ctx, "", selector, p, flag, deleteBranch)
 }
 
-func (s *Service) mergePull(ctx context.Context, dir string, where []string, number int, method string, deleteBranch bool, headSHA string) error {
-	if !s.Available() {
-		return ErrNotInstalled
-	}
-	if number <= 0 {
-		return fmt.Errorf("a pull request number is required")
-	}
-	flag := "--merge"
+func mergeFlag(method string) (string, error) {
 	switch method {
-	case "", "merge":
+	case "merge":
+		return "--merge", nil
 	case "squash":
-		flag = "--squash"
+		return "--squash", nil
 	case "rebase":
-		flag = "--rebase"
+		return "--rebase", nil
 	default:
-		return fmt.Errorf("merge method %q is not one of merge, squash or rebase", method)
+		return "", fmt.Errorf("merge method %q is not one of merge, squash or rebase", method)
 	}
-	if headSHA != "" && !fullSHA.MatchString(headSHA) {
-		return fmt.Errorf("the head commit to match is not a full SHA")
+}
+
+func (s *Service) mergePull(ctx context.Context, dir, selector string, p *PullRequest, flag string, deleteBranch bool) error {
+	if p.State != "open" || p.Merged || p.Draft || p.Mergeable == "conflicting" || !fullSHA.MatchString(p.HeadSHA) {
+		return ErrPullChanged
 	}
-	args := append([]string{"pr", "merge", fmt.Sprint(number)}, where...)
-	args = append(args, flag)
+	args := []string{"pr", "merge", fmt.Sprint(p.Number), "--repo", selector, flag}
 	if deleteBranch {
 		args = append(args, "--delete-branch")
 	}
-	if headSHA != "" {
-		args = append(args, "--match-head-commit", headSHA)
-	}
+	args = append(args, "--match-head-commit", p.HeadSHA)
 	if out, err := s.run(ctx, dir, "", args...); err != nil {
 		return ghErr("merge the pull request", out)
 	}
@@ -355,14 +384,15 @@ func (s *Service) mergePull(ctx context.Context, dir string, where []string, num
 
 // CheckoutPull fetches a pull request's branch and switches to it — the way
 // to try somebody else's change on this server before merging it.
-func (s *Service) CheckoutPull(ctx context.Context, dir string, number int) error {
-	if !s.Available() {
-		return ErrNotInstalled
+func (s *Service) CheckoutPull(ctx context.Context, dir string, number int, target PullTarget) error {
+	repo, p, err := s.reviewedPull(ctx, dir, number, target)
+	if err != nil {
+		return err
 	}
-	if number <= 0 {
-		return fmt.Errorf("a pull request number is required")
+	if p.State != "open" || p.Merged {
+		return ErrPullChanged
 	}
-	if out, err := s.run(ctx, dir, "", "pr", "checkout", fmt.Sprint(number)); err != nil {
+	if out, err := s.run(ctx, dir, "", "pr", "checkout", fmt.Sprint(number), "--repo", repo.selector()); err != nil {
 		return ghErr("check the pull request out", out)
 	}
 	return nil
@@ -435,36 +465,177 @@ type NewPull struct {
 	Body  string `json:"body"`
 	Base  string `json:"base"`
 	Head  string `json:"head"`
-	Draft bool   `json:"draft"`
+	// Kept apart from Head so a fork never relaxes the branch-name rules.
+	HeadOwner string      `json:"headOwner,omitempty"`
+	Draft     bool        `json:"draft"`
+	Review    *PullReview `json:"review,omitempty"`
 }
 
-// CreatePull opens a pull request from the current branch.
+// PullReview binds the dialog's comparison to its repository and both tips.
+// Earlier clients that only send the branch names keep their existing contract.
+type PullReview struct {
+	Repository string `json:"repository"`
+	BaseRef    string `json:"baseRef"`
+	BaseSHA    string `json:"baseSha"`
+	HeadSHA    string `json:"headSha"`
+}
+
+// PullDestination keeps the CLI's verified base separate from the repository
+// Git will push to. A fork may have a branch with the same name as its parent.
+type PullDestination struct {
+	base   *checkoutRepo
+	source string
+}
+
+func (d PullDestination) Repositories() (host, source, target string) {
+	return d.base.host, d.source, d.base.NameWithOwner
+}
+
+func (d PullDestination) Matches(remote string) bool {
+	return d.matches(remote, d.source)
+}
+
+func (d PullDestination) MatchesBase(remote string) bool {
+	return d.base != nil && d.matches(remote, d.base.NameWithOwner)
+}
+
+func (d PullDestination) matches(remote, repository string) bool {
+	if d.base == nil || repository == "" || strings.ContainsAny(remote, "\r\n\t ") {
+		return false
+	}
+	var host, path string
+	if strings.Contains(remote, "://") {
+		u, err := url.Parse(remote)
+		if err != nil || (u.Scheme != "ssh" && u.Scheme != "https") || u.RawQuery != "" || u.Fragment != "" {
+			return false
+		}
+		host, path = u.Host, strings.TrimPrefix(u.Path, "/")
+		if u.Scheme == "ssh" && u.Port() != "" {
+			// The SSH transport and the web API need not use the same port.
+			host = u.Hostname()
+		}
+	} else {
+		// The usual scp-style origin is git@host:owner/repository.git.
+		left, right, ok := strings.Cut(remote, ":")
+		if !ok {
+			return false
+		}
+		_, host, ok = strings.Cut(left, "@")
+		if !ok {
+			host = left
+		}
+		path = strings.TrimPrefix(right, "/")
+	}
+	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
+	return strings.EqualFold(host, d.base.host) && strings.EqualFold(path, repository)
+}
+
+func (req NewPull) validate() error {
+	if strings.TrimSpace(req.Title) == "" {
+		return fmt.Errorf("a title is required")
+	}
+	for _, ref := range []string{req.Base, req.Head} {
+		if ref != "" {
+			if err := validateBranch(ref); err != nil {
+				return err
+			}
+		}
+	}
+	if req.HeadOwner != "" {
+		if req.Head == "" || strings.HasPrefix(req.HeadOwner, "-") || !validRepoName(req.HeadOwner+"/repo") {
+			return fmt.Errorf("invalid source fork owner")
+		}
+	} else if req.Head != "" && req.Head == req.Base {
+		return fmt.Errorf("choose different source and target branches in this repository")
+	}
+	return nil
+}
+
+// CheckPullSource runs before the push. The client can propose a fork, but
+// only the checkout owner's GitHub session can establish who owns it, that
+// the target is its parent and that the account can push to it.
+func (s *Service) CheckPullSource(ctx context.Context, dir string, req NewPull) (*PullDestination, error) {
+	if err := req.validate(); err != nil {
+		return nil, err
+	}
+	repo, err := s.checkoutRepository(ctx, dir, "")
+	if err != nil {
+		return nil, err
+	}
+	if review := req.Review; review != nil {
+		if !strings.EqualFold(review.Repository, repo.URL) || req.Base == "" {
+			return nil, fmt.Errorf("the repository or target changed, check the request again")
+		}
+		// Only the same repository's default branch has a local fallback.
+		// A fork's local branch belongs to the source, not its parent.
+		if review.BaseRef == req.Base && (req.HeadOwner != "" || req.Base != repo.DefaultBranch) {
+			return nil, fmt.Errorf("the comparison changed, check the target branch again")
+		}
+	}
+	target := repo.NameWithOwner
+	if req.HeadOwner == "" {
+		switch strings.ToUpper(repo.Permission) {
+		case "", "WRITE", "MAINTAIN", "ADMIN":
+			return &PullDestination{base: repo, source: target}, nil
+		default:
+			return nil, fmt.Errorf("this account cannot push to %s", target)
+		}
+	}
+	owner, name, _ := strings.Cut(target, "/")
+	if strings.EqualFold(owner, req.HeadOwner) {
+		return nil, fmt.Errorf("the source fork must be a different repository")
+	}
+	var user struct{ Login string }
+	if err := s.apiJSON(ctx, dir, repo.host, "user", nil, &user); err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(req.HeadOwner, user.Login) {
+		return nil, fmt.Errorf("the source fork must belong to the signed-in account")
+	}
+	var fork struct {
+		Parent struct {
+			FullName string `json:"full_name"`
+		}
+		Permissions struct{ Push bool }
+	}
+	if err := s.apiJSON(ctx, dir, repo.host, "repos/"+req.HeadOwner+"/"+name, nil, &fork); err != nil {
+		return nil, err
+	}
+	if !strings.EqualFold(fork.Parent.FullName, target) || !fork.Permissions.Push {
+		return nil, fmt.Errorf("the source must be a writable fork of %s", target)
+	}
+	return &PullDestination{base: repo, source: req.HeadOwner + "/" + name}, nil
+}
+
+// CreatePull opens the request against the repository verified before the
+// push. The checkout's CLI default may have changed during publication.
 //
 // gh's own message is passed through on failure, because the two ways this
 // fails are both things only gh can say precisely: there are no commits
 // between the branches, or one already exists — and that second message
 // carries the URL of the existing one, which is exactly what the operator
 // wanted anyway.
-func (s *Service) CreatePull(ctx context.Context, dir string, req NewPull) (*PullRequest, error) {
+func (s *Service) CreatePull(ctx context.Context, dir string, req NewPull, destination *PullDestination) (*PullRequest, error) {
 	if !s.Available() {
 		return nil, ErrNotInstalled
 	}
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		return nil, fmt.Errorf("a title is required")
+	if err := req.validate(); err != nil {
+		return nil, err
 	}
-	args := []string{"pr", "create", "--title", title, "--body", req.Body}
+	if destination == nil || destination.base == nil {
+		return nil, fmt.Errorf("check the pull request destination before creating it")
+	}
+	title := strings.TrimSpace(req.Title)
+	args := []string{"pr", "create", "--repo", destination.base.selector(), "--title", title, "--body", req.Body}
 	if req.Base != "" {
-		if err := validateBranch(req.Base); err != nil {
-			return nil, err
-		}
 		args = append(args, "--base", req.Base)
 	}
 	if req.Head != "" {
-		if err := validateBranch(req.Head); err != nil {
-			return nil, err
+		head := req.Head
+		if req.HeadOwner != "" {
+			head = req.HeadOwner + ":" + head
 		}
-		args = append(args, "--head", req.Head)
+		args = append(args, "--head", head)
 	}
 	if req.Draft {
 		args = append(args, "--draft")
@@ -473,11 +644,12 @@ func (s *Service) CreatePull(ctx context.Context, dir string, req NewPull) (*Pul
 	if err != nil {
 		return nil, ghErr("open a pull request", out)
 	}
-	url := lastURL(out)
-	if url == "" {
-		return nil, fmt.Errorf("gh did not report a pull request URL: %s", firstMeaningfulLine(out))
+	pull := &PullRequest{Title: title, URL: lastURL(out), Base: req.Base, Head: req.Head, Draft: req.Draft, State: "open"}
+	pull.Number, err = strconv.Atoi(pull.URL[strings.LastIndexByte(pull.URL, '/')+1:])
+	if err != nil || !destination.base.contains(*pull) {
+		return nil, fmt.Errorf("gh did not report a pull request URL for the verified repository")
 	}
-	return &PullRequest{Title: title, URL: url, Base: req.Base, Head: req.Head, Draft: req.Draft, State: "open"}, nil
+	return pull, nil
 }
 
 // validateBranch is the same rule gitx applies to a ref, restated here because

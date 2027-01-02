@@ -35,7 +35,7 @@ export function useStops(onDone: () => void) {
     mark: <EngineMark engine={engine} size="sm" />,
     name: (
       <>
-        Session <span className="font-mono">{session.pid}</span>
+        Session <span className="font-id">{session.pid}</span>
       </>
     ),
     facts: (

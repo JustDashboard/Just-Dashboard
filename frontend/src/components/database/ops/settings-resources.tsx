@@ -3,6 +3,7 @@
 import { useId, useState } from "react"
 import { errorMessage, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { DbResources, DbResourcesChange } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -11,6 +12,7 @@ import { LimitField, useContainerPeaks } from "@/components/deploy/settings/limi
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { FieldRow, FormFact, FormNote } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { FactsSkeleton } from "@/components/database/home/blocks"
 import { read, record } from "@/components/database/home/read"
 import { EngineMark } from "@/components/database/kit"
@@ -84,7 +86,7 @@ function MemoryFacts({ data, memoryMb }: { data: DbResources; memoryMb: number }
   const fact = data.buffer && bufferFact(data.buffer, memoryMb)
   // The setting's own spelling, at the size of the line it sits in.
   const name = (
-    <code className="font-mono text-hint text-foreground">{data.buffer?.setting ?? setting}</code>
+    <code className="font-id text-hint text-foreground">{data.buffer?.setting ?? setting}</code>
   )
   return (
     <>
@@ -151,7 +153,8 @@ function ResourcesForm({
     "memoryMb" in changes && data.running ? data.usedBytes : undefined,
   )
   const held = replaces && !data.running ? "stopped" : replaces && !can("destructive") ? "role" : ""
-  const invalid = Object.keys(problems).length > 0 || held !== ""
+  const wrong = Object.keys(problems).length > 0
+  const invalid = wrong || held !== ""
   const set = (patch: Partial<LimitsDraft>) => {
     setEdits((kept) => ({ ...kept, ...patch }))
     setRefusal(undefined)
@@ -235,7 +238,14 @@ function ResourcesForm({
       dirty={count > 0}
       changes={count}
       saving={saving}
-      invalid={invalid}
+      invalid={wrong}
+      held={
+        wrong || held === ""
+          ? undefined
+          : held === "stopped"
+            ? "start it before lifting a limit"
+            : "your role may not replace the container"
+      }
       canEdit
       applies="immediately"
       onDiscard={() => {
@@ -335,8 +345,8 @@ function ResourcesReading({ data }: { data: DbResources }) {
       state={data.container ? limitsWords(data.limits) : undefined}
     >
       {data.container && (
-        <DetailList className="animate-rise gap-y-2.5">
-          <Detail label="Container" className="font-mono wrap-anywhere">
+        <DetailList className={cn("animate-rise", SETTING_FACTS)}>
+          <Detail label="Container" mono>
             {data.container}
           </Detail>
           <Detail label="Memory limit" className="numeric">
@@ -351,7 +361,7 @@ function ResourcesReading({ data }: { data: DbResources }) {
             </Detail>
           ) : null}
           {data.buffer && (
-            <Detail label={<code className="font-mono">{data.buffer.setting}</code>}>
+            <Detail label={<code className="font-id">{data.buffer.setting}</code>}>
               <span data-slot="memory-buffer">
                 {bufferFact(data.buffer, memoryBytes / MIB).value}
               </span>

@@ -1,4 +1,3 @@
-import { plural } from "@/lib/format"
 import type { LogDrain, LogDrainKind } from "@/lib/types"
 import { shortAge } from "@/components/deploy/short-age"
 
@@ -6,8 +5,8 @@ import { shortAge } from "@/components/deploy/short-age"
  * What a drain's row and the section say about it, kept apart
  * from the page so it is tested in `bun test src`. The sentences a drain's
  * popover reads out are `drainHealth`'s and `drainReach`'s in `log-drains.ts`;
- * this is the one word beside the dot, the one figure after it, and the count
- * on the section's head.
+ * this is the one word beside the dot, the one figure after it, and the state
+ * beside the page's name.
  */
 
 export type DrainState = "paused" | "failing" | "waiting" | "shipping"
@@ -59,18 +58,23 @@ export function drainFigure(drain: Pick<LogDrain, "enabled" | "status">): {
   return { text: `${status.shipped.toLocaleString()} shipped`, warning: false }
 }
 
-/** The section head's count: "2 drains · 1 failing · 1 paused". */
-export function drainsCount(drains: Pick<LogDrain, "enabled" | "status">[]): string {
-  const states = drains.map(drainState)
-  const failing = states.filter((state) => state === "failing").length
-  const paused = states.filter((state) => state === "paused").length
-  return [
-    plural(drains.length, "drain"),
-    failing > 0 && `${failing} failing`,
-    paused > 0 && `${paused} paused`,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+/** The page's one state, beside its name: what is failing, or how many ship. */
+export function drainsState(drains: Pick<LogDrain, "enabled" | "status">[]): {
+  tone: "running" | "stopped" | "warning" | "unknown"
+  label: string
+} {
+  const count = (state: DrainState) => drains.filter((drain) => drainState(drain) === state).length
+  const failing = count("failing")
+  if (failing > 0) return { tone: "warning", label: `${failing} failing` }
+  const shipping = count("shipping")
+  if (shipping > 0)
+    return {
+      tone: "running",
+      label: shipping === drains.length ? "All shipping" : `${shipping} shipping`,
+    }
+  return count("paused") === drains.length
+    ? { tone: "stopped", label: "All paused" }
+    : { tone: "unknown", label: "Nothing sent" }
 }
 
 /** Whether a drain carries a project's records: every project's, or the ones it names. */

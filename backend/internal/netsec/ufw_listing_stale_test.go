@@ -2,6 +2,7 @@ package netsec
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -259,20 +260,41 @@ func TestAFirewallChangeForgetsEveryListing(t *testing.T) {
 	}
 	(&Service{}).firewallChanged()
 	u.flag(u.slow, true)
-	early := make(chan string)
-	go func() { early <- u.page() }()
-	for u.ran() < 3 {
-		time.Sleep(5 * time.Millisecond)
+	// A listing outlives its caller. Release the scripts on a failure too.
+	defer os.Remove(u.slow)
+	ctx, cancel := context.WithTimeout(hostexec.WithSharedReads(t.Context()), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 2)
+	start := func(want int) {
+		t.Helper()
+		go func() {
+			_, err := UFWStatus(ctx, runOnHost, "numbered")
+			done <- err
+		}()
+		for u.ran() < want {
+			select {
+			case err := <-done:
+				t.Fatalf("a listing finished before ufw run %d started: %v", want, err)
+			case <-ctx.Done():
+				t.Fatalf("timed out waiting for ufw run %d, saw %d", want, u.ran())
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
 	}
+	start(3)
 	(&Service{}).firewallChanged()
-	late := make(chan string)
-	go func() { late <- u.page() }()
-	for u.ran() < 4 {
-		time.Sleep(5 * time.Millisecond)
-	}
+	start(4)
 	u.flag(u.slow, false)
-	<-early
-	<-late
+	for range 2 {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for the two ufw listings to finish")
+		}
+	}
 	listings.mu.Lock()
 	defer listings.mu.Unlock()
 	if len(listings.kept) != 1 || len(listings.runs) != 0 {
@@ -317,5 +339,58 @@ func TestApplicationProfilesAreNotKeptFromAnEarlierRead(t *testing.T) {
 	}
 	if got := s.ProfileMap(page)["Web"]; !slices.Equal(got, []string{"8443,8444/tcp"}) {
 		t.Fatalf("after a failed one %v", got)
+	}
+}
+
+func TestProfileMapRetriesAnIncompleteExpansion(t *testing.T) {
+	for _, failure := range []string{"error", "cancel", "missing ports"} {
+		t.Run(failure, func(t *testing.T) {
+			h := newFakeHost(t, "ufw")
+			h.ufwActive = true
+			page := hostexec.WithSharedReads(t.Context())
+			first, cancel := context.WithCancel(page)
+			defer cancel()
+			old := listings
+			listings = &ufwListings{state: func(context.Context, commandRunner) string {
+				t.Error("profile backend selection used a page's shared listing")
+				return ""
+			}}
+			t.Cleanup(func() { listings = old })
+			attempts := 0
+			run = func(ctx context.Context, name string, args ...string) (string, error) {
+				switch strings.Join(args, " ") {
+				case "app list":
+					return "Available applications:\n  OpenSSH\n  Web\n", nil
+				case "app info Web":
+					attempts++
+					if attempts == 1 {
+						switch failure {
+						case "error":
+							return "", errors.New("profile temporarily unavailable")
+						case "cancel":
+							cancel()
+						case "missing ports":
+							return "Profile: Web\n", nil
+						}
+					}
+					return "Profile: Web\nPorts:\n  80,443/tcp\n", nil
+				}
+				return h.run(ctx, name, args...)
+			}
+			s := New()
+			s.ProfileMap(first)
+			if attempts != 1 || s.profiles != nil {
+				t.Fatalf("after %d attempts kept %v", attempts, s.profiles)
+			}
+			for range 2 {
+				got := s.ProfileMap(page)
+				if !slices.Equal(got["Web"], []string{"80,443/tcp"}) || !slices.Equal(got["OpenSSH"], []string{"22/tcp"}) {
+					t.Fatalf("complete map: %v", got)
+				}
+			}
+			if attempts != 2 {
+				t.Fatalf("wanted one retry and reuse of the complete map, got %d attempts", attempts)
+			}
+		})
 	}
 }

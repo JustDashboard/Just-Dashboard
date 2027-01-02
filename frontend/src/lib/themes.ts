@@ -25,29 +25,45 @@ export const THEME_STORAGE_KEY = "just-dashboard.theme"
 export const MOTION_STORAGE_KEY = "just-dashboard.motion"
 export const MOTION_PAUSED = "paused"
 
+/** Where "Reduce transparency" is kept, the same way, with its one value. */
+export const GLASS_STORAGE_KEY = "just-dashboard.glass"
+export const GLASS_SOLID = "solid"
+
+/** Where "Floating sidebar" is kept, the same way. Floating is the design, so the value is the other. */
+export const SIDEBAR_STORAGE_KEY = "just-dashboard.sidebar"
+export const SIDEBAR_FLUSH = "flush"
+
 /**
  * Inlined in <head>, before anything paints.
  *
- * Three jobs. It puts `.dark` on the root so the `dark:` variants resolve, and
- * tells the browser the page is dark so its own form controls, scrollbars and
- * `color-scheme`-derived defaults match. It puts `data-motion="paused"` on the
- * root for a browser that asked for still pages (the shell's "Pause
- * animations", `components/shell/motion-pause.ts`), so a paused page never
- * starts moving and then stops: the stylesheet reads the attribute the way it
- * reads `prefers-reduced-motion`. And it drops the stored light/dark choice
- * from anyone upgrading, so the key does not sit in localStorage forever
- * meaning nothing.
+ * It puts `.dark` on the root so the `dark:` variants resolve, and tells the
+ * browser the page is dark so its own form controls, scrollbars and
+ * `color-scheme`-derived defaults match. It puts back what this browser asked
+ * for in Appearance (`components/account/appearance.tsx`), `data-motion="paused"`
+ * ("Pause animations", `components/shell/motion-pause.ts`), `data-glass="solid"`
+ * ("Reduce transparency", `components/shell/solid-glass.ts`) and
+ * `data-shell="flush"` ("Floating sidebar" switched off,
+ * `components/shell/flush-sidebar.ts`), so a paused page never starts moving and
+ * then stops, a solid one never shows glass first and a sidebar never jumps to
+ * the edge. And it drops the stored light/dark choice from anyone upgrading, so
+ * the key does not sit in localStorage forever meaning nothing.
  *
  * Storage is read last and inside the `try`: a browser that refuses it (a
- * private window, site data blocked) still gets the class, and is simply not
- * paused.
+ * private window, site data blocked) still gets the class, and is simply drawn
+ * as designed.
  */
 export function themeBootstrapScript(): string {
+  const restore = (key: string, value: string, attribute: string) =>
+    `if(localStorage.getItem(${JSON.stringify(key)})===${JSON.stringify(value)})` +
+    `d.setAttribute(${JSON.stringify(attribute)},${JSON.stringify(value)});`
   return (
     `(function(){var d=document.documentElement;` +
     `d.classList.add("dark");d.style.colorScheme="dark";` +
-    `try{if(localStorage.getItem(${JSON.stringify(MOTION_STORAGE_KEY)})===${JSON.stringify(MOTION_PAUSED)})` +
-    `d.setAttribute("data-motion",${JSON.stringify(MOTION_PAUSED)});` +
+    // Before the storage reads: San Francisco spaces its own letters (`--track-*`).
+    `if(/^(Mac|iP)/.test(navigator.platform))d.setAttribute("data-face","system");` +
+    `try{${restore(MOTION_STORAGE_KEY, MOTION_PAUSED, "data-motion")}` +
+    `${restore(GLASS_STORAGE_KEY, GLASS_SOLID, "data-glass")}` +
+    `${restore(SIDEBAR_STORAGE_KEY, SIDEBAR_FLUSH, "data-shell")}` +
     `localStorage.removeItem(${JSON.stringify(THEME_STORAGE_KEY)})}catch(e){}})()`
   )
 }

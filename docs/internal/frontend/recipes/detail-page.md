@@ -17,6 +17,8 @@ and [D9](../standard.md). The references are a Docker container and
    [identity line](../patterns/identity-line.md). Hold that line in place where the page has room.
    Let the whole page scroll on a narrow screen. The shared `PAGE_FOOT` keeps the final action
    clear of a dock or home indicator on `DetailPage` and the reading views inside `DetailFrame`.
+   From `xl` the body scrolls to the window's edge, with that foot inside it. A view that scrolls
+   by itself inside the body takes the foot over with `DETAIL_VIEW_SCROLL`.
    A full-height tool owns its own bottom edge. For a long transcript such as a backup run,
    use `Workspace`, `Page` and `PageContext` so the shell scrolls the identity and the output
    together at every width.
@@ -36,7 +38,7 @@ belongs on the parent page.
 Use [page views](../components/tabs-chips-segments.md#page-views) below the identity for an
 item with two or more durable views. Their list belongs to this item. Keep both sides of the
 24px gap aligned when a table is replaced by a shorter settings form. Keep controls that
-choose a log source, a document or a filter with the tool. On a narrow sheet, check the
+choose a log source, a document or a filter with the tool. In a narrow window, check the
 picker and its dismissal before changing views. Focus on a mixed workspace must keep its
 active panel mounted.
 

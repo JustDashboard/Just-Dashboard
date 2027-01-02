@@ -1,18 +1,21 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { mockProject } from "./deploy-fixture"
+import { expectGlassBudget } from "./live-glass"
+import { navigationButton } from "./navigation-button"
 import { expectPressBox } from "./press-box"
 
 /**
  * The shell on a phone, and what the shell owes a keyboard and a screen
  * reader at any width.
  *
- * Below `xl` the rail is a drawer and a strip across the top is the only thing
- * that opens it. Three things were wrong with that at once: a link tapped in
- * the drawer changed the page and left the drawer over it, the drawer's rows
- * and the strip's three controls were 32px under a finger, and the strip sat
- * inside `<main>`. The rest of this file is the shell's side of the
- * accessibility contract: a way past the rail, a current page that is said as
- * well as drawn, controls named by the words they show, and the switch that
- * holds the product's animations still.
+ * Below `xl` the rail is a drawer. A tablet opens it from a strip across the
+ * top, a phone from More in the tab bar that floats over the foot of every page.
+ * A link tapped in the drawer puts it away, every row and control of the three
+ * is a finger tall, and neither strip nor bar is inside `<main>`. The rest of
+ * this file is the shell's side of the accessibility contract: a way past the
+ * rail, a current page that is said as well as drawn, controls named by the
+ * words they show, and the switches that hold the product's animations still
+ * and its glass solid.
  */
 
 const now = new Date().toISOString()
@@ -62,12 +65,13 @@ async function mockShell(page: Page) {
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Sidebar", exact: true })
 const rail = (page: Page) => page.getByRole("navigation", { name: "Sidebar" })
 const strip = (page: Page) => page.getByRole("banner")
-// The modal hides the strip from the accessibility tree while open.
-const opener = (page: Page) => page.locator('header [data-slot="sidebar-trigger"]')
+const tabBar = (page: Page) => page.locator('[data-slot="tab-bar"]')
+const tabs = (page: Page) => page.getByRole("navigation", { name: "Main", exact: true })
+const opener = navigationButton
 
 async function openDrawer(page: Page) {
   await expect(opener(page)).toHaveAttribute("aria-expanded", "false")
-  await strip(page).getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+  await opener(page).tap()
   await expect(drawer(page)).toBeVisible()
   await expect(opener(page)).toHaveAttribute("aria-expanded", "true")
 }
@@ -87,8 +91,116 @@ function boxes(page: Page, selector: string) {
   )
 }
 
+test("enlarging text gives the workspace the rail's width and keeps navigation reachable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockShell(page)
+  await page.goto("/account")
+  await expect(rail(page)).toBeVisible()
+  await expect(opener(page)).toBeHidden()
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px"
+  })
+  await expect(rail(page)).toBeHidden()
+  expect(await page.getByRole("main").evaluate((node) => node.clientWidth)).toBeGreaterThan(1350)
+  await opener(page).click()
+  await expect(drawer(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(opener(page)).toBeFocused()
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size")
+  })
+  await expect(rail(page)).toBeVisible()
+  await expect(opener(page)).toBeHidden()
+})
+
 test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  })
+
+  test("navigation fills a phone through rotation and keeps the tablet drawer", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    await openDrawer(page)
+
+    const screen = drawer(page)
+    const back = screen.getByRole("button", { name: "Back to page", exact: true })
+    const home = screen.getByRole("link", { name: /Just Dashboard/ })
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expectPressBox(back)
+      await expect
+        .poll(() =>
+          screen.evaluate((node) => {
+            const box = node.getBoundingClientRect()
+            return Math.max(
+              Math.abs(box.left),
+              Math.abs(box.top),
+              Math.abs(box.right - innerWidth),
+              Math.abs(box.bottom - innerHeight),
+            )
+          }),
+        )
+        .toBeLessThanOrEqual(1)
+      const arrow = (await back.boundingBox())!
+      expect(arrow.x + arrow.width).toBeLessThanOrEqual((await home.boundingBox())!.x)
+    }
+    await back.tap()
+    await expect(screen).toHaveCount(0)
+    await expect(opener(page)).toBeFocused()
+
+    await page.setViewportSize({ width: 820, height: 1000 })
+    await openDrawer(page)
+    await expect(back).toHaveCount(0)
+    await expectPressBox(screen.getByRole("button", { name: "Toggle the sidebar" }))
+    expect((await screen.boundingBox())!.width).toBeLessThan(820)
+  })
+
+  test("Back returns to the group row before leaving navigation and preserves Forward", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    test.skip(!(await page.evaluate(() => "navigation" in window)), "requires the Navigation API")
+    // Leave real entries on both sides of the page while navigating the list.
+    for (const [name, path] of [
+      ["Account security", "/account/security"],
+      ["Sessions", "/account/sessions"],
+    ]) {
+      await openDrawer(page)
+      await rail(page).getByRole("link", { name, exact: true }).tap()
+      await expect(page).toHaveURL(path)
+      await expect(drawer(page)).toHaveCount(0)
+    }
+    await page.goBack()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await openDrawer(page)
+    const all = drawer(page).getByRole("button", { name: "Back to All pages", exact: true })
+    await all.tap()
+    const monitoring = rail(page).getByRole("button", { name: "Monitoring", exact: true })
+    await monitoring.tap()
+    await expect(rail(page).getByRole("link", { name: "Metrics", exact: true })).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(monitoring).toBeFocused()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await page.evaluate(() => history.back())
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(opener(page)).toBeFocused()
+    await expect(page).toHaveURL(/\/account\/security$/)
+    await page.goForward()
+    await expect(page).toHaveURL(/\/account\/sessions$/)
+  })
 
   test("a link tapped in the drawer opens its page and puts the drawer away", async ({ page }) => {
     await mockShell(page)
@@ -136,7 +248,15 @@ test.describe("on a phone", () => {
     // section of it: three presses that change the list and not the page.
     await rail(page).getByRole("button", { name: "Back to All pages" }).tap()
     await expect(rail(page).getByRole("link", { name: "Overview", exact: true })).toBeVisible()
-    await rail(page).getByRole("button", { name: "Monitoring", exact: true }).tap()
+    const monitoring = rail(page).getByRole("button", { name: "Monitoring", exact: true })
+    const all = drawer(page).getByRole("button", { name: "Back to All pages", exact: true })
+    await monitoring.press("Enter")
+    await expect(all).toBeFocused()
+    await expectPressBox(all)
+    await all.tap()
+    await expect(monitoring).toBeFocused()
+
+    await monitoring.tap()
     await expect(rail(page).getByRole("link", { name: "Metrics", exact: true })).toBeVisible()
     await expect(drawer(page)).toBeVisible()
     await expect(page).toHaveURL(/\/account$/)
@@ -166,7 +286,8 @@ test.describe("on a phone", () => {
     await mockShell(page)
     await page.goto("/account")
     await openDrawer(page)
-    await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+    const account = drawer(page).getByRole("button", { name: "Operator, admin, account menu" })
+    await account.evaluate((button: HTMLElement) => button.click())
     const menu = page.getByRole("menu", { name: "Account", exact: true })
     const pause = menu.getByRole("menuitemcheckbox", { name: "Pause animations" })
     await pause.tap()
@@ -179,12 +300,14 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/account$/)
   })
 
-  test("Escape gives the keyboard back to the strip", async ({ page }) => {
+  test("Escape gives the keyboard back to More", async ({ page }) => {
     await mockShell(page)
     await page.goto("/account")
     await opener(page).press("Enter")
     await expect(drawer(page)).toBeVisible()
     await expect(opener(page)).toHaveAttribute("aria-expanded", "true")
+    await expect(drawer(page).getByRole("button", { name: "Back to page" })).toBeFocused()
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
     await page.keyboard.press("Escape")
     await expect(drawer(page)).toHaveCount(0)
     await expect(opener(page)).toHaveAttribute("aria-expanded", "false")
@@ -193,7 +316,7 @@ test.describe("on a phone", () => {
     // A control that took focus during the exit slide keeps it.
     await openDrawer(page)
     await page.keyboard.press("Escape")
-    const search = page.locator('header button[aria-label="Search"]')
+    const search = tabBar(page).locator('button[aria-label="Search"]')
     await search.focus()
     await expect(drawer(page)).toHaveCount(0)
     await expect(search).toBeFocused()
@@ -234,51 +357,229 @@ test.describe("on a phone", () => {
     [844, 390],
     [820, 1000],
   ]) {
-    test(`the strip's controls and the drawer's rows are a finger tall at ${width}×${height}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height })
-      await mockShell(page)
-      await page.goto("/account")
-      await expect(strip(page)).toHaveCSS("height", "48px")
-
-      const controls = await boxes(page, "header:has([data-slot=sidebar-trigger]) button")
-      expect(controls.map((control) => control.name)).toEqual(["Toggle the sidebar", "Search"])
-      for (const control of controls)
-        expect(control.side, `${control.name} in the strip`).toBeGreaterThanOrEqual(44)
-
-      await openDrawer(page)
-      const rows = await boxes(
+    test.describe(() => {
+      // Start at the requested size. Firefox can hang resizing a blank mobile page.
+      test.use({ viewport: { width, height } })
+      const phone = width < 640 || height < 480
+      test(`the way into the drawer and its rows are a finger tall at ${width}×${height}`, async ({
         page,
-        '[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"], nav > div > button, [aria-label="Search"], [aria-haspopup="menu"])',
-      )
-      // The way back out, the account's six pages, and the drawer's own three controls.
-      expect(rows.length).toBeGreaterThanOrEqual(10)
-      for (const row of rows)
-        expect(row.side, `${row.name} in the drawer`).toBeGreaterThanOrEqual(44)
+      }) => {
+        await mockShell(page)
+        await page.goto("/account")
+        await expect(opener(page)).toBeVisible()
+        await expect(tabBar(page)).toHaveCount(phone ? 1 : 0)
+        await expect(strip(page)).toHaveCount(phone ? 0 : 1)
+        if (!phone) await expect(strip(page)).toHaveCSS("height", "48px")
 
-      await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
-      const menu = page.getByRole("menu", { name: "Account", exact: true })
-      const choices = menu.locator('[role^="menuitem"]')
-      await expect(choices).toHaveCount(8)
-      const heights = await choices.evaluateAll((items) => items.map((item) => item.clientHeight))
-      for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
-      await menu.getByRole("menuitem", { name: "Sign out", exact: true }).scrollIntoViewIfNeeded()
-      await expect(menu.getByRole("menuitem", { name: "Sign out", exact: true })).toBeInViewport({
-        ratio: 1,
+        const controls = await boxes(
+          page,
+          phone
+            ? '[data-slot="tab-bar"] :is(a, button)'
+            : "header:has([data-slot=sidebar-trigger]) button",
+        )
+        expect(controls.map((control) => control.name)).toEqual(
+          phone
+            ? ["Overview", "Projects", "Files", "More pages", "Search"]
+            : ["Toggle the sidebar", "Search"],
+        )
+        for (const control of controls)
+          expect(
+            control.side,
+            `${control.name} opens nothing a finger can press`,
+          ).toBeGreaterThanOrEqual(44)
+
+        await openDrawer(page)
+        const rows = await boxes(
+          page,
+          '[data-slot="sidebar"] :is([data-slot="sidebar-menu-button"], [data-slot="sidebar-trigger"], nav > div > button, [aria-label="Search"], [aria-haspopup="menu"])',
+        )
+        // The way back out, the account's six pages, and the drawer's own three controls.
+        expect(rows.length).toBeGreaterThanOrEqual(10)
+        for (const row of rows)
+          expect(row.side, `${row.name} in the drawer`).toBeGreaterThanOrEqual(44)
+
+        await drawer(page).getByRole("button", { name: "Operator, admin, account menu" }).tap()
+        const menu = page.getByRole("menu", { name: "Account", exact: true })
+        const choices = menu.locator('[role^="menuitem"]')
+        await expect(choices).toHaveCount(phone ? 10 : 9)
+        if (phone) {
+          await expect(menu).toHaveAttribute("data-phone-screen", "destinations")
+          await expect.poll(() => menu.boundingBox()).toEqual({ x: 0, y: 0, width, height })
+          await expectPressBox(menu.getByRole("menuitem", { name: "Back", exact: true }))
+        }
+        const heights = await choices.evaluateAll((items) => items.map((item) => item.clientHeight))
+        for (const height of heights) expect(height).toBeGreaterThanOrEqual(44)
+        await menu.getByRole("menuitem", { name: "Sign out", exact: true }).scrollIntoViewIfNeeded()
+        await expect(menu.getByRole("menuitem", { name: "Sign out", exact: true })).toBeInViewport({
+          ratio: 1,
+        })
       })
     })
   }
 
-  test("the strip is the phone's banner, beside the main content and not in it", async ({
+  test("the tab bar is beside the main content, and says which page is on screen", async ({
     page,
   }) => {
     await mockShell(page)
     await page.goto("/account")
-    await expect(strip(page)).toHaveCount(1)
     await expect(page.getByRole("main")).toHaveCount(1)
-    await expect(page.getByRole("main").getByRole("button", { name: "Search" })).toHaveCount(0)
+    await expect(page.getByRole("main").getByRole("navigation", { name: "Main" })).toHaveCount(0)
     await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveCount(1)
+    const current = tabs(page).locator("[aria-current]")
+    await expect(current).toHaveText("More")
+    await expect(current).toHaveAttribute("aria-current", "true")
+
+    await tabs(page).getByRole("link", { name: "Files", exact: true }).tap()
+    await expect(page).toHaveURL(/\/files$/)
+    await expect(current).toHaveText("Files")
+    await expect(current).toHaveAttribute("aria-current", "page")
+    // Inside a section its tab stays lit, and it is not the page its link opens.
+    await page.goto("/deploy/templates")
+    await expect(current).toHaveText("Projects")
+    await expect(current).toHaveAttribute("aria-current", "true")
+  })
+
+  test("a page shows its name first and its last row scrolls clear of the tab bar", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account/sessions")
+    const title = page.getByRole("heading", { level: 1, name: "Sessions" })
+    await expect(title).toBeInViewport({ ratio: 1 })
+    expect((await title.boundingBox())!.y).toBeLessThan(60)
+
+    const bar = (await tabBar(page).boundingBox())!
+    expect(bar.y + bar.height).toBeLessThan(844)
+    const clear = await page.locator("[data-slot=page]").evaluate((held) => {
+      const { paddingBottom } = getComputedStyle(held)
+      return parseFloat(paddingBottom)
+    })
+    expect(clear).toBeGreaterThanOrEqual(844 - bar.y)
+  })
+
+  test("a page that needs the whole screen has a way back instead of the tab bar", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/files")
+    await expect(tabBar(page)).toBeVisible()
+    await openDrawer(page)
+    await drawer(page).getByRole("link", { name: "Terminal", exact: true }).tap()
+    await expect(page).toHaveURL(/\/terminal$/)
+    await expect(tabBar(page)).toHaveCount(0)
+    const back = page.getByRole("link", { name: "Back to Files", exact: true })
+    await expectPressBox(back)
+    await back.tap()
+    await expect(page).toHaveURL(/\/files$/)
+    await expect(tabBar(page)).toBeVisible()
+
+    // Opened straight from a link, there is no last page: the Overview is.
+    await page.goto("/terminal")
+    await expect(page.getByRole("link", { name: "Back to Overview", exact: true })).toBeVisible()
+  })
+
+  test("the tab bar steps aside for the keyboard and comes back with the screen", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/account")
+    const field = page.getByRole("main").getByRole("textbox").first()
+    await field.tap()
+    await expect(field).toBeFocused()
+    // A keyboard that is not on screen takes nothing away.
+    await expect(tabBar(page)).toBeVisible()
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    const taken = () =>
+      page.evaluate(() => document.documentElement.style.getPropertyValue("--bottom-nav") || "0px")
+    await expect.poll(taken).not.toBe("0px")
+    await page.setViewportSize({ width: 390, height: 480 })
+    await expect(tabBar(page)).not.toBeInViewport()
+    await expect.poll(taken).toBe("0px")
+    await page.setViewportSize({ width: 844, height: 170 })
+    await expect(field).toBeFocused()
+    await expect(tabBar(page)).not.toBeInViewport()
+    await expect.poll(taken).toBe("0px")
+    // Dismiss the keyboard without moving the focus out of the field.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    await expect.poll(taken).not.toBe("0px")
+    await expect(field).toBeFocused()
+    await page.setViewportSize({ width: 390, height: 480 })
+    await expect(tabBar(page)).not.toBeInViewport()
+    // What gives the focus back to it brings it back, keyboard or not.
+    await tabBar(page).getByRole("button", { name: "Search", exact: true }).focus()
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+  })
+
+  test("the save bar shares the foot with tabs and Search after typing", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/settings/general")
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    const name = page.getByRole("textbox", { name: "Project name", exact: true })
+    await name.fill("shop-front")
+    await expect(name).toBeFocused()
+    await page.setViewportSize({ width: 390, height: 480 })
+    await expect(tabBar(page)).not.toBeInViewport()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(tabBar(page)).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole("region", { name: "Save changes" })).toBeInViewport({ ratio: 1 })
+    await expectGlassBudget(page, "unsaved project settings after dismissing the keyboard")
+  })
+
+  // The name shared its row with the verbs whatever its length, so an address was
+  // broken in the middle of a word: "api.example.t" over "est".
+  test("a name with no room beside its verbs has a row of its own, whole", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7")
+    const line = page.locator("[data-slot=project-header]")
+    const name = line.getByText("api.example.test", { exact: true }).first()
+    const more = line.getByRole("button").last()
+    const lines = () =>
+      name.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+      })
+    const place = async () => {
+      const words = (await name.boundingBox())!
+      const verbs = (await more.boundingBox())!
+      return words.y >= verbs.y + verbs.height ? "under" : "beside"
+    }
+    await expect.poll(place).toBe("beside")
+    expect(await lines()).toBe(1)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expect.poll(place).toBe("under")
+    expect(await lines()).toBe(1)
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
+    await expect.poll(lines).toBe(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"))
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(place).toBe("beside")
+  })
+
+  test("larger text keeps every tab whole at the narrowest width", async ({ page }) => {
+    await mockShell(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/account")
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "32px"
+    })
+    const words = tabs(page).locator(":is(a, button) > span")
+    await expect(words).toHaveCount(4)
+    const at = await words.evaluateAll((all) =>
+      all.map((word) => {
+        const { left, right } = word.getBoundingClientRect()
+        return { left, right }
+      }),
+    )
+    const bar = (await tabs(page).boundingBox())!
+    expect(at[0].left).toBeGreaterThanOrEqual(bar.x)
+    expect(at[3].right).toBeLessThanOrEqual(bar.x + bar.width)
+    for (const [index, word] of at.slice(1).entries())
+      expect(word.left - at[index].right).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -420,13 +721,34 @@ test("the shell's controls are named by the words they show", async ({ page }) =
   ).toBeVisible()
 })
 
+test("Reduce transparency makes the glass solid, and the next load starts that way", async ({
+  page,
+}) => {
+  await mockShell(page)
+  await page.goto("/account")
+  const panel = page.locator('[data-slot="sidebar-inner"]')
+  const face = () => panel.evaluate((el) => getComputedStyle(el).backgroundImage)
+  await expect.poll(face).toContain("gradient")
+
+  await page.getByRole("button", { name: "Operator, admin, account menu" }).click()
+  const item = page.getByRole("menuitemcheckbox", { name: "Reduce transparency", exact: true })
+  await expect(item).toHaveAttribute("aria-checked", "false")
+  await item.click()
+  await expect(item).toHaveAttribute("aria-checked", "true")
+  await expect(page.locator("html")).toHaveAttribute("data-glass", "solid")
+  await expect.poll(face).toBe("none")
+
+  // The document's own script restores it: no application script runs here.
+  await page.route("**/_next/static/**/*.js", (route) => route.abort())
+  await page.goto("/account", { waitUntil: "domcontentloaded" })
+  await expect(page.locator("html")).toHaveAttribute("data-glass", "solid")
+})
+
 test.describe("Pause animations", () => {
   /**
    * What is moving, by name: every running animation or transition that takes
-   * longer than a frame from start to end. A paused page still starts them (a
-   * hover's colour, a state's class) and each is over in a hundredth of a
-   * millisecond, so "running" alone would count whatever a sample happened to
-   * catch in that instant; what must be absent is anything with time in it.
+   * longer than a frame from start to end. A paused page still runs keyframes
+   * to their final state, so a sample can catch one in that instant.
    */
   const moving = (page: Page) =>
     page.evaluate(() =>
@@ -467,6 +789,7 @@ test.describe("Pause animations", () => {
 
     await pause(page)
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused")
+    await expect(page.locator("body")).toHaveCSS("transition-duration", "0s")
     await expect.poll(() => moving(page)).toEqual([])
 
     await page.reload()

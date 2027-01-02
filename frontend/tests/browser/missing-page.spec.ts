@@ -69,7 +69,8 @@ for (const width of [1280, 390]) {
     await risen(page)
     expect(
       await address.evaluate(
-        (node) => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight),
+        (node) =>
+          node.getBoundingClientRect().height > parseFloat(getComputedStyle(node).lineHeight),
       ),
     ).toBe(true)
     await expect(state.getByRole("link", { name: "Open Images", exact: true })).toBeVisible()

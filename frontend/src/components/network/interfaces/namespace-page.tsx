@@ -5,6 +5,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Box, Layers, Trash } from "@/components/icons"
+import { useBelow } from "@/lib/breakpoints"
 import { del, errorMessage, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -20,7 +21,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { LoadingRows } from "@/components/loading"
 import { PageViewsWaiting } from "@/components/page-views"
@@ -153,7 +155,7 @@ function Missing({ name }: { name: string }) {
       action={
         <Link
           href={BACK.href}
-          className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+          className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
         >
           Back to the interfaces
         </Link>
@@ -217,9 +219,9 @@ function NamespaceIdentity({
         slot="namespace-identity"
         mark={listed?.image ? imageProduct(listed.image) : undefined}
         fallback={kind === "named" ? Layers : Box}
-        className="animate-rise border-b-0 pb-0"
+        className="animate-rise"
         loading={reading}
-        title={<span className="truncate font-mono">{name}</span>}
+        title={<span className="truncate font-id">{name}</span>}
         state={
           reading ? (
             true
@@ -325,94 +327,85 @@ function NamespaceOverview({
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {hostEnds.length > 0 && (
-        <Panel plain>
-          <PanelHeader title="From this host" />
-          <PanelBody>
-            <ul className="flex flex-wrap gap-2" aria-label="Devices on this host that lead in">
-              {hostEnds.map((l) => (
-                <li key={l.name}>
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href={deviceHref(l.name)}>Open {l.name}</Link>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </PanelBody>
-        </Panel>
+        <GroupSection title="From this host">
+          <ul className="flex flex-wrap gap-2" aria-label="Devices on this host that lead in">
+            {hostEnds.map((l) => (
+              <li key={l.name}>
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={deviceHref(l.name)}>Open {l.name}</Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </GroupSection>
       )}
 
-      <Panel plain>
-        <PanelHeader title="Devices" />
-        <PanelBody>
-          {d.devicesRead.state !== "ok" ? (
-            <ReadingWords reading={d.devicesRead} />
-          ) : d.devices.length === 0 ? (
-            <p className="text-body text-muted-foreground">Loopback only.</p>
-          ) : (
-            <ul className="flex flex-col gap-1.5" aria-label="Devices inside it">
-              {d.devices.map((dev) => (
-                <li key={dev.name} className="flex min-w-0 items-center gap-3 text-body">
-                  <span className="font-mono">{dev.name}</span>
-                  <span className="flex min-w-0 gap-2 truncate">
-                    {dev.addresses.length ? (
-                      dev.addresses.map((a) => <Cidr key={a} cidr={a} />)
-                    ) : (
-                      <span className="text-muted-foreground">no address</span>
-                    )}
-                  </span>
-                  <span className="ml-auto text-hint text-muted-foreground">
-                    {dev.state} · MTU {dev.mtu}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
-
-      <Panel plain>
-        <PanelHeader title="Resolver" />
-        <PanelBody>
-          {d.dnsRead.state !== "ok" || !d.dns ? (
-            <ReadingWords reading={d.dnsRead} />
-          ) : (
-            <DetailList stackOnNarrow>
-              <Detail label="Name servers">
-                <span className="font-mono">
-                  {d.dns.nameservers.join(", ") || "none — lookups fail"}
+      <GroupSection title="Devices">
+        {d.devicesRead.state !== "ok" ? (
+          <ReadingWords reading={d.devicesRead} />
+        ) : d.devices.length === 0 ? (
+          <p className="text-body text-muted-foreground">Loopback only.</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5" aria-label="Devices inside it">
+            {d.devices.map((dev) => (
+              <li
+                key={dev.name}
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-body"
+              >
+                <span className="font-id">{dev.name}</span>
+                <span className="flex min-w-0 flex-wrap gap-x-2">
+                  {dev.addresses.length ? (
+                    dev.addresses.map((a) => <Cidr key={a} cidr={a} />)
+                  ) : (
+                    <span className="text-muted-foreground">no address</span>
+                  )}
                 </span>
-              </Detail>
-              {d.dns.search.length > 0 && <Detail label="Search">{d.dns.search.join(", ")}</Detail>}
-              {d.dns.options.length > 0 && (
-                <Detail label="Options">
-                  <span className="font-mono">{d.dns.options.join(" ")}</span>
-                </Detail>
-              )}
-            </DetailList>
-          )}
-        </PanelBody>
-      </Panel>
+                <span className="ml-auto text-hint text-muted-foreground">
+                  {dev.state} · MTU {dev.mtu}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GroupSection>
 
-      <Panel plain>
-        <PanelHeader title="Listening" />
-        <PanelBody>
-          {d.listenersRead.state !== "ok" ? (
-            <ReadingWords reading={d.listenersRead} />
-          ) : d.listeners.length === 0 ? (
-            <p className="text-body text-muted-foreground">Nothing listens inside it.</p>
-          ) : (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Listening sockets">
-              {d.listeners.map((l) => (
-                <li key={`${l.protocol}-${l.address}-${l.port}`}>
-                  <Tag mono>
-                    {l.protocol} {l.address.includes(":") ? `[${l.address}]` : l.address}:{l.port}
-                  </Tag>
-                </li>
-              ))}
-            </ul>
-          )}
-        </PanelBody>
-      </Panel>
+      <GroupSection title="Resolver">
+        {d.dnsRead.state !== "ok" || !d.dns ? (
+          <ReadingWords reading={d.dnsRead} />
+        ) : (
+          <DetailList stackOnNarrow>
+            <Detail label="Name servers">
+              <span className="font-id">
+                {d.dns.nameservers.join(", ") || "none — lookups fail"}
+              </span>
+            </Detail>
+            {d.dns.search.length > 0 && <Detail label="Search">{d.dns.search.join(", ")}</Detail>}
+            {d.dns.options.length > 0 && (
+              <Detail label="Options">
+                <span className="font-id">{d.dns.options.join(" ")}</span>
+              </Detail>
+            )}
+          </DetailList>
+        )}
+      </GroupSection>
+
+      <GroupSection title="Listening">
+        {d.listenersRead.state !== "ok" ? (
+          <ReadingWords reading={d.listenersRead} />
+        ) : d.listeners.length === 0 ? (
+          <p className="text-body text-muted-foreground">Nothing listens inside it.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-1.5" aria-label="Listening sockets">
+            {d.listeners.map((l) => (
+              <li key={`${l.protocol}-${l.address}-${l.port}`}>
+                <Tag mono>
+                  {l.protocol} {l.address.includes(":") ? `[${l.address}]` : l.address}:{l.port}
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GroupSection>
     </div>
   )
 }
@@ -426,6 +419,7 @@ function NamespaceRoutes({
   kind: Kind
   name: string
 }) {
+  const phone = useBelow("sm")
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {d.routesRead.state !== "ok" && (
@@ -436,29 +430,38 @@ function NamespaceRoutes({
       {d.routes.length === 0 ? (
         d.routesRead.state === "ok" && <EmptyNote>No route of its own.</EmptyNote>
       ) : (
-        <Table aria-label="Namespace routes">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Destination</TableHead>
-              <TableHead>Via</TableHead>
-              <TableHead>Device</TableHead>
-              <TableHead>Table</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {d.routes.map((r, i) => (
-              <TableRow key={`${r.family}-${r.destination}-${r.table ?? ""}-${i}`}>
-                <TableCell className="font-mono">
-                  {r.type && r.type !== "unicast" ? `${r.type} ` : ""}
-                  {r.destination}
-                </TableCell>
-                <TableCell className="font-mono">{r.gateway ?? "—"}</TableCell>
-                <TableCell className="font-mono">{r.device ?? "—"}</TableCell>
-                <TableCell>{r.table ?? "main"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <Panel framed>
+          <PanelBody flush>
+            <Table aria-label="Namespace routes">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Destination</TableHead>
+                  <TableHead>Via</TableHead>
+                  <TableHead>Device</TableHead>
+                  {!phone && <TableHead>Table</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {d.routes.map((r, i) => (
+                  <TableRow key={`${r.family}-${r.destination}-${r.table ?? ""}-${i}`}>
+                    <TableCell className="font-id">
+                      {r.type && r.type !== "unicast" ? `${r.type} ` : ""}
+                      {r.destination}
+                      {phone && (
+                        <span className="block text-hint text-muted-foreground">
+                          table {r.table ?? "main"}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="font-id">{r.gateway ?? "—"}</TableCell>
+                    <TableCell className="font-id">{r.device ?? "—"}</TableCell>
+                    {!phone && <TableCell>{r.table ?? "main"}</TableCell>}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </PanelBody>
+        </Panel>
       )}
       <RouteQuestion kind={kind} name={name} />
     </div>
@@ -475,7 +478,7 @@ function RouteQuestion({ kind, name }: { kind: Kind; name: string }) {
   const [busy, setBusy] = useState(false)
   return (
     <form
-      className="flex max-w-xl flex-col gap-3 border-t border-hairline pt-4"
+      className="flex max-w-xl flex-col gap-3 pt-2"
       onSubmit={async (event) => {
         event.preventDefault()
         if (!address.trim() || busy) return
@@ -504,7 +507,7 @@ function RouteQuestion({ kind, name }: { kind: Kind; name: string }) {
             value={address}
             placeholder="1.1.1.1 or 2606:4700:4700::1111"
             onChange={(event) => setAddress(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </FieldRow>
@@ -529,16 +532,16 @@ function RouteQuestion({ kind, name }: { kind: Kind; name: string }) {
             "Delivered inside the namespace."
           ) : (
             <>
-              Leaves through <span className="font-mono">{answer.path.device}</span>
+              Leaves through <span className="font-id">{answer.path.device}</span>
               {answer.path.gateway && (
                 <>
                   {" "}
-                  via <span className="font-mono">{answer.path.gateway}</span>
+                  via <span className="font-id">{answer.path.gateway}</span>
                 </>
               )}
               {answer.path.source && (
                 <>
-                  , from <span className="font-mono">{answer.path.source}</span>
+                  , from <span className="font-id">{answer.path.source}</span>
                 </>
               )}
               .

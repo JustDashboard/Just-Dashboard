@@ -3,14 +3,12 @@
 import { networkOf } from "@/lib/clients"
 import { cn } from "@/lib/utils"
 import { NETWORK_GLYPH } from "@/components/client-mark"
-import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
+import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 
 /**
- * What the Security pages are about, drawn as the products they are (§14): a
- * fail2ban jail as the service it watches, an address as the network it is
- * on, a peer's processes as the programs they are. Each names nothing it cannot read off the thing itself — a jail
- * called `sshd` keeps a glyph, because OpenSSH has no mark in the collection
- * and a guessed one would be the drawing lying about the row.
+ * Draw a fail2ban jail as the service it watches and an address as the
+ * network it is on (§14). A jail called `sshd` keeps a glyph because the
+ * collection has no OpenSSH mark and a guessed one would mislabel the row.
  */
 
 /**
@@ -95,7 +93,7 @@ export function Address({
   // ends in an ellipsis rather than over the cell beside it. Held to its
   // parent's width either way: in a line that is cut itself, an inline box
   // wider than the line was hidden whole behind the line's ellipsis.
-  const value = children ?? <span className="truncate font-mono">{ip}</span>
+  const value = children ?? <span className="truncate font-id">{ip}</span>
   if (!isAddress(ip)) {
     return (
       <span className={cn("inline-flex max-w-full min-w-0 items-center", className)} title={title}>
@@ -116,28 +114,6 @@ export function Address({
         <Glyph aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       )}
       {value}
-    </span>
-  )
-}
-
-/**
- * The programs holding a peer's sockets, each drawn as the product it is
- * where it is one — caddy, nginx, dockerd, postgres — and as its name where
- * it is not.
- */
-export function ProcessList({ names }: { names: string[] }) {
-  if (names.length === 0) return <span className="text-muted-foreground">—</span>
-  return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      {names.map((name) => {
-        const product = processProduct(name)
-        return (
-          <span key={name} className="inline-flex items-center gap-1">
-            {product && <ProductGlyph id={product} />}
-            <span className="truncate">{name}</span>
-          </span>
-        )
-      })}
     </span>
   )
 }

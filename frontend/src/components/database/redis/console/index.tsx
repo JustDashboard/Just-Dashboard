@@ -20,6 +20,7 @@ import { CommandHelper } from "@/components/database/redis/console/helper"
 import { MonitorView } from "@/components/database/redis/console/monitor"
 import { PubSubView } from "@/components/database/redis/console/pubsub"
 import { DbPicker } from "@/components/database/redis/db-picker"
+import { useSurfaceFocusReturn } from "@/components/database/schema/focus"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useRedis } from "@/components/database/redis/use-redis"
 import {
@@ -29,7 +30,6 @@ import {
   sideVerbs,
   useSideColumn,
 } from "@/components/database/workbench/chrome"
-import { useColumnWidth } from "@/hooks/use-column-width"
 
 const HELPER = { base: 320, min: 260, max: 520 }
 const NO_VERBS: Verb[] = []
@@ -71,11 +71,12 @@ export function RedisConsole() {
 
   // Every database workbench's rule for a side column (`useSideColumn`): the
   // commands stand beside the console while the console keeps its room.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const helper = useSideColumn("databases.redis.helper", frameWidth, HELPER)
+  const { frame, column: helper } = useSideColumn("databases.redis.helper", HELPER)
   const [helperShown, setHelperShown] = useViewState(`databases.${id}.redis.helper`, true)
   const [helperOver, setHelperOver] = useState(false)
   const helperVisible = view === "console" && (helper.beside ? helperShown : helperOver)
+  const commandsOnly = helperVisible && !helper.beside
+  useSurfaceFocusReturn(commandsOnly)
 
   return (
     <SectionFrame section="query">
@@ -126,16 +127,20 @@ export function RedisConsole() {
         }
       >
         <Tabs
+          // The transcript stays mounted, with its own scroll and draft. The
+          // covered database picker must not answer presses through Commands.
+          inert={commandsOnly}
+          aria-hidden={commandsOnly || undefined}
           pageViews={!lone && "workbench"}
           value={view}
           onValueChange={(next) => select({ view: next === "console" ? null : next })}
           className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
         >
-          <PaneHeader className="h-10 gap-1 py-0 pl-1.5">
+          <PaneHeader className="min-h-10 gap-1 py-0 pl-1.5 has-[[data-slot=page-view-picker]]:pl-3 max-sm:px-3 pointer-coarse:min-h-11">
             {!lone && (
               <ViewTabList
                 label="Console views"
-                className="h-[39px]"
+                className="h-[39px] pointer-coarse:h-11"
                 value={view}
                 views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
               />
@@ -170,7 +175,7 @@ export function RedisConsole() {
               ) : (
                 <EmptyState
                   mark={<EngineMark engine={engine} />}
-                  className="min-h-0 flex-1 border-0"
+                  className="min-h-0 flex-1"
                   title="Your role cannot run commands"
                   description="Running a command, even one that only reads, needs the service control capability. The command reference is still here to read."
                 />

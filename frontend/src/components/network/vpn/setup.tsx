@@ -1,11 +1,13 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { WGEndpointEvidence, WGInterface } from "@/lib/types"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { Disclosure, Field, FieldRow } from "@/components/form"
+import { Disclosure, Field, FieldRow, FormNote } from "@/components/form"
+import { Modal } from "@/components/modal"
+import { useDraftClose } from "../use-draft-close"
 import { ProductGlyph } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,10 +62,14 @@ const RESOLVERS = [
 export function WireGuardSetup({
   onCreated,
   initialReservationId,
+  onCancel,
 }: {
   onCreated: (tunnel: WGInterface) => void
   initialReservationId?: string
+  /** The first tunnel is set up inline. Later ones open in a dialog. */
+  onCancel?: () => void
 }) {
+  const nameField = useRef<HTMLInputElement>(null)
   const [name, setName] = useState("")
   const [endpoint, setEndpoint] = useState("")
   const [port, setPort] = useState("")
@@ -167,7 +173,35 @@ export function WireGuardSetup({
     }
   }
 
-  return (
+  const { dismiss, dialog } = useDraftClose({
+    name: name.trim() || "this WireGuard tunnel",
+    dirty: Boolean(
+      name ||
+      endpoint ||
+      port ||
+      subnet ||
+      resolver !== "cloudflare" ||
+      !exitNode ||
+      ipv6 ||
+      mtu ||
+      customDNS,
+    ),
+    busy,
+    close: () => onCancel?.(),
+  })
+  const action = (
+    <Button
+      onClick={submit}
+      className="h-auto min-h-(--control-h) max-w-full whitespace-normal"
+      pending={busy}
+      disabled={
+        Boolean(portError || ipv6Error || mtuError || dnsError || activeSeed) || ipamUnavailable
+      }
+    >
+      Set up WireGuard
+    </Button>
+  )
+  const fields = (
     <div className="flex min-w-0 flex-col gap-5">
       <IPAMReservationPicker
         open
@@ -186,13 +220,14 @@ export function WireGuardSetup({
       >
         <Input
           id="wg-name"
+          ref={nameField}
           value={name}
           onChange={(event) => {
             detachSeed()
             setName(event.target.value)
             setReservations([])
           }}
-          className="font-mono"
+          className="font-id"
           placeholder="wg0"
         />
       </Field>
@@ -239,7 +274,7 @@ export function WireGuardSetup({
             value={endpoint}
             placeholder="vpn.example.com"
             onChange={(event) => setEndpoint(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -269,7 +304,7 @@ export function WireGuardSetup({
               setSubnet(event.target.value)
               setReservations((rows) => rows.filter((row) => row.family !== "inet"))
             }}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -310,7 +345,7 @@ export function WireGuardSetup({
                 setReservations((rows) => rows.filter((row) => row.family !== "inet6"))
               }}
               aria-invalid={Boolean(ipv6Error)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field
@@ -363,7 +398,7 @@ export function WireGuardSetup({
               placeholder="10.0.4.53, fd00::53"
               aria-invalid={Boolean(dnsError)}
               onChange={(event) => setCustomDNS(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -373,23 +408,32 @@ export function WireGuardSetup({
           {error}
         </p>
       )}
-      <div className="flex justify-end">
-        <Button
-          onClick={submit}
-          pending={busy}
-          disabled={
-            busy ||
-            Boolean(portError) ||
-            Boolean(ipv6Error) ||
-            Boolean(mtuError) ||
-            Boolean(dnsError) ||
-            Boolean(activeSeed) ||
-            ipamUnavailable
-          }
-        >
-          Set up WireGuard
-        </Button>
-      </div>
+      {!onCancel && <div className="flex justify-end">{action}</div>}
     </div>
+  )
+  if (!onCancel) return fields
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => !open && dismiss()}
+      initialFocus={nameField}
+      title="Create WireGuard tunnel"
+      description="WireGuard validates and creates its native tunnel. Selected shared plans recheck current ownership and overlap."
+      size="lg"
+      footer={
+        <>
+          <FormNote className="mr-auto @max-md/overlay:basis-full">
+            Opens the UDP port in the firewall if needed.
+          </FormNote>
+          <Button variant="outline" onClick={dismiss} disabled={busy}>
+            Cancel
+          </Button>
+          {action}
+        </>
+      }
+    >
+      {fields}
+      {dialog}
+    </Modal>
   )
 }

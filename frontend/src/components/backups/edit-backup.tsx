@@ -221,8 +221,14 @@ export function EditBackup() {
       setBusy(false)
     }
   }
-  const problemNote = (problem: string | null) =>
-    dirty && problem && <FormNote tone="danger">{problem}</FormNote>
+  // The save bar goes to the note: it can be about any field of its section.
+  const problemNote = (section: string, problem: string | null) =>
+    dirty &&
+    problem && (
+      <FormNote tone="danger" data-fault={section} tabIndex={-1} className="rounded-sm focus-ring">
+        {problem}
+      </FormNote>
+    )
 
   return (
     <Page rise>
@@ -349,14 +355,14 @@ export function EditBackup() {
                 connections={connections.data ?? []}
                 dockerDown={Boolean(docker.error)}
               />
-              {problemNote(problems.what)}
+              {problemNote("What it backs up", problems.what)}
             </SettingSection>
             <SettingSection
               title="Where the copies go"
               state={
                 <span className="wrap-anywhere">
                   {saved} ·{" "}
-                  <span className={opened.targetKind === "local" ? "font-mono" : undefined}>
+                  <span className={opened.targetKind === "local" ? "font-id" : undefined}>
                     {targetLabel(opened, { includePrefix: true })}
                   </span>
                 </span>
@@ -376,7 +382,7 @@ export function EditBackup() {
                 opened={opened}
                 jobs={(jobs.data ?? []).filter((other) => other.id !== opened.id)}
               />
-              {problemNote(problems.where)}
+              {problemNote("Where the copies go", problems.where)}
             </SettingSection>
             <SettingSection
               title="When it runs"
@@ -397,7 +403,7 @@ export function EditBackup() {
                 opened={opened}
                 timeZone={coverage.data?.timeZone}
               />
-              {problemNote(problems.when)}
+              {problemNote("When it runs", problems.when)}
             </SettingSection>
           </SettingForm>
         </SettingsColumn>

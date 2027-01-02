@@ -39,16 +39,58 @@ the two to the same answers (`frontend/src/lib/feed-pace-cases.json`). A slow vi
 latest pair and cannot block collection. Its stats sample takes writable sizes only when the disk
 cache already has them (`WithCachedSizes`) and never waits for a walk: every start, stop, removal and
 prune forgets the cache, and the wait would read as a feed gone quiet. No reader of the stream shows
-those sizes (the frontend's stats type has none, and Just Hub does not read the stream); the recorder
-and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe cancels the sampler
-and drops the snapshot.
+those sizes (the frontend's stats type has none, and Just Hub does not read the stream).
+`GET /docker/containers/stats` can wait for the disk walk. The recorder measures writable layers
+separately, as described below. The final unsubscribe cancels the feed sampler and drops the snapshot.
 
 The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
-Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
+Overlapping reads of all containers marked `ReadToShow` (below), including a feed cycle, share one running Engine list with at
 most four concurrent inspections. The last reader leaving cancels that work, which also has a
-30-second deadline. The shared read keeps no completed result for a later request. Ownership and
-redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
-discovery can separately use `WithReadSnapshot` within one request.
+30-second deadline. A reader joins it only while nothing has overtaken it: one that arrives after an
+event, or after a change made here, starts its own. Ownership and redaction apply to copies. Mutation
+checks stay independent. Read-only database discovery can separately use `WithReadSnapshot` within
+one request.
+
+**The container listing is kept until the Engine reports a change** (`listing_cache.go`).
+`GET /containers/json` is the dearest question the dashboard asks: with the containerd image store the
+daemon reads every container's image manifests again for each listing, about half a processor-second
+for twenty-six containers, and every page here lists on a timer while the feed lists every two seconds.
+One unfiltered listing is kept while the event stream is connected, for fifteen seconds at most, and
+dropped by any event that could change a line of it (`changesListing`: a container's own events but
+not `exec_*`, `top` and the like; an image's, since a listing names the tag that is on it now; a
+network's) and by any change this client makes, once the Engine has answered it. That second rule is
+the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
+and `FollowCompose`, `RunCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
+that was out when either came answers its own readers and is not kept. Nor is one asked for within a second
+of a network's join or leave, a pause or an unpause (`settlesLate`): the daemon reports those before it
+writes the state its listings are read from. (An inspection waits for the container's lock, which the daemon
+holds over both.) Running-only and labelled listings are picked
+from it as the Engine's filters would, and an age still said in seconds (`Up 5 seconds`) is counted on.
+**Only reads marked `ReadToShow` use it, the kept inspections below, or another reader's inventory.**
+`MarkGETs` marks every GET of the feature routes and takes the mark off every other request, and the feed
+and the server map mark their own; a deployment's checks, a mutation's preconditions and anything else
+unmarked ask the Engine for the listing and for each inspection, `InspectRunning` and `HostPortBindings`
+included. A GET that makes a change takes its mark off: the stack runner, which is a socket. A background
+loop that only shows or records what it lists may mark its own context. Never mark a read a change is
+decided on.
+
+The same transport gives a plain read (a container, network or volume list or inspection, `info`,
+`version`) one minute to be answered (`plainRead`), after which the page is told `504 timeout`. A daemon
+that takes a question and says nothing used to hold each open page's request for as long as the page was
+open. What streams, or walks a disk to answer, is not bounded there.
+
+**Inspections are kept until the Engine reports a change** (`inspect_cache.go`). A listing inspects
+every running container, for its uptime, limits and health, so forty containers were forty-one calls
+for each open page at each poll. The event log follows the daemon's stream anyway, and an inspection
+is now kept until an event names its container (a network's join or leave included, a health check's
+own `exec_*` events not). A kept inspection whose state, name, health or start contradicts the
+listing's own `Up 5 minutes (healthy)` is read again, so a restart made here shows even while its
+event is on the way. Nothing is kept while the stream is not connected,
+for the first second after it connects, past one minute, or when an event, or a limits,
+restart-policy or network change made here, came while the inspection was out. It serves the listings and
+the reads inside `WithReadSnapshot` of a context marked `ReadToShow`; whatever is unmarked, and an
+`Inspect` outside a snapshot (a container's page, a check before a change), has the Engine's answer of
+that moment.
 
 `GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
 image, state, Compose stack and service, and the masked OCI title and source labels when present.
@@ -333,24 +375,37 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
   and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
   proxy case above, and fails on the code before the start check.
-- **A loop asks the event log before it asks Docker.** `EventLog.Changes` (`changes.go`) is a number that
-  moves on every event kept, joins included, and when the stream connects or ends, with whether the
-  stream can be relied on. `api.dockerQuiet` is the gate over it for work on a timer: a pass is due after
-  an event, a change in the loop's own state, a failure, a longest wait, or always while the stream is
-  away. Give a new timer that lists containers one; a listing is the dearest thing there is to ask of an
-  Engine with the containerd image store.
-- **Background readers share one listing.** `s.backgroundContainers` and `s.backgroundStacks`
-  (`api/docker_background.go`) keep one unfiltered listing until Docker reports a change, five minutes at
-  the longest, and re-read it every time while the event stream is away; the hub heartbeats, the metrics
-  recorder, the host alerts, the log drains and the self-update check read it. Compose files are read from
-  disk again each minute, since no Docker event tells of them. The sweeps that ask by label
-  (`s.labelledRows`) use the Engine's own filter and sit behind a gate of their own. A page's request, and
-  anything about to change or remove a container, asks Docker itself and never this.
-  The recorder also asks for writable-layer sizes (`/system/df?type=container`) every five minutes instead
-  of with every sample, and beside its samples rather than in front of them: a sample carries the time it
-  was begun at, a chart takes a step for settled two minutes on, and Docker can need longer than that to
-  measure the layers of a slow disk. A sweep that only needs volume names lists them unmeasured
-  (`ListVolumesUnmeasured`): measuring makes dockerd walk every volume on the disk.
+- **A loop asks the event log before it asks Docker.** `EventLog.Changes` (`changes.go`) counts each
+  event kept, network joins included, and each connection and disconnection. `api.dockerQuiet` checks
+  the count before a pass so that an event during the pass makes the next one due. A change in the
+  loop's own state, a retry after a failure or the loop's maximum wait also makes a pass due. Docker
+  can acknowledge a stream before subscribing it and report a network change, pause or unpause
+  before the listing reflects it. The loop runs every time while disconnected, during the first
+  two seconds of a subscription and for one second after those events. It runs once more when
+  the listing becomes reliable, even if the count stayed the same.
+- **Background readers share one listing.** The hub heartbeats, metrics recorder, host alerts, log
+  drains and self-update check use `s.backgroundContainers` and `s.backgroundStacks`
+  (`api/docker_background.go`). These keep one unfiltered listing until Docker reports a change or
+  five minutes pass, subject to the same event-stream rules. A refresh takes the caller's deadline
+  and cancellation but skips any snapshot the caller read earlier. A cancelled read returns an error.
+  If a running container's inspection or configured health result is missing, the current reader
+  can use the other data, but the next reader lists again. The alert rule leaves that container
+  unjudged unless a restart loop establishes it is down. Compose files are read from disk again
+  each minute because no Docker event reports edits. A stopped container can change networks
+  without an event. The [database network reconciler](../deployments/database-networks.md#runtime-ownership-and-replacement)
+  checks membership from its own fresh listing and network inspection.
+  The cleanup sweeps have their own gates. `s.labelledRows` filters managed containers by label
+  locally from the shared listing and reads volume labels with `ListVolumesUnmeasured`, avoiding
+  a walk of every volume on disk. If one listing fails, the sweep checks the IDs the other
+  supplied and retries after one owner interval. A row that cannot be read is left for that
+  retry. A page's inventory and checks before a change or removal do not use the background listing.
+- **The recorder measures writable layers separately.** `WithSizesEvery` asks for containers alone
+  (`/system/df?type=container`) five minutes after the last successful measurement. Only the first
+  sample waits, for up to three seconds. Later samples keep arriving while one walk runs, with a
+  thirty-minute deadline for the walk. After an ordinary failure the recorder retries in a minute,
+  or after the usual five minutes on cancellation or timeout. A previous measurement expires ten
+  minutes after it completed, even during a slow refresh or repeated failures. Samples then carry
+  zero for an unavailable size until a new measurement succeeds.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
@@ -727,7 +782,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
   guarding what validation cannot catch — a correct file that says the wrong thing. `DeclaredServices` costs a subprocess per stack and is read
-  on demand for administrators; other users receive the static declared-service list from discovery.
+  on demand for administrators, and again only when one of the files compose was given (the compose files,
+  their env files, the folder's `.env`) changes or the answer is a minute old (`dockerx/declared_cache.go`);
+  a stack whose files use `include` or `extends` is asked every time. The cache checks for those directives
+  with `ReadComposeFile` too. If that read finds a pipe or more than 8 MiB, the lookup stops before
+  Compose starts. Other users receive the static declared-service list from discovery.
   Compose config reads return a SHA-256 `revision`, and config saves may carry
   `expectedRevision`. The editor retains that revision with a draft across view changes; a forced
   save of invalid YAML still checks it. The write shares the Files path lock,
@@ -811,8 +870,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   projects do not erase each other's. The optional `ids` query
   (comma-separated, full container ids or prefixes of at least 12 hex characters, at most 64; a bad
   value is a 400) restricts the stats reads to those running containers; the response shape is unchanged.
-  Writable-layer sizes ride along on the stats sampler from the shared disk cache, rather than a
-  separate layer walk per sample, so "grew 6.4 GB today" is a measurement rather than a guess.
+  This endpoint takes writable-layer sizes from the shared disk cache. The history recorder uses
+  its own container-only walk as described above.
 - **Disk accounting has bounded staleness.** One client shares a disk walk between concurrent cold
   readers. After 60 seconds it refreshes in the background; the previous snapshot may be reused for at
   most three minutes from the start of its source read. Older snapshots wait for a refresh, and a failed
@@ -939,17 +998,19 @@ exact binary revisions, changes during staging, concurrent text/image writers an
 `files-ui.spec.ts` checks conflict retention, Save as, confirmed reload and full-editor handoff.
 
 Editor reads (`GET /files/read`) return a SHA-256 `revision` of the bytes they read
-(`internal/contentguard`, which Compose and crontab edits share). The Files
-and Git editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
+(`internal/contentguard`, which Compose and crontab edits share). The Files, Git and
+Terminal editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
 returns the saved revision (and the saved file's `identity` and `previousIdentity`, for the Files undo,
 below). `WriteChecked` serializes the content comparison and atomic publish
 with Compose saves to the same resolved path, checks the bytes before staging and immediately
 before publish, and reports a stale, removed, nonregular or oversized backing file as
 `409 content_conflict`. Guarded disk reads use nonblocking open and an opened-file type check, so a
 FIFO introduced by a native writer cannot leave Save waiting for a pipe producer.
-The editor retains the draft after refusal and offers a fresh comparison or confirmed discard and
-reload. **Save as** sends an empty expected revision, requiring a name that remains unoccupied when
-it is published. API clients that omit the precondition keep their previous unconditional behavior.
+All three editors retain the draft after refusal. Files and Git offer a fresh comparison or
+confirmed discard and reload. Terminal keeps the original revision for a retry, including across
+a branch switch. **Save as** sends an empty expected revision, requiring a name that remains
+unoccupied when it is published. API clients that omit the precondition keep their previous
+unconditional behavior.
 These are optimistic guards: an independent native writer can still change a path between the final
 comparison and rename. They do not make outside processes participate in a filesystem transaction.
 `revision_test.go`, `revision_shared_test.go`, `compose_revision_test.go` and
@@ -1231,7 +1292,7 @@ it, using `files.MoveEnds` to learn where the entry actually landed, and a delet
 folder of the same name starts with the global colour, or blue if none was chosen. Both are best-effort
 after the filesystem operation has succeeded.
 
-Frontend `components/files/`: the page is **one workbench surface**, run to the sheet's edges with
+Frontend `components/files/`: the page is **one workbench surface**, run to the window's edges with
 no frame of its own and no page header above it — a
 strip across the top carrying where you are (a compact folder button for the global colour, the
 path and its star) and every page command (Find, content search, refresh, the view, arrange, the GitHub
@@ -1747,13 +1808,15 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
 
 Frontend `components/logs/`: the page is a workbench like the terminal — one frame, the source rail
 (`source-rail.tsx`, hideable and resizable, remembered through `view-state` and `panel-size`) beside
-`log-workspace.tsx`, a hairline between them. Below `md` a bar at the foot switches between two
+`log-workspace.tsx`, a hairline between them. Below `md` a switcher under the title moves between two
 full-height panes, **Log** and **Sources** (`components/phone-panes.tsx`). In **Log**, the source
 name opens its details and Export stays in reach. A mode picker beside the time window holds
 every view. Search stays visible and **Filters** counts the active choices and opens a sheet for
-levels, lens shortcuts, fields, the journal unit and search options. A request record's Requests
-view leaves its chart to Insights on a phone. From `md` to `lg` the rail stacks over the lines and
-the page scrolls.
+levels, lens shortcuts, fields, the journal unit and search options. In a short window the
+same bar gives the whole frame to the selected pane, including at increased text sizes.
+Open the source name for its full facts. A request record keeps its chart in Insights and
+offers it from the filters when the chart would crowd out the rows. From `md` to `lg` with
+enough height the rail stacks over the lines and the page scrolls.
 
 From `md` up, the chosen source sits above the frame as on a deployment's Logs page.
 `SourceIdentity` in `source-facts.tsx` follows the Overview's `IdentityHeader` shape. It shows the
@@ -1764,10 +1827,14 @@ The first is a strip of `ViewTabs` buttons with `aria-pressed`. On `/logs` the r
 toggle precedes **Stream**, **History**, **Insights** and the source's own views. A service page
 calls the first view **Live**. Its strip starts with the source's name and `SourceFacts`, which
 adapt to the strip's width, and ends with the page's actions, including Export as an `IconAction`.
+The modes scroll together beside those actions when the name needs its own line.
 
 `filter-bar.tsx` puts the search field, journal unit, time window and **Options** on one row.
-The field holds the `.*` (regular expression) and `Aa` (match case) switches and, in History and
-Insights, Search. The **Options** popover counts active choices for the exclusion, lines around
+The field measures its available text area and uses **Filter entries** or **Search logs** when
+the longer hint would clip. The full hint remains its accessible description. The field holds
+the `.*` (regular expression) and `Aa` (match case) switches and, in History and Insights, Search.
+When space is tight, the switches move into **Options** or the **Filters** sheet.
+The **Options** popover counts active choices for the exclusion, lines around
 each match, **Read as** (Auto with the detected lens, each lens or None), rotated files and This
 boot only. The window (`time-window.tsx`) shows **Latest lines** with a clock on the stream,
 or the chosen preset or span. Its popover offers the live tail where available, six presets and
@@ -1883,9 +1950,12 @@ moves to a source in another lens, unless the reader changed them. `insights.tsx
 filter on screen, drawn the way the request record's Insights is: the events over time under a block's
 head, the measure's figures where it is milliseconds, a `RankList` per key — the value as what it is, its
 lines and its share of the window, a press narrows and stays — with one `SplitBar` over a key every line
-has one of (the levels, the events, a status class) in the chart's colours, each group as a ranked table
-whose rows are one line (a group's samples sit beside the value and give way first), and the log's
-patterns last. A level list of one level is left out, and so is a level list that would be the only
+has one of (the levels, the events, a status class) in the chart's colours, then the groups and
+the log's patterns. `InsightRanking` keeps them in the server's order. One or two rows and
+narrow columns use `RankList`. A wider column compares three or more in a table.
+The row filters the group or opens the pattern in History. A separate button in the
+ranked list shows the full text, samples, dates and available figures without applying the filter.
+A level list of one level is left out, and so is a level list that would be the only
 list. The readings, the chart's legend and the level chips already count them. A new question keeps the
 last answer on screen, dimmed and `aria-busy`, until the new one lands, and nothing remounts; an answer
 is never held over a change of source.
@@ -1897,14 +1967,16 @@ between the stream, History and Insights. `LensReadingLine` animates the figure 
 Insights computes its own readings for the chosen window. `Readings` in `insights.tsx` shows
 matched lines, errors, warnings, the busiest minute and, where available, the number of distinct
 addresses and the busiest one. Press Errors or Warnings to narrow the levels. The peak rate
-includes its time. A log without timestamps says why it has no busiest minute. These figures use
+includes its time. A positive peak under one line per minute reads `<1/min`. Only a completed
+empty search confirms zero. A log without timestamps says why it has no busiest minute.
+These figures use
 `ReadingLine` (a row of `StatTile`s until 14 Dec 2026, #724). The full chart follows the readings
 and a measure's p95 appears with its figures below it. The database Logs page passes
 `insightTiles={false}` through `ServiceLogs` to open Insights directly on the chart.
 
 A page with its own readings hands the results of `useLensReadings` to the pane (`answeredBy`).
-`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` pairs a `FilterChip`
-with a `ChipCount` for each **Last 24 hours** filter. A dash means unavailable and zero means
+`only` limits which readings are queried. On SSH and fail2ban, `DayCounts` shows the **Last 24
+hours** counts as one group of labels and figures. A dash means unavailable and zero means
 no matches. Selecting a count opens the matching log lines. On SSH a second press clears it.
 
 **`service-logs.tsx` is the one thing a page that shows a service's log embeds** — a database's server
@@ -1945,6 +2017,19 @@ alike: `docker:` and `stack:` get Events, a unit's journal Runs, a container or 
 connection's server Queries (a container through `/databases/fleet`, a file or unit by asking each of
 the host's connections of that engine for its log sources), and an nginx site's access or error log
 Requests.
+
+In Runs, the count on a folded row opens the latest 50 matching invocations in a bounded
+popover and says how many came earlier. Each invocation opens its own lines in History.
+**Back to Runs** restores the group, scroll position and keyboard focus on the invocation.
+The place is kept in memory for the page and source. On `/logs`, the return follows the
+same browser history entry as the original question.
+
+The Requests and Queries readers share `components/logs/inspection.tsx`. A selected record
+opens beside the list when there is room or occupies the pane with a Back control. Arrow keys
+walk the current results. Escape and the visible Back control return focus to the row.
+Supported phone Back does the same while the inspector replaces the list. A record that falls out of the
+window stays readable without neighbours. A trip into History remembers the selected key,
+scroll offsets and action in memory for the return to that source.
 
 The page (`app/(dashboard)/logs/page.tsx`) is every service page's reading in one place. The rail groups
 sources as System, the Systemd journal (with the journal's readings by program: SSH log for an

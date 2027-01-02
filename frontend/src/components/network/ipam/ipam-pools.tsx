@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
+import { cn } from "@/lib/utils"
 import type { IPAMPool, IPAMUtilization, IPAMView } from "@/lib/network/ipam"
 import {
   exact,
@@ -35,8 +36,9 @@ const OWNER_WORD: Record<string, string> = {
 }
 
 // At the row's own width the estimate and its counts move beneath the
-// prefix together. A missing reading and the loading rows keep the same room.
-const POOL_HEIGHT = "min-h-29 @2xl/pools:min-h-17"
+// prefix together, and on the narrowest phone each of the two wraps. A missing
+// reading and the loading rows keep the same room.
+const POOL_HEIGHT = "min-h-37 @2xs/pools:min-h-29 @2xl/pools:min-h-17"
 
 /** Pool readings are compared down the list. Only the menu is a control. */
 export function IPAMPools({
@@ -62,7 +64,7 @@ export function IPAMPools({
   const pools = view?.pools ?? []
   const active = pools.filter((pool) => !pool.retiredAt).length
   return (
-    <Panel plain aria-label="Pools">
+    <Panel aria-label="Pools">
       <PanelHeader
         title="Pools"
         count={
@@ -94,28 +96,30 @@ export function IPAMPools({
             }
           />
         ) : (
-          <RowList aria-label="Address pools" className="@container/pools grid auto-rows-fr">
-            {loading
-              ? [0, 1].map((i) => (
-                  <li key={i} aria-hidden className={POOL_HEIGHT}>
-                    <div className="flex h-full flex-col justify-center gap-2">
-                      <Skeleton className="h-3.5 w-36" />
-                      <Skeleton className="h-3 w-52 max-w-full" />
-                    </div>
-                  </li>
-                ))
-              : pools.map((pool) => (
-                  <li key={pool.id} className={POOL_HEIGHT}>
-                    <PoolReading
-                      pool={pool}
-                      view={view!}
-                      canRetire={canRetire}
-                      busy={busy}
-                      onRetire={onRetire}
-                    />
-                  </li>
-                ))}
-          </RowList>
+          <Panel framed>
+            <RowList aria-label="Address pools" className="@container/pools grid auto-rows-fr">
+              {loading
+                ? [0, 1].map((i) => (
+                    <li key={i} aria-hidden className={cn(POOL_HEIGHT, "px-5")}>
+                      <div className="flex h-full flex-col justify-center gap-2">
+                        <Skeleton className="h-3.5 w-36" />
+                        <Skeleton className="h-3 w-52 max-w-full" />
+                      </div>
+                    </li>
+                  ))
+                : pools.map((pool) => (
+                    <li key={pool.id} className={cn(POOL_HEIGHT, "px-5")}>
+                      <PoolReading
+                        pool={pool}
+                        view={view!}
+                        canRetire={canRetire}
+                        busy={busy}
+                        onRetire={onRetire}
+                      />
+                    </li>
+                  ))}
+            </RowList>
+          </Panel>
         )}
       </PanelBody>
     </Panel>
@@ -151,11 +155,11 @@ function PoolReading({
     <section
       data-slot="pool"
       aria-label={`${pool.name}, ${pool.prefix}`}
-      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-2 py-2.5 @2xl/pools:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_8rem]"
     >
       <h3 className="min-w-0 text-body font-medium wrap-anywhere">
         {pool.name}
-        <span className="block font-mono text-hint font-normal text-muted-foreground">
+        <span className="block font-id text-hint font-normal text-muted-foreground">
           {pool.prefix} → /{pool.allocationBits}
         </span>
       </h3>

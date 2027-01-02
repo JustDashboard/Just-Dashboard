@@ -129,13 +129,14 @@ test.describe("Connection path on a phone", () => {
     { width: 360, height: 780 },
     { width: 390, height: 844 },
   ]) {
-    test(`the example clears the pane bar at ${viewport.width}px without sending a probe`, async ({
+    test(`the example scrolls clear of the tab bar at ${viewport.width}px and sends no probe`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
       const calls = await setup(page)
       await page.goto("/network/investigate")
       const example = pane(page).getByRole("button", { name: "Try example.com" })
+      await example.evaluate((el) => el.scrollIntoView({ block: "center" }))
       await expectPressBox(example)
       await example.tap()
       await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("example.com")
@@ -169,7 +170,8 @@ test("keeps model and selected-source measurement distinct with provider layers 
     measure: true,
   })
   await expect(page.locator('[data-slot="page"]')).toHaveAttribute("data-register", "reading")
-  await expect(page.locator('[data-slot="panel"]:not([data-plain])')).toHaveCount(0)
+  // A group stands on the page, never in another group.
+  await expect(page.locator("[data-framed] [data-framed]")).toHaveCount(0)
   // The four counts were a row of tiles; they are the key to the chain's colours.
   await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
   const kinds = result.getByRole("list", { name: "Evidence kinds" })
@@ -561,4 +563,18 @@ test("Connection path left the Network rail and stands among the reachability to
   await rail.getByRole("button", { name: "Connection path", exact: true }).click()
   await expect(run(page)).toBeVisible()
   await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("")
+})
+
+test("Back restores a bookmarked investigator prefix without running a test", async ({ page }) => {
+  const requests = await setup(page)
+  const prefix = "2001:db8:8:42::/64"
+  await page.goto(`/network/investigate?target=${encodeURIComponent(prefix)}&family=inet6&port=443`)
+  await expect(page).toHaveURL(/tools\?tool=path/)
+  const destination = page.getByLabel("Destination", { exact: true })
+  await expect(destination).toHaveValue(prefix)
+  await page.goto("/network/interfaces")
+  await page.goBack()
+  await expect(destination).toHaveValue(prefix)
+  expect(new URL(page.url()).searchParams.get("family")).toBe("inet6")
+  expect(requests).toEqual([])
 })

@@ -4,6 +4,7 @@ import { MenuItemText } from "@/components/ui/menu-item-text"
 
 import { ChevronDown, Play, Route } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { JOINED_PART, JoinedBar } from "@/components/joined-bar"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,11 +33,11 @@ const LIMITS = ROW_LIMITS.map((limit) => ({
   label: limit.toLocaleString("en-US"),
 }))
 
-// Compact faces share a 44px line on touch. Each chevron needs that much
-// width of its own too, so opening the menu cannot take a press on Run.
-const COMMAND_GROUP = "flex shrink-0 items-center pointer-coarse:min-h-11"
-const MENU_TRIGGER =
-  "h-7 rounded-l-none px-1 max-sm:h-8 pointer-coarse:min-w-11 pointer-coarse:after:inset-x-0"
+// A command with its menu: the word and the chevron are one control. Where the
+// strip is a compact toolbar its buttons are 44px, so the bar grows with them.
+const COMMAND_BAR = "@max-xl/short-db:h-11.5 @max-2xs/db:h-11.5"
+const COMMAND = cn(JOINED_PART, "px-3")
+const MENU_TRIGGER = cn(JOINED_PART, "px-0")
 
 /** What Run would send, in a few words: "Selection", "Statement 2 of 5, lines 4–14". */
 export function standingWords(standing: Standing): string {
@@ -128,16 +129,16 @@ export function CommandStrip({
   return (
     <div
       data-slot="query-commands"
-      className="relative flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-y border-hairline bg-surface-header px-2 py-1 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-2xs/db:[&_button]:min-h-11"
+      className="relative flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-y border-hairline px-2 py-0.75 max-sm:px-3 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:py-0 @max-xl/short-db:[&_button]:min-h-11 @max-2xs/db:[&_button]:min-h-11"
     >
       {canRun &&
         (running ? (
           <RunningControls run={run} canCancel={canCancel} onCancel={onCancel} />
         ) : (
-          <div className={COMMAND_GROUP}>
+          <JoinedBar className={COMMAND_BAR}>
             <Button
               size="sm"
-              className="h-7 rounded-r-none px-2.5 max-sm:h-8"
+              className={COMMAND}
               disabled={empty || refused !== undefined}
               pending={checking}
               title={keys.run}
@@ -151,14 +152,14 @@ export function CommandStrip({
                 <Button
                   size="sm"
                   aria-label="More ways to run"
-                  className={cn(MENU_TRIGGER, "border-l border-brand-foreground/20")}
+                  className={MENU_TRIGGER}
                   // What refuses the statement refuses the text it is part of.
                   disabled={empty || refused !== undefined}
                 >
                   <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-72">
+              <DropdownMenuContent phoneTitle="Run options" align="start" className="w-72">
                 <DropdownMenuItem onSelect={() => onRun(false)}>
                   <span className="flex-1">Run the selection or statement</span>
                   <span className="text-hint text-muted-foreground">{keys.run}</span>
@@ -196,15 +197,15 @@ export function CommandStrip({
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
+          </JoinedBar>
         ))}
 
-      <div className={COMMAND_GROUP}>
+      <JoinedBar className={COMMAND_BAR}>
         <Button
-          size="xs"
-          variant="outline"
+          size="sm"
+          variant="ghost"
           aria-label="Explain"
-          className={cn("h-7 max-sm:h-8", canAnalyze && "rounded-r-none")}
+          className={COMMAND}
           disabled={empty}
           onClick={() => onExplain(false)}
         >
@@ -215,10 +216,10 @@ export function CommandStrip({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                size="xs"
-                variant="outline"
+                size="sm"
+                variant="ghost"
                 aria-label="More ways to explain"
-                className={cn(MENU_TRIGGER, "border-l-0")}
+                className={MENU_TRIGGER}
                 disabled={empty}
               >
                 <ChevronDown />
@@ -242,7 +243,7 @@ export function CommandStrip({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-      </div>
+      </JoinedBar>
 
       <div
         aria-live="polite"
@@ -297,14 +298,8 @@ function RunningControls({
 }) {
   const elapsed = useElapsed(run.startedAt)
   return (
-    <div className={cn(COMMAND_GROUP, "gap-2")}>
-      {canCancel && (
-        <RunningCommand
-          stopping={run.cancelling}
-          onStop={onCancel}
-          className="h-7 px-2.5 max-sm:h-8"
-        />
-      )}
+    <div className="flex shrink-0 items-center gap-2 pointer-coarse:min-h-11.5">
+      {canCancel && <RunningCommand stopping={run.cancelling} onStop={onCancel} />}
       <span role="status" className="flex items-center gap-1.5 text-xs">
         <TextShimmer>
           {run.cancelling ? "Stopping…" : run.fetching ? "Fetching…" : "Running…"}

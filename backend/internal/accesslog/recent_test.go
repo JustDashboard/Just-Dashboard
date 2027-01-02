@@ -2,6 +2,8 @@ package accesslog
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -59,6 +61,72 @@ func heldBy(store *Store) int64 {
 		total += rec.held.Load()
 	}
 	return total
+}
+
+// A log drain can be the only reader of every route. Its first poll reads
+// the whole record even though FromNow returns no rows.
+func TestTailsAloneKeepTheStoreWithinItsCap(t *testing.T) {
+	store, readers, clock, opened := crowdedStore(t)
+	routes := []string{"a", "b", "c", "d"}
+	cursors := map[string]uint64{}
+	for _, route := range routes {
+		got, cursor, err := store.After(t.Context(), route, FromNow, Filter{}, 1)
+		if err != nil || len(got) != 0 || cursor != 90_000 {
+			t.Fatalf("tail of %s got %d rows, cursor %d, %v", route, len(got), cursor, err)
+		}
+		cursors[route] = cursor
+		clock.Advance(time.Second)
+	}
+	if held := heldBy(store); held > storeCap {
+		t.Fatalf("tails alone hold %d requests, limit %d", held, storeCap)
+	}
+	for _, route := range routes {
+		readers[route].append(line(clock.Now(), "/new", 200))
+		got, next, err := store.After(t.Context(), route, cursors[route], Filter{}, 1)
+		if err != nil || len(got) != 1 || got[0].Path != "/new" || next != cursors[route]+1 || opened[route] != 1 {
+			t.Fatalf("tail of %s after the cut got %+v, cursor %d, opened %d times, %v", route, got, next, opened[route], err)
+		}
+	}
+
+	// A merged window restores a's earlier rows. Its budget must still
+	// leave the tails outside that answer able to continue where they were.
+	window, answers := store.Merged(t.Context(), []Source{{Route: "a"}}, Filter{Limit: 1}, time.Second)
+	if answers[0].Err != nil || window.Summary.Total != 90_001 || opened["a"] != 2 || heldBy(store) > storeCap {
+		t.Fatalf("merged restoration got %+v, opened %d times, holding %d", answers[0], opened["a"], heldBy(store))
+	}
+	for _, route := range routes[1:] {
+		if rec := store.routes[route]; rec == nil || rec.nextSeq != cursors[route]+2 {
+			t.Fatalf("merged answer lost the tail of %s", route)
+		}
+	}
+}
+
+// When every request is needed for alerts, a cut by age cannot make room.
+// Losing a follower's file offset here would restart its sequences at one.
+func TestBusyTailsKeepTheirCursorsUnderPressure(t *testing.T) {
+	store, readers, clock, opened := crowdedStore(t)
+	for _, route := range []string{"a", "b", "c", "d"} {
+		if _, _, err := store.After(t.Context(), route, FromNow, Filter{}, 1); err != nil {
+			t.Fatal(err)
+		}
+		alert := Filter{FiguresOnly: true, Since: clock.Now().Add(-24 * time.Hour)}
+		if _, err := store.Cached(t.Context(), route, alert, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		clock.Advance(time.Second)
+	}
+	if held := heldBy(store); held > storeCap {
+		t.Fatalf("busy tails hold %d requests, limit %d", held, storeCap)
+	}
+	// On disk the original files have already rolled away. Only the store
+	// knows which sequence to give the first arrival on the new file.
+	readers["a"].roll()
+	readers["a"].deleteRolled()
+	readers["a"].append(line(clock.Now(), "/new", 200))
+	got, next, err := store.After(t.Context(), "a", 90_000, Filter{}, 1)
+	if err != nil || len(got) != 1 || got[0].Path != "/new" || next != 90_001 || opened["a"] != 1 {
+		t.Fatalf("busy tail after the roll got %+v, cursor %d, opened %d times, %v", got, next, opened["a"], err)
+	}
 }
 
 // The overview, the cards and the alerts ask about every route in turn. On a
@@ -160,6 +228,9 @@ func TestACutRecordIsNotTakenForTheWhole(t *testing.T) {
 			if opened["a"] != 2 || store.routes["a"].cut != 0 {
 				t.Fatalf("opened %d times, cut %d", opened["a"], store.routes["a"].cut)
 			}
+			if held := heldBy(store); held > storeCap {
+				t.Fatalf("after restoring the record the store holds %d requests, limit %d", held, storeCap)
+			}
 		})
 	}
 }
@@ -194,6 +265,197 @@ func TestACutKeepsTheTailAndTheWidestFigures(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%s was opened %d times", route, n)
 		}
+	}
+}
+
+// A page can open between two polls of a live tail or a log drain. Reading
+// older rows must leave the requests on both sides of that cursor in place.
+func TestRestoringACutRecordKeepsTheTail(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		change   func(*fakeReader, time.Time)
+		retained []string
+		arrivals []string
+	}{
+		{"append", func(r *fakeReader, now time.Time) {
+			r.append(line(now, "/new", 200))
+		}, []string{"/first", "/second", "/recent"}, []string{"/new"}},
+		{"roll", func(r *fakeReader, now time.Time) {
+			r.append(line(now, "/tail", 200))
+			r.roll()
+			r.append(line(now, "/new", 200))
+		}, []string{"/first", "/second", "/recent"}, []string{"/tail", "/new"}},
+		{"two rolls in the same second", func(r *fakeReader, now time.Time) {
+			r.append(line(now, "/tail", 200))
+			r.roll()
+			r.append(line(now, "/middle", 200))
+			r.roll()
+			r.append(line(now, "/new", 200))
+		}, []string{"/first", "/second", "/recent"}, []string{"/tail", "/middle", "/new"}},
+		{"roll and remove the old generation", func(r *fakeReader, now time.Time) {
+			r.roll()
+			r.deleteRolled()
+			r.append(line(now, "/new", 200))
+		}, []string{"/recent"}, []string{"/new"}},
+		{"truncate", func(r *fakeReader, now time.Time) {
+			r.truncate()
+			r.append(line(now, "/new", 200))
+		}, []string{"/recent"}, []string{"/new"}},
+		{"truncate and grow past the old offset", func(r *fakeReader, now time.Time) {
+			r.truncate()
+			for _, path := range []string{"/new-one", "/new-two", "/new-three"} {
+				r.append(line(now, path, 200))
+			}
+		}, []string{"/recent"}, []string{"/new-one", "/new-two", "/new-three"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reader, clock := newFake()
+			store := newTestStore(reader, clock)
+			now := clock.Now()
+			reader.append(line(now.Add(-3*time.Hour), "/first", 200))
+			reader.append(line(now.Add(-2*time.Hour), "/second", 200))
+			reader.append(line(now, "/recent", 200))
+			if _, err := store.Window(t.Context(), "r", Filter{}); err != nil {
+				t.Fatal(err)
+			}
+			if dropped := store.routes["r"].keepRecent(now); dropped != 2 {
+				t.Fatalf("cut dropped %d requests", dropped)
+			}
+			_, cursor, err := store.After(t.Context(), "r", FromNow, Filter{}, 10)
+			if err != nil || cursor != 3 {
+				t.Fatalf("before the wider read, cursor %d, %v", cursor, err)
+			}
+			test.change(reader, now)
+			clock.Advance(time.Second)
+			w, err := store.Window(t.Context(), "r", Filter{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, next, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+			if err != nil || !slices.Equal(paths(got), test.arrivals) || next != cursor+uint64(len(test.arrivals)) {
+				t.Fatalf("tail after %d got %v, cursor %d, %v", cursor, paths(got), next, err)
+			}
+			// A slower follower can need several batches for the same files.
+			for _, path := range test.arrivals {
+				batch, after, err := store.After(t.Context(), "r", cursor, Filter{}, 1)
+				if err != nil || len(batch) != 1 || batch[0].Path != path || after != cursor+1 {
+					t.Fatalf("batch after %d got %v, cursor %d, %v", cursor, paths(batch), after, err)
+				}
+				cursor = after
+			}
+			want := slices.Concat(test.retained, test.arrivals)
+			slices.Reverse(want)
+			if !slices.Equal(paths(w.Result.Entries), want) || w.Coverage.Cursor != next ||
+				w.Coverage.Held != len(want) || w.Coverage.Complete != (len(test.retained) == 3) {
+				t.Fatalf("restored %v, coverage %+v, want %v", paths(w.Result.Entries), w.Coverage, want)
+			}
+			for i, entry := range w.Result.Entries {
+				if entry.Seq != next-uint64(i) {
+					t.Fatalf("%s got sequence %d, want %d", entry.Path, entry.Seq, next-uint64(i))
+				}
+			}
+			before := reader.bytesRead
+			clock.Advance(time.Second)
+			last := line(clock.Now(), "/last", 200)
+			reader.append(last)
+			got, cursor, err = store.After(t.Context(), "r", next, Filter{}, 10)
+			if err != nil || len(got) != 1 || got[0].Path != "/last" || got[0].Seq != next+1 ||
+				cursor != next+1 || reader.bytesRead-before != int64(len(last)+1) {
+				t.Fatalf("next poll got %+v, cursor %d, read %d bytes, %v", got, cursor, reader.bytesRead-before, err)
+			}
+		})
+	}
+}
+
+// Only part of the prefix is still on disk. A request followed before the
+// wider read and another appended since must each keep their own sequence.
+func TestRestoringOnlyTheSurvivingPartOfACut(t *testing.T) {
+	reader, clock := newFake()
+	store := newTestStore(reader, clock)
+	now := clock.Now()
+	reader.append(line(now.Add(-3*time.Hour), "/expired", 200))
+	reader.roll()
+	reader.append(line(now.Add(-2*time.Hour), "/old", 200))
+	reader.append(line(now, "/recent", 200))
+	_, cursor, err := store.After(t.Context(), "r", FromNow, Filter{}, 10)
+	if err != nil || cursor != 3 || store.routes["r"].keepRecent(now) != 2 {
+		t.Fatalf("before the cut, cursor %d, %v", cursor, err)
+	}
+	reader.deleteRolled()
+	clock.Advance(time.Second)
+	reader.append(line(clock.Now(), "/same", 200))
+	got, cursor, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+	if err != nil || len(got) != 1 || got[0].Seq != 4 || cursor != 4 {
+		t.Fatalf("tail before the wider read got %+v, cursor %d, %v", got, cursor, err)
+	}
+	reader.append(line(clock.Now(), "/same", 200))
+	clock.Advance(time.Second)
+	w, err := store.Window(t.Context(), "r", Filter{})
+	if err != nil || w.Coverage.Complete || w.Coverage.Held != 4 || w.Coverage.Cursor != 5 ||
+		!slices.Equal(paths(w.Result.Entries), []string{"/same", "/same", "/recent", "/old"}) ||
+		w.Result.Entries[3].Seq != 2 {
+		t.Fatalf("restored %+v, %v", w, err)
+	}
+	got, next, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+	if err != nil || len(got) != 1 || got[0].Seq != 5 || next != 5 {
+		t.Fatalf("tail after the wider read got %+v, cursor %d, %v", got, next, err)
+	}
+}
+
+func TestFailedRestoreLeavesTheTailInPlace(t *testing.T) {
+	reader, clock := newFake()
+	store := newTestStore(reader, clock)
+	now := clock.Now()
+	reader.append(line(now.Add(-2*time.Hour), "/old", 200))
+	reader.append(line(now, "/recent", 200))
+	_, cursor, err := store.After(t.Context(), "r", FromNow, Filter{}, 10)
+	if err != nil || cursor != 2 || store.routes["r"].keepRecent(now) != 1 {
+		t.Fatalf("before the cut, cursor %d, %v", cursor, err)
+	}
+	reader.fail = errors.New("unavailable ingress")
+	if _, err := store.Window(t.Context(), "r", Filter{}); !errors.Is(err, reader.fail) {
+		t.Fatalf("wider read got %v, want the read failure", err)
+	}
+	reader.fail = nil
+	clock.Advance(time.Second)
+	last := line(clock.Now(), "/new", 200)
+	reader.append(last)
+	before := reader.bytesRead
+	got, next, err := store.After(t.Context(), "r", cursor, Filter{}, 10)
+	if err != nil || len(got) != 1 || got[0].Path != "/new" || next != 3 || reader.bytesRead-before != int64(len(last)+1) {
+		t.Fatalf("tail after failure got %+v, cursor %d, read %d bytes, %v", got, next, reader.bytesRead-before, err)
+	}
+	w, err := store.Window(t.Context(), "r", Filter{})
+	if err != nil || !w.Coverage.Complete || w.Coverage.Cursor != next ||
+		!slices.Equal(paths(w.Result.Entries), []string{"/new", "/recent", "/old"}) {
+		t.Fatalf("retried restoration got %+v, %v", w, err)
+	}
+}
+
+func TestACutReleasesDiscardedStrings(t *testing.T) {
+	reader, clock := newFake()
+	now := clock.Now()
+	const old = 1_000
+	for i := range old {
+		reader.append(line(now.Add(-2*time.Hour), fmt.Sprintf("/old/%d", i), 200))
+	}
+	reader.append(line(now, "/recent", 200))
+	store := newTestStore(reader, clock)
+	if _, err := store.Window(t.Context(), "r", Filter{}); err != nil {
+		t.Fatal(err)
+	}
+	rec := store.routes["r"]
+	if len(rec.intern) < old || rec.keepRecent(now) != old {
+		t.Fatal("expected to cut a record with a thousand distinct paths")
+	}
+	if len(rec.intern) > 4 || rec.intern["/old/0"] != "" {
+		t.Fatalf("one remaining request holds %d interned strings", len(rec.intern))
+	}
+	clock.Advance(time.Second)
+	reader.append(line(clock.Now(), "/next", 200))
+	if got, _, err := store.After(t.Context(), "r", old+1, Filter{}, 10); err != nil ||
+		len(got) != 1 || got[0].Path != "/next" || rec.intern["/next"] != "/next" {
+		t.Fatalf("after the cut, got %+v, %v", got, err)
 	}
 }
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
 import { External, LockClosed, SignIn } from "@/components/icons"
@@ -8,6 +9,7 @@ import type { HeadscaleView, TailscaleView } from "@/lib/types"
 import { ChoiceList } from "@/components/choice-row"
 
 import { IdentityHeader } from "@/components/identity-header"
+import { SECTION_IDENTITY } from "@/components/network/vpn/tunnel-identity"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { MissingThing } from "@/components/missing-thing"
 import { Notice } from "@/components/state"
@@ -19,7 +21,7 @@ import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
 import { keyExpiry, keyExpiryTip } from "./record-logic"
 import { MachineRow, TailnetMachines, useMachineLayout } from "./tailnet-machines"
 import { TailscaleOffers } from "./tailscale-offers"
-import { tailnetState } from "./tunnel-reading"
+import { offersReadable, tailnetState } from "./tunnel-reading"
 
 const TAILSCALE_PITCH =
   "Tailscale joins this server to a private network of your devices without opening a port."
@@ -31,7 +33,7 @@ const TAILSCALE_PITCH =
  * repository is added. The block keeps one height while the package manager
  * is asked: the sentence stands, and its button's place is held.
  */
-export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
+function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
   const known = usePackageKnown("tailscale")
   if (known === "known") {
     return (
@@ -56,7 +58,7 @@ export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       title="Tailscale is not installed"
       step={
         known === "asking" ? (
-          <Skeleton className="h-(--control-compact) w-44 rounded-md" />
+          <Skeleton className="h-(--control-compact) w-44 rounded-full" />
         ) : (
           <Button size="sm" variant="outline" asChild>
             <a href="https://tailscale.com/download/linux" target="_blank" rel="noreferrer">
@@ -68,7 +70,7 @@ export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       }
     >
       {known === "unknown"
-        ? `${TAILSCALE_PITCH} This server's package manager does not carry it: add Tailscale's repository, install it, then sign in once; its peers, exit node and subnet routes appear here.`
+        ? `${TAILSCALE_PITCH} This server's package manager does not carry it: add Tailscale's repository, install it, then sign in once.`
         : `${TAILSCALE_PITCH} Install it, then sign in once; its peers, exit node and subnet routes appear here.`}
     </MissingThing>
   )
@@ -93,6 +95,35 @@ export function TailscaleBlock({
   tailscale: TailscaleView
   onChanged: () => void
 }) {
+  // The other VPNs can refresh even when this read fails. Keep the form and
+  // its guard mounted against the last real offers until preferences return.
+  const [last, setLast] = useState<TailscaleView>()
+  const readable = offersReadable(tailscale)
+  if (readable && last !== tailscale) setLast(tailscale)
+  const offers = readable ? tailscale : last
+  return (
+    <section aria-label="Tailscale" className="flex min-w-0 flex-col gap-8">
+      {tailscale.error ? (
+        <Notice title="Tailscale could not be read">{tailscale.error}</Notice>
+      ) : !tailscale.installed ? (
+        <TailscaleMissing onInstalled={onChanged} />
+      ) : (
+        <TailnetIdentity tailscale={tailscale} />
+      )}
+      {offers && (
+        <div className="min-w-0 [&>form>div]:max-w-none">
+          <TailscaleOffers tailscale={offers} stale={!readable} onChanged={onChanged} />
+        </div>
+      )}
+      {/* A daemon that is not running knows no machine. */}
+      {!tailscale.error && (tailscale.running || tailscale.peers.length > 0) && (
+        <TailnetMachines machines={tailscale.peers} controlServer={tailscale.controlServer} />
+      )}
+    </section>
+  )
+}
+
+function TailnetIdentity({ tailscale }: { tailscale: TailscaleView }) {
   const self = tailscale.self
   const state = tailnetState(tailscale)
   const reports = [...tailscale.warnings, ...tailscale.health]
@@ -110,10 +141,11 @@ export function TailscaleBlock({
     : []
 
   return (
-    <section aria-label="Tailscale" className="flex min-w-0 flex-col gap-8">
+    <>
       <IdentityHeader
         label="About this server on the tailnet"
         slot="tailnet-identity"
+        className={SECTION_IDENTITY}
         mark="tailscale"
         fallback={LockClosed}
         title={
@@ -125,7 +157,7 @@ export function TailscaleBlock({
         facts={
           <>
             <Fact>
-              <span className="block truncate font-mono">
+              <span className="block truncate font-id">
                 {self?.tailscaleIps.join(", ") || "no address"}
               </span>
             </Fact>
@@ -177,16 +209,7 @@ export function TailscaleBlock({
           </ul>
         </Notice>
       )}
-
-      {/* Alone in its box, so the form takes no section padding among the page's blocks. */}
-      <div className="min-w-0">
-        <TailscaleOffers tailscale={tailscale} onChanged={onChanged} />
-      </div>
-      {/* A daemon that is not running knows no machine; an empty list would say the tailnet has none. */}
-      {(tailscale.running || tailscale.peers.length > 0) && (
-        <TailnetMachines machines={tailscale.peers} controlServer={tailscale.controlServer} />
-      )}
-    </section>
+    </>
   )
 }
 
@@ -203,6 +226,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
     <section ref={ref} aria-label="Headscale" className="flex min-w-0 flex-col gap-4">
       <IdentityHeader
         slot="headscale-identity"
+        className={SECTION_IDENTITY}
         mark="headscale"
         fallback={LockClosed}
         title="Headscale"
@@ -240,6 +264,22 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
             const pending = n.routesKnown
               ? (n.availableRoutes ?? []).filter((r) => !(n.approvedRoutes ?? []).includes(r))
               : []
+            const approvedRoutes = approved.length ? (
+              <span>
+                Approved routes <span className="font-id">{approved.join(", ")}</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">
+                {n.routesKnown ? "No approved routes" : "Routes unknown"}
+              </span>
+            )
+            const pendingRoutes = pending.length ? (
+              <span className="text-warning">
+                awaiting approval <span className="font-id">{pending.join(", ")}</span>
+              </span>
+            ) : n.routesKnown ? (
+              <span className="text-muted-foreground">Nothing awaiting approval</span>
+            ) : null
             return (
               <MachineRow
                 key={n.id}
@@ -248,51 +288,26 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
                 name={n.givenName || n.name}
                 line={
                   <>
-                    <span className="font-mono">{n.ipAddresses[0] ?? "no address"}</span>
+                    <span className="font-id">{n.ipAddresses[0] ?? "no address"}</span>
                     {[n.user, expiry?.label].filter(Boolean).map((word) => ` · ${word}`)}
                   </>
                 }
                 readings={[
                   {
                     key: "routes",
-                    className: "w-48",
-                    node: approved.length ? (
-                      <span>
-                        routes <span className="font-mono">{approved.join(", ")}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">no routes</span>
-                    ),
+                    className: "w-48 whitespace-normal wrap-anywhere",
+                    node: approvedRoutes,
                   },
                   {
                     key: "pending",
-                    className: "w-56",
-                    node: pending.length ? (
-                      <span className="text-warning">
-                        awaiting approval <span className="font-mono">{pending.join(", ")}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">nothing awaiting approval</span>
-                    ),
+                    className: "w-56 whitespace-normal wrap-anywhere",
+                    node: pendingRoutes,
                   },
                 ]}
                 narrow={
-                  // What waits on somebody comes first, where the line may be cut.
-                  <span className="min-w-0 truncate">
-                    {pending.length > 0 && (
-                      <span className="text-warning">
-                        awaiting approval <span className="font-mono">{pending.join(", ")}</span>
-                      </span>
-                    )}
-                    {pending.length > 0 && approved.length > 0 && " · "}
-                    {approved.length > 0 && (
-                      <>
-                        routes <span className="font-mono">{approved.join(", ")}</span>
-                      </>
-                    )}
-                    {pending.length + approved.length === 0 && (
-                      <span className="text-muted-foreground">no routes</span>
-                    )}
+                  <span className="flex min-w-0 flex-col gap-1 text-xs wrap-anywhere">
+                    {pendingRoutes}
+                    {approvedRoutes}
                   </span>
                 }
                 state={

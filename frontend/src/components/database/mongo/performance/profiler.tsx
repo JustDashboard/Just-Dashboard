@@ -102,17 +102,18 @@ export function ProfilerView({
   const listed = database && !names.includes(database) ? [database, ...names] : names
   const chooser = (
     <Select
+      phoneTitle="Profiler database"
       value={database}
       onValueChange={(db) => select({ db })}
       size="sm"
       aria-label="Database whose profiler is shown"
-      className="h-8 max-w-56 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
+      className="h-8 max-w-56 gap-1.5 px-2 font-id text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
       placeholder="Choose a database"
       align="end"
       contentClassName="[--menu-limit:--spacing(72)]"
     >
       {listed.map((name) => (
-        <SelectItem key={name} value={name} className="font-mono text-xs">
+        <SelectItem key={name} value={name} className="font-id">
           <NameMark name={name} />
           {name}
         </SelectItem>
@@ -130,7 +131,7 @@ export function ProfilerView({
 
   if (profiler.error && !data) {
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Slow operations" actions={picker} />
         <ErrorState retryable error={profiler.error} onRetry={profiler.refresh} className="mt-4" />
       </Panel>
@@ -157,7 +158,7 @@ export function ProfilerView({
   const entries = data.entries
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Slow operations" actions={picker} />
       {profiler.error && (
         <p role="status" className="pt-3 text-hint text-warning">
@@ -169,6 +170,7 @@ export function ProfilerView({
           <Field label="Record" hint={LEVEL_HINT[data.level]}>
             {maySet ? (
               <Segments
+                activation="manual"
                 label="Profiler level"
                 value={`${data.level}`}
                 disabled={busy}
@@ -232,7 +234,7 @@ export function ProfilerView({
         {entries.length === 0 ? (
           <EmptyState
             mark={<EngineMark engine={engine} />}
-            className="mx-4 border-0"
+            className="mx-4"
             title={
               data.level === 0
                 ? `The profiler of ${data.database} is off`
@@ -289,12 +291,16 @@ export function ProfilerView({
                     data-state={shown ? "selected" : undefined}
                   >
                     <TableCell className="max-w-96">
-                      <Popover open={shown} onOpenChange={(next) => setOpen(next ? key : null)}>
+                      <Popover
+                        phoneTitle="Slow operation"
+                        open={shown}
+                        onOpenChange={(next) => setOpen(next ? key : null)}
+                      >
                         <PopoverTrigger asChild>
                           <button
                             type="button"
                             aria-label={`${entry.op} ${entry.ns}: what was recorded`}
-                            className="block max-w-full min-w-0 truncate rounded-sm text-left font-mono font-medium focus-ring hover:underline"
+                            className="block max-w-full min-w-0 truncate rounded-sm text-left font-id font-medium focus-ring hover:underline"
                           >
                             <span style={{ color: operationColor(entry.op) }}>{entry.op}</span>{" "}
                             {entry.ns}
@@ -346,7 +352,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
   const who = entry.appName || entry.user
   return (
     <div className="space-y-2 text-xs">
-      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap">
+      <Well className="max-h-48 overflow-auto text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {entry.command}
         {entry.commandTruncated ? "…" : ""}
       </Well>
@@ -355,7 +361,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
           <Detail label="At">{timestamp(entry.time)}</Detail>
           <Detail label="For">
             {who ? <span style={{ color: nameHue(who) }}>{who}</span> : "—"}
-            {entry.client ? <span className="font-mono"> · {entry.client}</span> : ""}
+            {entry.client ? <span className="font-id"> · {entry.client}</span> : ""}
           </Detail>
           <Detail label="Plan">
             <span className="font-mono">{entry.planSummary || "—"}</span>

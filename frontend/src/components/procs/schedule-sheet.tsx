@@ -2,14 +2,7 @@
 
 import { useMemo } from "react"
 import { cn } from "@/lib/utils"
-import {
-  clockLabel,
-  countdown,
-  cronRunsBetween,
-  longClock,
-  RUN_CAP,
-  wallClock,
-} from "@/lib/schedule"
+import { cronRunsBetween, longClock, RUN_CAP, wallClock } from "@/lib/schedule"
 import { useNow } from "@/hooks/use-now"
 import { describeCron } from "@/lib/cron"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -19,49 +12,17 @@ const HOUR = 3600_000
 const DAY = 24 * HOUR
 
 /**
- * The parts every schedule's sheet is built from — a cron job's, a package
+ * The parts every schedule's page is built from — a cron job's, a package
  * cron line's and a timer's — so the three read as one kind of thing:
  *
  *   1. what the schedule is, in a sentence, with the expression it was
  *      written as under it (`ScheduleSummary`);
- *   2. its figures as tiles;
+ *   2. its reading lines;
  *   3. when it runs: the next few times as a list beside the week as a
  *      picture (`WhenItRuns`);
  *   4. what it runs, the details, and the runs it left in a log, each a
- *      `SheetSection` — a title, on one 24px gutter.
- *
- * The sheets were three tiles, a week strip, a command and a log stacked at
- * 20px with nothing louder than another, and the schedule itself — the one
- * thing a reader opens a schedule for — was a run of mono under the title.
- * A cron line and a timer are pages of their own now (`schedule-page.tsx`);
- * `flush` sets the parts on the page's own edge rather than a sheet's gutter.
+ *      `Section` of the page (`schedule-page.tsx`).
  */
-export function SheetSection({
-  title,
-  actions,
-  flush,
-  className,
-  children,
-}: {
-  title: React.ReactNode
-  actions?: React.ReactNode
-  /** On a page's edge, not a sheet's 24px gutter. */
-  flush?: boolean
-  className?: string
-  children: React.ReactNode
-}) {
-  return (
-    <section
-      className={cn("min-w-0 border-t border-hairline py-6", flush ? "px-0" : "px-6", className)}
-    >
-      <div className="mb-4 flex min-h-6 items-center justify-between gap-3">
-        <h3 className="text-body font-semibold">{title}</h3>
-        {actions}
-      </div>
-      {children}
-    </section>
-  )
-}
 
 /** The schedule in a sentence, at the head of a sheet, with what it was written as under it. */
 export function ScheduleSummary({
@@ -69,23 +30,20 @@ export function ScheduleSummary({
   expression,
   facts,
   notice,
-  flush,
 }: {
   sentence: React.ReactNode
   expression?: React.ReactNode
   /** Short facts after the expression: who it runs as, the clock it is read on. */
   facts?: React.ReactNode[]
   notice?: React.ReactNode
-  /** On a page's edge, not a sheet's 24px gutter. */
-  flush?: boolean
 }) {
   const shown = (facts ?? []).filter(Boolean)
   return (
-    <section className={cn("space-y-4 pb-6", flush ? "px-0 pt-0" : "px-6 pt-6")}>
+    <section className="space-y-4">
       {notice}
       <div className="space-y-1.5">
         <p className="eyebrow">Schedule</p>
-        <p className="text-base leading-snug font-semibold first-letter:uppercase">{sentence}</p>
+        <p className="text-title font-semibold first-letter:uppercase">{sentence}</p>
         {(expression || shown.length > 0) && (
           <FactLine className="text-xs text-muted-foreground">
             {expression && (
@@ -107,6 +65,15 @@ export function ScheduleSummary({
   )
 }
 
+/** Use the same clock for the next run and the later slots on both pages. */
+export function ScheduleInstant({ at, zone }: { at: number; zone?: string }) {
+  return (
+    <time className="numeric" dateTime={new Date(at).toISOString()}>
+      {longClock(at, zone)}
+    </time>
+  )
+}
+
 /**
  * The next runs as a list beside the week as a picture: the list is the
  * answer to "when exactly", the week the answer to "how often, and when in
@@ -114,6 +81,7 @@ export function ScheduleSummary({
  */
 export function WhenItRuns({
   times,
+  next,
   dense,
   zone,
   week,
@@ -121,6 +89,8 @@ export function WhenItRuns({
 }: {
   /** The next runs, soonest first. */
   times: number[]
+  /** Already named by the next-run reading. */
+  next?: number
   dense?: boolean
   zone?: string
   week?: React.ReactNode
@@ -128,45 +98,42 @@ export function WhenItRuns({
   empty: React.ReactNode
 }) {
   const now = useNow(1000)
-  const shown = times.filter((t) => t >= now).slice(0, 5)
+  const shown = times.filter((at) => at >= now && (next === undefined || at > next)).slice(0, 5)
+  const list = shown.length > 0 || next === undefined
   return (
-    <div className="grid min-w-0 gap-6 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
-      <div className="min-w-0">
-        <p className="eyebrow mb-2">Next runs</p>
-        {shown.length === 0 ? (
-          <p className="text-body text-muted-foreground">{empty}</p>
-        ) : (
-          <ol aria-label="Upcoming" className="divide-y divide-hairline">
-            {shown.map((at) => {
-              const label = clockLabel(at, now, zone)
-              return (
-                <li
-                  key={at}
-                  className="flex h-8 items-center justify-between gap-3 text-body"
-                  title={longClock(at, zone)}
-                >
-                  <span className="numeric">
-                    {label.day && <span className="mr-1.5 text-muted-foreground">{label.day}</span>}
-                    <span className="font-medium">{label.time}</span>
-                  </span>
-                  <span className="numeric text-hint text-muted-foreground">
-                    in {countdown(at - now)}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
+    <div className="@container/runs">
+      <div
+        className={cn(
+          "grid min-w-0 gap-6",
+          list && week && "@xl/runs:grid-cols-[13rem_minmax(0,1fr)]",
         )}
-        {dense && shown.length > 0 && (
-          <p className="mt-2 text-hint text-muted-foreground">and every few minutes after</p>
+      >
+        {list && (
+          <div className="min-w-0">
+            <p className="eyebrow mb-2">{next === undefined ? "Schedule" : "Later runs"}</p>
+            {shown.length === 0 ? (
+              <p className="text-body text-muted-foreground">{empty}</p>
+            ) : (
+              <ol aria-label="Upcoming" className="divide-y divide-hairline">
+                {shown.map((at) => (
+                  <li key={at} className="py-1.5 text-body">
+                    <ScheduleInstant at={at} zone={zone} />
+                  </li>
+                ))}
+              </ol>
+            )}
+            {dense && shown.length > 0 && (
+              <p className="mt-2 text-hint text-muted-foreground">and every few minutes after</p>
+            )}
+          </div>
+        )}
+        {week && (
+          <div className="min-w-0">
+            <p className="eyebrow mb-2">This week</p>
+            {week}
+          </div>
         )}
       </div>
-      {week && (
-        <div className="min-w-0">
-          <p className="eyebrow mb-2">This week</p>
-          {week}
-        </div>
-      )}
     </div>
   )
 }

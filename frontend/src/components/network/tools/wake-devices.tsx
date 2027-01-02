@@ -53,7 +53,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
     }
   }
   return (
-    <section aria-label="Saved devices" className="space-y-3 border-t border-hairline pt-4">
+    <section aria-label="Saved devices" className="space-y-3 pt-2">
       <h3 className="eyebrow">Saved devices</h3>
       <StaleNotice
         error={devices.data ? devices.error : undefined}
@@ -74,20 +74,25 @@ export function WakeDevices({ run }: { run: ToolRun }) {
               key={device.id}
               className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1.5"
             >
-              <span className="text-body font-medium">{device.name}</span>
-              <span className="font-mono text-hint text-muted-foreground">
+              <span className="min-w-0 text-body font-medium wrap-anywhere">{device.name}</span>
+              <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
                 {device.mac} · {device.interface}
                 {device.verify
                   ? ` · verify ${device.verify}${device.port ? `:${device.port}` : " (ICMP)"}`
                   : ""}
               </span>
-              <span className="ml-auto flex gap-1">
-                <Button size="xs" variant="outline" onClick={() => run.applyDevice(device)}>
+              <span className="ml-auto flex min-w-0 flex-wrap gap-2">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="h-auto min-h-7 max-w-full wrap-anywhere whitespace-normal"
+                  onClick={() => run.applyDevice(device)}
+                >
                   Use {device.name}
                 </Button>
                 <Button
                   size="xs"
-                  variant="ghost"
+                  variant="danger"
                   onClick={() =>
                     confirm({
                       title: "Delete saved device",
@@ -114,7 +119,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
           label="Device name"
           htmlFor="wol-device-name"
           error={problem}
-          className="min-w-48 flex-1"
+          className="min-w-[min(12rem,100%)] flex-1"
         >
           <Input
             id="wol-device-name"

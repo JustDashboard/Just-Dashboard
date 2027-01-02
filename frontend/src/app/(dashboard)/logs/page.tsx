@@ -6,7 +6,8 @@ import { useQuestionHistory, useHistoryVisit } from "@/components/workspace/hist
 import { useRouter, useSearchParams } from "next/navigation"
 import { ListUnordered, Logs, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { breakpointQuery, useMediaQuery, useShortTouch } from "@/lib/breakpoints"
+import { useShortTouch } from "@/lib/breakpoints"
+import { useLogSize } from "@/components/logs/use-log-size"
 import { get } from "@/lib/api"
 import type { DbFleetEntry, LogSource, LogSourceIndex } from "@/lib/types"
 import {
@@ -64,6 +65,8 @@ import {
 import { localInputValue } from "@/lib/format"
 
 const RAIL = { min: 208, max: 420, base: 272 }
+/** The rail's toggle. Its own margin parts it from the views, so nothing stays before them where it is hidden. */
+const RAIL_TOGGLE = "mr-1 size-7 shrink-0 pointer-coarse:size-11"
 
 /** The readings every source offers; a page view's id — events, runs, queries — joins them where the source has it. */
 const MODES = ["live", "search", "insights"]
@@ -82,32 +85,38 @@ const PHONE_STOPS: PaneStop<PhonePane>[] = [
   { key: "sources", label: "Sources", icon: <ListUnordered /> },
 ]
 
-// A rotated phone can cross md while its height is still smaller than
-// the rail that would stack above the log. Keep both panes mounted.
+// Enlarged text and a keyboard can leave as little room as a rotated phone.
+// Keep both panes mounted so switching between them retains the reading.
 function useLogLayout(pane: PhonePane) {
-  const landscape = useMediaQuery(`(orientation: landscape) and ${breakpointQuery("lg", "below")}`)
-  const short = useShortTouch() && landscape
-  const until = short ? "lg" : "md"
-  const log = paneShown(pane === "log", until)
+  const { measure, width, screenHeight } = useLogSize()
+  const short = useShortTouch() || (screenHeight > 0 && screenHeight < (width < 28 ? 37 : 32))
+  const shown = (name: PhonePane) =>
+    short && pane !== name ? "hidden" : paneShown(pane === name, "md")
+  // A phone on its side has 320px for everything. The switch beside the name
+  // gives its row to the lines, which otherwise kept less than two of theirs.
+  const seated = short && width >= 32
+  const log = shown("log")
   return {
     short,
-    until,
+    seated,
+    measure,
+    until: short ? "measured" : "md",
     log,
     column: cn(!short && COLUMN, log),
     page: short
       ? undefined
       : "max-md:gap-1.5 max-md:pt-1 md:max-lg:h-auto md:max-lg:overflow-visible",
     frame: cn(
-      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card lg:flex-row",
+      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
       !short &&
-        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none",
+        "max-md:-mx-(--page-inset) max-md:-mb-6 md:rounded-group md:border md:border-transparent md:max-lg:flex-none lg:flex-row",
     ),
     rail: cn(
       "relative flex shrink-0 border-hairline",
       short
         ? "min-h-0 flex-1"
         : "max-md:min-h-0 max-md:flex-1 md:max-h-64 md:border-b lg:max-h-none lg:w-(--jd-rail) lg:border-r lg:border-b-0",
-      paneShown(pane === "sources", until),
+      shown("sources"),
     ),
   } as const
 }
@@ -155,6 +164,66 @@ function detectedLensOf(
 export default function LogsPage() {
   const visit = useHistoryVisit()
   return <LogsScreen key={visit} />
+}
+
+function useLogSource(
+  listed: LogSource[],
+  ready: boolean,
+  picked: string,
+  unit: string,
+  record: string,
+) {
+  // The source the address names, among those the rail lists.
+  const listedPick = useMemo(
+    () =>
+      picked
+        ? listed.find(
+            (s) => s.id === picked || (picked.startsWith("journal:") && s.kind === "journal"),
+          )
+        : undefined,
+    [listed, picked],
+  )
+  // A link can name a source the rail does not list under that id: a page's
+  // log card names a container by its name where the inventory lists it by
+  // id, and Interfaces offers the kernel ring that the rail leaves out where
+  // kern.log holds the same lines. Such a source is asked about on its own,
+  // through the same parsing and administrator gate as reading it, and only
+  // said to be gone when that answer is that it is.
+  const unlisted = Boolean(picked) && ready && !listedPick && !record
+  const linkedSource = usePoll(
+    (signal) => get<LogSource>("/logs/source", { source: picked }, signal),
+    0,
+    [picked],
+    { enabled: unlisted },
+  )
+  const resolved = unlisted && linkedSource.data?.id === picked ? linkedSource.data : undefined
+
+  // The first source is streaming before you choose one. Landing on an empty
+  // pane and a "pick something" sign wastes the visit: nine times out of ten
+  // the answer is in syslog, and the operator can switch in one click if it is
+  // not. Derived rather than stored, so no effect has to sync it.
+  const selected: LogSource | null = useMemo(() => {
+    const list = listed
+    if (!picked) {
+      return (
+        list.find((s) => s.id === "file:/var/log/syslog") ??
+        list.find((s) => s.kind === "system" && (s.label === "syslog" || s.label === "messages")) ??
+        list.find((s) => s.kind === "journal") ??
+        list[0] ??
+        null
+      )
+    }
+    return listedPick ?? resolved ?? null
+  }, [listed, picked, listedPick, resolved])
+
+  // The journal is one source with a thousand faces, so the unit rides on the
+  // id rather than filling the rail with systemd's inventory.
+  const sourceId = useMemo(() => {
+    if (!selected) return ""
+    if (selected.kind === "journal" && unit) return journalSource(unit)
+    return selected.id
+  }, [selected, unit])
+  return { sourceId, selected, linkedSource }
 }
 
 function LogsScreen() {
@@ -269,59 +338,17 @@ function LogsScreen() {
   // A jump to a moment — a view's "open the log around this" — is a History
   // run of its own, which a pane already on History would not make.
   const [jump, setJump] = useState(0)
+  const [origin, setOrigin] = useState<{ label: string; question: number }>()
   const router = useRouter()
   const requests = useRequestRecords()
 
-  // The source the address names, among those the rail lists.
-  const listedPick = useMemo(
-    () =>
-      picked
-        ? listed.find(
-            (s) => s.id === picked || (picked.startsWith("journal:") && s.kind === "journal"),
-          )
-        : undefined,
-    [listed, picked],
+  const { selected, sourceId, linkedSource } = useLogSource(
+    listed,
+    sources.data !== undefined,
+    picked,
+    unit,
+    record,
   )
-  // A link can name a source the rail does not list under that id: a page's
-  // log card names a container by its name where the inventory lists it by
-  // id, and Interfaces offers the kernel ring that the rail leaves out where
-  // kern.log holds the same lines. Such a source is asked about on its own,
-  // through the same parsing and administrator gate as reading it, and only
-  // said to be gone when that answer is that it is.
-  const unlisted = Boolean(picked) && sources.data !== undefined && !listedPick && !record
-  const linkedSource = usePoll(
-    (signal) => get<LogSource>("/logs/source", { source: picked }, signal),
-    0,
-    [picked],
-    { enabled: unlisted },
-  )
-  const resolved = unlisted && linkedSource.data?.id === picked ? linkedSource.data : undefined
-
-  // The first source is streaming before you choose one. Landing on an empty
-  // pane and a "pick something" sign wastes the visit: nine times out of ten
-  // the answer is in syslog, and the operator can switch in one click if it is
-  // not. Derived rather than stored, so no effect has to sync it.
-  const selected: LogSource | null = useMemo(() => {
-    const list = listed
-    if (!picked) {
-      return (
-        list.find((s) => s.id === "file:/var/log/syslog") ??
-        list.find((s) => s.kind === "system" && (s.label === "syslog" || s.label === "messages")) ??
-        list.find((s) => s.kind === "journal") ??
-        list[0] ??
-        null
-      )
-    }
-    return listedPick ?? resolved ?? null
-  }, [listed, picked, listedPick, resolved])
-
-  // The journal is one source with a thousand faces, so the unit rides on the
-  // id rather than filling the rail with systemd's inventory.
-  const sourceId = useMemo(() => {
-    if (!selected) return ""
-    if (selected.kind === "journal" && unit) return journalSource(unit)
-    return selected.id
-  }, [selected, unit])
   const units = sources.data?.units
   const detectedLens = useMemo(
     () => detectedLensOf(selected, unit, units ?? []),
@@ -388,6 +415,10 @@ function LogsScreen() {
   // does not list is asked about on its own, as a link to one is, and said to
   // be gone rather than swapped for another when it is.
   const openLog = (id: string | undefined, at: OpenAt) => {
+    // A submitted question has its own browser history entry. The explicit
+    // return belongs to this jump only, never to a later search.
+    const label = record ? "Requests" : views.find((v) => v.id === mode)?.label
+    if (label) setOrigin({ label, question: question + 1 })
     commitQuestion()
     setRecord("")
     if (id !== undefined && id !== sourceId) {
@@ -424,8 +455,7 @@ function LogsScreen() {
   const views = viewSource
     ? serviceViews(viewSource, finds, {
         openLog,
-        onQuery: (conn: DbFleetEntry, sql: string) =>
-          router.push(sectionHref(conn.id, "query", { sql })),
+        onQuery: (conn: DbFleetEntry) => router.push(sectionHref(conn.id, "query")),
       })
     : []
   // A view the source does not have — Events kept from a container, now on
@@ -501,7 +531,9 @@ function LogsScreen() {
     setFilter(next)
   }
   const identity = record
-    ? found && <RecordIdentity key={record} record={found} aside={<WorkspaceHelp />} />
+    ? found && (
+        <RecordIdentity key={record} record={found} short={short} aside={<WorkspaceHelp />} />
+      )
     : viewSource &&
       selected &&
       !windowError && (
@@ -542,20 +574,21 @@ function LogsScreen() {
     <IconAction
       label={showRail ? "Hide the sources" : "Show the sources"}
       aria-pressed={showRail}
-      // A phone has the bar at the foot for this.
-      className={cn("size-7 shrink-0 pointer-coarse:size-11", short ? "hidden" : "max-md:hidden")}
+      // A phone has the switcher over the panes for this.
+      className={cn(RAIL_TOGGLE, short ? "hidden" : "max-md:hidden")}
       onClick={() => setShowRail((value) => !value)}
     >
       {showRail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
     </IconAction>
   )
+  const paneSwitch = <PaneSwitch layout={layout} active={phonePane} onPick={setPhonePane} />
   // Equivalent URLs can reorder fields when a restored question is written back.
   const questionParams = new URLSearchParams(params.toString())
   questionParams.sort()
 
   return (
     // A tablet stacks the rail above a full-height column. A phone gives
-    // each pane the whole screen and keeps the switch at the foot.
+    // each pane the whole screen and keeps the switch above it.
     <Workspace
       name="Logs"
       rows={false}
@@ -571,15 +604,16 @@ function LogsScreen() {
             a row of its own (16 Nov): with no line drawn — no source read
             yet, or a window that failed — the `?` key still opens them. */}
         <PageContext title="Logs" />
-        {identity && <div className={cn("contents", layout.log)}>{identity}</div>}
+        <LogHead layout={layout} paneSwitch={paneSwitch}>
+          {identity}
+        </LogHead>
 
-        {/* One frame around the whole workbench. The rail and the lines are
-          separated by a hairline rather than by a gutter and two borders: two
-          framed panes with a gap between them read as two boxes floating on
-          the page, and the screen is one working surface. */}
+        {/* The whole workbench is one group. The rail and the lines are
+          parted by a hairline: with a gap between them they read as two
+          boxes floating on the page, and the screen is one working surface.
+          On a phone the one pane runs to the window's edges. */}
         <div style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties} className={layout.frame}>
-          {/* "Hide the sources" is a wider screen's choice: a phone reaches
-              them from the bar whether or not they were hidden at a desk. */}
+          {layout.measure}
           {(showRail || phonePane === "sources") && (
             <div className={cn(layout.rail, !short && !showRail && "md:hidden")}>
               <SourceRail
@@ -615,7 +649,7 @@ function LogsScreen() {
                 max={RAIL.max}
                 onChange={(px, commit) => setRailWidth(px, commit)}
                 onReset={resetRailWidth}
-                className="absolute inset-y-0 -right-1 z-sticky"
+                className={cn("absolute inset-y-0 -right-1 z-sticky", short && "hidden")}
               />
             </div>
           )}
@@ -686,6 +720,11 @@ function LogsScreen() {
               units={sources.data?.units ?? []}
               views={ctx && views.map((view) => ({ ...view, render: () => view.render(ctx) }))}
               mode={shownMode}
+              historyBack={
+                shownMode === "search" && origin?.question === question
+                  ? { label: origin.label, onClick: () => window.history.back() }
+                  : undefined
+              }
               onModeChange={(next) => {
                 if (next !== mode) commitQuestion()
                 setMode(next)
@@ -745,16 +784,53 @@ function LogsScreen() {
               />
             </Blank>
           )}
-          <PaneBar
-            label="Logs"
-            until={layout.until}
-            stops={PHONE_STOPS}
-            active={phonePane}
-            onPick={setPhonePane}
-          />
+          {!layout.seated && paneSwitch}
         </div>
       </Page>
     </Workspace>
+  )
+}
+
+type LogLayout = ReturnType<typeof useLogLayout>
+
+function PaneSwitch({
+  layout,
+  active,
+  onPick,
+}: {
+  layout: LogLayout
+  active: PhonePane
+  onPick: (pane: PhonePane) => void
+}) {
+  return (
+    <PaneBar
+      label="Logs"
+      until={layout.until}
+      stops={PHONE_STOPS}
+      active={active}
+      onPick={onPick}
+      className={layout.seated ? "px-0" : undefined}
+    />
+  )
+}
+
+/** The source's name over the workbench, with the pane switch beside it where the screen is short. */
+function LogHead({
+  layout,
+  paneSwitch,
+  children,
+}: {
+  layout: LogLayout
+  paneSwitch: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div className={layout.seated ? "flex shrink-0 items-center gap-2 pr-3" : "contents"}>
+      <div className={layout.seated ? "min-w-0 flex-1" : cn("contents", layout.log)}>
+        {children}
+      </div>
+      {layout.seated && <div className="w-48 shrink-0">{paneSwitch}</div>}
+    </div>
   )
 }
 
@@ -769,12 +845,10 @@ function Blank({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
+    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-card", className)}>
       {/* The strip holds the rail's toggle and nothing else, and a phone has
           no toggle to hold. */}
-      <div className="flex min-h-10 shrink-0 items-center border-b border-hairline px-2 max-md:hidden">
-        {leading}
-      </div>
+      <div className="flex min-h-10 shrink-0 items-center px-3 max-md:hidden">{leading}</div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         {children}
       </div>

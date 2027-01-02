@@ -19,6 +19,8 @@ import {
   NO_OFFER_DRAFT,
   offerChanges,
   offerRequest,
+  offersReadable,
+  reconcileOfferDraft,
   routeProblem,
   routesReading,
   type OfferDraft,
@@ -53,9 +55,11 @@ const offersOf = (prefs: TailscaleView["prefs"]): Offers => ({
  */
 export function TailscaleOffers({
   tailscale,
+  stale,
   onChanged,
 }: {
   tailscale: TailscaleView
+  stale: boolean
   onChanged: () => void
 }) {
   const { can } = useAuth()
@@ -67,7 +71,10 @@ export function TailscaleOffers({
   // what it held then: without it the saved choice flipped back for a poll.
   const [applied, setApplied] = useState<{ from: string; offers: Offers }>()
   const read = offersOf(tailscale.prefs)
-  const prefs = applied && applied.from === JSON.stringify(read) ? applied.offers : read
+  if (applied && applied.from !== JSON.stringify(read)) setApplied(undefined)
+  const prefs = applied?.offers ?? read
+  const reconciled = reconcileOfferDraft(prefs, draft)
+  if (reconciled !== draft) setDraft(reconciled)
 
   const changes = offerChanges(prefs, draft)
   const problem = routeProblem(draft.route)
@@ -79,12 +86,13 @@ export function TailscaleOffers({
     tailscale.approval?.routes.find((r) => r.route === route)?.state
 
   const save = async () => {
+    if (stale || problem) return false
     setBusy(true)
     setError(undefined)
     const added = draft.route.trim()
     try {
       const latest = await get<{ tailscale: TailscaleView }>("/network/vpn")
-      if (latest.tailscale.prefsReadable === false) {
+      if (!offersReadable(latest.tailscale)) {
         throw new Error(
           "Tailscale preferences could not be read. Refresh them before offering a network.",
         )
@@ -129,6 +137,8 @@ export function TailscaleOffers({
       changes={changes}
       saving={busy}
       invalid={Boolean(problem)}
+      held={stale && !problem ? "Refresh VPN before saving" : undefined}
+      note={stale ? "Showing the last known offers. Refresh VPN before saving." : undefined}
       canEdit
       applies="immediately"
       onDiscard={() => {
@@ -143,7 +153,7 @@ export function TailscaleOffers({
               type="button"
               size="xs"
               variant="outline"
-              disabled={busy || changes === 0}
+              disabled={busy || stale || Boolean(problem) || changes === 0}
               onClick={() => void save()}
             >
               Retry offer
@@ -153,6 +163,7 @@ export function TailscaleOffers({
       }
     >
       <SettingSection
+        className="max-w-none"
         title="Exit node"
         status={settingStatus({ dirty: exitDirty, refused: Boolean(error) && exitDirty })}
         state={
@@ -185,14 +196,14 @@ export function TailscaleOffers({
         <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <span className="flex items-center gap-1.5 text-sm font-medium">
             Offer as an exit node
-            <Explain label="What offering an exit node does">
+            <Explain layout="control" label="What offering an exit node does">
               Other devices on the tailnet can send their internet through this server.
             </Explain>
           </span>
           <Segments
             label="Offer as an exit node"
             value={exit ? "on" : "off"}
-            disabled={busy || !tailscale.running}
+            disabled={busy || stale || !tailscale.running}
             onChange={(next) =>
               setDraft((held) => ({
                 ...held,
@@ -209,6 +220,7 @@ export function TailscaleOffers({
       </SettingSection>
 
       <SettingSection
+        className="max-w-none"
         title="Subnet routes"
         status={settingStatus({ dirty: routesDirty, refused: Boolean(error) && routesDirty })}
         state={
@@ -230,54 +242,49 @@ export function TailscaleOffers({
               const withdrawn = draft.withdraw.includes(route)
               const state = routeState(route)
               return (
-                <li key={route} className="flex h-10 min-w-0 items-center gap-3">
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate font-mono text-body",
-                      withdrawn && "text-muted-foreground line-through",
+                <li
+                  key={route}
+                  className="flex min-h-10 min-w-0 items-center gap-3 pointer-coarse:min-h-12"
+                >
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">
+                    <span
+                      className={cn(
+                        "min-w-0 font-id text-body wrap-anywhere",
+                        withdrawn && "text-muted-foreground line-through",
+                      )}
+                    >
+                      {route}
+                    </span>
+                    {withdrawn ? (
+                      <span className="text-xs text-warning">withdrawn on save</span>
+                    ) : (
+                      state && (
+                        <Status
+                          tone={state === "serving" ? "running" : "warning"}
+                          label={state === "serving" ? "served" : "not served"}
+                        />
+                      )
                     )}
-                  >
-                    {route}
                   </span>
-                  {withdrawn ? (
-                    <span className="text-xs text-warning">withdrawn on save</span>
-                  ) : (
-                    state && (
-                      <Status
-                        tone={state === "serving" ? "running" : "warning"}
-                        label={state === "serving" ? "served" : "not served"}
-                      />
-                    )
-                  )}
-                  {withdrawn ? (
-                    <Button
+                  {destructive && (
+                    <IconAction
                       type="button"
-                      size="xs"
+                      size={withdrawn ? "xs" : "icon-sm"}
                       variant="ghost"
-                      disabled={busy}
-                      aria-label={`Keep offering ${route}`}
+                      className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                      disabled={busy || stale}
+                      label={`${withdrawn ? "Keep" : "Stop"} offering ${route}`}
                       onClick={() =>
                         setDraft((held) => ({
                           ...held,
-                          withdraw: held.withdraw.filter((r) => r !== route),
+                          withdraw: withdrawn
+                            ? held.withdraw.filter((r) => r !== route)
+                            : [...held.withdraw, route],
                         }))
                       }
                     >
-                      Keep
-                    </Button>
-                  ) : (
-                    destructive && (
-                      <IconAction
-                        type="button"
-                        label={`Stop offering ${route}`}
-                        disabled={busy}
-                        onClick={() =>
-                          setDraft((held) => ({ ...held, withdraw: [...held.withdraw, route] }))
-                        }
-                      >
-                        <Cross />
-                      </IconAction>
-                    )
+                      {withdrawn ? "Keep" : <Cross aria-hidden />}
+                    </IconAction>
                   )}
                 </li>
               )
@@ -298,13 +305,13 @@ export function TailscaleOffers({
               }
               placeholder="10.0.4.0/24"
               aria-label="A network to offer"
-              className="h-9 min-w-0 flex-1 font-mono sm:max-w-xs"
+              className="h-9 min-w-0 flex-1 font-id sm:max-w-xs"
             />
             <IconAction
               size="icon"
               variant="outline"
               type="submit"
-              disabled={busy || !draft.route.trim() || Boolean(problem)}
+              disabled={busy || stale || !draft.route.trim() || Boolean(problem)}
               className="[&_svg:not([class*='size-'])]:size-4"
               label="Offer it"
             >

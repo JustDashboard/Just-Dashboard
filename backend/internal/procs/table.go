@@ -152,11 +152,12 @@ func (m measured) apply(row *Process) {
 }
 
 type Table struct {
-	mu      sync.Mutex
-	samples map[int32]ioSample
-	now     func() time.Time
-	scanMu  sync.Mutex
-	scan    *processScan
+	mu         sync.Mutex
+	sampleRoot string
+	samples    map[int32]ioSample
+	now        func() time.Time
+	scanMu     sync.Mutex
+	scan       *processScan
 	// net and ifaces keep their own locks: a socket reading finishes on its
 	// own goroutine, and neither is held while the sampler's mu is.
 	net    *netSampler
@@ -164,6 +165,7 @@ type Table struct {
 }
 
 type processScan struct {
+	root    string
 	done    chan struct{}
 	cancel  context.CancelFunc
 	readers int
@@ -199,11 +201,12 @@ func (t *Table) sharedSnapshot(ctx context.Context, read func(context.Context) (
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	root := procRoot(ctx)
 	t.scanMu.Lock()
 	scan := t.scan
-	if scan == nil {
+	if scan == nil || scan.root != root {
 		owner, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		scan = &processScan{done: make(chan struct{}), cancel: cancel}
+		scan = &processScan{root: root, done: make(chan struct{}), cancel: cancel}
 		t.scan = scan
 		go func() {
 			defer cancel()
@@ -257,32 +260,42 @@ func (t *Table) snapshot(ctx context.Context) ([]Process, error) {
 		if !ok || row.Name == "" {
 			continue
 		}
-		row.netNS = processNamespace(row.PID)
+		row.netNS = read.processNamespace(row.PID)
 		if row.netNS == "" {
-			row.netGone = processGone(row.PID)
+			row.netGone = read.processGone(row.PID)
 		}
 		out = append(out, row)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	nc := &netContext{reading: network.collect(ctx), hostNS: processNamespace(1)}
-	nc.ifaces = t.ifaces.measure(out, nc.hostNS)
+	nc := &netContext{reading: network.collect(ctx), hostNS: read.processNamespace(1)}
+	nc.ifaces = t.ifaces.measure(out, nc.hostNS, read.readNetDev)
 	for i := range out {
 		nc.apply(&out[i])
 	}
-	t.applyIORates(out)
+	t.applyIORates(read.root, out)
 	return out, nil
+}
+
+// A PID and start tick can coincide in different process tables. Keep
+// samples for one root at a time, under t.mu.
+func (t *Table) useSampleRoot(root string) {
+	if t.sampleRoot != root {
+		clear(t.samples)
+		t.sampleRoot = root
+	}
 }
 
 // applyIORates turns the cumulative counters exposed by /proc into the rate an
 // operator can act on. A PID is not an identity: Linux reuses it, so the start
 // time participates in the key and a replacement begins at zero instead of
 // inheriting the old process's last counter.
-func (t *Table) applyIORates(rows []Process) {
+func (t *Table) applyIORates(root string, rows []Process) {
 	now := t.now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.useSampleRoot(root)
 	next := make(map[int32]ioSample, len(rows))
 	for i := range rows {
 		row := &rows[i]
@@ -335,11 +348,11 @@ func applyProcessRates(row *Process, previous ioSample, now time.Time) ioSample 
 // that lists processes without scanning them itself. A gopsutil handle's own
 // CPUPercent is the average over the process's whole life, which put a
 // worker that had been idle for a day at 0% while it spun.
-func (t *Table) lastCPU(pid int32, created time.Time) (float64, bool) {
+func (t *Table) lastCPU(root string, pid int32, created time.Time) (float64, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	sample, ok := t.samples[pid]
-	if !ok || sample.created != created.UnixMilli() || !sample.rates.cpuOK {
+	if root != t.sampleRoot || !ok || sample.created != created.UnixMilli() || !sample.rates.cpuOK {
 		return 0, false
 	}
 	return sample.rates.cpu, true
@@ -754,7 +767,8 @@ func (t *Table) Detail(ctx context.Context, pid int32) (*Process, error) {
 		return nil, err
 	}
 	network := t.net.start()
-	reading, ok := newReader(ctx).row(pid)
+	read := newReader(ctx)
+	reading, ok := read.row(pid)
 	if !ok {
 		return nil, process.ErrorProcessNotRunning
 	}
@@ -767,9 +781,10 @@ func (t *Table) Detail(ctx context.Context, pid int32) (*Process, error) {
 	if children, err := p.ChildrenWithContext(ctx); err == nil {
 		row.Children = len(children)
 	}
-	row.netNS = processNamespace(pid)
-	(&netContext{reading: network.collect(ctx), hostNS: processNamespace(1)}).apply(row)
+	row.netNS = read.processNamespace(pid)
+	(&netContext{reading: network.collect(ctx), hostNS: read.processNamespace(1)}).apply(row)
 	t.mu.Lock()
+	t.useSampleRoot(read.root)
 	sample := applyProcessRates(row, t.samples[row.PID], t.now())
 	t.samples[row.PID] = sample
 	row.History = slices.Clone(sample.history)

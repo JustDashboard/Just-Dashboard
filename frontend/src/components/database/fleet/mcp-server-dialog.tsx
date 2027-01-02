@@ -27,7 +27,9 @@ import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { CopyButton } from "@/components/copy"
+import { CopyButton, CopyValue } from "@/components/copy"
+import { CredentialValue } from "@/components/credential-value"
+import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -39,7 +41,7 @@ import { calendarDate, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { ApiToken, ApiTokenDeployments, DbConnection } from "@/lib/types"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 /**
  * Where an AI client reaches the databases and the deployments: the MCP
@@ -159,7 +161,7 @@ function McpServerDialog({
   const back = () => setView({ kind: "keys" })
 
   const save = async () => {
-    if (view.kind !== "new" && view.kind !== "edit") return
+    if (busy || (view.kind !== "new" && view.kind !== "edit")) return
     const { draft } = view
     const connections = grantList(draft.grants)
     setBusy(true)
@@ -194,18 +196,32 @@ function McpServerDialog({
       setBusy(false)
     }
   }
+  const changed =
+    view.kind === "edit" &&
+    (!sameGrants(view.draft.grants, grantsOf(view.token)) ||
+      !sameDeployments(view.draft, view.token))
   const ready =
     (view.kind === "new" && view.draft.name.trim() !== "" && reachesSomething(view.draft)) ||
-    (view.kind === "edit" &&
-      reachesSomething(view.draft) &&
-      (!sameGrants(view.draft.grants, grantsOf(view.token)) ||
-        !sameDeployments(view.draft, view.token)))
+    (view.kind === "edit" && changed && reachesSomething(view.draft))
+  const guard = useDiscardGuard({
+    busy,
+    dirty:
+      changed ||
+      (view.kind === "new" &&
+        (view.draft.name !== "claude-code" ||
+          view.draft.ttl !== "90" ||
+          Object.keys(view.draft.grants).length > 0 ||
+          view.draft.deployments !== "")),
+    oneTimePending: busy && view.kind === "new",
+    oneTime: view.kind === "made" ? "API key" : undefined,
+    onClose: view.kind === "made" ? back : onClose,
+  })
 
   return (
     <>
       <Modal
         open
-        onOpenChange={(next) => !next && onClose()}
+        onOpenChange={guard.dismiss}
         size="lg"
         title={
           view.kind === "new"
@@ -218,18 +234,39 @@ function McpServerDialog({
         }
         description="Let an AI client such as Claude Code, Cursor or VS Code query the databases you choose, and read or deploy the deployments you choose."
         footer={
-          view.kind === "new" || view.kind === "edit" ? (
+          guard.footer ??
+          (view.kind === "new" || view.kind === "edit" ? (
             <>
-              <Button variant="outline" onClick={back} disabled={busy}>
+              {reachesSomething(view.draft) && (
+                <FormNote className="min-w-0 basis-full wrap-anywhere">
+                  {view.kind === "edit" ? view.token.name : view.draft.name.trim() || "New key"} ·{" "}
+                  {grantSummary(
+                    {
+                      connections: grantList(view.draft.grants),
+                      deployments: view.draft.deployments,
+                      deploymentIds: deploymentIdsOf(view.draft),
+                    },
+                    nameOf,
+                  )}
+                </FormNote>
+              )}
+              <Button className={DIALOG_ACTION} variant="outline" onClick={back} disabled={busy}>
                 Cancel
               </Button>
-              <Button onClick={() => void save()} disabled={!ready || busy} pending={busy}>
+              <Button
+                className={DIALOG_ACTION}
+                onClick={() => void save()}
+                disabled={!ready || busy}
+                pending={busy}
+              >
                 {view.kind === "edit" ? "Save" : "Create key"}
               </Button>
             </>
           ) : (
-            <Button onClick={view.kind === "made" ? back : onClose}>Done</Button>
-          )
+            <Button className={DIALOG_ACTION} onClick={onClose}>
+              Done
+            </Button>
+          ))
         }
         onCloseAutoFocus={onCloseAutoFocus}
       >
@@ -246,7 +283,12 @@ function McpServerDialog({
             busy={busy}
           />
         ) : view.kind === "made" ? (
-          <MadeKey origin={origin} secret={view.secret} />
+          <MadeKey
+            origin={origin}
+            secret={view.secret}
+            token={view.token}
+            scope={grantSummary(view.token, (id) => nameOf(id) || `Database #${id}`)}
+          />
         ) : (
           <div className="min-w-0 space-y-8">
             <FormSection title="Endpoint">
@@ -255,7 +297,7 @@ function McpServerDialog({
                 hint="Streamable HTTP, with an MCP key as the bearer token. No other key and no browser session opens it."
                 trailing={<CopyButton label="Copy URL" text={`${origin}${MCP_PATH}`} />}
               >
-                <Well className="break-all">{`${origin}${MCP_PATH}`}</Well>
+                <Well className="wrap-anywhere">{`${origin}${MCP_PATH}`}</Well>
               </Field>
             </FormSection>
 
@@ -297,11 +339,11 @@ function McpServerDialog({
                   No MCP keys yet. A key reaches only the databases and deployments you give it.
                 </EmptyNote>
               ) : (
-                <RowList aria-label="MCP keys">
+                <RowList aria-label="MCP keys" className="rounded-lg bg-surface-sunken">
                   {mine.map((token) => (
                     <Row
                       key={token.id}
-                      className="group"
+                      className="group px-3"
                       leading={<ProductLogo id={keyProduct(token.name)} size="sm" fallback={Key} />}
                       title={token.name}
                       subtitle={
@@ -454,7 +496,10 @@ function KeyFields({
         {connections.length === 0 ? (
           <EmptyNote>There are no saved databases to give a key.</EmptyNote>
         ) : (
-          <ul aria-label="Databases" className="divide-y divide-hairline rounded-lg border">
+          <ul
+            aria-label="Databases"
+            className="divide-y divide-hairline rounded-lg bg-surface-sunken"
+          >
             {connections.map((conn) => {
               const engine = engineFor(conn)
               const refusal = conn.readOnly
@@ -477,13 +522,16 @@ function KeyFields({
                     disabled={refusal !== undefined && access === undefined}
                     onCheckedChange={(checked) => toggle(conn.id, checked === true)}
                   />
-                  <label htmlFor={id} className="flex min-w-0 flex-1 items-center gap-2 text-body">
+                  <label
+                    htmlFor={id}
+                    className="flex min-w-0 flex-[1_1_12rem] flex-wrap items-center gap-x-2 gap-y-1 text-body"
+                  >
                     <EngineGlyph engine={engine} />
-                    <span className="truncate font-medium">{conn.name}</span>
+                    <span className="min-w-0 font-medium wrap-anywhere">{conn.name}</span>
                     {refusal ? (
                       <span
                         className={cn(
-                          "truncate text-hint",
+                          "min-w-0 text-hint wrap-anywhere",
                           access === undefined ? "text-muted-foreground" : "text-warning",
                         )}
                       >
@@ -580,7 +628,7 @@ function KeyFields({
         >
           <Segments
             label="Expires"
-            fill
+            fill="auto"
             value={ttl}
             options={EXPIRY}
             disabled={busy}
@@ -608,36 +656,54 @@ const DEPLOYMENT_HINTS: Record<ApiTokenDeployments, string> = {
 }
 
 /** The key, once, and what to paste where to use it. */
-function MadeKey({ origin, secret }: { origin: string; secret: string }) {
+function MadeKey({
+  origin,
+  token,
+  secret,
+  scope,
+}: {
+  origin: string
+  token: ApiToken
+  secret: string
+  scope: string
+}) {
   const [client, setClient] = useState<McpClient>("claude-code")
-  const config = clientConfig(client, origin, secret)
+  const intro = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    intro.current?.focus()
+  }, [])
   return (
     <div className="min-w-0 space-y-6">
-      <Field
-        label="Key"
-        hint="Copy it now. It is stored hashed, so it cannot be shown again."
-        trailing={<CopyButton label="Copy key" text={secret} />}
+      <div
+        ref={intro}
+        tabIndex={-1}
+        className="min-w-0 space-y-2 rounded-sm wrap-anywhere focus-ring"
       >
-        <Well className="break-all select-all">{secret}</Well>
-      </Field>
-      <Field
-        label="Connect a client"
-        hint={MCP_CLIENTS.find((c) => c.id === client)?.where}
-        trailing={<CopyButton label="Copy configuration" text={config} />}
-      >
-        <div className="min-w-0 space-y-2">
-          <Segments
-            label="Client"
-            fill
-            value={client}
-            onChange={setClient}
-            options={MCP_CLIENTS.map((c) => ({ value: c.id, label: c.label }))}
-          />
-          <Well className={client === "claude-code" ? "break-all" : "whitespace-pre"}>
-            {config}
-          </Well>
-        </div>
-      </Field>
+        <p className="text-body">
+          <span className="font-medium">{token.name}</span> · {scope}
+          {token.deployments &&
+            (token.operations ? " · Deployment API tools" : " · Six deployment tools")}
+        </p>
+        <CopyValue value={`${origin}${MCP_PATH}`} label="Copy URL" wrap="anywhere" />
+        <FormNote>Copy it now. It is stored hashed, so it cannot be shown again.</FormNote>
+      </div>
+      <CredentialValue label="Key" value={secret} />
+      <div className="min-w-0 space-y-3">
+        <Segments
+          label="Client"
+          size="field"
+          fill="auto"
+          value={client}
+          onChange={setClient}
+          options={MCP_CLIENTS.map((c) => ({ value: c.id, label: c.label }))}
+        />
+        <FormNote>{MCP_CLIENTS.find((c) => c.id === client)?.where}</FormNote>
+        <CredentialValue
+          key={client}
+          label="Configuration"
+          value={clientConfig(client, origin, secret)}
+        />
+      </div>
     </div>
   )
 }

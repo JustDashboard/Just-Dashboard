@@ -55,24 +55,12 @@ func (s *Service) containerFlows(ctx context.Context, window time.Duration, now 
 	if s.db == nil {
 		return res, nil
 	}
-	var oldest sql.NullInt64
-	if err := s.past().QueryRowContext(ctx, `SELECT MIN(ts) FROM metric_container_samples`).Scan(&oldest); err != nil {
-		return nil, fmt.Errorf("reading container samples: %w", err)
-	}
-	if !oldest.Valid {
-		return res, nil
-	}
-	res.Recording = true
-
 	// Both ends of the window are included; leave room for a partial step at
 	// each end instead of sometimes returning a sixty-first point.
 	step := (int64(window.Seconds()) + points - 2) / (points - 1)
 	if step < 1 {
 		step = 1
 	}
-	// Nothing is older than the oldest sample, so what the recorder has pruned
-	// is gone from what is kept too.
-	from := max(now.Add(-window).Unix(), oldest.Int64)
 	freshFor := staleAfter
 	if s.sampler != nil && 2*s.sampler.every > freshFor {
 		freshFor = 2 * s.sampler.every
@@ -82,21 +70,25 @@ func (s *Service) containerFlows(ctx context.Context, window time.Duration, now 
 		return nil, err
 	}
 	defer release()
-	head, tail, err := kept.read(from, now.Unix(), step, func(from, to int64, before func(string) *flowCell) (map[string][]flowCell, error) {
-		return s.readFlows(ctx, from, to, step, only, before)
-	})
+	from := now.Add(-window).Unix()
+	head, tail, err := readFlowWindow(ctx, s.past(), kept, from, now.Unix(), step, only)
+	if errors.Is(err, sql.ErrNoRows) {
+		return res, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading container samples: %w", err)
 	}
+	res.Recording = true
 	names := map[string]bool{}
 	for _, part := range []map[string][]flowCell{head, kept.series, tail} {
 		for name := range part {
 			names[name] = true
 		}
 	}
+	fresh := now.Add(-freshFor)
 	for name := range names {
 		res.Containers = append(res.Containers,
-			flowOf(name, from, now.Unix()-int64(freshFor/time.Second), head[name], kept.series[name], tail[name]))
+			flowOf(name, kept.since, fresh, head[name], kept.series[name], tail[name]))
 	}
 	sort.Slice(res.Containers, func(i, j int) bool {
 		a, b := res.Containers[i], res.Containers[j]
@@ -108,10 +100,76 @@ func (s *Service) containerFlows(ctx context.Context, window time.Duration, now 
 	return res, nil
 }
 
+// Remember the key as well as the last container sample's rowid. Pruning
+// can free that number for a different sample.
+type flowCursor struct {
+	row, stamp int64
+	name       string
+}
+
+// Walk just the new rows. With the time index MIN(ts) would instead walk
+// the entire kept window looking for a late sample every poll.
+// Always include a new oldest row (?3), even outside this chart. It can
+// hide a prune that would otherwise advance the start of the window.
+const changedFlowSamples = `
+	SELECT MIN(ts) FROM metric_container_samples NOT INDEXED
+	 WHERE rowid > ?1 AND ts < ?2
+	   AND (ts = ?3 OR (ts >= ?4 AND (?5 = '' OR name = ?5)))`
+
+// Docker stamps each sample as it is taken, then the recorder writes the
+// whole batch. A slow batch can add to any step, even one already kept.
+// Read the last written row and the samples in one snapshot so that a batch
+// racing this poll is either included or still new on the next poll.
+func readFlowWindow(ctx context.Context, db *sql.DB, kept *keptWindow[flowCell], from, now, step int64, only string) (head, tail map[string][]flowCell, err error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+
+	var oldest int64
+	var next flowCursor
+	var intact bool
+	// An update to the last sample moves it to a newer rowid. If the
+	// sample itself is gone we cannot tell which rowids pruning freed.
+	err = tx.QueryRowContext(ctx, `
+		SELECT (SELECT MIN(ts) FROM metric_container_samples), rowid, ts, name,
+		       EXISTS (SELECT 1 FROM metric_container_samples WHERE name = ? AND ts = ? AND rowid >= ?)
+		  FROM metric_container_samples ORDER BY rowid DESC LIMIT 1`, kept.cursor.name, kept.cursor.stamp, kept.cursor.row).
+		Scan(&oldest, &next.row, &next.stamp, &next.name, &intact)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			kept.series = nil
+		}
+		return nil, nil, err
+	}
+	from = max(from, oldest)
+	if !intact {
+		kept.series = nil
+	} else if next.row > kept.cursor.row && kept.reusable(from, now, step) {
+		var changed sql.NullInt64
+		err = tx.QueryRowContext(ctx, changedFlowSamples,
+			kept.cursor.row, kept.through*step, oldest, from, only).Scan(&changed)
+		if err != nil {
+			return nil, nil, err
+		}
+		if changed.Valid {
+			kept.forgetFrom(changed.Int64 / step)
+		}
+	}
+	head, tail, err = kept.read(from, now, step, func(from, to int64, before func(string) *flowCell) (map[string][]flowCell, error) {
+		return readFlows(ctx, tx, from, to, step, only, before)
+	})
+	if err == nil {
+		kept.cursor = next
+	}
+	return head, tail, err
+}
+
 // flowOf is one container's traffic from the parts of its window, which are in
 // order of time. Its rate is the last two samples', if the last is no older
 // than fresh.
-func flowOf(name string, from, fresh int64, parts ...[]flowCell) ContainerFlow {
+func flowOf(name string, from int64, fresh time.Time, parts ...[]flowCell) ContainerFlow {
 	flow := ContainerFlow{Name: name, Series: []RatePoint{}}
 	var last flowCell
 	for _, cells := range parts {
@@ -132,7 +190,7 @@ func flowOf(name string, from, fresh int64, parts ...[]flowCell) ContainerFlow {
 		}
 	}
 	flow.LastSeen = last.last
-	if last.wasAt >= from && last.wasAt > 0 && last.last >= fresh {
+	if last.wasAt >= from && last.wasAt > 0 && !time.Unix(last.last, 0).Before(fresh) {
 		dt := float64(last.last - last.wasAt)
 		flow.RxRate = float64(counterDelta(last.wasRx, last.lastRx)) / dt
 		flow.TxRate = float64(counterDelta(last.wasTx, last.lastTx)) / dt
@@ -145,7 +203,7 @@ func flowOf(name string, from, fresh int64, parts ...[]flowCell) ContainerFlow {
 // The increase between two samples is taken sample by sample, where a counter
 // that went backwards (the container restarted) is read as what it has carried
 // since: the difference between a step's ends would lose a restart in it.
-func (s *Service) readFlows(ctx context.Context, from, to, step int64, only string, before func(string) *flowCell) (map[string][]flowCell, error) {
+func readFlows(ctx context.Context, db *sql.Tx, from, to, step int64, only string, before func(string) *flowCell) (map[string][]flowCell, error) {
 	cells := map[string][]flowCell{}
 	if from > to {
 		return cells, nil
@@ -161,7 +219,7 @@ func (s *Service) readFlows(ctx context.Context, from, to, step int64, only stri
 			WHERE ts >= ? AND ts <= ? AND name = ? AND COALESCE(network_available, net_rx > 0 OR net_tx > 0) ORDER BY ts`
 		args = append(args, only)
 	}
-	rows, err := s.past().QueryContext(ctx, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

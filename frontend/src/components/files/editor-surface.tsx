@@ -38,7 +38,7 @@ export function EditorSurface({
       )}
     >
       {actions && (
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 border-b border-hairline bg-surface-header px-3 py-2 @max-xs/editor:compact-toolbar @max-xs/editor:[--control-compact:max(44px,1.5rem)]">
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 px-3 py-2 @max-xs/editor:compact-toolbar @max-xs/editor:[--control-compact:max(44px,1.5rem)]">
           {actions}
         </div>
       )}
@@ -46,13 +46,7 @@ export function EditorSurface({
         {children}
       </div>
       {footer && (
-        <PaneFooter
-          className={cn(
-            "col-start-2 row-start-1 flex-wrap justify-end gap-2 px-3 py-2 @max-xs/editor:compact-toolbar @max-xs/editor:[&_button]:px-1.5!",
-            together &&
-              "@xl/editor:max-lg:landscape:pointer-coarse:border-t-0 @xl/editor:max-lg:landscape:pointer-coarse:border-b",
-          )}
-        >
+        <PaneFooter className="col-start-2 row-start-1 flex-wrap justify-end gap-2 px-3 py-2 @max-xs/editor:compact-toolbar @max-xs/editor:[&_button]:px-1.5!">
           {footer}
         </PaneFooter>
       )}

@@ -109,7 +109,7 @@ function RunMain({ id }: { id: string }) {
             <IdentityHeader
               loading
               fallback={Notes}
-              state={<Bone className="w-24 text-body" />}
+              state={<Bone className="w-24 text-xs" />}
               command
               menu={false}
             />
@@ -207,7 +207,7 @@ function RunView({
               label={`About ${run.name}`}
               logo={<StateMark glyph={toolGlyph(run)} tone={reading.tone} size="lg" />}
               title={<span className="truncate">{run.name}</span>}
-              state={<Status label={reading.label} tone={reading.tone} className="text-body" />}
+              state={<Status label={reading.label} tone={reading.tone} />}
               facts={
                 <>
                   <Fact className="text-foreground">{runTool(run)}</Fact>

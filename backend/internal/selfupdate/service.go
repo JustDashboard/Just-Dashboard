@@ -52,8 +52,8 @@ type Options struct {
 	// version.Commit. Empty for a release.
 	Commit  string
 	DataDir string
-	// UpdateDir overrides the checkout discovery entirely. Empty is the normal
-	// case: the dashboard asks Docker where it was deployed from.
+	// UpdateDir overrides the checkout directory. Docker still identifies
+	// the running project and its Compose files.
 	UpdateDir   string
 	Repo        string
 	Ref         string
@@ -63,9 +63,8 @@ type Options struct {
 	// the bind address, because the updater has no configuration of its own.
 	Health string
 	List   Lister
-	// Kept is a listing the caller has already, for finding the checkout,
-	// which every report asks for. Whether the updater is still running is
-	// asked of List. Nil finds the checkout with List too.
+	// Kept is a listing the caller has already, for update reports only.
+	// Nil uses List for reports too.
 	Kept Lister
 	Log  *slog.Logger
 	// Adopted runs after the install checkout has been handed to the owner of
@@ -265,7 +264,7 @@ func (s *Service) Report(ctx context.Context, freshness Freshness) Report {
 		rep.Log = s.store.Tail()
 	}
 
-	loc, locErr := s.Location(ctx)
+	loc, locErr := s.reportDiscovery(ctx).lifecycleLocation()
 	switch {
 	case locErr != nil:
 		rep.Install = Install{Supported: false, Reason: locErr.Error()}
@@ -282,15 +281,17 @@ func (s *Service) Report(ctx context.Context, freshness Freshness) Report {
 	return rep
 }
 
-// locationTTL is how long the discovered checkout is trusted. It is a Docker
-// round trip plus a few stats, and the answer changes only when somebody moves
-// their install.
+// locationTTL is how long update reports reuse a discovered checkout.
 const locationTTL = 2 * time.Minute
 
 // ProtectsProject keeps a possible dashboard off the tailnet even when its
-// checkout cannot be used for an update or two backends look alike.
+// checkout cannot be used, two backends look alike or Docker cannot be read.
 func (s *Service) ProtectsProject(ctx context.Context, project string) bool {
-	return project != "" && slices.Contains(s.discovery(ctx).projects, project)
+	if project == "" {
+		return false
+	}
+	loc := s.discovery(ctx)
+	return !loc.listed || slices.Contains(loc.projects, project)
 }
 
 // Location is the checkout for updates, reconfiguration and uninstall.
@@ -299,6 +300,12 @@ func (s *Service) Location(ctx context.Context) (*Location, error) {
 }
 
 func (s *Service) discovery(ctx context.Context) installation {
+	// Sharing, ownership repair and lifecycle actions need the running
+	// project's labels, even if a report just read a background listing.
+	return discover(ctx, s.updateDir, s.dataDir, s.list)
+}
+
+func (s *Service) reportDiscovery(ctx context.Context) installation {
 	s.mu.Lock()
 	if time.Since(s.locAt) < locationTTL {
 		loc := s.loc
@@ -311,10 +318,16 @@ func (s *Service) discovery(ctx context.Context) installation {
 	if s.kept != nil {
 		list = s.kept
 	}
+	began := time.Now()
 	loc := discover(ctx, s.updateDir, s.dataDir, list)
+	if !loc.listed {
+		return loc
+	}
 
 	s.mu.Lock()
-	s.loc, s.locAt = loc, time.Now()
+	if !s.locAt.After(began) {
+		s.loc, s.locAt = loc, began
+	}
 	s.mu.Unlock()
 	return loc
 }

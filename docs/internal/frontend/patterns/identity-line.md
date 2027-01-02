@@ -15,9 +15,9 @@ under it.
    Use the same shape in navigation when it represents the same destination.
 3. **The state is a dot and a word** beside the name, and the facts are live data: the source, the
    branch, the release, counts. Not a description of the page.
-4. **One brand-faced command, the rest behind `⋯`** (`IdentityVerbs`). No destructive verb takes
-   the brand face: Terminate, Kill, Delete and Drop go behind the `⋯` in the destructive ink, and a
-   page whose only verbs are destructive draws no command.
+4. **One blue command, the rest behind `⋯`** (`IdentityVerbs`). No destructive verb is blue. Terminate,
+   Kill, Delete and Drop go behind the `⋯` in red, and a page whose only verbs are destructive draws no
+   command.
 5. **On a phone it is one row and one line of facts.** The command shows just its icon or product logo, with a tooltip and
    its words as its name. The line drops whole facts that cannot fit. Order danger and warning
    facts first. Below 16rem let a long status wrap before the supporting facts. If the first fact is a
@@ -33,8 +33,9 @@ under it.
    thing's verbs never go there.
 9. **The line stands at its loaded shape while it loads** (`IdentityHeader loading`), with what is
    already known drawn as itself.
-10. **One `h1` a page**, drawn for a screen reader only: the rail says where you are for the eye.
-    Given a `label`, the line is a region named "About …".
+10. **One `h1` a page.** Beside the sidebar it is for a screen reader only, because the sidebar says where
+    you are. On a phone the page's name is the title on the screen. Given a `label`, the line is a region
+    named "About …".
 
 The props, the phone's measurements and the rules of 16 Nov 2026 in full are in
 [`../components/page-header.md`](../components/page-header.md). What follows is the text that was
@@ -56,19 +57,15 @@ written (a topology node's `name`). A status dot that carries a label is `role="
 `design-system.spec.ts` holds the first three and `network-topology-interfaces.spec.ts`
 the table and the node's name.
 
-Every `PanelHeader`, `Modal`, `SidePanel` and `Section` used to open with a 28px brand-tinted plot
-and a glyph inside it. On a page of six panels that is six brand marks down the left edge, each one
-the same weight as the one control the reader is actually meant to press — and none of them said
-anything the word beside them did not. `Servers` in front of "Filesystems", `Cpu` in front of
-"Processor", `ShieldOff` in front of "Health": a glyph is a guess at a word the header has already
-spelled out. Where the picture and the title disagreed, the title was the one that was right.
+A glyph in front of a heading is a guess at a word the heading has already spelled out. On a page of six
+panels it is six marks down the left edge, each as loud as the one control the reader is meant to press.
 
 The type checker enforces this for all four components. They have no `icon` prop. `ChartPanel`
 no longer forwards one either. A reading named “CPU” needs no second glyph to repeat its name.
 
 Keep the mark in a `Notice` on its first line. A triangle warns, a crossed circle marks a
-failure and a check confirms a result. Use the surrounding surface. Give every continuation
-line, reason and action the full width under the mark.
+failure and a check confirms a result. The notice is a small tinted group with no edge. Give every
+continuation line, reason and action the full width under the mark.
 
 **Keep a notice for what the reader has to act on.** `/deploy/new`'s public address drew
 three: one saying HTTPS was ready, which repeated the field's own hint word for word; one saying a
@@ -99,7 +96,7 @@ one — so `LanguageMark` draws the language's own logo (`ProductGlyph`) in fron
 mark a repository's tile already carries. The `--language-*` tokens remain, for the language bar
 and the files page. Their hue is not this product's to
 choose — it is GitHub Linguist's, the colour the same repository carries on the site the list was
-fetched from, which is the argument §3 makes for `--brand` applied to somebody else's mark. The
+fetched from, so the reader already knows it. The
 lightness *is* ours, and it is one rule rather than twenty judgements: every `--language-*` in
 `globals.css` is the logo's hue and chroma at L 0.72, the rung `--tag-*` already sits on, because
 Linguist's values were picked for a white page and four of them (Lua's navy, Ruby's oxblood,
@@ -118,20 +115,16 @@ on (§3), and twenty hues in a row of four would be saying nothing.
 
 ### Any page can open as a project does
 
-**Any page can open as a project does.** The project's header was markup in `ProjectShell` and the
-other pages' line was `HostIdentity`; since 0.8.7 the header is the same component, and since 0.9.0 its
-name is `IdentityHeader` (`components/identity-header.tsx`). Given a `state`, a
-`command` or a `menu` it takes the project's layout: a 40px tile beside two rows, the title with its
-state after it, the facts under them, the command and its `⋯` at the far end across both, 16px above the
-hairline. On a phone it is one row and one line of facts: a 32px tile, the title, and the command as
+**Any page can open as a project does.** `IdentityHeader` (`components/identity-header.tsx`) is the one
+header. Given a `state`, a `command` or a `menu` it takes the project's layout: a 40px tile beside two
+rows, the title with its state after it, the facts under them, the command and its `⋯` at the far end
+across both. No line is drawn under it. The space before the first group parts them. On a phone it is one row and one line of facts: a 32px tile, the title, and the command as
 its icon with `⋯` at the far end; the state after the title when both fit, otherwise first on the
 facts line; the facts one line that drops whole facts rather than wrap. `label` makes the line a landmark ("About api"). Without those props
-the line is drawn as it always was — a 48px tile, the facts under the title, the `aside` at the far
-end — so a page opts in by passing them.
+the line is a 48px tile, the facts under the title and the `aside` at the far end.
 
-### A pane's strip keeps a small glyph
+### A pane's head keeps a small glyph
 
-A `Pane`'s chrome strip is the one place a small inline glyph still sits beside a name (the git tools
-column, the session rail). A pane is a region of a workspace rather than a block of content, its strip
-is deliberately tighter than a panel's, and the mark there is a bare 14px outline rather than a tinted
-plate — it reads as part of the chrome, which is what it is.
+A `Pane`'s head is the one place a small inline glyph still sits beside a name (the git tools
+column, the session rail). A pane is a region of a workspace rather than a block of content, its head
+is deliberately tighter than a panel's, and the mark there is a bare 14px outline with no tile.

@@ -162,10 +162,15 @@ export function NewCollectionDialog({
   const taken = collections.some((entry) => entry.name === name)
   const sizeBad = draft.kind === "capped" && !(Number(draft.sizeMb) > 0)
   const maxBad = draft.kind === "capped" && draft.max.trim() !== "" && !WHOLE.test(draft.max.trim())
-  const expireBad = draft.expire.trim() !== "" && !WHOLE.test(draft.expire.trim())
+  const expireBad =
+    draft.kind === "timeseries" && draft.expire.trim() !== "" && !WHOLE.test(draft.expire.trim())
   const pipelineBad = draft.kind === "view" ? shapeProblem(draft.pipeline, "list") : null
-  const validatorBad = shapeProblem(draft.validator, "document")
-  const collationBad = shapeProblem(draft.collation, "document")
+  // Keep each kind's draft while switching. Only visible options can block
+  // creation or travel in the request for the selected kind.
+  const options = draft.kind !== "view" && engine.can("collectionOptions")
+  const validation = options && engine.can("validation")
+  const validatorBad = validation ? shapeProblem(draft.validator, "document") : null
+  const collationBad = options ? shapeProblem(draft.collation, "document") : null
   const incomplete =
     !name ||
     Boolean(named) ||
@@ -200,15 +205,15 @@ export function NewCollectionDialog({
       request.viewOn = draft.viewOn
       request.pipeline = draft.pipeline.trim() || "[]"
     }
-    if (draft.kind !== "view") {
+    if (options) {
       if (draft.kind === "collection" && draft.clustered) request.clusteredIndex = true
-      if (draft.validator.trim()) {
+      if (draft.collation.trim()) request.collation = draft.collation
+      if (validation && draft.validator.trim()) {
         request.validator = draft.validator
         request.validationLevel = draft.level
         request.validationAction = draft.action
       }
     }
-    if (draft.collation.trim()) request.collation = draft.collation
     setBusy(true)
     try {
       await createCollection(id, request)
@@ -234,7 +239,10 @@ export function NewCollectionDialog({
       footer={
         <>
           {refused && (
-            <p role="alert" className="mr-auto min-w-0 text-hint text-destructive">
+            <p
+              role="alert"
+              className="mr-auto min-w-0 text-hint text-destructive @max-lg/overlay:basis-full"
+            >
               {refused}
             </p>
           )}
@@ -289,7 +297,7 @@ export function NewCollectionDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder={draft.kind === "view" ? "active_users" : "events"}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => set({ name: event.target.value })}
           />
         </Field>
@@ -340,7 +348,7 @@ export function NewCollectionDialog({
                   value={draft.timeField}
                   spellCheck={false}
                   placeholder="timestamp"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => set({ timeField: event.target.value })}
                 />
               </Field>
@@ -354,7 +362,7 @@ export function NewCollectionDialog({
                   value={draft.metaField}
                   spellCheck={false}
                   placeholder="sensor"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => set({ metaField: event.target.value })}
                 />
               </Field>
@@ -398,11 +406,11 @@ export function NewCollectionDialog({
                 value={draft.viewOn}
                 onValueChange={(viewOn) => set({ viewOn })}
                 id="mongo-new-source"
-                className="w-full font-mono"
+                className="w-full font-id"
                 placeholder="Choose a collection"
               >
                 {sources.map((entry) => (
-                  <SelectItem key={entry.name} value={entry.name} className="font-mono">
+                  <SelectItem key={entry.name} value={entry.name} className="font-id">
                     {entry.name}
                   </SelectItem>
                 ))}
@@ -425,7 +433,7 @@ export function NewCollectionDialog({
           </>
         )}
 
-        {draft.kind !== "view" && engine.can("collectionOptions") && (
+        {options && (
           <Disclosure quiet summary="More options">
             <div className="space-y-4 pt-1">
               {draft.kind === "collection" && (
@@ -437,7 +445,7 @@ export function NewCollectionDialog({
                   />
                 </OptionList>
               )}
-              {engine.can("validation") && (
+              {validation && (
                 <Field
                   label="Validation rule"
                   htmlFor="mongo-new-validator"
@@ -539,13 +547,13 @@ export function RenameCollectionDialog({
       title: `Replace ${existing.name}`,
       description: (
         <>
-          <span className="font-mono">{existing.name}</span> is dropped, with every document and
-          index in it, and <span className="font-mono">{collection.name}</span> takes its name.
+          <span className="font-id">{existing.name}</span> is dropped, with every document and index
+          in it, and <span className="font-id">{collection.name}</span> takes its name.
         </>
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{existing.name}</span>,
+        name: <span className="font-id">{existing.name}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -626,7 +634,7 @@ export function RenameCollectionDialog({
             value={to}
             spellCheck={false}
             autoComplete="off"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => {
               setTo(event.target.value)
               setRefused("")
@@ -654,7 +662,7 @@ export function RenameCollectionDialog({
           </OptionList>
         )}
         <FormNote>
-          Applications that read <span className="font-mono">{collection.name}</span> by name stop
+          Applications that read <span className="font-id">{collection.name}</span> by name stop
           finding it the moment it is renamed.
         </FormNote>
       </div>
@@ -847,7 +855,7 @@ export function CollectionOptionsDialog({
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
         name: (
-          <span className="flex min-w-0 items-center gap-1.5 font-mono">
+          <span className="flex min-w-0 items-center gap-1.5 font-id">
             <CollectionMark kind={kind} />
             <span className="truncate">{collection.name}</span>
           </span>
@@ -919,7 +927,7 @@ export function CollectionOptionsDialog({
       description={`Change what the server lets ${collection.name} change without being made again`}
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <p className="mr-auto min-w-0 text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {refused ? (
               <span role="alert" className="text-destructive">
                 {refused}
@@ -1044,13 +1052,13 @@ export function CollectionOptionsDialog({
                 value={draft.viewOn}
                 onValueChange={(viewOn) => set({ viewOn })}
                 id="mongo-options-source"
-                className="w-full font-mono"
+                className="w-full font-id"
                 placeholder="Choose a collection"
               >
                 {collections
                   .filter((entry) => !entry.system && entry.name !== collection.name)
                   .map((entry) => (
-                    <SelectItem key={entry.name} value={entry.name} className="font-mono">
+                    <SelectItem key={entry.name} value={entry.name} className="font-id">
                       {entry.name}
                     </SelectItem>
                   ))}
@@ -1097,7 +1105,7 @@ export function dropRequest(
     title: view ? `Drop the view ${collection.name}` : `Drop ${collection.name}`,
     description: view ? (
       <>
-        The view is removed. <span className="font-mono">{collection.viewOn}</span>, which it reads,
+        The view is removed. <span className="font-id">{collection.viewOn}</span>, which it reads,
         is not touched.
       </>
     ) : (
@@ -1106,7 +1114,7 @@ export function dropRequest(
     subject: {
       mark: <EngineMark engine={engine} size="sm" />,
       name: (
-        <span className="flex min-w-0 items-center gap-1.5 font-mono">
+        <span className="flex min-w-0 items-center gap-1.5 font-id">
           <CollectionMark kind={kind} />
           <span className="truncate">{collection.name}</span>
         </span>

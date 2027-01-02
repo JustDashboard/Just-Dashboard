@@ -3,109 +3,100 @@
   "limit": 500,
   "functions": {
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
-      "Configuration": 631
+      "Configuration": 620
     },
     "src/app/(dashboard)/logs/page.tsx": {
-      "LogsScreen": 600
+      "LogsScreen": 564
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1099
+      "TerminalPage": 1034
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 598
+      "LoadedBoard": 562
     },
     "src/components/database/data/import-dialog.tsx": {
-      "ImportDialog": 706
+      "ImportDialog": 704
     },
     "src/components/database/data/workbench.tsx": {
-      "TableWorkbench": 929
+      "TableWorkbench": 878
     },
     "src/components/database/diagram/er-diagram.tsx": {
-      "Canvas": 1014
+      "Canvas": 986
     },
     "src/components/database/grid/data-grid.tsx": {
-      "DataGrid": 1515
+      "DataGrid": 1512
     },
     "src/components/database/mongo/documents/index.tsx": {
-      "Documents": 710
-    },
-    "src/components/database/ops/access-grants.tsx": {
-      "GrantsMatrix": 667
+      "Documents": 709
     },
     "src/components/database/query/index.tsx": {
-      "SqlQuery": 872
+      "SqlQuery": 858
     },
     "src/components/database/schema/table-view.tsx": {
-      "TableView": 642
+      "TableView": 609
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 893
+      "Configure": 881
     },
     "src/components/deploy/new-project/step-project.tsx": {
       "StepProject": 987
     },
-    "src/components/deploy/project-deployments.tsx": {
-      "ProjectDeployments": 514
-    },
     "src/components/deploy/run-page.tsx": {
-      "RunPage": 742
+      "RunPage": 713
     },
     "src/components/deploy/settings/build.tsx": {
-      "BuildForm": 1045
+      "BuildForm": 1043
     },
     "src/components/deploy/settings/databases.tsx": {
-      "DatabasesBody": 928
+      "DatabasesBody": 920
     },
     "src/components/deploy/settings/runtime.tsx": {
       "RuntimeForm": 1137
     },
     "src/components/deploy/settings/variables.tsx": {
-      "VariablesBody": 817
+      "VariablesBody": 808
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 870
+      "ManagerBody": 866
     },
     "src/components/files/image-editor.tsx": {
-      "ImageEditor": 725
+      "ImageEditor": 702
     },
     "src/components/git/branches-panel.tsx": {
-      "BranchesPanel": 544
+      "BranchesPanel": 526
     },
     "src/components/git/github-panel.tsx": {
-      "GitHubPanel": 638
+      "GitHubPanel": 572
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 1018
+      "RepoWorkspace": 961
     },
     "src/components/github/list-page.tsx": {
-      "GitHubListPage": 578
+      "GitHubListPage": 575
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 794
-    },
-    "src/components/metrics/alerts-page.tsx": {
-      "HostAlertsPage": 541
+      "MapCanvas": 780
     },
     "src/components/proxy/certbot-panel.tsx": {
-      "IssueDialogBody": 736
+      "IssueDialogBody": 733
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 537
+      "ConfigEditorBody": 502
     },
     "src/components/proxy/site-form.tsx": {
-      "SiteFormBody": 1745
+      "SiteFormBody": 1697
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 720
+      "TLSReport": 696
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1124
+      "SitesPage": 1100
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 760
+      "RemoteSession": 715
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1393,
+      "XtermPane": 1390,
       "XtermPane › useEffect(…)": 605,
       "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 589
     }

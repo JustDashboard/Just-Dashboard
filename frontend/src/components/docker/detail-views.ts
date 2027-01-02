@@ -1,12 +1,23 @@
-import { WORKBENCH_PANE } from "@/components/detail-frame"
+import { WORKBENCH_GROUP } from "@/components/detail-frame"
 import { cn } from "@/lib/utils"
 
-// Reused tools such as Files bring their own pane and strip backgrounds.
-// Keep both on the Docker page surface, including sticky rows while scrolling.
-export const DOCKER_TOOL = cn(
-  WORKBENCH_PANE,
-  "[--card:var(--background)] [--surface-header:var(--background)]",
-)
+/**
+ * A view made of groups. It stands on the page's own ground and scrolls as a
+ * whole, under a phone's tabs, so its column keeps the page's foot.
+ */
+export const DOCKER_SECTIONS = "@container/tool flex min-h-0 min-w-0 flex-1 flex-col"
 
-// Keep the toolbar at the panel edges across Settings, Inspect and Focus.
-export const CONFIGURATION_HEADER = "flex-wrap gap-x-3 gap-y-2 px-(--focus-inset) pt-0 pb-3"
+/**
+ * What a tool's bands, its switcher and its rows start and end on: a group's
+ * inset, or on a phone the page's own, so they stand under the page's picker.
+ */
+const TOOL_INSET = "[--tool-inset:1rem] max-md:[--tool-inset:var(--page-inset)]"
+
+/**
+ * A view that is one tool: files, a log, a shell, a list with its detail. One
+ * group on the page, and both sides of the screen on a phone.
+ */
+export const DOCKER_TOOL = cn(WORKBENCH_GROUP, TOOL_INSET)
+
+/** The first band of a tool that has one of its own: a way back, a filter, a count. */
+export const TOOL_HEADER = "flex-wrap gap-x-3 gap-y-2 px-(--tool-inset) py-3"

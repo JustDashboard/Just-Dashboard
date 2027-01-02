@@ -15,7 +15,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { OVERLAY_BODY, OVERLAY_FOOTER, OVERLAY_FORM } from "@/components/ui/overlay-styles"
+import {
+  OVERLAY_BODY,
+  OVERLAY_FOOTER,
+  OVERLAY_FORM,
+  OVERLAY_HEADER,
+} from "@/components/ui/overlay-styles"
 
 /**
  * The overlay size names (`OverlaySize`, written at `components/modal.tsx`)
@@ -76,6 +81,7 @@ export function SidePanel({
   open,
   onOpenChange,
   onBack,
+  backLabel,
   title,
   description,
   actions,
@@ -91,6 +97,8 @@ export function SidePanel({
   onOpenChange: (open: boolean) => void
   /** Phone Back normally dismisses like Escape. A draft can be put aside instead. */
   onBack?: () => void
+  /** Preserve a step's specific name when the phone header takes over its Back button. */
+  backLabel?: string
   title: React.ReactNode
   /** Read to a screen reader, never drawn. */
   description?: React.ReactNode
@@ -102,13 +110,15 @@ export function SidePanel({
    * Where the keyboard lands when the sheet opens, as `Modal`'s does. A form
    * wants its first field; one whose first field already holds a sensible
    * value wants the body, because landing in it selects that value.
+   * A history starts on the heading so its verbs are a separate choice.
    */
-  initialFocus?: "first" | "body"
+  initialFocus?: "first" | "body" | "heading"
   onCloseAutoFocus?: React.ComponentProps<typeof SheetContent>["onCloseAutoFocus"]
   bodyClassName?: string
   className?: string
   children: React.ReactNode
 }) {
+  const heading = useRef<HTMLHeadingElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const surface = usePhoneOverlay(open, onBack ?? (() => onOpenChange(false)), body)
   const restoreFocus = useWorkspaceFocus()
@@ -119,9 +129,11 @@ export function SidePanel({
       <SheetContent
         ref={surface}
         side="right"
+        onBack={onBack}
+        backLabel={backLabel}
         onEscapeKeyDown={keepSearchOpen}
         className={cn(
-          "top-[var(--overlay-top,0px)] right-[env(safe-area-inset-right,0px)] flex h-[var(--overlay-height,100dvh)] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] flex-col gap-0 p-0",
+          "top-[calc(var(--overlay-top,0px)+var(--panel-inset))] right-[calc(env(safe-area-inset-right,0px)+var(--panel-inset))] bottom-auto h-[calc(var(--overlay-height,100dvh)-2*var(--panel-inset))] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px)-2*var(--panel-inset))] gap-0 p-0",
           WIDTHS[size ?? "lg"],
           OVERLAY_FORM,
           className,
@@ -134,18 +146,23 @@ export function SidePanel({
           returnFocus(event)
         }}
         onOpenAutoFocus={
-          initialFocus === "body"
-            ? (event) => {
+          initialFocus === "first"
+            ? undefined
+            : (event) => {
                 event.preventDefault()
-                body.current?.focus({ preventScroll: true })
+                const target = initialFocus === "heading" ? heading : body
+                target.current?.focus({ preventScroll: true })
               }
-            : undefined
         }
       >
-        <SheetHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 @max-2xs/overlay:compact-toolbar">
+        <SheetHeader className={OVERLAY_HEADER}>
           <div className="flex min-w-0 items-start">
             <div className="min-w-0 flex-1">
-              <SheetTitle className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight">
+              <SheetTitle
+                ref={heading}
+                tabIndex={-1}
+                className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight outline-none"
+              >
                 {title}
               </SheetTitle>
               {/* Not drawn — see the note in components/modal.tsx. Kept as
@@ -161,7 +178,7 @@ export function SidePanel({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "scroll-fade p-4")}
         >
           <FooterSlot.Provider value={{ node: slot }}>{children}</FooterSlot.Provider>
         </div>
@@ -170,7 +187,7 @@ export function SidePanel({
           data-overlay-footer=""
           className={cn(
             OVERLAY_FOOTER,
-            // No footer of its own and nothing brought into it: no strip.
+            // No footer of its own and nothing brought into it: no room for one.
             !footer && "has-[>[data-slot=side-panel-footer]:empty]:hidden",
           )}
         >

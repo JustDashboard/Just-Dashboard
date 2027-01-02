@@ -9,11 +9,12 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 ## Security
 
 - [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
-- Review exposure, SSH, logins and attacks as each check finishes. If the findings take longer, open the count above the checks to see the problems and how to fix them. The count flags critical findings.
+- Review dashboard access, SSH, logins and attacks as each check finishes. If the findings take longer, the summary above the checks flags critical findings and names the leading access problem. Open it for the full list and remedies.
 - On **SSH** or **Intrusion → fail2ban**, select a count under **Last 24 hours** to open the matching log entries. On SSH, select the same count again to clear the filter. A dash means the count is unavailable. A zero means the log recorded no matches.
-- fail2ban, CrowdSec and Suricata where they run, each with findings and actions. In **Intrusion → Blocked now**, select a name under **Held by** to see why each source blocked the address and when its block expires. Release actions stay in the row's menu
-- CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
-- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
+- **Intrusion → Blocked now** combines blocks from fail2ban, CrowdSec and Suricata where they run. With more than eight entries, search by address or jail and use **Held by** above the list to filter by source. Active filters stay visible as the list shrinks, including on phones. Choose **All** to clear the source filter.
+- In a blocked address’s row, select a name under **Held by** to see why that source blocked the address and when its block expires. Release actions stay in the row’s menu.
+- Inspect a CrowdSec decision by selecting its source or scenario. Check the address and decision ID before choosing **Release**. The bouncers show whether the decisions are enforced.
+- Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and alerts grouped by signature. Select a signature to narrow the events, an event to see its full details, or a rule ID for the rule text.
 
 <table>
 <tr>
@@ -43,6 +44,7 @@ alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as 
 - In **Edit**, each changed section shows its **Saved** values alongside your draft. If another save conflicts with yours, **Saved when opened** identifies the original values. Choose **Compare with the saved job** to review the latest version before deciding which to keep
 - Open a backup job to inspect its latest run, even while the dashboard is checking coverage. On a computer, use **Older runs** and **Newer runs** to move through the history in groups of three or five. On a phone, tap a run to see its details and use **Back to runs** to return. A running backup shows elapsed time until its numbered log arrives. The archive can show success while the job finishes an automatic restore check or removes old archives. **Run now** becomes available again when the job finishes.
 - You can filter long logs by text or errors, copy the full log, browse a successful run’s archive or start a restore. In the archive filter, press Escape to clear the text without losing the files you selected.
+- Restore checks and cleanup can add messages after the archive finishes. If the log stops updating, the page keeps the last copy, shows when it was read and offers **Retry backup log**.
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
 - **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, failed restore checks, and failed, unloaded or overdue schedules
 - Docker volumes are backed up from where their files are (a bind volume from the folder it binds). Volumes on a network share or in memory are listed separately and left out of the count

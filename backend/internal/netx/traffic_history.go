@@ -43,16 +43,12 @@ func (s *Sampler) HistoryRange(ctx context.Context, from, to time.Time, maxPoint
 	if to.Sub(from) > maxHistorySpan {
 		return nil, fmt.Errorf("a window is at most %d days", int(maxHistorySpan.Hours()/24))
 	}
-	h, err := s.history(ctx, from, to, maxPoints, iface)
+	h, err := s.readHistory(ctx, from, to, maxPoints, iface, true)
 	if err != nil {
 		return nil, err
 	}
 	if !h.Recording {
 		return h, nil
-	}
-	h.Percentiles, err = s.percentiles(ctx, from, to, iface)
-	if err != nil {
-		return nil, err
 	}
 	if s.retention > 0 {
 		h.RetainedFrom = time.Now().Add(-s.retention).Unix()
@@ -71,39 +67,67 @@ type percentileKey struct {
 	from, to int64
 }
 
-// percentiles reads the raw interval means of the window per device and ranks
+// Remember the exact range we ranked within the five-minute grain. A
+// normal append after it can wait until the next grain. A late row in it
+// changes the ranks we already returned.
+type rankedWindow struct {
+	from, to int64
+	cursor   flowCursor
+	values   map[string]Percentiles
+}
+
+func (s *Sampler) percentiles(ctx context.Context, samples interfaceSnapshot, from, to int64, iface string) (map[string]Percentiles, error) {
+	key := percentileKey{iface, from / percentileGrain, to / percentileGrain}
+	s.mu.RLock()
+	prior := s.ranked[key]
+	s.mu.RUnlock()
+	var next rankedWindow
+	if prior != nil && samples.oldest <= prior.from {
+		if prior.cursor == samples.last {
+			return prior.values, nil
+		}
+		changed, err := samples.changed(ctx, prior.cursor, prior.from, prior.to, iface)
+		if err != nil {
+			return nil, err
+		}
+		if !changed.Valid {
+			// Advance the cursor without sorting the same intervals again.
+			next = *prior
+		}
+	}
+	if next.values == nil {
+		values, err := s.rankPercentiles(ctx, samples.tx, from, to, iface)
+		if err != nil {
+			return nil, err
+		}
+		next = rankedWindow{from: max(from, samples.oldest), to: to, values: values}
+	}
+	next.cursor = samples.last
+	// Charts at different resolutions share ranks. Don't overwrite a
+	// result another chart published while we were reading.
+	s.mu.Lock()
+	if s.ranked[key] == prior {
+		if s.ranked == nil || (prior == nil && len(s.ranked) >= 32) {
+			s.ranked = map[percentileKey]*rankedWindow{}
+		}
+		s.ranked[key] = &next
+	}
+	s.mu.Unlock()
+	return next.values, nil
+}
+
+// rankPercentiles reads the raw interval means of the window per device and ranks
 // them. A month at a fifteen-second interval is under two hundred thousand
 // rows a device, which sorts in milliseconds; SQLite has no percentile
 // function, and an OFFSET per rank would sort the rows six times.
-func (s *Sampler) percentiles(ctx context.Context, from, to time.Time, iface string) (map[string]Percentiles, error) {
-	key := percentileKey{iface, from.Unix() / percentileGrain, to.Unix() / percentileGrain}
-	s.mu.Lock()
-	if got, ok := s.ranked[key]; ok {
-		s.mu.Unlock()
-		return got, nil
-	}
-	s.mu.Unlock()
-	out, err := s.rankPercentiles(ctx, from, to, iface)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	if s.ranked == nil || len(s.ranked) >= 32 {
-		s.ranked = map[percentileKey]map[string]Percentiles{}
-	}
-	s.ranked[key] = out
-	s.mu.Unlock()
-	return out, nil
-}
-
-func (s *Sampler) rankPercentiles(ctx context.Context, from, to time.Time, iface string) (map[string]Percentiles, error) {
+func (s *Sampler) rankPercentiles(ctx context.Context, db *sql.Tx, from, to int64, iface string) (map[string]Percentiles, error) {
 	query := `SELECT iface, rx_rate, tx_rate FROM metric_interface_samples WHERE ts >= ? AND ts <= ?`
-	args := []any{from.Unix(), to.Unix()}
+	args := []any{from, to}
 	if iface != "" {
 		query += ` AND iface = ?`
 		args = append(args, iface)
 	}
-	rows, err := poolOr(s.reader, s.db).QueryContext(ctx, query, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

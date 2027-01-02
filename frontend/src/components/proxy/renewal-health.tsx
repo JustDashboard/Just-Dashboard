@@ -25,6 +25,7 @@ import { VerbBar, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { IssuanceProblems } from "@/components/proxy/issuance-problems"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the renewal schedule did, not only whether there is one.
@@ -202,20 +203,25 @@ function recordReading(health: RenewalHealth): {
  * Renewal view now, which "Show log" brings into view, because what certbot
  * printed is read beside the record that says the run failed.
  */
-export function RenewalRuns({ id }: { id?: string }) {
-  const log = usePoll<RenewalLog>(
+export function useRenewalRuns(enabled: boolean) {
+  return usePoll<RenewalLog>(
     (signal) => get("/certificates/renewal/log", undefined, signal),
     0,
+    [],
+    { enabled },
   )
+}
+
+export function RenewalRuns({ id, log }: { id?: string; log: ReturnType<typeof useRenewalRuns> }) {
   return (
-    <Panel plain id={id} aria-label="Renewal runs" className="scroll-mt-6">
+    <Panel id={id} aria-label="Renewal runs" className="settings-column scroll-mt-6">
       <PanelHeader
         title="Runs"
         actions={
           log.data &&
           log.data.runs.length > 0 && (
             <span className="text-hint text-muted-foreground">
-              <code className="font-mono">{log.data.source}</code>
+              <code className="font-id">{log.data.source}</code>
               {log.data.source.endsWith(".service") ? " · the last fourteen days" : ""}
             </span>
           )
@@ -318,8 +324,11 @@ export function ReloadHookOption({
       confirmLabel: "Remove the hook",
       description: (
         <p>
-          <code className="font-mono break-all">{hook.path}</code> is deleted. certbot keeps
-          renewing, but a certificate it renews reaches browsers only once something reloads nginx.
+          <code className="font-id wrap-anywhere">
+            <MonoValue value={hook.path} />
+          </code>{" "}
+          is deleted. certbot keeps renewing, but a certificate it renews reaches browsers only once
+          something reloads nginx.
         </p>
       ),
       action: async () => {
@@ -350,7 +359,7 @@ export function ReloadHookOption({
               : `certbot reloads nginx itself only for certificates issued through nginx.${others}`
 
   return (
-    <div className="pb-3">
+    <Panel framed className="mt-4 px-5 py-2">
       <OptionList>
         <OptionRow
           title="Reload nginx after every renewal"
@@ -365,7 +374,7 @@ export function ReloadHookOption({
         <Button
           size="xs"
           variant="outline"
-          className="mt-1"
+          className="mt-1 mb-2"
           pending={busy}
           onClick={() => install(true)}
         >
@@ -373,6 +382,6 @@ export function ReloadHookOption({
         </Button>
       )}
       {dialog}
-    </div>
+    </Panel>
   )
 }

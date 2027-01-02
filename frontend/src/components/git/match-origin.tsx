@@ -35,7 +35,7 @@ export function MatchOriginBody({
     <>
       {plan.switch && plan.branch && (
         <p>
-          Switches this checkout to <span className="font-mono">{plan.branch}</span>.
+          Switches this checkout to <span className="font-id">{plan.branch}</span>.
         </p>
       )}
       {plan.stash > 0 && (
@@ -57,7 +57,7 @@ export function MatchOriginBody({
       {plan.staleRefs.length > 0 && (
         <p>
           Removes {plural(plan.staleRefs.length, "leftover ref")} under{" "}
-          <span className="font-mono">{plan.staleRemotes.join(", ")}</span>, which is no longer a
+          <span className="font-id">{plan.staleRemotes.join(", ")}</span>, which is no longer a
           remote here.
         </p>
       )}
@@ -124,10 +124,10 @@ function MatchRows({
   fact?: (row: GitMatchBranch) => string
 }) {
   return (
-    <ul className="max-h-32 divide-y divide-hairline overflow-auto rounded-md border border-hairline text-hint">
+    <ul className="max-h-32 divide-y divide-hairline overflow-auto rounded-lg border border-transparent bg-row-hover px-3 text-hint">
       {rows.map((row) => (
-        <li key={row.name} className="flex min-w-0 items-center gap-2 px-2 py-1">
-          <span className="min-w-0 flex-1 truncate font-mono">{row.name}</span>
+        <li key={row.name} className="flex min-w-0 items-center gap-2 py-1">
+          <span className="min-w-0 flex-1 truncate font-id">{row.name}</span>
           {fact && <span className="shrink-0 text-muted-foreground">{fact(row)}</span>}
         </li>
       ))}

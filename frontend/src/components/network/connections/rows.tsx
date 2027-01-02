@@ -47,7 +47,7 @@ export function AddressMark({
   return (
     <span className="relative flex shrink-0">
       {tile}
-      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background md:hidden">
+      <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-control ring-2 ring-(--panel-ground) @3xl/choice:hidden">
         <ProductGlyph id={product} className="size-3" />
       </span>
     </span>
@@ -109,17 +109,17 @@ export function PortLinks({
 }
 
 /**
- * An address as a card's name: whole from `sm`, and on a phone, where an
+ * An address as a card's name: whole in a wide row, and on a phone, where an
  * IPv6 address is wider than the line, both of its ends (`shortAddress`) —
  * the card's link and the address's own page say it whole.
  */
 export function AddressName({ address }: { address: string }) {
   const short = shortAddress(address, 17)
-  if (short === address) return <span className="font-mono">{address}</span>
+  if (short === address) return <span className="font-id">{address}</span>
   return (
-    <span className="font-mono" title={address}>
-      <span className="sm:hidden">{short}</span>
-      <span className="max-sm:hidden">{address}</span>
+    <span className="font-id" title={address}>
+      <span className="@2xl/choice:hidden">{short}</span>
+      <span className="@max-2xl/choice:hidden">{address}</span>
     </span>
   )
 }
@@ -177,17 +177,17 @@ export function PeerRow({
           {network.label}
           {blocked && <span className="text-destructive"> · blocked</span>}
           {/* Narrower than the destination's column, the line names what it reached. */}
-          <span className="md:hidden"> · {program}</span>
+          <span className="@3xl/choice:hidden"> · {program}</span>
         </>
       }
       trailing={
         <span className="flex items-center gap-5">
           <span
-            className="hidden w-60 min-w-0 items-center gap-2 text-body md:flex lg:w-72"
+            className="hidden w-60 min-w-0 items-center gap-2 text-body @3xl/choice:flex @5xl/choice:w-72"
             data-slot="peer-destination"
           >
             <ProgramGlyph name={program} />
-            <span className="shrink-0 font-medium">{program}</span>
+            <span className="min-w-0 truncate font-medium">{program}</span>
             {others > 0 && (
               <span
                 className="numeric shrink-0 text-hint text-muted-foreground"
@@ -196,7 +196,7 @@ export function PeerRow({
                 +{others}
               </span>
             )}
-            <span className="min-w-0 truncate font-mono text-hint text-muted-foreground">
+            <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
               <PortLinks ports={peer.ports} range={range} />
               {peer.service && ` · ${peer.service}`}
             </span>
@@ -206,7 +206,7 @@ export function PeerRow({
             word={peer.count === 1 ? "socket" : "sockets"}
             className="w-20"
           />
-          <Figure value={peer.established} word="active" className="w-16 max-sm:hidden" />
+          <Figure value={peer.established} word="active" className="w-16 @max-2xl/choice:hidden" />
         </span>
       }
       actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${peer.address}`} />}
@@ -232,8 +232,8 @@ export function RecordedRow({ peer, hour }: { peer: HistoricalPeer; hour: string
       description={
         <>
           {network.label}
-          <span className="md:hidden"> · {owners}</span>
-          <span className="max-md:hidden">
+          <span className="@3xl/choice:hidden"> · {owners}</span>
+          <span className="@max-3xl/choice:hidden">
             {" "}
             · seen {relativeTime(peer.firstSeen)} to {relativeTime(peer.lastSeen)}
           </span>
@@ -241,10 +241,10 @@ export function RecordedRow({ peer, hour }: { peer: HistoricalPeer; hour: string
       }
       trailing={
         <span className="flex items-center gap-5">
-          <span className="hidden w-60 min-w-0 items-center gap-2 text-body md:flex lg:w-72">
+          <span className="hidden w-60 min-w-0 items-center gap-2 text-body @3xl/choice:flex @5xl/choice:w-72">
             <ProgramGlyph name={peer.owners[0] ?? ""} />
             <span className="min-w-0 truncate font-medium">{owners}</span>
-            <span className="shrink-0 font-mono text-hint text-muted-foreground">
+            <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
               {peer.protocols.join("/").toUpperCase()} {peer.localPorts.join(", ")}
             </span>
           </span>
@@ -257,7 +257,7 @@ export function RecordedRow({ peer, hour }: { peer: HistoricalPeer; hour: string
             rx={peer.rxBytes}
             tx={peer.txBytes}
             unit="flow"
-            className="w-36 shrink-0 text-right max-sm:hidden"
+            className="w-36 shrink-0 text-right @max-2xl/choice:hidden"
           />
         </span>
       }

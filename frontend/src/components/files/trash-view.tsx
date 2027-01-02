@@ -20,6 +20,8 @@ import { cn } from "@/lib/utils"
 import type { FileEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useFilePlaces } from "@/components/files/file-places"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { useFocusTrail } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -27,9 +29,9 @@ import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-r
 import { DialogSubject, Modal } from "@/components/modal"
 import { Page } from "@/components/page"
 import { PaneSection } from "@/components/panel"
-import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
+import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { SidePanel } from "@/components/side-panel"
-import { VerbBar, type VerbSpec } from "@/components/verbs"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { WorkbenchHeader } from "@/components/workbench-header"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -62,6 +64,7 @@ import {
   type TrashItem,
   type TrashListing,
 } from "@/components/files/trash"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type TrashPane = "places" | "trash" | "details"
 
@@ -110,6 +113,11 @@ function useMinuteClock() {
   return now
 }
 
+// The pane is the rows' own colour, so a line parts them, as in the folder beside
+// it. It is drawn inside the row, so the last row is as tall as the others.
+const ROW_LINES =
+  "*:relative *:not-last:after:pointer-events-none *:not-last:after:absolute *:not-last:after:inset-x-3 *:not-last:after:bottom-0 *:not-last:after:h-px *:not-last:after:bg-hairline"
+
 /**
  * The Trash: what was deleted from the Files page, where it came from, when
  * and by whom, and how long it is still kept, with Restore, Delete
@@ -129,8 +137,12 @@ export function TrashView() {
   const now = useMinuteClock()
   const [recent] = useViewState<string[]>("files.recent", [])
   const [pane, setPane] = useState<TrashPane>("trash")
-  const phone = useBelow("lg")
-  const overlay = useBelow("xl")
+  // The two rails need 36.5rem between them. Give up Details, then Places,
+  // before a larger text size can leave the listing with no width.
+  const [workspace, width] = useColumnWidth("rem")
+  const phone = useBelow("lg") || (width > 0 && width < 48)
+  const overlay = useBelow("xl") || (width > 0 && width < 60)
+  useFocusTrail()
   const [lastId, setLastId] = useState<string | null>(null)
   const [restoreId, setRestoreId] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<string | null>(null)
@@ -202,7 +214,7 @@ export function TrashView() {
       subject: {
         mark: <FileIcon entry={asEntry(item)} className="size-6" />,
         name: <span className="wrap-anywhere whitespace-normal">{item.name}</span>,
-        facts: <span className="font-mono break-all">{item.originalPath || item.folder}</span>,
+        facts: <span className="font-id wrap-anywhere">{item.originalPath || item.folder}</span>,
       },
       description: (
         <p>
@@ -257,7 +269,6 @@ export function TrashView() {
       label: "Refresh",
       icon: RefreshClockwise,
       run: trash.refresh,
-      inline: !phone,
     },
   ]
   if (canDestruct && items.length > 0)
@@ -265,7 +276,6 @@ export function TrashView() {
       key: "empty",
       label: "Empty Trash",
       icon: Trash,
-      inline: !phone,
       danger: true,
       disabled: !!restoring,
       run: empty,
@@ -284,8 +294,8 @@ export function TrashView() {
       {chosen && canDestruct && (
         <Button
           size="sm"
-          variant="ghost"
-          className="mr-auto text-destructive"
+          variant="danger"
+          className="mr-auto"
           disabled={!!restoring}
           onClick={() => deleteForGood(chosen)}
         >
@@ -311,11 +321,8 @@ export function TrashView() {
   )
 
   return (
-    <Page fill="workspace" data-files-workspace className="gap-2">
-      <div
-        style={{ "--panel-ground": "var(--card)" } as React.CSSProperties}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
-      >
+    <Page fill="workspace" data-files-workspace>
+      <div ref={workspace} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
         <WorkbenchHeader
           back={{ label: "Back to Files", href: "/files" }}
           mark={<Trash aria-hidden className="size-5 text-muted-foreground" />}
@@ -327,14 +334,32 @@ export function TrashView() {
               {trash.data && items.length > 0 && `, each ${keepSentence(trash.data.keepDays)}`}
             </span>
           }
-          menu={<VerbBar menuLabel="Trash actions" verbs={verbs} />}
+          menu={
+            phone ? (
+              <VerbMenu label="Trash actions" verbs={verbs} />
+            ) : (
+              verbs.map((verb) => (
+                <Button
+                  key={verb.key}
+                  size="sm"
+                  variant={verb.danger ? "danger" : "outline"}
+                  disabled={verb.disabled}
+                  onClick={verb.run}
+                >
+                  <verb.icon className="size-3.5" />
+                  {verb.label}
+                </Button>
+              ))
+            )
+          }
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1">
           <div
             className={cn(
-              "flex shrink-0 border-hairline max-lg:min-h-0 max-lg:flex-1 lg:w-66 lg:border-r",
-              paneShown(pane === "places"),
+              "flex min-h-0 shrink-0 border-hairline",
+              phone ? "flex-1" : "w-66 border-r",
+              phone && pane !== "places" && "hidden",
             )}
           >
             <FilesSidebar
@@ -353,7 +378,7 @@ export function TrashView() {
           <div
             className={cn(
               "@container relative flex min-h-0 min-w-0 flex-1 flex-col",
-              paneShown(pane !== "places"),
+              phone && pane === "places" && "hidden",
             )}
           >
             {trash.error && !trash.data ? (
@@ -364,13 +389,14 @@ export function TrashView() {
                 className="m-3"
               />
             ) : !trash.data && phone ? (
-              <ChoiceListSkeleton rows={6} lines={2} className="overflow-hidden p-3" />
+              <ChoiceListSkeleton
+                rows={6}
+                lines={2}
+                className={cn("space-y-0 overflow-hidden p-3", ROW_LINES)}
+              />
             ) : !trash.data ? (
               <LoadingRows rows={6} className="p-3" />
             ) : items.length === 0 ? (
-              // Plain, as an empty column of any workbench is: the dashed box
-              // filled the listing to 12px over the sheet's foot, a frame in
-              // the frame.
               <EmptyState
                 icon={Trash}
                 title="The Trash is empty"
@@ -383,14 +409,17 @@ export function TrashView() {
                     </Link>
                   </Button>
                 }
-                className="m-3 flex-1 border-0"
+                className="m-3 flex-1"
               />
             ) : phone ? (
-              <ChoiceList aria-label="Trash" className="min-h-0 flex-1 overflow-auto p-3">
+              <ChoiceList
+                aria-label="Trash"
+                className={cn("min-h-0 flex-1 space-y-0 overflow-auto p-3", ROW_LINES)}
+              >
                 {items.map((item) => (
                   <ChoiceRow
                     key={item.id}
-                    className="py-1.5 @max-3xs/choice:compact-toolbar"
+                    className="py-1.5 @max-3xs/choice:compact-toolbar phone-screen:py-1.5"
                     leading={<FileIcon entry={asEntry(item)} className="size-5" />}
                     title={item.name}
                     verb={item.name}
@@ -406,7 +435,10 @@ export function TrashView() {
                             aria-label={`Restore ${item.name}`}
                             disabled={!!restoring}
                             pending={restoring === item.id}
-                            onClick={() => setRestoreId(item.id)}
+                            onClick={(event) => {
+                              event.currentTarget.focus({ preventScroll: true })
+                              setRestoreId(item.id)
+                            }}
                           >
                             Restore
                           </Button>
@@ -429,7 +461,7 @@ export function TrashView() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead className={COLUMN.from}>From</TableHead>
-                    <TableHead className="w-32 @lg:w-44">Deleted</TableHead>
+                    <TableHead className="w-32 @lg:w-48">Deleted</TableHead>
                     <TableHead className={COLUMN.kept}>Kept</TableHead>
                     <TableHead className={cn(COLUMN.size, "text-right")}>Size</TableHead>
                     <TableHead className="w-24 pointer-coarse:w-28" label="Actions" />
@@ -471,23 +503,26 @@ export function TrashView() {
             <div className="flex w-80 shrink-0 flex-col border-l border-hairline">
               {details}
               {chosen && (canDestruct || (canWrite && chosen.originalPath)) && (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline p-3">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 p-3">
                   {actions}
                 </div>
               )}
             </div>
           )}
         </div>
-        <PaneBar
-          label="Trash"
-          stops={PANES}
-          active={pane}
-          onPick={(next) => {
-            const last = next === "details" && items.find((item) => item.id === lastId)
-            if (last) choose(last)
-            else setPane(next)
-          }}
-        />
+        {phone && (
+          <PaneBar
+            until="measured"
+            label="Trash"
+            stops={PANES}
+            active={pane}
+            onPick={(next) => {
+              const last = next === "details" && items.find((item) => item.id === lastId)
+              if (last) choose(last)
+              else setPane(next)
+            }}
+          />
+        )}
       </div>
       {target && (
         <Modal
@@ -509,7 +544,7 @@ export function TrashView() {
           <DialogSubject
             mark={<FileIcon entry={asEntry(target)} className="size-6 shrink-0" />}
             name={target.name}
-            facts={<span className="font-mono wrap-anywhere">{target.originalPath}</span>}
+            facts={<MonoValue value={target.originalPath} />}
           />
         </Modal>
       )}
@@ -544,7 +579,7 @@ function TrashRow({
     <TableRow
       data-trash-item={item.id}
       data-state={active ? "selected" : undefined}
-      className={cn("group/row h-11 [&>td]:py-0", active && "bg-accent hover:bg-accent")}
+      className="group/row h-11 [&>td]:py-0"
       onActivate={onChoose}
     >
       <TableCell>
@@ -562,10 +597,11 @@ function TrashRow({
       </TableCell>
       <TableCell className={COLUMN.from}>
         <span
-          className="block truncate font-mono text-xs text-muted-foreground"
+          dir="rtl"
+          className="block truncate text-left font-id text-xs text-muted-foreground"
           title={cameFrom(item)}
         >
-          {cameFrom(item)}
+          <bdi dir="ltr">{cameFrom(item)}</bdi>
         </span>
       </TableCell>
       <TableCell className="truncate text-xs text-muted-foreground" title={deletedWhen(item, now)}>
@@ -587,7 +623,10 @@ function TrashRow({
               tooltip="Restore"
               disabled={!!restoring}
               pending={restoring === item.id}
-              onClick={onRestore}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                onRestore()
+              }}
             >
               <RotateCounterClockwise />
             </IconAction>
@@ -636,7 +675,7 @@ function TrashDetails({
       className="flex min-h-0 min-w-0 flex-1 flex-col wrap-anywhere xl:overflow-auto"
       aria-label={`${item.name} in the Trash`}
     >
-      <div className="flex flex-col items-center gap-3 border-b border-hairline px-4 py-6">
+      <div className="flex flex-col items-center gap-3 px-4 py-6">
         <FileIcon entry={asEntry(item)} className="size-14" />
         <p className="max-w-full text-center text-body font-medium">{item.name}</p>
         <p className="text-center text-xs text-muted-foreground">
@@ -649,7 +688,7 @@ function TrashDetails({
             {item.originalPath ? (
               <button
                 type="button"
-                className="text-left break-all focus-ring hover:underline"
+                className="text-left wrap-anywhere focus-ring hover:underline"
                 onClick={() => onShowFolder(cameFrom(item))}
               >
                 {item.originalPath}

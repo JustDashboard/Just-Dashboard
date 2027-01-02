@@ -6,6 +6,7 @@ import type { DNSTLSReport, DNSView } from "@/lib/types"
 import { WireMark } from "@/components/wire/wire"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
 import { GhostMark } from "@/components/network/dns/ghost"
 import { LinkScopes } from "@/components/network/dns/link-scopes"
@@ -52,7 +53,7 @@ export function ResolverView({
   return (
     <div className="flex min-w-0 flex-col gap-6 md:gap-8">
       {(view ? view.resolved.active : shape.readings) && (
-        <Panel plain aria-label="Lookup health">
+        <Panel aria-label="Lookup health">
           <PanelHeader
             title="Lookup health"
             count={inFlight !== undefined ? `${inFlight.toLocaleString()} in flight` : undefined}
@@ -63,28 +64,26 @@ export function ResolverView({
         </Panel>
       )}
 
-      <Panel plain aria-label="Resolver chain">
+      <Panel aria-label="Resolver chain">
         <PanelHeader title="Resolver chain" />
         <PanelBody flush>
           <ResolverChain view={view} asking={asking} shape={shape} />
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label="Answering on port 53">
-        <PanelHeader
-          title="Answering on port 53"
-          actions={
-            listeners !== undefined && (
-              <span className="numeric text-hint text-muted-foreground">{listeners}</span>
-            )
-          }
-        />
-        <PanelBody>
-          <Port53 view={view} shape={shape} />
-        </PanelBody>
-      </Panel>
+      <GroupSection
+        aria-label="Answering on port 53"
+        title="Answering on port 53"
+        actions={
+          listeners !== undefined && (
+            <span className="numeric text-hint text-muted-foreground">{listeners}</span>
+          )
+        }
+      >
+        <Port53 view={view} shape={shape} />
+      </GroupSection>
 
-      <Panel plain id="dns-links" className="scroll-mt-6">
+      <Panel id="dns-links" data-section-pending={!view || undefined} className="scroll-mt-6">
         <PanelHeader
           title="Per-link DNS"
           actions={
@@ -138,7 +137,7 @@ function Readings({ view }: { view?: DNSView }) {
       <ReadingLine
         mark={
           troubled ? (
-            <WireMark size="md" tone="warning">
+            <WireMark size="md" tone="warning" shape="round">
               <Warning aria-hidden />
             </WireMark>
           ) : (
@@ -149,9 +148,15 @@ function Readings({ view }: { view?: DNSView }) {
         }
         name="Lookups"
         hint={
-          stats
-            ? `${stats.cacheHits.toLocaleString()} from cache · ${stats.cacheMisses.toLocaleString()} upstream · ${stats.cacheSize.toLocaleString()} held`
-            : unavailable
+          stats ? (
+            <>
+              {stats.cacheHits.toLocaleString()} from cache · {stats.cacheMisses.toLocaleString()}{" "}
+              upstream
+              <span className="max-sm:hidden"> · {stats.cacheSize.toLocaleString()} held</span>
+            </>
+          ) : (
+            unavailable
+          )
         }
       >
         {stats ? (
@@ -165,7 +170,7 @@ function Readings({ view }: { view?: DNSView }) {
       <ReadingLine
         mark={
           stats && stats.dnssecBogus > 0 ? (
-            <WireMark size="md" tone="danger">
+            <WireMark size="md" tone="danger" shape="round">
               <Warning aria-hidden />
             </WireMark>
           ) : (

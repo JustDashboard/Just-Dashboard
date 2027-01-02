@@ -33,14 +33,12 @@ import {
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
 import { IdentityFacts } from "@/components/network/identity-facts"
@@ -341,7 +339,7 @@ function Engine({ account, id }: { account: number; id: string }) {
                     {/* Kept in the document under a review, so a draft is there to come back to. */}
                     <div hidden={Boolean(change)} className="flex min-w-0 flex-col gap-8">
                       <DNSServiceChangeForm view={view.data} stale={!fresh} onReview={review} />
-                      <Panel plain aria-label="Retained native changes">
+                      <Panel aria-label="Retained native changes">
                         <PanelHeader
                           title="Retained changes"
                           actions={
@@ -406,26 +404,17 @@ function Engine({ account, id }: { account: number; id: string }) {
             </Views>
           )}
         </div>
-        <SidePanel
-          open={editing && Boolean(connection)}
-          onOpenChange={(open) => !open && setEditing(false)}
-          title={connection ? `Update ${connection.name}` : "Update connection"}
-          description="The connection's address, trust and credential."
-          size="xl"
-          initialFocus="body"
-        >
-          {editing && connection && (
-            <DNSServiceConnectionForm
-              key={connection.id}
-              connection={connection}
-              onCancel={() => setEditing(false)}
-              onConnected={() => {
-                setEditing(false)
-                refresh()
-              }}
-            />
-          )}
-        </SidePanel>
+        {editing && connection && (
+          <DNSServiceConnectionForm
+            key={connection.id}
+            connection={connection}
+            onCancel={() => setEditing(false)}
+            onConnected={() => {
+              setEditing(false)
+              refresh()
+            }}
+          />
+        )}
         {dialog}
       </DetailPage>
     </div>
@@ -518,9 +507,8 @@ function Identity({
       <IdentityHeader
         fallback={Globe}
         slot="dns-engine-header"
-        className="border-b-0 pb-0"
         label="About the engine"
-        title={failed ? "DNS engine" : <TextShimmer>Reading the engine…</TextShimmer>}
+        title="DNS engine"
         state={
           failed ? (
             <Status tone="danger" label="Not read" />
@@ -544,7 +532,7 @@ function Identity({
       mark={ENGINE_PRODUCT[connection.engine]}
       fallback={Globe}
       slot="dns-engine-header"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       label={`About ${connection.name}`}
       title={<span className="truncate">{connection.name}</span>}
       state={
@@ -559,16 +547,18 @@ function Identity({
       // Keep the views in place as the address arrives. A long address
       // yields space to the engine name and the connection's permissions.
       facts={
-        <IdentityFacts className="sm:[&>span]:flex-nowrap">
+        // On phones the priority fact sizes the line. Inline-size containment
+        // would give that line zero intrinsic width and hide the permission.
+        <IdentityFacts className="flex-1 max-sm:min-h-0 sm:@container/engine-facts @3xl/engine-facts:[&>span]:flex-nowrap">
+          <Fact priority className="shrink-0">
+            {connection.management ? "reviewed changes" : "read-only"}
+          </Fact>
           <Fact className="sm:shrink-0">
             {dnsEngineName(connection.engine)}
             {snapshot?.version ? ` ${snapshot.version}` : ""}
           </Fact>
-          <Fact title={connection.endpoint}>
-            <span className="block truncate font-mono">{connection.endpoint}</span>
-          </Fact>
-          <Fact className="sm:shrink-0">
-            {connection.management ? "reviewed changes" : "read-only"}
+          <Fact className="hidden @3xl/engine-facts:flex" title={connection.endpoint}>
+            <span className="block truncate font-id">{connection.endpoint}</span>
           </Fact>
         </IdentityFacts>
       }

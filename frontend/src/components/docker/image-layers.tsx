@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Eye, EyeOff, Layers } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
@@ -24,7 +25,7 @@ import {
   TableRow,
   stickyTableHeader,
 } from "@/components/ui/table"
-import { CONFIGURATION_HEADER } from "./detail-views"
+import { TOOL_HEADER } from "./detail-views"
 import { MASK } from "@/components/docker/inspect"
 import {
   maskSteps,
@@ -88,6 +89,19 @@ export function ImageLayersView({
   const opening = openingStep(rows)
   const current = selected ?? rows.find((step) => step.step === opening)
   const showingDetail = opened && !!selected
+  const returning = useRef(false)
+  const back = () => {
+    returning.current = true
+    setOpened(false)
+  }
+  const visibleBack = usePhonePaneBack(back)
+  // Browser Back can arrive a frame before React reveals the list. Only an
+  // explicit return should move focus. Filtering also closes the detail.
+  useLayoutEffect(() => {
+    if (opened || !returning.current) return
+    returning.current = false
+    list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+  }, [opened])
 
   if (steps.length === 0) {
     return (
@@ -96,7 +110,7 @@ export function ImageLayersView({
           <EmptyState
             icon={Layers}
             title="Docker could not read its history"
-            description={<span className="font-mono text-hint">{detail.historyError}</span>}
+            description={<span className="font-id text-hint">{detail.historyError}</span>}
             action={
               <Button size="sm" variant="outline" onClick={onRetry}>
                 Retry
@@ -121,16 +135,9 @@ export function ImageLayersView({
     requestAnimationFrame(() => inspector.current?.querySelector("button")?.focus())
   }
 
-  const back = () => {
-    setOpened(false)
-    requestAnimationFrame(() =>
-      list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(),
-    )
-  }
-
   return (
     <div data-slot="image-layers" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className={CONFIGURATION_HEADER}>
+      <PaneHeader className={TOOL_HEADER}>
         <Segments
           size="inline"
           label="Steps listed"
@@ -213,7 +220,14 @@ export function ImageLayersView({
               key={current.step}
               step={current}
               of={steps.length}
-              back={<PaneBack until="tool" label="Back to the steps" onClick={back} />}
+              back={
+                <PaneBack
+                  ref={showingDetail ? visibleBack : undefined}
+                  until="tool"
+                  label="Back to the steps"
+                  onClick={back}
+                />
+              }
             />
           </aside>
         )}
@@ -242,11 +256,16 @@ function StepTable({
     <Table className="table-fixed">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
-          <TableHead className="w-14 pr-1 pl-3">Step</TableHead>
+          <TableHead className="w-14 pr-1 pl-(--tool-inset)">Step</TableHead>
           <TableHead className="px-2">Instruction</TableHead>
           <TableHead className="w-24 px-2 @max-xl/steps:hidden">Built</TableHead>
-          <TableHead className="w-20 px-2 text-right">Adds</TableHead>
-          <TableHead className="w-16 pr-3 pl-1 text-right @max-md/steps:hidden">Share</TableHead>
+          {/* The last column where Share has no room, so it ends on the tool's edge there. */}
+          <TableHead className="w-20 px-2 text-right @max-md/steps:pr-(--tool-inset)">
+            Adds
+          </TableHead>
+          <TableHead className="w-16 pr-(--tool-inset) pl-1 text-right @max-md/steps:hidden">
+            Share
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -257,7 +276,7 @@ function StepTable({
             data-state={step.step === current ? "selected" : undefined}
             onActivate={() => onPick(step.step)}
           >
-            <TableCell className="numeric py-2 pr-1 pl-3 text-muted-foreground">
+            <TableCell className="numeric py-2 pr-1 pl-(--tool-inset) text-muted-foreground">
               {step.step}
             </TableCell>
             <TableCell className="px-2 py-2">
@@ -280,13 +299,15 @@ function StepTable({
             </TableCell>
             <TableCell
               className={cn(
-                "numeric px-2 py-2 text-right",
+                "numeric px-2 py-2 text-right @max-md/steps:pr-(--tool-inset)",
+                // Without the share this is the last cell, so it closes the chosen row's fill.
+                "@max-md/steps:in-data-[state=selected]:before:right-2! @max-md/steps:in-data-[state=selected]:before:rounded-r-lg!",
                 step.size <= 0 && "text-muted-foreground",
               )}
             >
               {step.size > 0 ? size(step.size) : "—"}
             </TableCell>
-            <TableCell className="numeric py-2 pr-3 pl-1 text-right text-muted-foreground @max-md/steps:hidden">
+            <TableCell className="numeric py-2 pr-(--tool-inset) pl-1 text-right text-muted-foreground @max-md/steps:hidden">
               {step.share === undefined ? "" : sharePercent(step.share)}
             </TableCell>
           </TableRow>
@@ -332,7 +353,7 @@ function StepDetail({
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex min-w-0 flex-col gap-4 px-(--focus-inset) py-4 @split/tool:px-5">
+      <div className="flex min-w-0 flex-col gap-4 px-(--tool-inset) py-4 @split/tool:px-5">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-1">
             {back}

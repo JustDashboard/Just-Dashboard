@@ -20,6 +20,16 @@ const fail2banLog = `2026-08-20 03:15:19,001 fail2ban.filter         [812]: INFO
 2026-08-20 05:00:00,000 fail2ban.actions        [812]: NOTICE  [sshd] Ban 2001:db8::42
 `
 
+func TestJournalBanActionsWithTabs(t *testing.T) {
+	journal := "1765450000 host INFO\t[sshd]\tBan\t203.0.113.9\n" +
+		"1765450001 host INFO [Ban] Found 203.0.113.9\n" +
+		"1765450002 host WARNING\t[sshd]\tUnban\t203.0.113.9"
+	events := parseJournalBans(journal)
+	if len(events) != 2 || events[0].Action != "ban" || events[1].Action != "unban" {
+		t.Fatalf("journal actions = %+v", events)
+	}
+}
+
 func TestParseBanLine(t *testing.T) {
 	var events []BanEvent
 	for _, line := range strings.Split(fail2banLog, "\n") {

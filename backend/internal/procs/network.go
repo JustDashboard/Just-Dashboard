@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -506,8 +505,8 @@ func fileNamespace(f *os.File) string {
 
 // processNamespace is the network namespace a process is in, in the same
 // device:inode form as the reading's.
-func processNamespace(pid int32) string {
-	info, err := os.Stat("/proc/" + strconv.Itoa(int(pid)) + "/ns/net")
+func (r *reader) processNamespace(pid int32) string {
+	info, err := os.Stat(r.pidDir(pid) + "/ns/net")
 	if err != nil {
 		return ""
 	}
@@ -520,8 +519,8 @@ func processNamespace(pid int32) string {
 // processGone reports that pid has no /proc entry any more: it exited and was
 // reaped. A zombie keeps its entry, and so does a process whose namespace
 // this account may not read.
-func processGone(pid int32) bool {
-	_, err := os.Stat("/proc/" + strconv.Itoa(int(pid)))
+func (r *reader) processGone(pid int32) bool {
+	_, err := os.Stat(r.pidDir(pid))
 	return errors.Is(err, fs.ErrNotExist)
 }
 

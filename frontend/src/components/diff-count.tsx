@@ -5,7 +5,7 @@
  */
 export function DiffCount({ added, removed }: { added: number; removed: number }) {
   return (
-    <span className="numeric flex shrink-0 items-center gap-1.5 font-mono text-hint">
+    <span className="numeric flex shrink-0 items-center gap-1.5 font-id text-hint">
       <span className="text-success">+{added}</span>
       <span className="text-destructive">−{removed}</span>
     </span>

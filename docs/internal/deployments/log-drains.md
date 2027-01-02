@@ -151,10 +151,11 @@ reader per thing a drain asks for:
   drain uses the time it received that line. A managed Hub drain skips it.
 - **Requests.** Each environment that has a domain — only those have a request record — and whose
   requests or traces a drain wants is read every five seconds through `accesslog.Store.After`
-  (`deploy.RouteNameFor`), from now on; each request is offered as a `requests` record and as a
-  `traces` one, each to the drains that want it, so a span is a request read once. The
-  store reads each byte of the access log once whoever asks, though on Docker Caddy each read is an
-  exec into the ingress, which is why the interval is not shorter.
+  (`deploy.RouteNameFor`), from now on. One read supplies both the `requests` record and the
+  `traces` span. The store keeps the tail's sequence through memory cuts and file rotation.
+  A failed refresh publishes no partial batch for a retry to repeat. On Docker Caddy each read
+  costs an exec into the ingress and looks for the inode only among that route's files. See
+  [how the store follows a route](request-observability.md#reading).
 - **Shipping.** A record is offered to every drain that wants its stream and project without
   blocking the reader. A shipper sends a batch a second after its first record or as soon as it holds
   1,000 records or 1 MiB, with a 15-second timeout. A failed batch goes back to the head of the queue

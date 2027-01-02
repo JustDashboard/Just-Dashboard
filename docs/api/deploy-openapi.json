@@ -2662,6 +2662,9 @@
       },
       "api.pullRequestMergeRequest": {
         "properties": {
+          "base": {
+            "type": "string"
+          },
           "deleteBranch": {
             "type": "boolean"
           },
@@ -2669,6 +2672,9 @@
             "type": "string"
           },
           "method": {
+            "type": "string"
+          },
+          "repository": {
             "type": "string"
           }
         },
@@ -27345,6 +27351,7 @@
         }
       ],
       "post": {
+        "description": "Send the reviewed repository URL (https://github.com/owner/name), base branch, full headSha and method (merge, squash or rebase). A changed target returns 409 pull_request_changed and needs a new review.",
         "operationId": "deploymentPullRequestMerge",
         "requestBody": {
           "content": {
@@ -30319,7 +30326,7 @@
   ],
   "tags": [
     {
-      "description": "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes.",
+      "description": "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes. GET /deploy/ (legacy and archived lists) and GET /deploy/{id} include the project record's lastRun.log by default, even when empty. Pass log=false to omit that field when polling. The fleet view is unchanged.",
       "name": "fleet"
     },
     {

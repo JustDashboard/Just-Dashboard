@@ -31,7 +31,7 @@ picture in 0.9.22.
 - `WireNode`: a mark with an eyebrow, a name and a line of detail; `align` puts the words before the
   mark (`end`), after it (`start`) or under it (`center`) wide, and to its right narrow. `aside` is a
   node's readings at the far end of a wide column from `xl`.
-- `WireMark`: a filled square tile. `tone` is `neutral` (a thing that is off), `brand` (this
+- `WireMark`: a filled tile with a rounded corner and no edge. `tone` is `neutral` (a thing that is off), `brand` (this
   product), `logo` (a thing's own mark or glyph), or a signal tone; `hue` a measurement's colour
   (§10). The only circle left in a picture is `WirePlaceholder`'s dashed ring, a thing not added yet.
 - `WireHost`: this server, the rack on the brand's tint in the brand's ring; its outer edge is a
@@ -42,7 +42,7 @@ picture in 0.9.22.
 - `AnimatedBeam`: the line between two marks, measured from their positions and redrawn when the
   container resizes (or `redrawOn` changes). `shape="s"` leaves and arrives level, as a node
   editor's wires do, and with `acrossRef` bends only across that element's width (`levelPath`); the
-  arc is for a path down a phone. A still line is `--wire`, the strong border's grey on the page's
+  arc is for a path down a phone. A still line is `--wire`, one opaque grey on the page's
   ground, so lines that lie on each other do not add up. `still`, `dashed`, `tone` and `once` say what the line carries. The pulse
   is a CSS animation, still under reduced motion and paused motion.
 

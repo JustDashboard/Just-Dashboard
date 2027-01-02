@@ -6,14 +6,7 @@ import { Clock, Copy, RefreshClockwise } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { describeCron, nextCronRun, supportsCronTimeZone } from "@/lib/cron"
 import { exactValue } from "@/lib/log/filter"
-import {
-  countdown,
-  cronLineName,
-  cronProgram,
-  cronRunsBetween,
-  longClock,
-  LANE_CAP,
-} from "@/lib/schedule"
+import { cronLineName, cronProgram, cronRunsBetween, LANE_CAP } from "@/lib/schedule"
 import type { CronJob } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
@@ -23,13 +16,14 @@ import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-lo
 import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import { Section } from "@/components/section"
 import { EmptyNote, Notice } from "@/components/state"
 import { KIND } from "@/components/procs/schedule-band"
 import { timerHref } from "@/components/procs/schedule-links"
 import {
   ScheduleSummary,
-  SheetSection,
   WeekStrip,
+  ScheduleInstant,
   WhenItRuns,
 } from "@/components/procs/schedule-sheet"
 
@@ -113,12 +107,11 @@ export function CronJobOverview({
   ) : undefined
 
   return (
-    <div className="flex animate-rise flex-col pb-2">
+    <div className="flex animate-rise flex-col gap-8 pb-6">
       <ScheduleSummary
-        flush
         sentence={reboot ? "Every time the server starts" : describeCron(job.schedule)}
         expression={job.schedule}
-        facts={[job.user && `runs as ${job.user}`, clock && `${clock} time`]}
+        facts={[clock ? `${clock} time` : "Browser time (server time zone unknown)"]}
         notice={notice}
       />
 
@@ -126,13 +119,13 @@ export function CronJobOverview({
         // When it next runs and how often, said as reading lines: they were
         // two `StatTile`s, a figure over its unit, and a schedule's page
         // carries no row of tiles (§15 pass 2).
-        <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+        <ReadingLines reflow data-testid="schedule-readings">
           <ReadingLine
             mark={<ReadingMark glyph={Clock} hue={color} />}
             name="Next run"
             hint={
               next !== undefined
-                ? longClock(next, clock)
+                ? undefined
                 : skipped
                   ? "systemd runs this work"
                   : job.disabled
@@ -143,7 +136,7 @@ export function CronJobOverview({
             }
           >
             {next !== undefined ? (
-              <span className="numeric">In {countdown(next - now)}</span>
+              <ScheduleInstant at={next} zone={clock} />
             ) : (
               <NoReading>Not scheduled</NoReading>
             )}
@@ -170,8 +163,7 @@ export function CronJobOverview({
       )}
 
       {!reboot && (
-        <SheetSection
-          flush
+        <Section
           title="When it runs"
           actions={
             quiet && <span className="text-hint text-muted-foreground">if it were running</span>
@@ -179,6 +171,7 @@ export function CronJobOverview({
         >
           <WhenItRuns
             times={week.times}
+            next={next}
             dense={week.dense}
             zone={clock}
             empty={
@@ -193,11 +186,10 @@ export function CronJobOverview({
               />
             }
           />
-        </SheetSection>
+        </Section>
       )}
 
-      <SheetSection
-        flush
+      <Section
         title="Command"
         actions={
           <IconAction
@@ -208,21 +200,21 @@ export function CronJobOverview({
           </IconAction>
         }
       >
-        <Well className="max-h-48 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-48 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           <ShellWords command={job.command} />
         </Well>
         {job.comment && cronLineName(job) !== job.comment && (
           <p className="mt-2 text-hint text-muted-foreground"># {job.comment}</p>
         )}
-      </SheetSection>
+      </Section>
 
-      <SheetSection flush title="Details">
+      <Section title="Details">
         <DetailList className="gap-y-2.5">
           <Detail label="Defined in">
             {source ? (
               <Link
                 href={`/files?path=${encodeURIComponent(source)}`}
-                className="font-mono hover:underline"
+                className="font-id hover:underline"
               >
                 {source}
               </Link>
@@ -231,15 +223,11 @@ export function CronJobOverview({
             )}
             <span className="text-muted-foreground">, line {job.line}</span>
           </Detail>
-          {job.user && <Detail label="Runs as">{job.user}</Detail>}
-          <Detail label="Clock">
-            {clock ?? "This browser's, since the server's zone is unknown"}
-          </Detail>
           <Detail label="Program">
-            <span className="font-mono">{cronProgram(job.command).name}</span>
+            <span className="font-id">{cronProgram(job.command).name}</span>
           </Detail>
         </DetailList>
-      </SheetSection>
+      </Section>
     </div>
   )
 }

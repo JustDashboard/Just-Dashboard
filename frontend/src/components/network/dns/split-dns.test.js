@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test"
-import { splitDNSDraft, splitDNSEffect, splitDNSIntent, splitDNSSuffix } from "./split-dns"
+import {
+  rebaseSplitDNS,
+  splitDNSDraft,
+  splitDNSEffect,
+  splitDNSIntent,
+  splitDNSSuffix,
+} from "./split-dns"
 
 const family = (method, extra = {}) => ({
   method,
@@ -24,6 +30,67 @@ test("the draft is link-level: servers of both families, routing and search doma
     search: "lan.example",
     exclusive: false,
   })
+})
+
+test("accepting the current profile rebases untouched fields and preserves only local edits", () => {
+  const opened = rebaseSplitDNS(intent, "one")
+  const latest = {
+    ipv4: {
+      ...intent.ipv4,
+      dns: ["192.0.2.54"],
+      domains: ["~corp.example", "new.example"],
+      addresses: ["192.0.2.11/24"],
+      ignoreAutoDns: true,
+    },
+    ipv6: {
+      ...intent.ipv6,
+      dns: ["fd00::53"],
+      domains: ["~corp.example", "new.example"],
+      ignoreAutoDns: true,
+    },
+  }
+  const untouched = rebaseSplitDNS(latest, "two", opened)
+  expect(untouched).toEqual(rebaseSplitDNS(latest, "two"))
+  const edited = rebaseSplitDNS(latest, "two", { ...opened, routing: "private.example" })
+  expect(edited).toEqual({ ...untouched, routing: "private.example" })
+  const { intent: prepared } = splitDNSIntent(latest, edited)
+  for (const key of ["ipv4", "ipv6"]) {
+    expect(prepared[key]).toEqual({
+      ...latest[key],
+      domains: ["~private.example", "new.example"],
+    })
+  }
+})
+
+test("only divergent edits need a decision, even if another poll arrives before it", () => {
+  const opened = rebaseSplitDNS(intent, "one")
+  const draft = { ...opened, servers: "192.0.2.55", routing: "mine.example", search: "" }
+  const latest = {
+    ipv4: { ...intent.ipv4, dns: ["192.0.2.54"], domains: ["~other.example"] },
+    ipv6: { ...intent.ipv6, domains: ["~other.example"] },
+  }
+  const rebased = rebaseSplitDNS(latest, "two", draft)
+  expect(rebased.conflicts).toEqual(["servers", "routing"])
+  expect(rebased.servers).toBe("192.0.2.55")
+  expect(rebased.routing).toBe("mine.example")
+  expect(rebased.initial).toEqual(splitDNSDraft(latest))
+  const refreshed = rebaseSplitDNS(latest, "three", rebased)
+  expect(refreshed.conflicts).toEqual(rebased.conflicts)
+  const agreed = { ...latest, ipv4: { ...latest.ipv4, dns: ["192.0.2.55"] } }
+  expect(rebaseSplitDNS(agreed, "four", refreshed).conflicts).toEqual(["routing"])
+})
+
+test("untouched per-family domains and automatic DNS preferences survive link-level edits", () => {
+  const mixed = {
+    ipv4: { ...intent.ipv4, domains: ["v4.example", "~corp.example"], ignoreAutoDns: true },
+    ipv6: { ...intent.ipv6, domains: ["~corp.example", "v6.example"] },
+  }
+  const draft = splitDNSDraft(mixed)
+  expect(draft.search).toBe("v4.example\nv6.example")
+  expect(splitDNSIntent(mixed, draft).intent).toEqual(mixed)
+  const changed = splitDNSIntent(mixed, { ...draft, routing: "new.example" }).intent
+  expect(changed.ipv4).toEqual({ ...mixed.ipv4, domains: ["~new.example", "v4.example"] })
+  expect(changed.ipv6).toEqual({ ...mixed.ipv6, domains: ["~new.example", "v6.example"] })
 })
 
 test("only DNS changes; servers split by family and every enabled family gets the same domains", () => {

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import type { Tone } from "@/components/tone"
 import { Explain } from "@/components/explain"
-import { PanelHeader, Well } from "@/components/panel"
+import { GROUP, InGroup, PanelHeader, useGrouped, Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -178,6 +178,8 @@ export function Field({
         role={group ? "group" : undefined}
         aria-labelledby={group ? ids.label : undefined}
         aria-describedby={group ? describedBy : undefined}
+        // The phone overlay brings the whole field above the keyboard by it.
+        data-slot="field"
         className={cn("min-w-0 space-y-1.5", className)}
       >
         <div
@@ -223,11 +225,17 @@ export function Field({
           shownHint &&
           (holdsChecks(shownHint) ? (
             // A run of checks is a block of its own and cannot sit in a <p>.
-            <div id={ids.hint} className="text-hint leading-relaxed text-muted-foreground">
+            <div
+              id={ids.hint}
+              className="text-hint leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
+            >
               {shownHint}
             </div>
           ) : (
-            <p id={ids.hint} className="text-hint leading-relaxed text-muted-foreground">
+            <p
+              id={ids.hint}
+              className="text-hint leading-relaxed text-pretty wrap-anywhere text-muted-foreground"
+            >
               {shownHint}
             </p>
           ))
@@ -289,8 +297,8 @@ export function FieldCheck({ met, children }: { met: boolean; children: React.Re
   const Mark = met ? Check : Minus
   const tone = met ? "text-success" : "text-muted-foreground"
   return (
-    <span aria-atomic="true" className="inline-flex items-center gap-1 text-hint">
-      <Mark aria-hidden className={cn("size-3 transition-colors", tone)} />
+    <span aria-atomic="true" className="inline-flex min-w-0 items-start gap-1 text-hint">
+      <Mark aria-hidden className={cn("h-[1lh] w-3 shrink-0 transition-colors", tone)} />
       {/* Its own element, carrying the tone, so the visible words are exactly
           the rule and are what turns green; the state word beside it is for a
           screen reader. */}
@@ -309,7 +317,7 @@ export function FieldRow({
   return (
     <div
       className={cn(
-        "grid gap-3 [&>*]:min-w-0",
+        "grid gap-x-3 gap-y-5 [&>*]:min-w-0",
         columns === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3",
         className,
       )}
@@ -321,26 +329,14 @@ export function FieldRow({
 /**
  * A titled part of a longer form.
  *
- * Its head is the section head, `PanelHeader` plain: `text-title` at 600 in
- * the foreground, not the eyebrow's 10px muted small caps. §8
- * makes this argument once already, about a panel's name: a heading set at
- * the size of the rows underneath it is legible but is not a heading. The
- * eyebrow was worse than that — a Configure screen of nine sections put every
- * one of its heads at 10px grey *under* the 13px white field labels they
- * opened, so the loudest line in each block was a label and the page had no
- * structure a reader could see from a metre away.
- *
- * It went to 14 first, and 14 was not enough: an `OptionRow`'s title is 14 to
- * outrank the fields it governs, so "Public address" and "Publish on a public
- * hostname" sat two lines apart at one size, separated by a weight step and
- * nothing else. 15 is the rung above, and the run now reads section (15) →
- * option (14) → field (13) → hint (11) with four visible steps and nothing
- * invented for any of them. It meets a `Modal`'s own title at the same size in
- * a dialog, which is correct and not a collision: that one sits in a bordered
- * header strip above the body, and these are inside the body.
+ * Its head is the section head, `PanelHeader` plain, at 600: `text-title` on a
+ * page, and `text-sm` in a dialog, whose own title is already `text-title`.
+ * The run under it reads option (`text-sm` at 500), field (`text-body`), hint
+ * (`text-hint`), none of them invented here.
  */
 export function FormSection({
   id,
+  sectionPending,
   title,
   hint,
   actions,
@@ -352,6 +348,8 @@ export function FormSection({
 }: {
   /** A scroll target, for a page that sends a reader to one of its sections. */
   id?: string
+  /** Keep the anchor in the page while the shell waits for its final position. */
+  sectionPending?: boolean
   title: React.ReactNode
   /**
    * @deprecated A line under a title is a description, and titles carry none
@@ -365,21 +363,11 @@ export function FormSection({
   /** Names the section for a caller composing it, as `SettingSection` does. */
   "data-slot"?: string
   /**
-   * A section of a page that *is* a form, rather than a part of a dialog —
-   * the sections are the page's structure. Stacked in a `FormSections`. The
-   * name is left from when the head sat in a column aside the fields.
-   *
-   * That column was 15rem of every row spent on a few words, and it set each
-   * head on the line of the first field label beside it, so a section read as
-   * two labels side by side. The head is over its fields now, in one column
-   * no wider than the fields were. What the rail was for — heads over fields
-   * once read as one long run in which every head sat as far from the fields
-   * above it as from its own — is answered by spacing instead: 64px and a
-   * hairline between sections, 16px between a head and its fields.
-   *
-   * The hairline is the one `FormSections` draws between sections, so the
-   * head itself draws none: a rule above each head and another under it put
-   * two rules 32px apart at every break of the settings column.
+   * A section of a page that *is* a form, rather than a part of a dialog:
+   * the sections are the page's structure, stacked in a `FormSections`. Each
+   * is a group of its own with its head at the top of it, so which fields a
+   * head opens is said by the ground they share. In a surface that is a group
+   * already the sections are parted by a hairline instead.
    */
   aside?: boolean
   /**
@@ -390,13 +378,14 @@ export function FormSection({
   className?: string
   children: React.ReactNode
 }) {
+  const grouped = useGrouped()
   const head = (
     <PanelHeader
       plain
       level={level ?? (aside ? 2 : 3)}
       title={title}
       actions={actions}
-      className={aside ? "pb-0" : undefined}
+      className="pb-0"
       hint={
         hint && (
           // Under the title in its own column, so the
@@ -417,19 +406,33 @@ export function FormSection({
     return (
       <section
         id={id}
+        data-section-pending={sectionPending || undefined}
         data-slot={slot}
         className={cn(
-          "w-full max-w-3xl min-w-0 scroll-mt-6 space-y-4 py-8 first:pt-0 last:pb-0",
+          "w-full max-w-3xl min-w-0 scroll-mt-6 space-y-4",
+          // The inset grows with the text, but never past what a narrow phone can spare.
+          grouped ? "py-6 first:pt-0 last:pb-0" : [GROUP, "p-[min(1.25rem,6vw)]"],
           className,
         )}
       >
-        {head}
-        <div className="min-w-0 space-y-5">{children}</div>
+        <InGroup>
+          {head}
+          {/* A section whose fields are not there yet is its head alone, with no
+              gap under it for a body that draws nothing. */}
+          {Children.toArray(children).length > 0 && (
+            <div className="min-w-0 space-y-5">{children}</div>
+          )}
+        </InGroup>
       </section>
     )
   }
   return (
-    <section id={id} data-slot={slot} className={cn("min-w-0 space-y-3", className)}>
+    <section
+      id={id}
+      data-section-pending={sectionPending || undefined}
+      data-slot={slot}
+      className={cn("min-w-0 space-y-3", className)}
+    >
       {head}
       {children}
     </section>
@@ -437,17 +440,22 @@ export function FormSection({
 }
 
 /**
- * A run of `FormSection aside`s, a hairline between each, held to the fields'
- * width so the hairlines stop where the fields do — a settings page's forms
- * included, which are its children rather than sections.
+ * A run of `FormSection aside`s, a settings page's forms included, which are
+ * its children rather than sections. The groups stand close together, so they
+ * read as one form; in a surface that is a group already a hairline parts them.
  *
  * The outer settings column centres the form together with its notices
  * and pending changes. Sections share that column's edges.
  */
 export function FormSections({ className, ...props }: React.ComponentProps<"div">) {
+  const grouped = useGrouped()
   return (
     <div
-      className={cn("w-full max-w-3xl min-w-0 divide-y divide-hairline", className)}
+      className={cn(
+        "w-full max-w-3xl min-w-0",
+        grouped ? "divide-y divide-hairline" : "space-y-3.5",
+        className,
+      )}
       {...props}
     />
   )
@@ -455,14 +463,6 @@ export function FormSections({ className, ...props }: React.ComponentProps<"div"
 
 /**
  * A part of a form that is folded away until it is wanted.
- *
- * One spelling, because the Configure screen had four of these and three
- * spellings of them: two bare `<summary>`s at different sizes with the
- * browser's own triangle, and one full-width framed button carrying
- * `bg-surface-header` — a token §7 reserves for a `Pane`'s chrome — a
- * `SettingsSliders` glyph §14 does not allow a header, and the word "Show" at
- * the far end. Three answers to "there is more here" on one surface is the
- * drift this file exists to stop.
  *
  * A native `<details>`, so a page can still open one by setting `.open` on it
  * (which is how a preflight finding reaches a control folded away inside one)
@@ -535,9 +535,8 @@ export function Disclosure({
       }}
       className={cn("group/disclosure @container/disclosure min-w-0", className)}
     >
-      {/* Bled by its own padding, so a section fold's edge sits just inside the
-          body's while its title stays in line with the section titles above
-          it, and a quiet fold's wash reaches the same edge a row's does. */}
+      {/* A quiet fold is bled by its own padding, so its wash reaches the same
+          edge a row's does. */}
       <summary
         role="button"
         aria-expanded={expanded}
@@ -545,25 +544,11 @@ export function Disclosure({
           "flex min-h-11 cursor-pointer list-none items-center gap-3 focus-ring transition-colors [&::-webkit-details-marker]:hidden",
           quiet
             ? "-mx-3 rounded-md px-3 py-1 text-body font-medium hover:bg-row-hover @max-2xs/disclosure:-mx-2 @max-2xs/disclosure:px-2 sm:pointer-fine:min-h-9"
-            : // A section fold gets a control's face at rest.
-              //
-              // Made to look exactly like a `FormSection`'s head, it *was* one:
-              // same rank, same weight, same place in the column, and the only
-              // difference a 16px chevron at the far right of a 900px row, a
-              // thousand pixels from the word it belongs to. Nothing on it said
-              // "press me" until the pointer was already on it — which is no
-              // use, because the reader has to decide to go there first.
-              //
-              // So it stops being a heading and becomes what it is: a wide
-              // button. `--control` over `--input`, which is the resting
-              // anatomy of every other control on the screen — the outline
-              // button, the select, the field. §2 allows a control a face; what
-              // it refuses is a block pretending to be one, and the strip this
-              // replaced was refused for the wrong ground (`--surface-header`,
-              // a Pane's chrome), a glyph §14 bans and the word "Show", not for
-              // having an edge. The chevron is now anchored to that edge
-              // instead of floating at the end of a rule.
-              "rounded-lg border border-input bg-control px-3 py-2 text-title font-semibold tracking-tight hover:border-border-strong hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
+            : // A section fold gets a control's face at rest: drawn like a
+              // section's head it was one, and a chevron at the far end of a
+              // wide row is not enough to say "press me". So it is what it
+              // is, a wide button.
+              "rounded-lg border border-transparent bg-control px-3 py-2 text-sm font-semibold hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
         )}
       >
         {/* A quiet fold is a peek, not a section, so its marker leads: at the
@@ -576,13 +561,14 @@ export function Disclosure({
         )}
         <span className="min-w-0 flex-1 wrap-anywhere @xs/disclosure:truncate">{summary}</span>
         {facts && (
-          // A third of the row, never more: `flex-1` gives the title a flex
-          // base of zero, so a facts line sized by its own content claimed the
-          // width it wanted first and left the title to truncate — a long
-          // build summary squeezed "Build & output settings" towards nothing.
+          // Its own width up to half the row, more of a wide one: `flex-1`
+          // gives the title a flex base of zero, so a facts line with no limit
+          // claimed the width it wanted first and left the title to truncate:
+          // a long build summary squeezed "Build & output settings" towards
+          // nothing.
           // In a narrow column the title takes the whole width and can
           // wrap. Once open, the fields themselves say what was chosen.
-          <span className="min-w-0 shrink basis-1/3 truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden">
+          <span className="max-w-1/2 min-w-0 shrink truncate text-right text-hint font-normal text-muted-foreground group-open/disclosure:hidden max-sm:hidden @max-xs/disclosure:hidden @md/disclosure:max-w-3/5">
             {facts}
           </span>
         )}
@@ -593,8 +579,6 @@ export function Disclosure({
           />
         )}
       </summary>
-      {/* No rule over the body any more: the head has its own bottom edge now,
-          and a hairline a pixel under a border is two edges saying one thing. */}
       <div className={cn("min-w-0 pb-1", quiet ? "pt-2" : "pt-4")}>{children}</div>
     </details>
   )
@@ -617,10 +601,7 @@ export function OptionList({ className, ...props }: React.ComponentProps<"div">)
  * Three things make the pair read as one control rather than as a sentence
  * with a switch stranded a thousand pixels away from it:
  *
- * **The switch is the product's switch.** It was `size="sm"` — 14px tall,
- * shorter than the 13px line of text naming it and the only place in the app
- * drawing that size. It is the default 18px now, the same one every other
- * switch in the product is.
+ * **The switch is the product's switch**, at the size it has everywhere.
  *
  * **The row is a row.** A wash under the whole label on hover joins the two
  * ends: the reader sees one target lighting up, not text and a control that
@@ -628,12 +609,8 @@ export function OptionList({ className, ...props }: React.ComponentProps<"div">)
  * running the full width of a 1200px panel, so the gap before the switch is
  * deliberate space instead of a void.
  *
- * **What the switch reveals is indented behind a rule.** An option's fields
- * were siblings of it at the same rank: on Configure, "Hostname" sat directly
- * under "Publish on a public hostname" in the same 13px medium, so nothing
- * said the field existed *because* the switch was on. The rule is the
- * containment §7 gives a `Group`, drawn as one line rather than four sides
- * because this fence has a head already.
+ * **What the switch reveals is indented under it.** At the option's own rank
+ * nothing said that a field exists *because* the switch is on.
  *
  * The title is `text-sm` against a field label's `text-body`. An option
  * governs the fields under it and has to outrank them, and the rung is one the
@@ -664,12 +641,14 @@ export function OptionRow({
   // `aria-*` attributes (the design-system browser check included) can see it.
   const titleId = useId()
   return (
-    <div className="@container/option min-w-0 py-1.5 first:pt-0 last:pb-0">
+    <div className="min-w-0 py-1.5 first:pt-0 last:pb-0">
       {/* Centred, not top-aligned. The switch used to hang off the title's
           line, so the moment a row was two lines tall it sat against the top
           edge of a box it was nowhere near the middle of and read as having
-          slipped. It is one control: both ends of it sit on the same axis. */}
-      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-6 rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9 @max-xs/option:gap-2">
+          slipped. Let the gap follow the label's width without size containment.
+          In a stream form, changing protocols could collapse a contained label
+          while its hint and the fields below it were changing. */}
+      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-[clamp(--spacing(2),4%,--spacing(6))] rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9">
         {/* Capped, not because the sentence is long but because a hint set
             across 1100px is one line the eye has to track back from — and
             because the space it stops leaving is what the switch needs to
@@ -701,9 +680,7 @@ export function OptionRow({
       </label>
       {/* What the switch reveals rises into place (§11's *arrived*) rather
           than snapping in under the reader's pointer. */}
-      {children && checked && (
-        <div className="mt-2 ml-1 animate-rise border-l border-hairline pl-4">{children}</div>
-      )}
+      {children && checked && <div className="mt-2 animate-rise pb-2.5 pl-5">{children}</div>}
     </div>
   )
 }
@@ -727,11 +704,14 @@ export function FormFacts({ className, ...props }: React.ComponentProps<"div">) 
 export function FormFact({
   label,
   mono,
+  code,
   children,
 }: {
   label: React.ReactNode
   /** The value is a literal from the host — a name, an address, a path. */
   mono?: boolean
+  /** The value is code: a command, an expression, a hash. */
+  code?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -741,7 +721,13 @@ export function FormFact({
           runs a hair past its advance, so an edge flush with the text cut
           "ago" to "agc" — too little overflow to earn the ellipsis. The
           padding is that hair. */}
-      <span className={cn("min-w-0 truncate pr-0.5 text-foreground", mono && "font-mono")}>
+      <span
+        className={cn(
+          "min-w-0 truncate pr-0.5 text-foreground",
+          mono && "font-id",
+          code && "font-mono",
+        )}
+      >
         {children}
       </span>
     </span>

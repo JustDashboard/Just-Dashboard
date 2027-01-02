@@ -11,14 +11,13 @@ import {
   Trash,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import type { Verb } from "@/components/verbs"
-import { useUnloadGuard } from "@/components/database/data/guard"
+import { useUnloadGuard } from "@/hooks/use-route-guard"
 import type { SectionId } from "@/components/database/engine"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { stagedKey, withoutStaged, type StagedEdits } from "@/components/database/mongo/changes"
@@ -44,6 +43,7 @@ import {
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import {
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -143,8 +143,7 @@ export function MongoWorkbench({
   // The rail beside the work where the frame has room for both, and over it
   // where it has not: a phone shows the collections until one is opened. The
   // rule and the widths are every database workbench's (`useSideColumn`).
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const column = useSideColumn("databases.mongo.rail", frameWidth)
+  const { frame, column } = useSideColumn("databases.mongo.rail")
   const [railShown, setRailShown] = useViewState(`databases.${id}.mongo.rail`, true)
   // On a phone the frame shows one pane at a time and a bar at its foot
   // moves between them. It opens on the collections while none is chosen —
@@ -294,32 +293,34 @@ export function MongoWorkbench({
             />
           </WorkbenchSide>
         )}
-        {standalone && !collection ? (
-          children(workbench)
-        ) : !collection ? (
-          <DatabasePane
-            mongo={mongo}
-            catalog={catalog}
-            section={section}
-            onNew={openNew && (() => openNew())}
-          />
-        ) : missing ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <EmptyState
-              mark={<EngineMark engine={engine} />}
-              className="min-h-0 flex-1 border-0"
-              title={`No ${engine.nouns.object} called ${collection}`}
-              description={`${database} has no such ${engine.nouns.object}. It may have been dropped or renamed since the link was made.`}
-              action={
-                <Button size="sm" variant="outline" onClick={() => select({ collection: null })}>
-                  See what {database} holds
-                </Button>
-              }
+        <WorkbenchMain covered={!column.beside && railVisible}>
+          {standalone && !collection ? (
+            children(workbench)
+          ) : !collection ? (
+            <DatabasePane
+              mongo={mongo}
+              catalog={catalog}
+              section={section}
+              onNew={openNew && (() => openNew())}
             />
-          </div>
-        ) : (
-          children(workbench)
-        )}
+          ) : missing ? (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <EmptyState
+                mark={<EngineMark engine={engine} />}
+                className="min-h-0 flex-1"
+                title={`No ${engine.nouns.object} called ${collection}`}
+                description={`${database} has no such ${engine.nouns.object}. It may have been dropped or renamed since the link was made.`}
+                action={
+                  <Button size="sm" variant="outline" onClick={() => select({ collection: null })}>
+                    See what {database} holds
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            children(workbench)
+          )}
+        </WorkbenchMain>
       </WorkbenchFrame>
 
       {canCreate && (
@@ -327,7 +328,7 @@ export function MongoWorkbench({
           mongo={mongo}
           collections={listed}
           // Opened on a view, the dialog starts from that view; else from nothing.
-          key={preset ? `view:${preset.viewOn}:${preset.pipeline}` : "new"}
+          key={JSON.stringify([id, database, preset])}
           view={preset}
           open={creating}
           onOpenChange={setCreating}

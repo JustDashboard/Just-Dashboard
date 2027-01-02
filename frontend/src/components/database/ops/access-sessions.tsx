@@ -66,7 +66,7 @@ export function AccountSessions({
   }, [count, onCount])
 
   return (
-    <Panel plain aria-label="Sessions">
+    <Panel aria-label="Sessions">
       <PanelHeader
         title="Sessions"
         actions={
@@ -134,7 +134,7 @@ function SessionRow({
       title={
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{session.application || "Unnamed client"}</span>
-          <span className="shrink-0 font-mono text-hint font-normal text-muted-foreground">
+          <span className="shrink-0 font-id text-hint font-normal text-muted-foreground">
             {session.pid}
           </span>
         </span>

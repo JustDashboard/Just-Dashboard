@@ -148,14 +148,14 @@ export function ShapeSheet({
   return (
     <SidePanel
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       size="sm"
       // The first field holds the queue in force; landing in it would read
       // as a choice already being made.
       initialFocus="body"
       title={
         <>
-          <span className="font-mono">{device.name}</span>
+          <span className="font-id">{device.name}</span>
           <Status tone={state.tone} label={state.label} />
         </>
       }
@@ -168,7 +168,7 @@ export function ShapeSheet({
         editable ? (
           <>
             {guarded(device) && (
-              <span className="mr-auto text-hint text-muted-foreground">
+              <span className="mr-auto text-hint text-muted-foreground @max-md/overlay:basis-full">
                 At least 1 Mbit/s here:{" "}
                 {device.uplink ? "this is the uplink" : "your connection arrives through it"}.
               </span>
@@ -307,7 +307,7 @@ function MbitField({
         placeholder="no limit"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="font-mono"
+        className="font-id"
       />
       <InputGroupAddon align="inline-end">
         <InputGroupText>Mbit/s</InputGroupText>

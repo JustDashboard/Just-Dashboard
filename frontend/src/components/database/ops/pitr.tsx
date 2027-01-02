@@ -19,6 +19,8 @@ import {
   locationWords,
   momentWords,
   pitrJobPrefix,
+  shortensRetention,
+  validRetention,
   RESTORE_POINT,
   RESTORE_POINT_RULE,
   targetWords,
@@ -38,6 +40,7 @@ import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import { useColumnWidth } from "@/hooks/use-column-width"
+import { CopyValue } from "@/components/copy"
 import { Disclosure, Field, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import {
   ArrowLeftRight,
@@ -51,7 +54,13 @@ import {
   Warning,
 } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ScheduleBuilder, scheduleExpression, scheduleFields } from "@/components/schedule-builder"
+import { cn } from "@/lib/utils"
+import {
+  ScheduleBuilder,
+  scheduleExpression,
+  scheduleFields,
+  scheduleValid,
+} from "@/components/schedule-builder"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -74,20 +83,21 @@ import { describeCron } from "@/lib/cron"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupJob, Job } from "@/lib/types"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
 import { FIT_COLUMN } from "@/components/database/ops/performance-parts"
 
 /** The width of the panel from which a base backup is a row of a table rather than a block of lines. */
-const TABLE_FROM = 600
+const TABLE_FROM = 37.5
 
 /** The width from which the panel's commands stand beside its title. */
-const COMMANDS_FROM = 640
+const COMMANDS_FROM = 40
 
 type Asking =
   | { kind: "setup" }
   | { kind: "restore"; archive: PitrArchive; covers: WalWindow; moment?: string }
-  | { kind: "point" }
+  | { kind: "point"; archive: PitrArchive }
   | { kind: "schedule"; archive: PitrArchive }
   | { kind: "off"; archive: PitrArchive }
 
@@ -113,7 +123,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  const [frame, width] = useColumnWidth<HTMLDivElement>()
+  const [frame, width] = useColumnWidth<HTMLDivElement>("rem")
   const [asking, setAsking] = useState<Asking | null>(null)
   const [began, setBegan] = useState<string[]>([])
   const [dismissed, setDismissed] = useState<string[]>([])
@@ -205,7 +215,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       confirmLabel: "Switch",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{copy.container}</span>,
+        name: <span className="font-id">{copy.container}</span>,
         facts: (
           <>
             <FormFact label="Recovered to">{targetWords(copy.target, copy.recoveredTo)}</FormFact>
@@ -243,7 +253,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       confirmLabel: "Delete",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono wrap-anywhere">{locationWords(earlier)}</span>,
+        name: <span className="font-id wrap-anywhere">{locationWords(earlier)}</span>,
         facts: earlier.reading ? (
           <FormFact label="Covers">{windowWords(earlier.reading.window)}</FormFact>
         ) : undefined,
@@ -279,7 +289,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
             size="sm"
             variant="outline"
             disabled={busy || !data?.running}
-            onClick={() => setAsking({ kind: "point" })}
+            onClick={() => setAsking({ kind: "point", archive })}
           >
             <Pin />
             Mark a restore point
@@ -340,7 +350,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
     )
 
   return (
-    <Panel plain aria-label="Point-in-time recovery" ref={frame} data-pitr="">
+    <Panel aria-label="Point-in-time recovery" ref={frame} data-pitr="">
       <PanelHeader
         title={
           <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -387,7 +397,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
             // reason, and no command.
             <div data-slot="pitr-empty">
               <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-                <p className="max-w-prose text-body text-pretty">
+                <p className="max-w-prose text-body text-pretty text-muted-foreground">
                   {data.available
                     ? `The log of ${data.container} is not archived. You can restore ${name} only to the time of a dump. Archives can use local storage, S3 or Backblaze B2.`
                     : data.reason}
@@ -427,14 +437,14 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
               summary={`Earlier archives (${data.earlier.length})`}
               facts="Kept until deleted: the moments before a switch, or before archiving was turned off."
             >
-              <ul className="divide-y divide-hairline border-y border-hairline">
+              <CompactList>
                 {data.earlier.map((earlier) => (
                   <li
                     key={earlier.id}
-                    className="group flex min-w-0 items-center gap-3 py-2 text-body"
+                    className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-mono text-xs" title={locationWords(earlier)}>
+                      <p className="truncate font-id" title={locationWords(earlier)}>
                         {locationWords(earlier)}
                       </p>
                       <p className="text-hint text-muted-foreground">
@@ -479,7 +489,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                     />
                   </li>
                 ))}
-              </ul>
+              </CompactList>
             </Disclosure>
           )}
         </div>
@@ -507,6 +517,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       )}
       {asking?.kind === "point" && (
         <MarkRestorePoint
+          archive={asking.archive}
           onMarked={(point) => {
             setAsking(null)
             notify.success(`Restore point ${point.name} marked`, {
@@ -599,7 +610,7 @@ function ArchiveReading({
             <Status tone={health.tone} label={health.word} />
             {archiver?.lastArchived && (
               <span className="text-muted-foreground">
-                <span className="font-mono text-xs">{archiver.lastArchived}</span>{" "}
+                <span className="font-id">{archiver.lastArchived}</span>{" "}
                 <span title={timestamp(archiver.lastArchivedAt)}>
                   {relativeTime(archiver.lastArchivedAt)}
                 </span>
@@ -626,8 +637,8 @@ function ArchiveReading({
           </span>
         </Detail>
         <Detail label="Keeps">{keepsWords(archive.retentionDays)}</Detail>
-        <Detail label="Kept in" className="font-mono text-xs wrap-anywhere">
-          {locationWords(archive)}
+        <Detail label="Kept in">
+          <CopyValue value={locationWords(archive)} label="Copy archive location" wrap="anywhere" />
         </Detail>
         <Detail label="Encrypted">
           OpenPGP, to a key made for this archive{" "}
@@ -664,7 +675,7 @@ function ArchiveReading({
                   <TableCell className="py-2" title={timestamp(one.finishedAt)}>
                     {relativeTime(one.finishedAt)}
                   </TableCell>
-                  <TableCell className="truncate px-2 py-2 font-mono text-xs" title={one.name}>
+                  <TableCell className="truncate px-2 py-2 font-id text-xs" title={one.name}>
                     {one.name}
                     {one.permanent && <Tag className="ml-2">permanent</Tag>}
                   </TableCell>
@@ -678,10 +689,10 @@ function ArchiveReading({
           </Table>
         </PanelBody>
       ) : (
-        <ul aria-label="Base backups" className="divide-y divide-hairline border-y border-hairline">
+        <CompactList aria-label="Base backups">
           {backups.map((one) => (
-            <li key={one.name} className="py-2 text-xs">
-              <p className="truncate font-mono">{one.name}</p>
+            <li key={one.name} className={cn(COMPACT_ROW, "py-2 text-xs")}>
+              <p className="truncate font-id">{one.name}</p>
               <p className="numeric flex flex-wrap gap-x-2.5 text-hint text-muted-foreground">
                 <span title={timestamp(one.finishedAt)}>{relativeTime(one.finishedAt)}</span>
                 <span>{bytes(one.size)} stored</span>
@@ -689,7 +700,7 @@ function ArchiveReading({
               </p>
             </li>
           ))}
-        </ul>
+        </CompactList>
       )}
 
       {pitr.restorePoints.length > 0 && <RestorePoints points={pitr.restorePoints} />}
@@ -706,7 +717,7 @@ function RestorePoints({ points }: { points: PitrRestorePoint[] }) {
         {points.map((point) => (
           <li key={point.id} className="flex items-baseline gap-1.5 text-body">
             <Pin className="size-3 self-center text-muted-foreground" />
-            <span className="font-mono text-xs">{point.name}</span>
+            <span className="font-id">{point.name}</span>
             <span className="text-hint text-muted-foreground" title={timestamp(point.createdAt)}>
               {momentWords(point.createdAt)}
               {point.createdBy ? ` · ${point.createdBy}` : ""}
@@ -737,12 +748,15 @@ function RestoredCopies({
   return (
     <div role="group" aria-label="Recovered copies" className="space-y-1.5">
       <p className="eyebrow">recovered copies</p>
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <CompactList>
         {restores.map((copy) => (
-          <li key={copy.id} className="group flex min-w-0 items-center gap-3 py-2 text-body">
+          <li
+            key={copy.id}
+            className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
+          >
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-mono text-xs" title={copy.container}>
+                <span className="truncate font-id" title={copy.container}>
                   {copy.container}
                 </span>
                 <Tag className="shrink-0">
@@ -751,7 +765,7 @@ function RestoredCopies({
               </p>
               <p className="text-hint text-muted-foreground">
                 Recovered to {targetWords(copy.target, copy.recoveredTo)} from{" "}
-                <span className="font-mono">{copy.baseBackup}</span>
+                <span className="font-id">{copy.baseBackup}</span>
                 {copy.state === "switched" && copy.replaced
                   ? ` · the server it replaced is kept, stopped, as ${copy.replaced}`
                   : ` · 127.0.0.1:${copy.port}`}
@@ -784,16 +798,18 @@ function RestoredCopies({
             )}
           </li>
         ))}
-      </ul>
+      </CompactList>
     </div>
   )
 }
 
 /** Name the present moment in the server's log, for a recovery to stop at. */
 function MarkRestorePoint({
+  archive,
   onMarked,
   onClose,
 }: {
+  archive: PitrArchive
   onMarked: (point: PitrRestorePoint) => void
   onClose: () => void
 }) {
@@ -819,7 +835,13 @@ function MarkRestorePoint({
     <TaskDialog
       title="Mark a restore point"
       description={`Name the present moment in the log of ${conn.name}`}
-      subject={databaseSubject(conn, engine)}
+      subject={databaseSubject(
+        conn,
+        engine,
+        <FormFact label="Archive" mono>
+          {locationWords(archive)}
+        </FormFact>,
+      )}
       dirty={name.trim() !== ""}
       busy={busy}
       refusal={refusal}
@@ -842,7 +864,7 @@ function MarkRestorePoint({
           placeholder="before-migration"
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
         />
       </Field>
     </TaskDialog>
@@ -866,13 +888,16 @@ function PitrSchedule({
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const count = Number(days)
-  const valid = Number.isInteger(count) && count >= 0 && count <= 3650
+  const valid = validRetention(days)
+  const expression = scheduleExpression(schedule)
+  const changed = expression !== archive.schedule || count !== archive.retentionDays
+  const shorter = valid && shortensRetention(archive.retentionDays, count)
   const run = async () => {
     setBusy(true)
     setRefusal(undefined)
     try {
       await put(`/databases/${id}/pitr`, {
-        schedule: scheduleExpression(schedule),
+        schedule: expression,
         retentionDays: count,
       })
       onSaved()
@@ -888,17 +913,30 @@ function PitrSchedule({
       subject={databaseSubject(
         conn,
         engine,
-        <FormFact label="Server" mono>
-          {archive.container}
-        </FormFact>,
+        <>
+          <FormFact label="Server" mono>
+            {archive.container}
+          </FormFact>
+          <FormFact label="Archive" mono>
+            {locationWords(archive)}
+          </FormFact>
+        </>,
       )}
-      dirty={
-        scheduleExpression(schedule) !== archive.schedule || days !== String(archive.retentionDays)
-      }
+      dirty={!valid || changed}
       busy={busy}
       refusal={refusal}
+      note={
+        shorter
+          ? `The next base backup can remove older backups and logs. Only ${keepsWords(count)} will be kept.`
+          : undefined
+      }
       command="Save"
-      disabled={!valid}
+      disabled={
+        !valid ||
+        !changed ||
+        !scheduleValid(expression) ||
+        (!expression && schedule.preset !== "manual")
+      }
       onRun={() => void run()}
       onClose={onClose}
     >
@@ -912,7 +950,7 @@ function PitrSchedule({
       <Field
         label="Keep"
         htmlFor={`${ids}-days`}
-        hint="Days of moments that can be recovered to; 0 keeps everything. Applied after the next base backup."
+        hint={`Now keeping ${keepsWords(archive.retentionDays)}. Enter a number of days, or 0 to keep everything. Applies after the next base backup.`}
         error={valid ? undefined : "Keep between 0 and 3650 days."}
       >
         <Input
@@ -977,10 +1015,15 @@ function TurnOffPitr({
           </FormFact>
         </>,
       )}
+      initialFocus="cancel"
       dirty={deleting}
       busy={busy}
       refusal={refusal}
-      note="It runs on the server; this page shows it."
+      note={
+        deleting
+          ? `${archive.container} restarts. The archive, including its base backups and log, will be deleted.`
+          : `${archive.container} restarts. Its earlier archive stays available.`
+      }
       command={deleting ? "Turn off and delete" : "Turn off and restart"}
       commandIcon={StopCircle}
       destructive

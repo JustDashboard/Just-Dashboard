@@ -26,7 +26,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
+import { SavedName } from "@/components/database/kit/saved-name"
 import type { Verb } from "@/components/verbs"
 import { RunningCommand } from "@/components/database/kit/running-command"
 import { useGridLayout } from "@/components/database/grid"
@@ -77,6 +77,7 @@ import type { Workbench } from "@/components/database/mongo/workbench"
 import { OBJECT_HEAD } from "@/components/database/workbench/chrome"
 import { saveText } from "@/lib/download"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const LIMITS = ["100", "500", "1000"] as const
 type Limit = (typeof LIMITS)[number]
@@ -201,21 +202,21 @@ export function PipelineView({
       title: "Run a pipeline that writes",
       description: kind.writes ? (
         <>
-          The pipeline ends in <span className="font-mono">{kind.writes}</span>:{" "}
+          The pipeline ends in <span className="font-id">{kind.writes}</span>:{" "}
           {kind.writes === "$out"
             ? "the collection it names is replaced by the result."
             : "the result is written into the collection it names."}
         </>
       ) : (
         <>
-          <span className="font-mono">{kind.unknown.join(", ")}</span>{" "}
+          <span className="font-id">{kind.unknown.join(", ")}</span>{" "}
           {kind.unknown.length === 1 ? "is not a stage" : "are not stages"} the dashboard knows to
           only read, so the server treats this run as one that may write.
         </>
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{collection}</span>,
+        name: <span className="font-id">{collection}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -267,20 +268,27 @@ export function PipelineView({
   const markKind = info ? collectionKind(info) : "collection"
 
   return (
-    <div data-slot="mongo-pipeline" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      data-slot="mongo-pipeline"
+      className="@container/pipeline flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+    >
       <div className={OBJECT_HEAD}>
         <h2 className="flex min-w-0 items-center gap-1.5">
           <CollectionMark kind={markKind} />
-          <span className="min-w-0 truncate font-mono text-sm leading-6 font-medium">
-            {collection}
-          </span>
+          <MonoValue value={collection} className="min-w-0 text-sm leading-6 font-medium" />
         </h2>
-        <span className="min-w-0 truncate text-hint text-muted-foreground">
+        <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
           {loaded ? loaded.name : stages.length > 0 ? "not saved" : ""}
           {loaded && unsaved ? " · changed" : ""}
         </span>
         <span className="min-w-0 flex-1" />
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div
+          role="group"
+          aria-label="Saved pipelines and text"
+          // On a phone Run stands beside the collection's name and these take
+          // the line under it, their words on its edge.
+          className="flex min-w-0 flex-wrap items-center gap-1 @max-md/pipeline:order-last @max-md/pipeline:-ml-1.5 @max-md/pipeline:w-full pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+        >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="xs" variant="ghost">
@@ -289,7 +297,7 @@ export function PipelineView({
                 <ChevronDown className="size-3" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuContent phoneTitle="Saved pipelines" align="end" className="w-72">
               <DropdownMenuLabel>Pipelines saved for {collection}</DropdownMenuLabel>
               {saved.length === 0 ? (
                 <p className="px-2 py-3 text-hint text-muted-foreground">
@@ -299,7 +307,11 @@ export function PipelineView({
                 saved.map((entry) => (
                   <DropdownMenuItem
                     key={entry.name}
-                    className={cn("items-baseline gap-3", entry.name === loadedName && "bg-accent")}
+                    aria-current={entry.name === loadedName || undefined}
+                    className={cn(
+                      "items-baseline gap-3",
+                      entry.name === loadedName && "glass-chosen",
+                    )}
                     onSelect={() => load(entry)}
                   >
                     <MenuItemText
@@ -368,12 +380,17 @@ export function PipelineView({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+        </div>
+        <div
+          role="group"
+          aria-label="Preview and run"
+          className="flex min-w-0 flex-wrap items-center gap-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+        >
           <Button
             size="xs"
             variant="ghost"
             aria-pressed={auto}
             title="Preview each stage as it is typed"
-            className={cn(auto && "bg-accent")}
             onClick={() => setAuto(!auto)}
           >
             Auto-preview
@@ -422,7 +439,7 @@ export function PipelineView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-48 flex-1 overflow-auto">
         {stages.length === 0 ? (
           <div className="space-y-2 p-3">
             <PipelineInput
@@ -575,7 +592,7 @@ function Start({
   return (
     <div className="animate-rise space-y-6">
       <EmptyState
-        className="border-0 py-8"
+        className="py-8"
         icon={Play}
         title="No stages yet"
         description="A pipeline passes these documents through stages, one after another. Each stage shows a sample of what it leaves."
@@ -692,9 +709,9 @@ function Result({
             label: entry === "list" ? "List" : entry === "json" ? "JSON" : "Table",
           }))}
         />
-        <span className="numeric min-w-0 flex-1 truncate text-hint text-muted-foreground">
+        <span className="numeric min-w-0 flex-auto basis-52 text-hint wrap-anywhere text-muted-foreground @max-2xl/pipeline:basis-full">
           {plural(result.returned, "document")}
-          {result.hasMore ? ", and more past the limit" : ""}
+          {result.hasMore ? `, and more past the limit of ${ran.limit}` : ""}
           {result.truncated ? " · cut at 8 MiB" : ""}
           {` · ${result.durationMs.toLocaleString("en-US")} ms`}
           {stale ? " · of the pipeline as it was run, not as it reads now" : ""}
@@ -713,8 +730,8 @@ function Result({
             : "The pipeline returned no documents."}
         </p>
       ) : view === "table" ? (
-        // A frame because the grid is a working region with its own scroll.
-        <div className="flex h-96 min-h-0 flex-col overflow-hidden rounded-lg border border-hairline">
+        // A well, because the grid is a working region with its own scroll.
+        <div className="flex h-96 min-h-0 max-w-full min-w-0 flex-col overflow-hidden rounded-lg bg-surface-sunken">
           <TableView
             label="Result of the pipeline"
             listed={listed}
@@ -779,30 +796,31 @@ function SaveDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!trimmed} onClick={submit}>
+          <Button type="submit" form="save-pipeline" disabled={!trimmed}>
             {taken.includes(trimmed) ? "Save over it" : "Save"}
           </Button>
         </>
       }
     >
-      <Field
-        label="Name"
-        htmlFor="mongo-pipeline-name"
-        hint={
-          taken.includes(trimmed)
-            ? "A pipeline of that name is saved for this collection: this one replaces it."
-            : "Kept in this browser, for this collection."
-        }
+      <form
+        id="save-pipeline"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
       >
-        <Input
+        <SavedName
           id="mongo-pipeline-name"
-          value={name}
-          autoComplete="off"
+          name={name}
+          onName={setName}
           placeholder="Revenue by status"
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && submit()}
+          hint={
+            taken.includes(trimmed)
+              ? "A pipeline with this name is saved for this collection. This one replaces it."
+              : "Kept in this browser, for this collection."
+          }
         />
-      </Field>
+      </form>
     </Modal>
   )
 }
@@ -834,11 +852,11 @@ function TextDialog({
       description="Edit the whole pipeline as one list, or paste one"
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <FormNote className="mr-auto @max-lg/overlay:basis-full">
             {parsed.ok
               ? `${plural(parsed.stages.length, "stage")}. Stages that are switched off are not part of the text.`
               : ""}
-          </p>
+          </FormNote>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

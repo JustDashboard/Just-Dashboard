@@ -13,6 +13,7 @@ import {
   cellKey,
   filterAccounts,
   grantSummary,
+  explicitGrantCount,
   grantsByAccount,
   heldLater,
   heldOn,
@@ -498,6 +499,20 @@ describe("functions and columns", () => {
       },
     ]
     expect(grantSummary({ superuser: false }, grants)).toBe("Granted on 2 functions, 2 columns")
+    expect(explicitGrantCount(grants, "function")).toBe(2)
+    expect(explicitGrantCount(grants, "column")).toBe(2)
+  })
+
+  test("object totals count explicit grants once, apart from ownership and future privileges", () => {
+    const grants = [
+      grant("orders", ["SELECT"]),
+      grant("orders", ["UPDATE"]),
+      grant("products", ["SELECT"], { owner: true }),
+      grant("", ["SELECT"], { future: true }),
+      grant("empty", []),
+    ]
+    expect(explicitGrantCount(grants, "table")).toBe(1)
+    expect(explicitGrantCount(grants, "database")).toBe(0)
   })
 
   test("a function is told from its namesakes by the types it takes", () => {

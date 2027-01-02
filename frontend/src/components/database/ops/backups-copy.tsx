@@ -48,6 +48,7 @@ export function CopyDatabase({
     (other) => other.id !== id && other.driver === conn.driver && !other.broken && !other.readOnly,
   )
   const into = others.find((other) => String(other.id) === server)
+  const unavailable = server !== THIS_SERVER && !into
   const problem = newDatabaseProblem(name, {
     numbered,
     current: (into ?? conn).database,
@@ -91,28 +92,40 @@ export function CopyDatabase({
           </FormFact>
         </>,
       )}
-      dirty={name.trim() !== "" || structureOnly || Boolean(into)}
+      dirty={name.trim() !== "" || structureOnly || server !== THIS_SERVER}
       busy={busy}
       refusal={refusal}
       note={
-        into
-          ? `Loaded into ${into.name} as it is read. Nothing here is changed.`
-          : "A dump and a restore as one job. Nothing here is changed."
+        unavailable ? (
+          "The destination is no longer available. Choose a server."
+        ) : (
+          <>
+            {conn.name} → {into?.name ?? "this server"}
+            {!problem && (
+              <>
+                {" "}
+                · <span className="font-id">{name.trim()}</span>
+              </>
+            )}
+            {structureOnly ? ". Structure only." : "."} The source stays unchanged.
+          </>
+        )
       }
       command="Copy"
       commandIcon={Copy}
-      disabled={Boolean(problem)}
+      disabled={unavailable || Boolean(problem)}
       onRun={() => void run()}
       onClose={onClose}
     >
-      {others.length > 0 && (
+      {(others.length > 0 || unavailable) && (
         <Field
           label="Copy into"
           htmlFor={`${field}-server`}
           hint="A server saved here that runs the same engine. The database is made on it."
         >
           <Select
-            value={server}
+            value={unavailable ? "" : server}
+            placeholder="Choose a server"
             onValueChange={setServer}
             id={`${field}-server`}
             className="w-full text-xs"
@@ -147,7 +160,7 @@ export function CopyDatabase({
           inputMode={numbered ? "numeric" : undefined}
           autoComplete="off"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
         />
       </Field>
       {engine.can("copyStructureOnly") && (

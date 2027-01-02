@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Not every certificate comes from Let's Encrypt.
@@ -199,11 +200,12 @@ function ImportDialogBody({
     }
   }
 
+  const previous = inspection && !result ? () => !busy && setInspection(null) : undefined
   const footer = result ? (
     <Button onClick={() => onOpenChange(false)}>Done</Button>
   ) : inspection ? (
     <>
-      <Button variant="outline" onClick={() => setInspection(null)} disabled={busy}>
+      <Button variant="outline" className="phone-screen:hidden" onClick={previous} disabled={busy}>
         Back
       </Button>
       <Button
@@ -216,19 +218,25 @@ function ImportDialogBody({
       </Button>
     </>
   ) : (
-    <Button
-      onClick={() => inspect()}
-      disabled={busy || !ready || (needsPassword && !password)}
-      pending={busy}
-    >
-      Inspect
-    </Button>
+    <>
+      <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+        Cancel
+      </Button>
+      <Button
+        onClick={() => inspect()}
+        disabled={busy || !ready || (needsPassword && !password)}
+        pending={busy}
+      >
+        Inspect
+      </Button>
+    </>
   )
 
   return (
     <Modal
       open={open}
       onOpenChange={onOpenChange}
+      onBack={previous}
       size="lg"
       title={initialName ? `Replace ${initialName}` : "Import a certificate"}
       description="For a certificate you bought or were given. Nothing here renews it — that is what the expiry column is for."
@@ -258,8 +266,8 @@ function ImportDialogBody({
               void readFiles(e.dataTransfer.files)
             }}
             className={cn(
-              "flex cursor-pointer items-center gap-3 rounded-lg border border-dashed px-4 py-3 transition-colors focus-within:border-border-strong hover:border-border-strong",
-              dragging ? "border-border-strong bg-accent" : "border-border",
+              "flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-4 py-3 focus-ring-within transition-colors contrast-more:border-border",
+              dragging ? "bg-fill-active" : "bg-fill hover:bg-fill-hover",
             )}
           >
             <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -292,7 +300,7 @@ function ImportDialogBody({
               value={name}
               onChange={(e) => edit(setName)(e.target.value)}
               placeholder="example.com"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
           {pfx && (
@@ -383,7 +391,7 @@ function ImportPreview({
     <div className="space-y-4">
       <dl className="grid grid-cols-start-main gap-x-4 gap-y-2 text-body">
         <dt className="text-muted-foreground">Saved as</dt>
-        <dd className="font-mono text-xs">{inspection.name}</dd>
+        <dd className="font-id">{inspection.name}</dd>
         <dt className="text-muted-foreground">Covers</dt>
         <dd className="flex flex-wrap gap-x-3 gap-y-1">
           {cert.domains.map((domain) => (
@@ -403,8 +411,8 @@ function ImportPreview({
             verdict={inspection.chainComplete ? "ok" : "warning"}
             label={inspection.chainComplete ? "Reaches a root" : "Stops short of a root"}
           />
-          <p className="font-mono text-xs break-words text-muted-foreground">
-            {inspection.chain.join(" → ")}
+          <p className="font-id text-xs break-words text-muted-foreground">
+            <MonoValue value={inspection.chain.join(" → ")} />
           </p>
         </dd>
       </dl>
@@ -413,8 +421,10 @@ function ImportPreview({
           <div className="space-y-2">
             <p>
               The certificate says its issuer can be fetched from{" "}
-              <code className="font-mono break-all">{inspection.issuerURL}</code>. Fetching it adds
-              it to the chain only if it really signed this one.
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={inspection.issuerURL} />
+              </code>
+              . Fetching it adds it to the chain only if it really signed this one.
             </p>
             <Button size="xs" variant="outline" onClick={onFetchIssuer} pending={busy}>
               Fetch it
@@ -441,7 +451,7 @@ function ImportPreview({
             )}
             <label className="flex items-center gap-2">
               <Checkbox checked={replace} onCheckedChange={(v) => onReplaceChange(Boolean(v))} />
-              Replace it, keeping the old pair beside it as <code className="font-mono">.bak</code>
+              Replace it, keeping the old pair beside it as <code className="font-id">.bak</code>
             </label>
           </div>
         </Notice>
@@ -458,8 +468,8 @@ function ImportPreview({
 function PathLine({ label, path }: { label: string; path: string }) {
   return (
     <p className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 break-all">
-        {label}: <code className="font-mono">{path}</code>
+      <span className="min-w-0 wrap-anywhere">
+        {label}: <code className="font-id">{path}</code>
       </span>
       <CopyAction text={path} label={`Copy ${label.toLowerCase()} path`} />
     </p>
@@ -515,7 +525,7 @@ export function ImportOutcome({ result }: { result: ImportResult }) {
             {result.usedBy?.length
               ? `${result.usedBy.join(", ")} serve the new one now.`
               : "Sites using this certificate serve the new one now."}{" "}
-            The previous pair is kept beside it as <code className="font-mono">.bak</code>.
+            The previous pair is kept beside it as <code className="font-id">.bak</code>.
           </Notice>
         ) : (
           <Notice tone="warning" icon={RefreshClockwise} title="Sites pick it up on a reload">
@@ -525,7 +535,7 @@ export function ImportOutcome({ result }: { result: ImportResult }) {
                   ? `${result.usedBy.join(", ")} keep serving the old one until nginx reloads.`
                   : "A site using this certificate keeps serving the old one until nginx reloads."}{" "}
                 The previous pair is kept beside the new one as{" "}
-                <code className="font-mono">.bak</code>.
+                <code className="font-id">.bak</code>.
               </span>
               {hasNginx && (
                 <Button size="xs" variant="outline" onClick={reload} pending={reloading}>

@@ -66,9 +66,10 @@ inside the ingress's own persistent `/config` volume, `format json`, rolled by C
 can be read from an offset). The file is inside the container rather than on the host because the
 ingress may be one the operator already owned, and adding a bind mount would mean recreating their
 running web server to turn on a log. Reads go through one `docker exec` each, the same mechanism
-route files use, addressing a generation by inode so a roll under the reader loses nothing. The record is removed with its route — it holds
-client addresses. Host nginx routes have always written `/var/log/nginx/<route>.access.log`; only
-this driver was silent. See
+route files use. A reader looks for the inode only in that route's live file and timestamped
+generations, in rotation order. Another route reusing an inode cannot supply its bytes.
+The record is removed with its route because it holds client addresses. Host nginx routes have
+always written `/var/log/nginx/<route>.access.log`. See
 [`request-observability.md`](request-observability.md).
 
 A deployment's route also sends the application a W3C `traceparent` and records it: a `map` that

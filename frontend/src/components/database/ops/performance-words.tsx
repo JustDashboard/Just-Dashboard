@@ -18,7 +18,10 @@ export function TitleFact({ className, ...props }: React.ComponentProps<"span">)
   return (
     <span
       data-slot="title-fact"
-      className={cn("min-w-0 truncate text-hint text-muted-foreground", className)}
+      className={cn(
+        "min-w-0 truncate text-hint text-muted-foreground max-sm:whitespace-normal",
+        className,
+      )}
       {...props}
     />
   )

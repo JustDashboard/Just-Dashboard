@@ -36,16 +36,23 @@ import type {
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
 import { IdentityHeader } from "@/components/identity-header"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Hold, Sweep } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Modal } from "@/components/modal"
 import { SidePanel } from "@/components/side-panel"
+import { TILE } from "@/components/tile"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import {
   Field,
@@ -77,10 +84,11 @@ import {
   GitHubAppPanel,
   projectsUsing,
 } from "@/components/deploy/github-app-card"
+import { MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import { SourceBranch } from "@/components/git/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { useGitHubApp } from "@/hooks/use-github"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 /**
  * Fleet-level secrets: the tokens and keys the server uses on behalf of every
@@ -309,10 +317,7 @@ function CredentialMark({
   return (
     <span className="relative flex shrink-0">
       {credential.kind === "github_app" && installation ? (
-        <AccountFace
-          account={installation.account}
-          className="size-8 rounded-lg border border-hairline"
-        />
+        <AccountFace account={installation.account} className={TILE.sm} />
       ) : (
         <ProductLogo
           id={credentialProduct(credential)}
@@ -323,7 +328,7 @@ function CredentialMark({
       {badge && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           {badge}
         </span>
@@ -389,7 +394,8 @@ export function CredentialsPage() {
   const { confirm, dialog } = useConfirm()
   // On a phone the kind goes under the name, which otherwise had the width the
   // kind and the verbs left it — none. Chosen once, so it is in the page once.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 35
 
   const installations = githubApp.data?.installations ?? []
   const installationOf = (credential: DeploymentCredential) =>
@@ -589,7 +595,7 @@ export function CredentialsPage() {
 
   return (
     <Page className="@container">
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Credentials" />
+      <PageContext title="Credentials" />
 
       <IdentityHeader
         slot="panel-header"
@@ -598,6 +604,16 @@ export function CredentialsPage() {
         fallback={Key}
         oneLine
         loading={credentials.loading}
+        state={
+          list?.length ? (
+            <Status
+              tone={neverUsed > 0 ? "warning" : "running"}
+              label={neverUsed > 0 ? `${neverUsed} never used` : "All used"}
+            />
+          ) : (
+            credentials.loading
+          )
+        }
         facts={
           !credentials.loading ? (
             <>
@@ -607,7 +623,6 @@ export function CredentialsPage() {
                 <Fact className="text-warning">Credentials unavailable</Fact>
               ) : list?.length ? (
                 <>
-                  {neverUsed > 0 && <Fact className="text-warning">{neverUsed} never used</Fact>}
                   <Fact>{plural(list.length, "credential")}</Fact>
                   {hosts.size > 0 && <Fact>{plural(hosts.size, "host")}</Fact>}
                 </>
@@ -624,13 +639,9 @@ export function CredentialsPage() {
         }
         command={
           admin && (
-            <Button
-              size="sm"
-              aria-label="Add credential"
-              onClick={() => open(emptyDraft("git_bearer"))}
-            >
+            <Button size="sm" onClick={() => open(emptyDraft("git_bearer"))}>
               <Plus className="size-3.5" />
-              Add
+              Add credential
             </Button>
           )
         }
@@ -638,7 +649,7 @@ export function CredentialsPage() {
       <GitHubAppCallback refresh={githubApp.refresh} onChange={credentials.refresh} />
 
       <div className="grid min-w-0 items-start gap-6 @5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @5xl:gap-8">
-        <div className="@container min-w-0">
+        <div className="@container min-w-0" ref={column}>
           {list && (
             <Stale
               form="strip"
@@ -806,7 +817,7 @@ function CredentialCard({
       <Tag>{KIND_LABEL[credential.kind]}</Tag>
     )
   const shown = projects.slice(0, 3)
-  const phoneMarks = !wide && shown.length > 2
+  const phoneMarks = !wide && shown.length > 1
   const usage = usageLabel(projectsUsing(credential), reportsFor(credential))
   const lastUsed = (
     <span className={cn("shrink-0", !credential.lastUsedAt && "text-warning")}>
@@ -827,7 +838,7 @@ function CredentialCard({
           href={`/deploy/${project.id}`}
           title={project.name}
           aria-label={project.name}
-          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline pointer-coarse:min-w-11 pointer-coarse:justify-center"
+          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline pointer-coarse:min-w-11 pointer-coarse:justify-center @max-3xs/choice:pointer-coarse:min-h-[44px]"
         >
           <ProjectMark deployment={project} size="xs" />
           <span
@@ -843,6 +854,7 @@ function CredentialCard({
       ))}
       {projects.length > shown.length && (
         <VerbMenu
+          phoneTitle={`Projects using ${credential.name}`}
           trigger={
             <Button
               size="xs"
@@ -868,7 +880,7 @@ function CredentialCard({
     <ChoiceRow
       leading={<CredentialMark credential={credential} installation={installation} />}
       title={
-        <span className="font-mono" title={credential.name}>
+        <span className="font-id" title={credential.name}>
           {credential.name}
         </span>
       }
@@ -877,24 +889,24 @@ function CredentialCard({
       disabled={!onEdit}
       busy={probing}
       description={
-        <span className="flex min-w-0 items-center gap-1">
+        <FactLine>
           {where ? (
-            <span className="truncate font-mono" title={where}>
+            <Fact mono title={where} className="wrap-anywhere whitespace-normal">
               {where}
-            </span>
+            </Fact>
           ) : (
-            !wide && "No host"
+            !wide && <Fact>No host</Fact>
           )}
+          {wide && shown.length === 0 && <Fact>{usage}</Fact>}
           {wide && (
-            <>
-              <span className="shrink-0">
-                {where && "· "}
-                {usage} ·
-              </span>
+            <Fact>
+              {/* The marks at the row's end name who uses it; the count beside
+                  them would only take the line from the last use. */}
+              {shown.length > 0 && <span className="sr-only">{usage} · </span>}
               {lastUsed}
-            </>
+            </Fact>
           )}
-        </span>
+        </FactLine>
       }
       trailing={
         wide && (
@@ -908,7 +920,14 @@ function CredentialCard({
           </span>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${credential.name}`} />}
+      actions={
+        <VerbActions
+          dim
+          verbs={rowVerbs(verbs, wide)}
+          menuLabel={`Actions for ${credential.name}`}
+        />
+      }
+      className={MENU_ROW}
     >
       {!wide && (
         <div className="space-y-2 text-hint text-muted-foreground">
@@ -978,7 +997,7 @@ function CredentialForm({
       hint={
         host && host !== draft.target.trim() ? (
           <span className="wrap-anywhere">
-            saves as <span className="font-mono text-foreground">{host}</span>
+            saves as <span className="font-id text-foreground">{host}</span>
           </span>
         ) : (
           TARGET_HINT[draft.kind]
@@ -998,7 +1017,7 @@ function CredentialForm({
           value={draft.target}
           onChange={(event) => onChange({ ...draft, target: event.target.value })}
           placeholder={TARGET_PLACEHOLDER[draft.kind]}
-          className="font-mono"
+          className="font-id"
           autoComplete="off"
           spellCheck={false}
         />
@@ -1012,7 +1031,7 @@ function CredentialForm({
         <div className="flex min-w-0 items-start gap-3">
           <CredentialMark credential={saved} installation={installation} />
           <div className="min-w-0 space-y-1">
-            <p className="truncate font-mono text-body font-medium">{saved.name}</p>
+            <p className="truncate font-id text-body font-medium">{saved.name}</p>
             <FormFacts>
               <FormFact label="Kind">
                 <span className="inline-flex items-center gap-1 align-[-2px]">
@@ -1050,8 +1069,7 @@ function CredentialForm({
           </FormFact>
         </FormFacts>
       ) : (
-        <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-body font-medium">Kind</legend>
+        <ChoiceField label="Kind">
           <ChoiceGrid columns={2} className="auto-rows-fr grid-cols-2 gap-2">
             {KIND_OPTIONS.map((option) => {
               const Glyph = KIND_GLYPH[option.kind]
@@ -1080,7 +1098,7 @@ function CredentialForm({
               )
             })}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
       )}
 
       <FormSection title="Connection">
@@ -1106,7 +1124,7 @@ function CredentialForm({
         >
           <Input
             id="credential-name"
-            className="font-mono"
+            className="font-id"
             value={draft.name}
             onChange={(event) => onChange({ ...draft, name: event.target.value })}
             placeholder={suggestedName(draft)}
@@ -1126,7 +1144,7 @@ function CredentialForm({
               <Input
                 id="credential-username"
                 aria-required
-                className="font-mono"
+                className="font-id"
                 value={draft.username}
                 onChange={(event) => onChange({ ...draft, username: event.target.value })}
                 autoComplete="off"
@@ -1140,7 +1158,7 @@ function CredentialForm({
       </FormSection>
 
       <FormSection title="Secret">
-        <SecretField
+        <CredentialSecretField
           draft={draft}
           onChange={onChange}
           host={host}
@@ -1170,7 +1188,7 @@ function KindGlyph({ kind }: { kind: DeploymentCredentialKind }) {
  * a key names its format on its first line, so the field names it and warns
  * on the public half. A key can also be read from its file.
  */
-function SecretField({
+function CredentialSecretField({
   draft,
   onChange,
   host,
@@ -1257,7 +1275,7 @@ function SecretField({
               onChange={(event) => set(event.target.value)}
               autoComplete="new-password"
               spellCheck={false}
-              className={cn(shown && "font-mono")}
+              className={cn(shown && "font-id")}
             />
             {token && (
               <InputGroupAddon align="inline-end">
@@ -1373,7 +1391,7 @@ function TestCredentialDialog({
       title={<span className="min-w-0 wrap-anywhere">Test {credential?.name ?? "credential"}</span>}
       description="Send a live check using this credential right now."
       size="sm"
-      bodyClassName="relative p-4"
+      bodyClassName="scroll-fade relative p-4"
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={busy}>
@@ -1431,7 +1449,7 @@ function TestCredentialDialog({
                     ? "owner/name"
                     : "https://git.example.org/owner/app.git"
               }
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -1505,7 +1523,7 @@ export function CredentialSelect({
     credentials.data && value && !options.some((credential) => credential.id === value),
   )
   const link =
-    "rounded-sm text-hint text-muted-foreground underline underline-offset-2 focus-ring hover:text-foreground"
+    "inline-flex min-h-6 items-center rounded-sm text-hint text-muted-foreground underline underline-offset-2 focus-ring hover:text-foreground pointer-coarse:min-h-[44px]"
   return (
     <div className="space-y-1.5">
       <Select
@@ -1536,7 +1554,7 @@ export function CredentialSelect({
           </Link>
         </p>
       ) : (
-        <Link href="/deploy/credentials" className={cn("block w-fit", link)}>
+        <Link href="/deploy/credentials" className={link}>
           Manage credentials…
         </Link>
       )}

@@ -6,6 +6,7 @@ import { ArrowRight, Bridge, Copy, Globe, Layers, Trash, type Icon } from "@/com
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductLogo } from "@/components/product-logo"
 import { Status, type DotTone } from "@/components/status-dot"
 import { EmptyNote } from "@/components/state"
@@ -20,7 +21,8 @@ import {
   type IPAMOwner,
   type IPAMReservation,
 } from "@/lib/network/ipam"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useNetworkColumns } from "@/components/network/use-network-columns"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const OWNER_PRODUCT: Partial<Record<IPAMOwner, string>> = {
   docker_network: "docker",
@@ -64,10 +66,10 @@ export function IPAMReservations({
   const router = useRouter()
   // The owner and the hand-off each get the width of a phone card below
   // the prefix. Its explanation and menu keep separate control targets.
-  const wide = useBreakpoint("sm")
+  const { ref, wide } = useNetworkColumns("sm")
   const held = reservations.filter((row) => row.state !== "released").length
   return (
-    <Panel plain aria-label="Reservations">
+    <Panel aria-label="Reservations">
       <PanelHeader
         title="Reservations"
         actions={
@@ -85,14 +87,28 @@ export function IPAMReservations({
         ) : reservations.length === 0 ? (
           <EmptyNote>No planning reservations.</EmptyNote>
         ) : (
-          <ChoiceList aria-label="Planning reservations">
+          <ChoiceList
+            ref={ref}
+            aria-label="Planning reservations"
+            className={!wide ? "grid auto-rows-fr gap-2 space-y-0 [&>li]:grid" : undefined}
+          >
             {reservations.map((row) => {
               const link = reservationLink(row)
               const creates = row.owner === "docker_network" ? "Docker" : "WireGuard"
               const owner = (
                 <span className="wrap-anywhere">
-                  <span className="font-mono">{row.resource}</span> · {ownerLabel[row.owner]}
+                  <span className="font-id">{row.resource}</span> · {ownerLabel[row.owner]}
                 </span>
+              )
+              const help = (
+                <Explain layout="control" label={`About the plan for ${row.resource}`}>
+                  {row.detail || "No native configuration has been applied by this reservation."}
+                  {row.nativeId && (
+                    <span className="mt-1 block font-id wrap-anywhere">
+                      Observed owner ID: {row.nativeId}
+                    </span>
+                  )}
+                </Explain>
               )
               const verbs: Verb[] = []
               if (link)
@@ -121,34 +137,27 @@ export function IPAMReservations({
               return (
                 <ChoiceRow
                   key={row.id}
+                  className={!wide ? "h-full" : undefined}
                   leading={
                     <ProductLogo
                       id={OWNER_PRODUCT[row.owner]}
                       fallback={OWNER_GLYPH[row.owner]}
-                      className="size-9 rounded-lg max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
+                      className="size-9 max-sm:size-8 [&_img]:size-5 [&_svg]:size-4"
                     />
                   }
-                  title={<span className="font-mono max-sm:text-hint">{row.prefix}</span>}
+                  title={<MonoValue value={row.prefix} className="@max-xl/choice:text-hint" />}
                   wrapTitle
                   verb={link ? `Open ${creates} creation for ${row.resource}` : row.prefix}
                   href={link}
                   disabled={!link}
                   description={wide ? owner : undefined}
                   trailing={
-                    <span className="flex items-center gap-2">
-                      {wide && (
+                    wide && (
+                      <span className="flex items-center gap-2">
                         <Status tone={STATE_TONE[row.state]} label={reservationState[row.state]} />
-                      )}
-                      <Explain layout="control" label={`About the plan for ${row.resource}`}>
-                        {row.detail ||
-                          "No native configuration has been applied by this reservation."}
-                        {row.nativeId && (
-                          <span className="mt-1 block font-mono break-all">
-                            Observed owner ID: {row.nativeId}
-                          </span>
-                        )}
-                      </Explain>
-                    </span>
+                        {help}
+                      </span>
+                    )
                   }
                   actions={
                     verbs.length > 0 && (
@@ -157,13 +166,16 @@ export function IPAMReservations({
                   }
                 >
                   {!wide && (
-                    <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
-                      {owner}
-                      <Status
-                        tone={STATE_TONE[row.state]}
-                        label={reservationState[row.state]}
-                        className="min-w-0 whitespace-normal"
-                      />
+                    <div className="flex min-w-0 items-center justify-between gap-2 text-hint text-muted-foreground">
+                      <span className="flex min-w-0 flex-col gap-1">
+                        {owner}
+                        <Status
+                          tone={STATE_TONE[row.state]}
+                          label={reservationState[row.state]}
+                          className="min-w-0 text-pretty whitespace-normal"
+                        />
+                      </span>
+                      {help}
                     </div>
                   )}
                 </ChoiceRow>
@@ -202,56 +214,55 @@ export function IPAMCoverageTable({
   const gaps = coverage.filter((row) => row.state !== "observed").length
   if (!loading && coverage.length === 0 && limitations.length === 0) return null
   return (
-    <Panel plain aria-label="Coverage">
-      <PanelHeader
-        title="Coverage"
-        count={
-          loading || coverage.length === 0
-            ? undefined
-            : gaps === 0
-              ? "every source read"
-              : `${gaps} ${gaps === 1 ? "gap" : "gaps"}`
-        }
-        actions={
-          limitations.length > 0 && (
-            <Explain label="What the plan cannot vouch for">
-              {limitations.map((detail, i) => (
-                <p key={i}>{detail}</p>
-              ))}
-            </Explain>
-          )
-        }
-      />
-      <PanelBody flush>
-        {loading ? (
-          <div aria-hidden className="divide-y divide-hairline">
-            {[0, 1].map((i) => (
-              <div key={i} className="flex min-h-20 items-center gap-6 sm:min-h-10">
-                <Skeleton className="h-3.5 w-28" />
-                <Skeleton className="h-3.5 w-20" />
-                <Skeleton className="h-3.5 w-64 max-sm:hidden" />
-              </div>
+    <GroupSection
+      aria-label="Coverage"
+      title="Coverage"
+      count={
+        loading || coverage.length === 0
+          ? undefined
+          : gaps === 0
+            ? "every source read"
+            : `${gaps} ${gaps === 1 ? "gap" : "gaps"}`
+      }
+      actions={
+        limitations.length > 0 && (
+          <Explain label="What the plan cannot vouch for">
+            {limitations.map((detail, i) => (
+              <p key={i}>{detail}</p>
             ))}
-          </div>
-        ) : coverage.length === 0 ? (
-          <EmptyNote>No sources reported.</EmptyNote>
-        ) : (
-          <ul aria-label="Sources" className="divide-y divide-hairline">
-            {coverage.map((row, i) => (
-              <li
-                key={i}
-                className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 text-body sm:min-h-10 sm:grid-cols-[8rem_7rem_minmax(0,1fr)]"
-              >
-                <span className="font-mono wrap-anywhere">{row.source}</span>
-                <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
-                <span className="min-w-0 wrap-anywhere text-muted-foreground max-sm:col-span-full max-sm:text-hint">
-                  {row.detail}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PanelBody>
-    </Panel>
+          </Explain>
+        )
+      }
+      bodyClassName="px-5 py-2"
+    >
+      {loading ? (
+        <div aria-hidden className="divide-y divide-hairline">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex min-h-20 items-center gap-6 sm:min-h-10">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3.5 w-20" />
+              <Skeleton className="h-3.5 w-64 max-sm:hidden" />
+            </div>
+          ))}
+        </div>
+      ) : coverage.length === 0 ? (
+        <EmptyNote>No sources reported.</EmptyNote>
+      ) : (
+        <ul aria-label="Sources" className="@container/sources divide-y divide-hairline">
+          {coverage.map((row, i) => (
+            <li
+              key={i}
+              className="grid min-h-20 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-4 gap-y-1 py-2 text-body @xl/sources:min-h-10 @xl/sources:grid-cols-[8rem_7rem_minmax(0,1fr)]"
+            >
+              <MonoValue value={row.source} />
+              <Status tone={COVERAGE_TONE[row.state]} label={row.state} className="shrink-0" />
+              <span className="min-w-0 wrap-anywhere text-muted-foreground @max-xl/sources:col-span-full @max-xl/sources:text-hint">
+                {row.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </GroupSection>
   )
 }

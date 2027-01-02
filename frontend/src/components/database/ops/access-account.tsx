@@ -40,7 +40,7 @@ import {
   type AttributeField,
 } from "@/components/database/ops/access-model"
 import { ChangePassword } from "@/components/database/ops/access-password"
-import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import { AccountSessions } from "@/components/database/ops/access-sessions"
 import type {
   DbPrivileges,
@@ -193,19 +193,20 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
       : []
 
   const mark = <AccountMark name={name} />
-  const title = <AccountName name={name} host={host} className={ACCOUNT_TITLE} />
+  const title = <AccountTitle name={name} host={host} />
   const summary = data ? grantSummary(data, data.grants) : ""
   const identity = data ? (
     <IdentityHeader
       label={`About ${key}`}
       slot="account-identity"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={mark}
       title={title}
       state={
         // The phone keeps one line of facts. A long role list can pan within it.
-        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain [--panel-ground:var(--background)] *:snap-start sm:contents">
+        <span className="scroll-affordance flex min-w-0 snap-x snap-mandatory [scrollbar-width:none] items-center gap-[inherit] overflow-x-auto overscroll-x-contain *:shrink-0 *:snap-start sm:contents">
           <Status
+            className="shrink-0 [&>span]:whitespace-nowrap"
             tone={connections > 0 ? "running" : signsIn(data) ? "unknown" : "stopped"}
             live={connections > 0}
             label={signsIn(data) || connections > 0 ? sessionWords(connections) : "cannot sign in"}
@@ -238,7 +239,6 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
   ) : (
     <IdentityHeader
       slot="account-identity"
-      className="border-b-0 pb-0"
       logo={mark}
       title={title}
       state={
@@ -312,9 +312,9 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
                 />
               </div>
             ) : privileges.data || privileges.error ? (
-              <Panel plain aria-label="Grants" className="animate-rise">
+              <Panel aria-label="Grants" className="animate-rise">
                 <PanelHeader title="Grants" />
-                <PanelBody className="space-y-3 pt-3">
+                <PanelBody className="space-y-3">
                   <ServerGrants
                     privileges={data.grants
                       .filter((grant) => grant.level === "server")
@@ -374,9 +374,9 @@ function GrantsSkeleton() {
   return (
     <div className="space-y-8" aria-hidden>
       {["Member of", "Grants"].map((title) => (
-        <Panel plain key={title}>
+        <Panel key={title}>
           <PanelHeader title={title} />
-          <PanelBody className="space-y-2.5 pt-3">
+          <PanelBody className="space-y-2.5">
             {(title === "Grants" ? [52, 40, 64] : [24]).map((width) => (
               <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
             ))}
@@ -500,7 +500,7 @@ function AccountSettings({
   const signInState = [
     data.authPlugin ? (
       <span key="plugin">
-        by <span className="font-mono">{data.authPlugin}</span>
+        by <span className="font-id">{data.authPlugin}</span>
       </span>
     ) : null,
     data.validUntil ? (
@@ -512,7 +512,7 @@ function AccountSettings({
 
   return (
     // The room at the foot is the save bar's, so it never lies over the last field.
-    <div className="settings-column animate-rise space-y-6 pb-20">
+    <div className="settings-column animate-rise space-y-6 pb-(--form-foot)">
       <SaveBarProvider inline>
         {data.notes?.map((note) => (
           <FormNote key={note}>{note}</FormNote>
@@ -558,7 +558,7 @@ function AccountSettings({
                               placeholder="No limit"
                               inputMode="numeric"
                               autoComplete="off"
-                              className="font-mono"
+                              className="font-id"
                               onChange={(event) => {
                                 const typed = event.target.value.replace(/[^0-9]/g, "")
                                 const saved = data.connectionLimit > 0 ? data.connectionLimit : -1
@@ -582,7 +582,7 @@ function AccountSettings({
                             <Input
                               id={`${field}-until`}
                               type="date"
-                              className="font-mono"
+                              className="font-id"
                               value={edits.validUntil ?? (data.validUntil ?? "").slice(0, 10)}
                               onChange={(event) => {
                                 const next = event.target.value
@@ -635,7 +635,7 @@ function AccountSettings({
             <SettingSection title="Set for it">
               <ul className="divide-y divide-hairline" aria-label="Settings of the account">
                 {settings.map((setting) => (
-                  <li key={setting} className="py-2 font-mono text-xs wrap-anywhere">
+                  <li key={setting} className="py-2 font-id text-body wrap-anywhere">
                     {setting}
                   </li>
                 ))}

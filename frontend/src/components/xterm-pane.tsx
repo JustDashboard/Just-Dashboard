@@ -30,6 +30,7 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { wsUrl } from "@/lib/api"
+import { codeFont } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 import type { TerminalActivity } from "@/lib/types"
 import { actionFor, formatChord, useKeymap } from "@/lib/terminal/keymap"
@@ -59,14 +60,13 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ShortcutsDialog } from "@/components/terminal/shortcuts-dialog"
 import { TerminalActionsMenu, type TerminalMenuActions } from "@/components/terminal/actions-menu"
 import { Modal } from "@/components/modal"
-import { Pane } from "@/components/panel"
+import { Pane, PANE_SUNKEN, Well } from "@/components/panel"
 import { overlayOpen } from "@/components/workspace/keys"
 import { copyText, copyTextQuietly, pasteText } from "@/lib/clipboard"
 
@@ -189,11 +189,8 @@ function resolveTerminalTheme(): XtermTheme {
   if (!ctx) return TERMINAL_FALLBACK
 
   const read = (expr: string, fallback: string) => {
-    // A fresh probe for every token. Under reduced motion the root rule gives
-    // every element a 0.01ms transition, so one probe reused for each token
-    // was read on its way from the colour before: the ground came back as the
-    // foreground, and the terminal drew white for anyone who asks for less
-    // motion. A new element has no colour to move from.
+    // A fresh probe has no previous colour to transition from. Reading a
+    // reused probe between colours once made the terminal draw white.
     const probe = document.createElement("span")
     probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none"
     // A sentinel first: an expression the browser rejects outright (a typo in
@@ -238,12 +235,10 @@ function resolveTerminalTheme(): XtermTheme {
   const red = token("--destructive", fb.red!)
   const green = token("--success", fb.green!)
   const yellow = token("--warning", fb.yellow!)
-  // ANSI blue follows the chart-2 token, not the first chart slot: --chart-1 is
-  // the brand hue, a pale tint, and a terminal whose `ls` paints directories
-  // in it is one nobody can read.
-  const blue = token("--chart-2", fb.blue!)
-  const magenta = token("--chart-4", fb.magenta!)
-  const cyan = token("--chart-5", fb.cyan!)
+  // The label blue: `ls` paints directories in it, so it reads at text size.
+  const blue = token("--tag-blue", fb.blue!)
+  const magenta = token("--tag-violet", fb.magenta!)
+  const cyan = token("--tag-cyan", fb.cyan!)
 
   const theme = {
     background: bg,
@@ -650,6 +645,7 @@ export function XtermPane({
         { SearchAddon },
         { Unicode11Addon },
         { WebglAddon },
+        fontFamily,
       ] = await Promise.all([
         import("@xterm/xterm"),
         import("@xterm/addon-fit"),
@@ -657,19 +653,18 @@ export function XtermPane({
         import("@xterm/addon-search"),
         import("@xterm/addon-unicode11"),
         import("@xterm/addon-webgl"),
+        codeFont(),
       ])
       await import("@xterm/xterm/css/xterm.css")
       if (disposed) return
 
       const s = settingsRef.current
       const term = new Terminal({
-        // Keep cell metrics deterministic. Browser defaults can resolve to a
-        // proportional fallback for symbols even when ordinary ASCII looks
+        // A browser can pick a proportional face for symbols even when ASCII looks
         // monospace, which leaves a TUI's logical cursor and painted glyphs
         // disagreeing. xterm clips fallbacks to the cell; customGlyphs draws
         // box and block structure to the complete cell boundary.
-        fontFamily:
-          'ui-monospace, "SFMono-Regular", "Cascadia Mono", "Liberation Mono", Menlo, Monaco, Consolas, monospace',
+        fontFamily,
         fontSize: 14,
         lineHeight: 1,
         letterSpacing: 0,
@@ -1511,11 +1506,11 @@ export function XtermPane({
     <Pane
       ref={frameRef}
       inert={!visible}
-      // In fullscreen the pane is the whole screen, so the corners and border
-      // would draw a frame around nothing.
+      // In fullscreen the pane is the whole screen: corners would cut the terminal.
       flush={flush || fullscreen}
       className={cn(
-        "relative bg-surface-sunken",
+        PANE_SUNKEN,
+        "relative",
         copyMode && "terminal-tmux",
         className,
         !visible && "hidden",
@@ -1523,13 +1518,13 @@ export function XtermPane({
     >
       {/* Keep the account and its switch clear of the touch toolbar as it wraps. */}
       {(!hideToolbar || headerContent || searching) && (
-        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 border-b border-hairline bg-surface-header px-2 py-0.5">
+        <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 px-[calc(var(--tool-inset,0.75rem)-0.25rem)] py-0.5">
           {headerContent ? (
             <div className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:basis-36">
               {headerContent}
             </div>
           ) : (
-            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate font-id text-xs text-muted-foreground">
               {subtitle ?? path}
               {shellTitle && (
                 <span className="ml-2 rounded-sm bg-muted px-1 py-px text-micro text-foreground">
@@ -1598,7 +1593,7 @@ export function XtermPane({
               </PaneButton>
             </div>
           ) : !hideToolbar ? (
-            <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
+            <div className="contents pointer-coarse:-mr-[calc(var(--tool-inset,0.75rem)-0.75rem)] pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
               {!minimalToolbar && (
                 <>
                   <PaneButton
@@ -1646,7 +1641,7 @@ export function XtermPane({
         />
       )}
       {error && (
-        <p className="min-w-0 shrink-0 border-b border-hairline px-3 py-1.5 text-hint wrap-anywhere text-foreground">
+        <p className="min-w-0 shrink-0 bg-wash-danger px-3 py-1.5 text-hint wrap-anywhere text-foreground">
           <MessageMark tone="danger" />
           {error}
         </p>
@@ -1673,10 +1668,11 @@ export function XtermPane({
         <div
           ref={hostRef}
           className={cn(
-            "absolute inset-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
-            bell && "bg-mark",
+            "absolute inset-x-[var(--tool-inset,0.75rem)] inset-y-3 z-0 overflow-hidden transition-colors duration-150 motion-reduce:transition-none",
+            // The emulator's own ground, which this shows at the foot where the
+            // height left over is less than a row.
+            bell ? "bg-mark" : "bg-surface-sunken",
           )}
-          style={bell ? undefined : { backgroundColor: "var(--background)" }}
           // Click-to-focus-a-pane is a native capture listener installed with
           // the terminal, not a prop here: xterm stops the event before it
           // reaches React. See `onMouseDownCapture` in the connect effect.
@@ -1726,16 +1722,12 @@ export function XtermPane({
             }}
           />
         )}
-        {imageDrag && (
-          <div className="pointer-events-none absolute inset-2 z-raised flex items-center justify-center rounded-md border border-dashed border-primary bg-background/90 text-xs font-medium text-primary shadow-sm">
-            Drop image to upload and paste its path
-          </div>
-        )}
+        {imageDrag && <ImageDropHint />}
         {(!atBottom || scrolledBack) && (
           <Button
             size="xs"
-            variant="outline"
-            className="pointer-events-auto absolute right-7 bottom-4 z-sticky shadow-md"
+            variant="ghost"
+            className="glass-bar pointer-events-auto absolute right-7 bottom-4 z-sticky rounded-full px-3"
             onClick={() => {
               // Two scrollbacks can be behind this: the emulator's, when
               // there is no tmux, and tmux's own. Ending both is what "the
@@ -1778,12 +1770,22 @@ export function XtermPane({
   )
 }
 
+/** Where a dragged image lands, over the whole of the terminal. */
+function ImageDropHint() {
+  return (
+    <div className="pointer-events-none absolute inset-2 z-raised flex items-center justify-center rounded-lg border-2 border-ring bg-wash-brand p-2">
+      <span className="rounded-lg bg-popover px-3 py-2 text-center text-xs font-medium text-popover-foreground shadow-md">
+        Drop image to upload and paste its path
+      </span>
+    </div>
+  )
+}
+
 /**
  * The control keys, as buttons. Ctrl+C is unremarkable on a keyboard and
  * impossible on a phone, and this panel is reached from a phone more often
  * than its author would like. Words on a strip, not a row of framed keycaps:
- * seven bordered boxes under the emulator were the loudest line on the pane,
- * and the monospace label already says what each one is.
+ * the label already says what each one is.
  */
 function ControlKeys({
   onSend,
@@ -1805,7 +1807,7 @@ function ControlKeys({
       onScroll={onScroll}
       onFocus={onFocus}
       className={cn(
-        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-[calc(var(--tool-inset,0.875rem)-0.375rem)] py-1 pointer-coarse:px-2 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
         edge,
       )}
     >
@@ -1815,7 +1817,7 @@ function ControlKeys({
             <Button
               size="xs"
               variant="ghost"
-              className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
+              className="h-6 shrink-0 rounded-sm px-1.5 font-id text-hint font-normal text-muted-foreground hover:text-foreground"
               // Keep the keyboard open. Focusing the key can pan WebKit's viewport
               // between mouse down and click, swallowing the press.
               onMouseDown={(event) => event.preventDefault()}
@@ -1855,7 +1857,7 @@ function PaneButton({
       aria-pressed={pressed}
       className={cn(
         "pointer-fine:size-7",
-        pressed ? "bg-plot-primary text-primary" : "text-muted-foreground hover:text-foreground",
+        !pressed && "text-muted-foreground hover:text-foreground",
       )}
       onClick={onClick}
     >
@@ -1890,9 +1892,8 @@ function SnippetMenu({
         </TooltipTrigger>
         <TooltipContent>Send one of your saved commands to this shell</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="text-xs">Send a command</DropdownMenuLabel>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent phoneTitle="Send a saved command" align="end" className="w-60">
+        <DropdownMenuLabel className="phone-screen:hidden">Send a command</DropdownMenuLabel>
         {snippets.map((snippet) => (
           <DropdownMenuItem key={snippet.id} onSelect={() => onSend(snippet.command)}>
             <MenuItemText
@@ -1900,7 +1901,9 @@ function SnippetMenu({
                 <span className="font-mono text-hint text-muted-foreground">{snippet.command}</span>
               }
             >
-              <span className="min-w-0 flex-1 truncate">{snippet.label}</span>
+              <span className="min-w-0 flex-1 truncate phone-screen:wrap-anywhere phone-screen:whitespace-normal">
+                {snippet.label}
+              </span>
             </MenuItemText>
           </DropdownMenuItem>
         ))}
@@ -1913,7 +1916,7 @@ function SettingsMenu() {
   const settings = useTerminalSettings()
   const readAloud = useScreenReaderMode()
   return (
-    <Popover>
+    <Popover phoneTitle="Terminal settings">
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -2040,7 +2043,7 @@ function PasteConfirmation({
             terminal. Review every line before sending it."
       footer={
         <>
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button size="sm" variant="outline" onClick={onCancel}>
             Cancel
           </Button>
           <Button size="sm" onClick={onConfirm}>
@@ -2049,9 +2052,7 @@ function PasteConfirmation({
         </>
       }
     >
-      <pre className="max-h-56 overflow-auto rounded-md border bg-surface-sunken p-2 font-mono text-hint whitespace-pre-wrap">
-        {paste?.text}
-      </pre>
+      <Well className="max-h-56 text-hint whitespace-pre-wrap">{paste?.text}</Well>
     </Modal>
   )
 }
@@ -2241,7 +2242,7 @@ function ClosedConnection({
   onRetry: () => void
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-hairline bg-muted/40 px-3 py-1.5 text-xs">
+    <div className="flex items-center gap-2 bg-wash-warning px-3 py-1.5 text-xs">
       <span className="flex-1 text-muted-foreground">
         {persistent
           ? "Connection lost. The session is still running on the server — reconnecting."

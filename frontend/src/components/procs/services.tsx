@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Cross, RefreshClockwise, Servers } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useHost } from "@/hooks/use-metrics"
@@ -17,13 +18,16 @@ import { HUE } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { PanelBody, PanelFooter, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { Tag } from "@/components/tag"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -313,14 +317,12 @@ export function Services() {
           // at the far right beside Reload unit files.
           state={
             failed > 0 ? (
-              <button
-                type="button"
-                aria-pressed={state === "failed"}
-                onClick={() => setState(state === "failed" ? "" : "failed")}
-                className="-mx-1.5 rounded-md px-1.5 py-0.5 focus-ring transition-colors hover:bg-row-hover @max-3xs/identity:mx-0 @max-3xs/identity:px-0"
+              <VerdictButton
+                pressed={state === "failed"}
+                onPress={() => setState(state === "failed" ? "" : "failed")}
               >
                 <Status tone="danger" label={`${plural(failed, "service")} failed`} />
-              </button>
+              </VerdictButton>
             ) : restarting > 0 ? (
               <Status tone="warning" label={`${plural(restarting, "service")} restarting`} />
             ) : (
@@ -348,10 +350,10 @@ export function Services() {
           }
         />
 
-        {/* Framed, because it is a table: the grid owns a scroll region and
-            the edge is what says so (§2). Everything above it stays plain. */}
-        <Panel framed>
-          <PanelHeader title="Services">
+        <Section
+          grouped
+          title="Services"
+          strip={
             <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
               {STATES.map(({ value, label, tone }) => {
                 const count = counts.bucket[value]
@@ -388,54 +390,57 @@ export function Services() {
                 )
               })}
             </ChipStrip>
-          </PanelHeader>
-          <PanelToolbar>
-            <SearchInput
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label="Search services"
-              placeholder="Name or description"
-              containerClassName="sm:w-64"
-            />
-            <BusyOrderMenu
-              order={order}
-              onOrder={setOrder}
-              usual="Failed first"
-              options={SERVICE_ORDERS}
-            />
-            <ChipStrip aria-label="Startup">
-              <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
-                Any startup <ChipCount>{installed.length}</ChipCount>
-              </FilterChip>
-              {STARTUP.map(({ value, label, title }) => {
-                const count = counts.boot[value] ?? 0
-                if (count === 0 && startup !== value) return null
-                return (
-                  <FilterChip
-                    key={value}
-                    selected={startup === value}
-                    title={title}
-                    onClick={() => setStartup(startup === value ? "" : value)}
-                  >
-                    {label} <ChipCount>{count}</ChipCount>
-                  </FilterChip>
-                )
-              })}
-            </ChipStrip>
-            {state && (
-              <FilterChip
-                selected
-                className="ml-auto"
-                aria-label="Show services in every state"
-                onClick={() => setState("")}
-              >
-                {state === "changing"
-                  ? changingLabel
-                  : STATES.find((s) => s.value === state)?.label}
-                <Cross aria-hidden className="size-3" />
-              </FilterChip>
-            )}
-          </PanelToolbar>
+          }
+          toolbar={
+            <PanelToolbar className="p-0">
+              <SearchInput
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search services"
+                placeholder="Name or description"
+                containerClassName="sm:w-64"
+              />
+              <BusyOrderMenu
+                order={order}
+                onOrder={setOrder}
+                usual="Failed first"
+                options={SERVICE_ORDERS}
+              />
+              <ChipStrip aria-label="Startup">
+                <FilterChip selected={startup === ""} onClick={() => setStartup("")}>
+                  Any startup <ChipCount>{installed.length}</ChipCount>
+                </FilterChip>
+                {STARTUP.map(({ value, label, title }) => {
+                  const count = counts.boot[value] ?? 0
+                  if (count === 0 && startup !== value) return null
+                  return (
+                    <FilterChip
+                      key={value}
+                      selected={startup === value}
+                      title={title}
+                      onClick={() => setStartup(startup === value ? "" : value)}
+                    >
+                      {label} <ChipCount>{count}</ChipCount>
+                    </FilterChip>
+                  )
+                })}
+              </ChipStrip>
+              {state && (
+                <FilterChip
+                  selected
+                  className="ml-auto"
+                  aria-label="Show services in every state"
+                  onClick={() => setState("")}
+                >
+                  {state === "changing"
+                    ? changingLabel
+                    : STATES.find((s) => s.value === state)?.label}
+                  <Cross aria-hidden className="size-3" />
+                </FilterChip>
+              )}
+            </PanelToolbar>
+          }
+        >
           <PanelBody flush>
             {visible.length === 0 ? (
               <EmptyState
@@ -480,7 +485,7 @@ export function Services() {
               {!list.data.ratesReady && <Fact>processor shares arrive with the second read</Fact>}
             </FactLine>
           </PanelFooter>
-        </Panel>
+        </Section>
 
         {dialog}
       </Page>
@@ -510,42 +515,47 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
   // the host, a column of 1% services is a column of empty tracks.
   const heaviest = rows.reduce((top, u) => Math.max(top, u.memoryBytes ?? 0), 0)
   const initial = useInitialRows(rows)
-  const wide = useBreakpoint("xl")
-  return wide ? (
-    <div className="min-w-0">
-      <Table className="table-fixed" containerClassName="max-h-rail">
-        <TableHeader className={stickyTableHeader}>
-          <TableRow>
-            <TableHead>Service</TableHead>
-            <TableHead className="w-52">State</TableHead>
-            <TableHead className="w-28">Startup</TableHead>
-            <TableHead className="w-32 text-right">CPU</TableHead>
-            <TableHead className="w-36 text-right">Memory</TableHead>
-            <TableHead className="w-28 pointer-coarse:w-32">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {initial.map((unit, index) => (
-            <UnitTableRow
-              eager={rows.length <= 40 || index < 10}
-              key={unit.name}
-              unit={unit}
-              heaviest={heaviest}
-              arrived={arrived.has(key(unit))}
-              {...rest}
-            />
+  const [measure, fits] = useComparisonTable(57)
+  const wide = useBreakpoint("xl") && fits
+  return (
+    <div ref={measure} className="min-w-0">
+      {wide ? (
+        // The head above it is two lines tall, so the table and its foot fill
+        // one window and only the table scrolls.
+        <Table className="table-fixed" containerClassName="max-h-[max(20rem,100svh-16.5rem)]">
+          <TableHeader className={stickyTableHeader}>
+            <TableRow>
+              <TableHead>Service</TableHead>
+              <TableHead className="w-60">State</TableHead>
+              <TableHead className="w-28">Startup</TableHead>
+              <TableHead className="w-32 text-right">CPU</TableHead>
+              <TableHead className="w-36 text-right">Memory</TableHead>
+              <TableHead className="w-28 pointer-coarse:w-32">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {initial.map((unit, index) => (
+              <UnitTableRow
+                eager={rows.length <= 40 || index < 10}
+                key={unit.name}
+                unit={unit}
+                heaviest={heaviest}
+                arrived={arrived.has(key(unit))}
+                {...rest}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <RowList className="@container/processes">
+          {initial.map((unit) => (
+            <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
           ))}
-        </TableBody>
-      </Table>
+        </RowList>
+      )}
     </div>
-  ) : (
-    <ul className="@container/processes divide-y divide-hairline px-4">
-      {initial.map((unit) => (
-        <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
-      ))}
-    </ul>
   )
 }
 
@@ -674,7 +684,6 @@ function UnitNarrowRow({
           <RowLink data-workspace-primary onClick={() => onOpen(unit)}>
             {unit.name}
           </RowLink>
-          <StartupTag unit={unit} />
         </div>
         <p className="truncate text-hint text-muted-foreground">{unit.description}</p>
       </div>
@@ -683,15 +692,26 @@ function UnitNarrowRow({
       ) : (
         <span aria-hidden className="w-8 pointer-coarse:w-10" />
       )}
-      {/* The reason a service failed has the full line below its controls. */}
-      <div className={cn(PROCESS_FACTS, "items-start")}>
+      {/* Two lines in every state, so the rows keep one height: the state with
+          the reason a service failed, then what it takes and whether it starts
+          with the host. */}
+      <div className={cn(PROCESS_FACTS, "flex-col gap-y-0.5")}>
         <UnitState unit={unit} busy={pending[unit.name]} now={now} inline />
-        {running && (
-          <span className="numeric font-mono text-muted-foreground">
-            {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
-            {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
+        <span className="numeric font-id text-muted-foreground">
+          {running && (
+            <>
+              {unit.cpuReady ? `${percent(unit.cpuPercent ?? 0)} CPU` : "measuring"}
+              {(unit.memoryBytes ?? 0) > 0 && ` · ${bytes(unit.memoryBytes)}`}
+              {" · "}
+            </>
+          )}
+          <span
+            className={cn(unit.unitFileState === "masked" && "text-warning")}
+            title={STARTUP.find((s) => s.value === startupOf(unit))?.title}
+          >
+            {unit.unitFileState || "unknown"}
           </span>
-        )}
+        </span>
       </div>
     </li>
   )
@@ -730,47 +750,49 @@ function UnitState({
   const tone = unitTone(unit)
   const word = unitStateWord(unit)
   const restarts = unit.restarts ?? 0
-  let since: React.ReactNode = null
+  // What the state is about, and one fact more: a line that never wraps, so
+  // a row keeps its height in every state and says the whole of it on hover.
+  let said = ""
+  let more = ""
   if (bucket === "active" && unit.activeSince) {
-    since = (
-      <>
-        up {duration(now / 1000 - unit.activeSince)}
-        {restarts > 0 && (
-          <span className={cn(restarts >= 3 && "text-warning")}>
-            {" "}
-            · {plural(restarts, "restart")}
-          </span>
-        )}
-      </>
-    )
+    said = `up ${duration(now / 1000 - unit.activeSince)}`
+    if (restarts > 0) more = plural(restarts, "restart")
   } else if (bucket === "failed") {
-    since = (
-      <span className="text-destructive">
-        {failureWords(unit)}
-        {unit.changedAt ? ` · ${ago(unit.changedAt, now)}` : ""}
-      </span>
-    )
+    said = failureWords(unit)
+    if (unit.changedAt) more = ago(unit.changedAt, now)
+  } else if (bucket === "changing" && unit.subState === "auto-restart") {
+    said = "systemd retry"
+    more = `${plural(restarts, "restart")} so far`
   } else if (bucket === "changing") {
-    since =
-      unit.subState === "auto-restart"
-        ? `${plural(restarts, "restart")} so far`
-        : unit.changedAt
-          ? `since ${ago(unit.changedAt, now)}`
-          : null
+    if (unit.changedAt) said = `since ${ago(unit.changedAt, now)}`
   } else if (unit.changedAt && unit.result) {
-    since = `${unit.type === "oneshot" && unit.result === "success" ? "finished" : "stopped"} ${ago(unit.changedAt, now)}`
+    said = `${unit.type === "oneshot" && unit.result === "success" ? "finished" : "stopped"} ${ago(unit.changedAt, now)}`
   }
+  const since = said && (
+    <span className={cn(bucket === "failed" && "text-destructive")}>
+      {said}
+      {more && (
+        <span className={cn(bucket === "active" && restarts >= 3 && "text-warning")}>
+          {" "}
+          · {more}
+        </span>
+      )}
+    </span>
+  )
 
   const status = busy ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${busy}…`}</TextShimmer>
-    </span>
+    <PendingStatus verb={busy} />
   ) : (
     <span title={`${unit.activeState} (${unit.subState})`}>
       <Status
         tone={tone}
-        label={bucket === "changing" ? <TextShimmer>{word}</TextShimmer> : word}
+        label={
+          bucket === "changing" ? (
+            <TextShimmer className="first-letter:uppercase">{word}</TextShimmer>
+          ) : (
+            word
+          )
+        }
       />
     </span>
   )
@@ -785,7 +807,14 @@ function UnitState({
   return (
     <div className="min-w-0">
       {status}
-      {since && <p className="numeric truncate text-hint text-muted-foreground">{since}</p>}
+      {since && (
+        <p
+          className="numeric truncate text-hint text-muted-foreground"
+          title={more ? `${said} · ${more}` : said}
+        >
+          {since}
+        </p>
+      )}
     </div>
   )
 }
@@ -799,7 +828,7 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
   const value = unit.cpuPercent ?? 0
   const tone = cpuTone(value)
   if (!unit.cpuReady) {
-    return <p className="text-right font-mono text-faint">—</p>
+    return <p className="text-right font-id text-faint">—</p>
   }
   return (
     <div className="flex items-center justify-end gap-2">
@@ -813,7 +842,7 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
       />
       <span
         className={cn(
-          "numeric w-13 text-right font-mono",
+          "numeric w-13 text-right font-id",
           tone === "danger"
             ? "font-medium text-destructive"
             : tone === "warning"
@@ -830,7 +859,7 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
 function MemoryReading({ unit, heaviest }: { unit: SystemdUnit; heaviest: number }) {
   const memory = unit.memoryBytes ?? 0
   if (memory === 0) {
-    return <p className="text-right font-mono text-faint">—</p>
+    return <p className="text-right font-id text-faint">—</p>
   }
   return (
     <div
@@ -843,7 +872,7 @@ function MemoryReading({ unit, heaviest }: { unit: SystemdUnit; heaviest: number
         value={heaviest > 0 ? (memory / heaviest) * 100 : 0}
         color={HUE.mem}
       />
-      <span className="numeric w-16 text-right font-mono">{bytes(memory)}</span>
+      <span className="numeric w-16 text-right font-id">{bytes(memory)}</span>
     </div>
   )
 }

@@ -14,6 +14,7 @@ import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormFact, FormNote } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -31,6 +32,7 @@ import {
   namesLine,
   portWords,
   shortFingerprint,
+  tlsClientTitle,
   tlsState,
   type TLSChange,
 } from "@/components/database/ops/settings-tls-model"
@@ -290,10 +292,10 @@ export function TransportSecuritySection() {
           {data.client && (
             <div className="grid gap-2">
               <p className="flex items-center gap-1.5 text-body font-medium">
-                From another machine
-                <Explain label="How another machine connects">
-                  With the certificate checked. Save the CA certificate as{" "}
-                  <span className="font-mono">{data.client.caFile}</span> and replace the password.
+                {tlsClientTitle(data.client.host, data.exposure)}
+                <Explain label="How to verify the server certificate">
+                  Save the CA certificate as <span className="font-id">{data.client.caFile}</span>{" "}
+                  to verify the server. Supply your own password.
                 </Explain>
               </p>
               {data.client.url && <PasteLine label="Connection string" text={data.client.url} />}
@@ -361,7 +363,7 @@ function TlsFacts({
       stackOnNarrow
       aria-label="How the connection is encrypted"
       data-slot="tls-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="This dashboard">
         {!tls
@@ -394,12 +396,12 @@ function TlsFacts({
         )}
       </Detail>
       <Detail label="Port">
-        <span className="font-mono">:{port || "?"}</span>
+        <span className="font-id">:{port || "?"}</span>
         {tls && <span className="text-muted-foreground"> {portWords(tls)}</span>}
       </Detail>
       {tls?.enabled && (
         <>
-          <Detail label="Names" className="font-mono wrap-anywhere">
+          <Detail label="Names" mono className="wrap-anywhere">
             {namesLine(tls.names)}
           </Detail>
           {tls.authority && (

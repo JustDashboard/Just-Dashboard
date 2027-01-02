@@ -410,7 +410,7 @@ test("a row's wash stays while its menu is open, and a press in the menu on a ph
   await phoneRow.getByRole("button", { name: "More actions" }).click()
   const menu = page.getByRole("menu")
   await expect(menu).toBeVisible()
-  await menu.click({ position: { x: 2, y: 2 } })
+  await menu.click({ position: { x: 40, y: 2 } })
   await expect(page).toHaveURL(/\/docker\/containers$/)
 })
 
@@ -534,16 +534,24 @@ test("a fleet that keeps failing is asked again five times, then waits for the n
   const mocks = await mockBulkHost(page, { fleet: [502] })
   await page.goto("/docker/containers")
   await expect(rows(page)).toHaveCount(ALL.length)
-  // Ten minutes, a minute at a time: the waits double from five seconds to thirty.
-  for (let minute = 0; minute < 10; minute++) {
-    await page.clock.runFor(60_000)
-    // Fixed wait: the reads a minute of the fake clock starts are real requests; how many land is
-    // what is counted.
+  // The next timer starts only once the real request has failed. Jump past the longest
+  // retry delay between reads without replaying a minute of animation frames.
+  await expect
+    .poll(
+      async () => {
+        await page.clock.fastForward(60_000)
+        return mocks.fleetReads.length
+      },
+      { intervals: [100], timeout: 10_000 },
+    )
+    .toBe(6)
+  // Give an uncapped retry several more chances to arrive.
+  for (let minute = 0; minute < 3; minute++) {
+    await page.clock.fastForward(60_000)
+    // Fixed wait: the clock advances the retry, but the network runs in real time.
     await page.waitForTimeout(100)
   }
-  // The first read and five more; without the cap, one every thirty seconds.
-  expect(mocks.fleetReads.length).toBeGreaterThanOrEqual(4)
-  expect(mocks.fleetReads.length).toBeLessThanOrEqual(7)
+  expect(mocks.fleetReads).toHaveLength(6)
 })
 
 test("the dashboard under a project of another name is still left out, and is no project", async ({

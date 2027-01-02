@@ -86,6 +86,8 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 // The running project is known even when the checkout is missing. A valid
 // checkout can in turn need ownership repair even when it uses overrides.
 type installation struct {
+	// Only a successful listing can say there is no project to protect.
+	listed        bool
 	projects      []string
 	multipleFiles bool
 	checkout      func() (*Location, error)
@@ -95,15 +97,22 @@ func discover(ctx context.Context, explicitDir, dataDir string, list Lister) ins
 	var install installation
 	var self *Sibling
 	if list != nil {
-		if all, err := list(ctx); err == nil {
-			candidates := selfCandidates(dataDir, all)
-			for _, c := range candidates {
-				install.projects = append(install.projects, c.Project)
-			}
-			if len(candidates) == 1 {
-				self = candidates[0]
-				install.multipleFiles = len(self.ConfigFiles) > 1
-			}
+		all, err := list(ctx)
+		if err != nil || ctx.Err() != nil {
+			// Even an explicit directory cannot rule out Compose overrides.
+			// The report is visible to every role, so omit daemon errors.
+			return installation{checkout: func() (*Location, error) {
+				return nil, fmt.Errorf("could not list Docker containers to identify this dashboard. Try again when Docker is available")
+			}}
+		}
+		install.listed = true
+		candidates := selfCandidates(dataDir, all)
+		for _, c := range candidates {
+			install.projects = append(install.projects, c.Project)
+		}
+		if len(candidates) == 1 {
+			self = candidates[0]
+			install.multipleFiles = len(self.ConfigFiles) > 1
 		}
 	}
 	// Looking up a sibling needs only Docker's labels. Touch the filesystem

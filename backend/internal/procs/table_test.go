@@ -306,29 +306,44 @@ func writeProcFile(t *testing.T, root string, pid int, name, content string) {
 	}
 }
 
-// The table reports nice on the scale SetNice takes, so a process started
-// at nice 10 reads 10, and an ordinary one 0, not the kernel's raw 20.
+// The table reports nice on the scale SetNice takes. The adjustment passed to
+// nice is relative to the runner, which may itself have a lower priority.
 func TestProcessNiceIsReadOnTheSettableScale(t *testing.T) {
-	for _, want := range []int32{0, 10, 19} {
-		cmd := exec.Command("nice", "-n", strconv.Itoa(int(want)), "sleep", "5")
+	output, err := exec.Command("nice").Output()
+	if errors.Is(err, exec.ErrNotFound) {
+		t.Skip("no nice binary:", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	inherited, err := strconv.Atoi(strings.TrimSpace(string(output)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, adjustment := range []int{0, 10, 19} {
+		want := min(inherited+adjustment, 19)
+		cmd := exec.Command("nice", "-n", strconv.Itoa(adjustment), "sleep", "5")
 		if err := cmd.Start(); err != nil {
-			t.Skip("no nice binary:", err)
+			t.Fatal(err)
 		}
 		pid := int32(cmd.Process.Pid)
-		// nice execs sleep after setting the value; wait until it has.
+		// Wait for nice to exec sleep after setting the value.
 		deadline := time.Now().Add(2 * time.Second)
-		var got int32
+		var got *Process
 		for time.Now().Before(deadline) {
 			if row, err := NewTable().Detail(t.Context(), pid); err == nil && strings.HasPrefix(row.Name, "sleep") {
-				got = row.Nice
+				got = row
 				break
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
-		if got != want {
-			t.Fatalf("nice -n %d read as %d", want, got)
+		if got == nil {
+			t.Fatalf("did not observe sleep after nice -n %d", adjustment)
+		}
+		if int(got.Nice) != want {
+			t.Fatalf("nice -n %d from %d read as %d, want %d", adjustment, inherited, got.Nice, want)
 		}
 	}
 }

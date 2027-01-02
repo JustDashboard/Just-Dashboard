@@ -3,6 +3,7 @@ import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
+import { expectDateTimeFits } from "./native-date-time"
 import { blocks, ebpf, liveRoute, openMaturity as open } from "./network-traffic-maturity-fixture"
 
 // Traffic, bandwidth and shaping, and the Connections page's operator
@@ -138,6 +139,46 @@ test.describe("traffic chart layout", () => {
       })
       await device.scrollIntoViewIfNeeded()
     }
+  })
+
+  test("a failed refresh and rotation keep the chosen device and six-hour plot", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, [])
+    let failed = false
+    await page.route("**/api/v1/network/traffic/history**", (route) =>
+      failed
+        ? json(route, { error: { code: "unavailable", message: "Traffic sample missing" } }, 503)
+        : route.fallback(),
+    )
+    await visit(page, "/network/traffic?window=6h")
+    const picker = page.getByRole("combobox", { name: "Chart device" })
+    const period = page.getByRole("radio", { name: "6h", exact: true })
+    const chosen = page.getByLabel("wg0 throughput spread")
+    await picker.click()
+    await page.getByRole("option", { name: /^wg0/ }).click()
+    await expect(chosen).toContainText("19 in 20")
+    failed = true
+    await page.clock.fastForward(61_000)
+    const error = page
+      .locator('[data-slot="error-state"]')
+      .filter({ hasText: "Traffic sample missing" })
+    await expect(error).toBeVisible()
+    await expect(picker).toContainText("wg0")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(picker).toHaveCount(0)
+    await expect(period).toBeChecked()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(picker).toContainText("wg0")
+    await expect(chosen).toContainText("19 in 20")
+    failed = false
+    await error.getByRole("button", { name: "Try again" }).click()
+    await expect(error).toHaveCount(0)
+    await expect(period).toBeChecked()
+    await expect(picker).toContainText("wg0")
+    await expect(page).toHaveURL(/\?window=6h$/)
   })
 
   test("when recording is off the live device choice comes back with the chart", async ({
@@ -281,6 +322,20 @@ test("programs say what a read could not see and list UDP peers without byte cou
 
 test.describe("traffic sampling on a narrow phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("both ends of a range fit the native date and time", async ({ page }) => {
+    await open(page, [])
+    await visit(page, "/network/traffic")
+    await page.getByRole("radio", { name: "Range" }).click()
+    const range = page.getByRole("form", { name: "Recorded range" })
+    const from = range.getByLabel("From")
+    const to = range.getByLabel("To")
+    await from.fill("2026-10-01T08:00")
+    await to.fill("2026-10-01T21:30")
+    await to.blur()
+    await expectDateTimeFits(from)
+    await expectDateTimeFits(to)
+  })
 
   test("missed connections open without following Socket history", async ({ page }) => {
     await open(page, [])

@@ -35,7 +35,7 @@ import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { ProductGlyph, platformProduct } from "@/components/product-logo"
-import { ROW_BLEED, TABLE_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList, TABLE_BLEED } from "@/components/row-list"
 import { Address, addressTitle } from "@/components/security/marks"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -56,6 +56,7 @@ import {
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { saveText } from "@/lib/download"
 import { useBreakpoint } from "@/lib/breakpoints"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const PAGE_SIZE = 100
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -66,14 +67,15 @@ const CHIPS = ["signin", "docker", "deploy", "database", "files", "terminal", "g
 type AuditPage = { entries: AuditEntry[]; total: number }
 
 /**
- * The line of facts as one block. On a phone it wraps to three lines, so it
- * holds that room there from the start and the strip under it does not move
- * when the day's read lands.
+ * A sign-in can take the next line on a tablet or beside the desktop rail.
+ * The loading and settled blocks reserve the same room for it, so the day
+ * strip does not move as the trail arrives.
  */
-const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-14"
+const FACT_ROOM = "max-sm:min-h-14 sm:@max-5xl/audit:min-h-9"
+const FACTS = `flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 ${FACT_ROOM}`
 
 /** The same room once the facts are read: a `FactLine` lays itself out. */
-const FACT_LINE = "max-sm:min-h-14 [&>span]:gap-y-1"
+const FACT_LINE = `${FACT_ROOM} [&>span]:gap-y-1`
 
 const hostOf = (state: MetricsState) => state.host
 
@@ -291,7 +293,7 @@ export default function AuditPage() {
 
         {/* The line and the day under it are one block: what happened, then
             when. Both stand at their final height before the day is read. */}
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="@container/audit flex min-w-0 flex-col gap-4">
           <AuditIdentity
             day={day.data}
             reading={reading}
@@ -301,10 +303,8 @@ export default function AuditPage() {
           <DayStrip day={reading} error={day.error} onRetry={day.refresh} />
         </div>
 
-        {/* Clip the rounded edge without making a second scroll parent.
-            The heading sticks to the page as the records and pager move. */}
-        <Panel framed={!phone} className="sm:overflow-clip">
-          <PanelHeader title="Recorded requests" className="@container/filters gap-x-3">
+        <section className="flex min-w-0 flex-col gap-3">
+          <PanelHeader plain title="Recorded requests" className="@container/filters gap-x-3 pb-0">
             <span className="mr-auto flex min-w-0 items-center gap-3">
               {total !== undefined && (
                 <span
@@ -321,6 +321,7 @@ export default function AuditPage() {
               {held.pending > 0 && (
                 <Button
                   size="xs"
+                  variant="outline"
                   aria-label={`Show ${held.pending} new audit ${held.pending === 1 ? "entry" : "entries"}`}
                   onClick={held.reveal}
                 >
@@ -349,7 +350,7 @@ export default function AuditPage() {
               />
             </div>
           </PanelHeader>
-          <PanelToolbar>
+          <PanelToolbar className="p-0">
             <ChipStrip>
               <FilterChip
                 selected={onlyFailed}
@@ -381,188 +382,202 @@ export default function AuditPage() {
             </ChipStrip>
           </PanelToolbar>
 
-          <PanelBody flush className="@container/trail">
-            {loading && !data && <TrailSkeleton />}
-            {error && !data && (
-              <div className="p-4">
-                <ErrorState error={error} onRetry={trailRefresh} retryable />
-              </div>
-            )}
-            {data && (
-              <div key="rows" className="animate-rise">
-                {/* The outer columns take the gutter from their own cell padding,
+          {/* Clip the rounded edge without making a second scroll parent.
+              The heading sticks to the page as the records and pager move. */}
+          <Panel framed={!phone} className="sm:overflow-clip">
+            <PanelBody flush className="@container/trail">
+              {loading && !data && <TrailSkeleton />}
+              {error && !data && (
+                <div className="p-4">
+                  <ErrorState error={error} onRetry={trailRefresh} retryable />
+                </div>
+              )}
+              {data && (
+                <div key="rows" className="animate-rise">
+                  {/* The outer columns take the gutter from their own cell padding,
                   so the first column starts in the title's column; the `-mx`
                   bleed that does the same on a plain panel is gated to it (§2). */}
-                <div className={cn("hidden min-w-0 @4xl/trail:block", TABLE_BLEED)}>
-                  <Table className="table-fixed" containerClassName="overflow-visible">
-                    <TableHeader className={stickyTableHeader}>
-                      <TableRow>
-                        <TableHead className="w-24">When</TableHead>
-                        <TableHead className="w-1/4">Who</TableHead>
-                        <TableHead className="w-1/4">Action</TableHead>
-                        <TableHead>Target</TableHead>
-                        <TableHead className="w-52">Result</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {days.map(({ label, entries: rows }) => (
-                        <Fragment key={label}>
-                          <TableRow className="border-b-0 hover:bg-transparent">
-                            <TableCell colSpan={5} className="pt-4 pb-1.5">
-                              <DayLabel label={label} count={rows.length} />
-                            </TableCell>
-                          </TableRow>
+                  <div className={cn("hidden min-w-0 @4xl/trail:block", TABLE_BLEED)}>
+                    <Table className="table-fixed" containerClassName="overflow-visible">
+                      <TableHeader className={stickyTableHeader}>
+                        <TableRow>
+                          <TableHead className="w-24">When</TableHead>
+                          <TableHead className="w-1/4">Who</TableHead>
+                          <TableHead className="w-1/4">Action</TableHead>
+                          <TableHead>Target</TableHead>
+                          <TableHead className="w-52">Result</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {days.map(({ label, entries: rows }) => (
+                          <Fragment key={label}>
+                            <TableRow className="border-b-0 hover:bg-transparent">
+                              <TableCell colSpan={5} className="pt-4 pb-1.5">
+                                <DayLabel label={label} count={rows.length} />
+                              </TableCell>
+                            </TableRow>
+                            {rows.map((entry) => (
+                              <TableRow
+                                key={entry.id}
+                                data-workspace-item={String(entry.id)}
+                                data-workspace-name={entry.action}
+                                className={cn(arrived.has(String(entry.id)) && "animate-rise")}
+                              >
+                                <TableCell
+                                  className="numeric font-id text-xs"
+                                  title={`${timestamp(entry.ts)} · ${relativeTime(entry.ts)}`}
+                                >
+                                  {clock(entry.ts)}
+                                </TableCell>
+                                <TableCell>
+                                  <Actor entry={entry} />
+                                </TableCell>
+                                <TableCell>
+                                  <EntryButton entry={entry} className="max-w-full">
+                                    <ActionMark action={entry.action} />
+                                    <ActionName action={entry.action} className={NAME} />
+                                  </EntryButton>
+                                </TableCell>
+                                <TableCell>
+                                  <p className="flex min-w-0 items-baseline gap-2.5">
+                                    {entry.target && (
+                                      <span
+                                        className="min-w-0 truncate font-id text-xs"
+                                        title={entry.target}
+                                      >
+                                        {entry.target}
+                                      </span>
+                                    )}
+                                    {entry.detail && (
+                                      <span
+                                        className="min-w-12 flex-1 truncate text-hint text-muted-foreground"
+                                        title={entry.detail}
+                                      >
+                                        {entry.detail}
+                                      </span>
+                                    )}
+                                  </p>
+                                </TableCell>
+                                <TableCell>
+                                  <EntryResult entry={entry} />
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </Fragment>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  {/* The sidebar can leave too little room for five columns even on a desktop.
+                    At large type give the action its own line below the mark and time. */}
+                  <div className="@4xl/trail:hidden">
+                    {days.map(({ label, entries: rows }) => (
+                      <section key={label} className="pt-4">
+                        <div className="group-data-[framed]/panel:px-5">
+                          <DayLabel label={label} count={rows.length} />
+                        </div>
+                        <RowList className="mt-1.5 group-data-[framed]/panel:py-0">
                           {rows.map((entry) => (
-                            <TableRow
+                            <li
                               key={entry.id}
                               data-workspace-item={String(entry.id)}
                               data-workspace-name={entry.action}
-                              className={cn(arrived.has(String(entry.id)) && "animate-rise")}
+                              className={cn(
+                                "min-w-0",
+                                arrived.has(String(entry.id)) && "animate-rise",
+                              )}
                             >
-                              <TableCell
-                                className="numeric font-mono text-xs"
-                                title={`${timestamp(entry.ts)} · ${relativeTime(entry.ts)}`}
+                              {/* The row's face, apart from its line: a hairline on a box
+                                with rounded corners bends at both ends. */}
+                              <div
+                                className={cn(
+                                  "flex min-w-0 items-center gap-3 py-2.5 @max-3xs/trail:flex-wrap @max-3xs/trail:gap-y-1",
+                                  ROW_BLEED,
+                                )}
                               >
-                                {clock(entry.ts)}
-                              </TableCell>
-                              <TableCell>
-                                <Actor entry={entry} />
-                              </TableCell>
-                              <TableCell>
-                                <EntryButton entry={entry} className="max-w-full">
+                                <EntryButton
+                                  entry={entry}
+                                  className="flex-1 @max-3xs/trail:grid @max-3xs/trail:basis-full @max-3xs/trail:grid-cols-start-main @max-3xs/trail:gap-y-1"
+                                >
                                   <ActionMark action={entry.action} />
-                                  <ActionName action={entry.action} className={NAME} />
-                                </EntryButton>
-                              </TableCell>
-                              <TableCell>
-                                <p className="flex min-w-0 items-baseline gap-2.5">
-                                  {entry.target && (
-                                    <span
-                                      className="min-w-0 truncate font-mono text-xs"
-                                      title={entry.target}
-                                    >
-                                      {entry.target}
+                                  <span className="block min-w-0 flex-1 @max-3xs/trail:contents">
+                                    <span className="flex min-w-0 items-baseline gap-2 @max-3xs/trail:contents">
+                                      <ActionName
+                                        action={entry.action}
+                                        className={cn(
+                                          NAME,
+                                          "font-medium @max-3xs/trail:col-span-full @max-3xs/trail:row-start-2 @max-3xs/trail:wrap-anywhere @max-3xs/trail:whitespace-normal",
+                                        )}
+                                      />
+                                      <span className="numeric shrink-0 text-hint text-muted-foreground">
+                                        {clock(entry.ts)}
+                                      </span>
                                     </span>
-                                  )}
-                                  {entry.detail && (
-                                    <span
-                                      className="min-w-12 flex-1 truncate text-hint text-muted-foreground"
-                                      title={entry.detail}
-                                    >
-                                      {entry.detail}
-                                    </span>
-                                  )}
-                                </p>
-                              </TableCell>
-                              <TableCell>
-                                <EntryResult entry={entry} />
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </Fragment>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-                {/* The sidebar can leave too little room for five columns even on a desktop.
-                    At large type give the action its own line below the mark and time. */}
-                <div className="px-4 group-data-[plain]/panel:px-0 @4xl/trail:hidden">
-                  {days.map(({ label, entries: rows }) => (
-                    <section key={label} className="pt-4">
-                      <DayLabel label={label} count={rows.length} />
-                      <ul className="mt-1.5 divide-y divide-hairline">
-                        {rows.map((entry) => (
-                          <li
-                            key={entry.id}
-                            data-workspace-item={String(entry.id)}
-                            data-workspace-name={entry.action}
-                            className={cn(
-                              "flex min-w-0 items-center gap-3 py-2.5 @max-3xs/trail:flex-wrap @max-3xs/trail:gap-y-1",
-                              ROW_BLEED,
-                              arrived.has(String(entry.id)) && "animate-rise",
-                            )}
-                          >
-                            <EntryButton
-                              entry={entry}
-                              className="flex-1 @max-3xs/trail:grid @max-3xs/trail:basis-full @max-3xs/trail:grid-cols-start-main @max-3xs/trail:gap-y-1"
-                            >
-                              <ActionMark action={entry.action} />
-                              <span className="block min-w-0 flex-1 @max-3xs/trail:contents">
-                                <span className="flex min-w-0 items-baseline gap-2 @max-3xs/trail:contents">
-                                  <ActionName
-                                    action={entry.action}
-                                    className={cn(
-                                      NAME,
-                                      "font-medium @max-3xs/trail:col-span-full @max-3xs/trail:row-start-2 @max-3xs/trail:wrap-anywhere @max-3xs/trail:whitespace-normal",
-                                    )}
-                                  />
-                                  <span className="numeric shrink-0 text-hint text-muted-foreground">
-                                    {clock(entry.ts)}
+                                    <CompactActor entry={entry} />
                                   </span>
-                                </span>
-                                <CompactActor entry={entry} />
-                              </span>
-                            </EntryButton>
-                            <EntryResult
-                              entry={entry}
-                              className="shrink-0 @max-3xs/trail:max-w-full @max-3xs/trail:[&_.truncate]:wrap-anywhere @max-3xs/trail:[&_.truncate]:whitespace-normal"
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
+                                </EntryButton>
+                                <EntryResult
+                                  entry={entry}
+                                  className="shrink-0 @max-3xs/trail:max-w-full @max-3xs/trail:[&_.truncate]:wrap-anywhere @max-3xs/trail:[&_.truncate]:whitespace-normal"
+                                />
+                              </div>
+                            </li>
+                          ))}
+                        </RowList>
+                      </section>
+                    ))}
+                  </div>
+                  {entries.length === 0 && (
+                    <EmptyState
+                      icon={FileText}
+                      title={
+                        data.total === 0 && !filtered ? "Nothing recorded yet" : "No entries match"
+                      }
+                      description={
+                        data.total === 0 && !filtered
+                          ? "Every request that changes something on this host is written here."
+                          : "Clear a filter, or look further back with the pager."
+                      }
+                      className="m-4"
+                    />
+                  )}
                 </div>
-                {entries.length === 0 && (
-                  <EmptyState
-                    icon={FileText}
-                    title={
-                      data.total === 0 && !filtered ? "Nothing recorded yet" : "No entries match"
-                    }
-                    description={
-                      data.total === 0 && !filtered
-                        ? "Every request that changes something on this host is written here."
-                        : "Clear a filter, or look further back with the pager."
-                    }
-                    className="m-4"
-                  />
-                )}
-              </div>
-            )}
-          </PanelBody>
+              )}
+            </PanelBody>
 
-          <PanelFooter className="justify-between">
-            <span className="numeric text-hint text-muted-foreground">
-              {!data
-                ? error
-                  ? "Not read"
-                  : "Loading…"
-                : data.total === 0
-                  ? filtered
-                    ? "No matching entries"
-                    : "Nothing recorded yet"
-                  : `${offset + 1}–${Math.min(offset + PAGE_SIZE, data.total)} of ${grouped(data.total)}`}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={offset === 0}
-                onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-              >
-                Previous
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!data || offset + PAGE_SIZE >= data.total}
-                onClick={() => setOffset((o) => o + PAGE_SIZE)}
-              >
-                Next
-              </Button>
-            </div>
-          </PanelFooter>
-        </Panel>
+            <PanelFooter className="justify-between">
+              <span className="numeric text-hint text-muted-foreground">
+                {!data
+                  ? error
+                    ? "Not read"
+                    : "Loading…"
+                  : data.total === 0
+                    ? filtered
+                      ? "No matching entries"
+                      : "Nothing recorded yet"
+                    : `${offset + 1}–${Math.min(offset + PAGE_SIZE, data.total)} of ${grouped(data.total)}`}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={offset === 0}
+                  onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
+                >
+                  Previous
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data || offset + PAGE_SIZE >= data.total}
+                  onClick={() => setOffset((o) => o + PAGE_SIZE)}
+                >
+                  Next
+                </Button>
+              </div>
+            </PanelFooter>
+          </Panel>
+        </section>
       </Page>
     </Workspace>
   )
@@ -595,7 +610,6 @@ function AuditIdentity({
   return (
     <IdentityHeader
       label="About the audit log"
-      className="border-b-0 pb-0"
       fallback={Notes}
       title="Audit log"
       state={
@@ -644,14 +658,22 @@ function AuditIdentity({
             )}
             <Fact>
               {last ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
-                  <span className="shrink-0">
+                <span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 align-top">
+                  <span className="min-w-0 wrap-anywhere">
                     {plural(reading.signIns.ok, "sign-in")}, the last by{" "}
                     <span className="text-foreground">{last.username || "someone"}</span>
-                    {last.ip && " from"}
+                  </span>{" "}
+                  <span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+                    {last.ip && (
+                      <span className="inline-flex max-w-full items-center gap-1.5">
+                        from{" "}
+                        <Address ip={last.ip}>
+                          <MonoValue value={last.ip} className="min-w-0" />
+                        </Address>
+                      </span>
+                    )}
+                    <span className="numeric">{relativeTime(last.ts)}</span>
                   </span>
-                  {last.ip && <Address ip={last.ip} className="min-w-0" />}
-                  <span className="numeric shrink-0">{relativeTime(last.ts)}</span>
                 </span>
               ) : (
                 <span>nobody signed in</span>
@@ -763,7 +785,7 @@ function CompactActor({ entry }: { entry: AuditEntry }) {
         {(entry.target || entry.detail) && (
           <>
             {" · "}
-            <span className={cn(entry.target && "font-mono leading-none")}>
+            <span className={cn(entry.target && "font-id leading-none")}>
               {entry.target || entry.detail}
             </span>
           </>
@@ -788,7 +810,7 @@ function EntryButton({
   children: React.ReactNode
 }) {
   return (
-    <Popover>
+    <Popover phoneTitle="Audit entry">
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -801,8 +823,6 @@ function EntryButton({
           {children}
         </button>
       </PopoverTrigger>
-      {/* Kept off the window's edge: on a phone the entry is as wide as the
-          screen allows, and a card flush with both sides reads as a sheet. */}
       <PopoverContent align="start" collisionPadding={12} className="w-[26rem]">
         <EntryDetail entry={entry} />
       </PopoverContent>

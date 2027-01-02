@@ -5,6 +5,7 @@ import { Slash, UserMinus, UserPlus, Users } from "@/components/icons"
 import { Explain } from "@/components/explain"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
@@ -36,6 +37,7 @@ import {
 } from "@/components/github/repo/shared"
 import { useHubSession } from "@/components/network/hub-session"
 import { usePoll } from "@/hooks/use-poll"
+import { useConnectedLogin } from "@/components/github/use-connected-login"
 import { del, errorMessage, get, put } from "@/lib/api"
 import { useNow } from "@/hooks/use-now"
 import { plural } from "@/lib/format"
@@ -45,7 +47,6 @@ import type {
   GitHubCollaboratorResult,
   GitHubCollaboratorRole,
   GitHubCollaborators,
-  GitHubConnection,
   GitHubInvitation,
 } from "@/lib/github-types"
 
@@ -89,9 +90,9 @@ function AccessYou() {
   })
   const grant = grantWords(repo.installation.permissions)
   return (
-    <Panel plain aria-label="You">
+    <Panel aria-label="You">
       <PanelHeader title="You" count={roleWord(repo.role)} className={HEAD} />
-      <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
+      <PanelBody flush className="flex min-w-0 flex-col gap-3">
         <p className="text-body" data-slot="github-access-allowed">
           {sentence}
         </p>
@@ -102,7 +103,7 @@ function AccessYou() {
             <a
               href={repo.installation.settingsUrl}
               rel="noopener noreferrer"
-              className="font-medium text-brand hover:underline"
+              className={`${INLINE_LINK} inline-block min-h-6 content-center pointer-coarse:min-h-11`}
             >
               Change what the App reaches on GitHub
             </a>
@@ -137,21 +138,6 @@ function AccessYou() {
   )
 }
 
-/**
- * The GitHub account this page acts as, for the reader's own row among the
- * people. Asked once for the page (the list is the account's connections).
- */
-function useConnectedLogin(): string | undefined {
-  const { connection } = useRepo()
-  const connections = usePoll(
-    (signal) => get<GitHubConnection[]>("/github/connections", undefined, signal),
-    0,
-    [],
-    { key: "/github/connections" },
-  )
-  return connections.data?.find((c) => c.id === connection)?.login
-}
-
 const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
 /**
@@ -168,7 +154,7 @@ const same = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowe
  * before a role change or a removal takes your own access.
  */
 function AccessPeople() {
-  const { repo, path, confirm, round, refresh: rereadRepo } = useRepo()
+  const { repo, connection, path, confirm, round, refresh: rereadRepo } = useRepo()
   const read = usePoll(
     (signal) => get<GitHubCollaborators>(path("/collaborators"), undefined, signal),
     0,
@@ -177,7 +163,7 @@ function AccessPeople() {
   // The page's Refresh reads the people again, keeping the rows up meanwhile.
   useReadAgain(round, read.refresh)
   const [inviting, setInviting] = useState(false)
-  const me = useConnectedLogin()
+  const me = useConnectedLogin(connection)
   const personal = repo.owner.type === "User"
   const data = read.data
 
@@ -258,7 +244,7 @@ function AccessPeople() {
   const unreadable = data && !data.readable
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel plain aria-label="Collaborators">
+      <Panel aria-label="Collaborators">
         <PanelHeader
           title="Collaborators"
           className={HEAD}
@@ -444,7 +430,7 @@ function Invitations({
   const cancelReason = usePeopleReason(true)
   const now = useNow(60_000)
   return (
-    <Panel plain aria-label="Invitations">
+    <Panel aria-label="Invitations">
       <PanelHeader title="Invitations" count={invitations.length} />
       <PanelBody flush>
         <RowList data-slot="github-invitations">
@@ -540,6 +526,10 @@ function InviteDialog({
           void invite()
         }}
       >
+        <p className="text-body wrap-anywhere">
+          <span className="font-medium">{repo.fullName}</span> ·{" "}
+          {personal ? "Write" : collaboratorRoleWord(role)} access
+        </p>
         <Field
           label="GitHub username"
           htmlFor="invite-login"
@@ -547,7 +537,7 @@ function InviteDialog({
         >
           <Input
             id="invite-login"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             value={login}

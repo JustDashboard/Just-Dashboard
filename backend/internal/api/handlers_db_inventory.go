@@ -952,13 +952,14 @@ func (s *Server) refreshConnection(
 		sealed, inst.Key, conn.ID); err != nil {
 		return httpx.BadRequest("could not update connection: %v", err)
 	}
+	// A later failure to clear the ignore flag cannot undo the saved DSN.
+	s.dbConns.stale(conn.ID)
+	s.modules.dbs.Close(conn.ID)
 	unignored, err := s.setIgnored(ctx, inst.Key, "", false)
 	if err != nil {
 		return err
 	}
 	s.forgetRefusal(inst.Key)
-	// The pool, if any, was dialled with the old DSN and would keep failing.
-	s.modules.dbs.Close(conn.ID)
 	conn, _, err = s.dbConnRow(ctx, conn.ID)
 	if err != nil {
 		return err

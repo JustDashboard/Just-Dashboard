@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/input-group"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { CopyButton } from "@/components/copy"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Where a deployment's names are changed, in the environment that carries this one. */
 export function domainsHref(use: AppDomainUse) {
@@ -87,7 +88,7 @@ export function AppDomainSection({
       <Section title={title} className={className}>
         <p className="text-body text-muted-foreground">
           Turned off by <code className="font-mono">JD_APP_DOMAINS=false</code> in this
-          server&apos;s <code className="font-mono">.env</code>.
+          server&apos;s <code className="font-id">.env</code>.
         </p>
       </Section>
     )
@@ -137,7 +138,7 @@ export function AppDomainSection({
           <p className="max-w-3xl text-body text-muted-foreground">
             A linked server can hold an address under {zoneWords(status)}, so each app it deploys
             answers at a name like{" "}
-            <span className="font-mono text-foreground">shop.acme.{zoneWords(status)}</span> over
+            <span className="font-id text-foreground">shop.acme.{zoneWords(status)}</span> over
             HTTPS, with no DNS record to create.{" "}
             {link.state === "pending"
               ? "Approve the link request above first."
@@ -190,8 +191,8 @@ function Offered({
       <p role="status" className="flex max-w-3xl min-w-0 items-start gap-2 text-body">
         <StatusDot tone="notice" live className="mt-1.5" />
         <span className="min-w-0 text-muted-foreground">
-          Claiming <span className="font-mono break-all text-foreground">{offer.hostname}</span>,
-          the address chosen when this server&apos;s link was approved…
+          Claiming <MonoValue value={offer.hostname} className="text-foreground" />, the address
+          chosen when this server&apos;s link was approved…
         </span>
       </p>
     )
@@ -221,7 +222,7 @@ function InUse({ uses }: { uses: AppDomainUse[] }) {
           <TextLink href={domainsHref(use)} className="font-medium text-foreground">
             {use.project}
           </TextLink>{" "}
-          · {use.environment} · <span className="font-mono">{use.hostname}</span>
+          · {use.environment} · <span className="font-id">{use.hostname}</span>
         </li>
       ))}
     </ul>
@@ -291,20 +292,20 @@ function Claim({
             autoComplete="off"
             spellCheck={false}
             placeholder="acme"
-            className="font-mono"
+            className="font-id"
             onChange={(event) => {
               setValue(event.target.value.toLowerCase())
               setRefusal(undefined)
             }}
           />
           <InputGroupAddon align="inline-end">
-            <InputGroupText className="font-mono">.{zone}</InputGroupText>
+            <InputGroupText className="font-id">.{zone}</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       </Field>
       <p className="min-w-0 text-body text-muted-foreground">
         Apps answer at{" "}
-        <span data-testid="app-domain-preview" className="font-mono break-all text-foreground">
+        <span data-testid="app-domain-preview" className="font-id wrap-anywhere text-foreground">
           <span className="text-faint">app</span>.
           {handle || <span className="text-faint">handle</span>}.{zone}
         </span>
@@ -313,7 +314,7 @@ function Claim({
         Claiming publishes this server&apos;s IP address
         {status.publicAddress ? (
           <>
-            , <span className="font-mono text-foreground">{status.publicAddress}</span>,
+            , <span className="font-id text-foreground">{status.publicAddress}</span>,
           </>
         ) : null}{" "}
         in public DNS.
@@ -402,7 +403,7 @@ function Active({
             tone={reading.tone}
             label={reading.issuing ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
           />
-          <span className="font-mono text-hint text-muted-foreground">{held.wildcard}</span>
+          <span className="font-id text-hint text-muted-foreground">{held.wildcard}</span>
           {reading.action && (
             <Button
               size="xs"
@@ -493,7 +494,7 @@ function ReleaseButton({
       confirmLabel: "Release",
       subject: {
         mark: <MarkTile mark={{ glyph: Globe, hue: "var(--tag-blue)" }} />,
-        name: <span className="font-mono">{held.hostname}</span>,
+        name: <span className="font-id">{held.hostname}</span>,
       },
       description: (
         <>
@@ -530,13 +531,7 @@ function ReleaseButton({
   return (
     <>
       {dialog}
-      <Button
-        variant="outline"
-        size="sm"
-        className="text-destructive"
-        disabled={inUse}
-        onClick={ask}
-      >
+      <Button variant="danger" size="sm" disabled={inUse} onClick={ask}>
         Release
       </Button>
     </>

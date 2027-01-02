@@ -70,10 +70,13 @@ function markOf(event: GitHubEvent): { glyph: Glyph; colour?: string } {
   }
 }
 
-// A line on a desk and two on a phone. At large type the verb can fill
-// the line by itself, so let both links wrap and keep separate touch targets.
+// The event and repository sit side by side on a desk. Once stacked,
+// each needs its own press box. Keep the rhythm for an event with no link.
+// Truncation clips a pseudo-element, so give the links the space directly:
+// the first stands at the foot of its box and the second at the head of its
+// own, so the two lines read as one entry and the room falls between entries.
 const LINE =
-  "flex h-12 min-w-0 items-center gap-3 sm:h-10 @max-3xs/activity:h-auto @max-3xs/activity:items-start @max-3xs/activity:gap-0.5 @max-3xs/activity:py-2 @max-3xs/activity:[&_a]:min-h-[44px] @max-3xs/activity:[&_a]:min-w-[44px] @max-3xs/activity:[&_a]:content-center"
+  "flex min-h-12 min-w-0 items-center gap-3 sm:min-h-10 pointer-coarse:min-h-22 sm:pointer-coarse:min-h-11 @max-3xs/activity:items-start @max-3xs/activity:gap-0.5 @max-3xs/activity:py-2 [&_a]:min-h-6 [&_a]:min-w-6 [&_a]:content-center pointer-coarse:[&_a]:min-h-11 pointer-coarse:[&_a]:min-w-11"
 
 /** The repository an event happened in: its page here when the page lists it, else GitHub's. */
 function RepositoryLink({
@@ -88,7 +91,7 @@ function RepositoryLink({
   className?: string
 }) {
   const look = cn(
-    "min-w-0 shrink truncate rounded-sm font-mono text-xs text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
+    "min-w-0 shrink truncate rounded-sm font-id text-foreground focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal max-sm:pointer-coarse:content-start!",
     className,
   )
   return here ? (
@@ -147,7 +150,8 @@ export function ActivityFeed({
     <ol
       aria-label="Recent activity"
       data-slot="github-activity"
-      className="@container/activity min-w-0"
+      // Each entry holds two press boxes on a phone, so half as many fit a screen.
+      className="@container/activity min-w-0 max-sm:[&>li:nth-child(n+6)]:hidden"
     >
       {events.slice(0, count).map((event) => {
         const { glyph: Mark, colour } = markOf(event)
@@ -156,7 +160,7 @@ export function ActivityFeed({
         const mono = event.kind === "push" || event.kind === "create" || event.kind === "delete"
         return (
           <li key={event.id} className={LINE} data-kind={event.kind}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-sunken @max-3xs/activity:size-4">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill @max-3xs/activity:size-4">
               <Mark
                 aria-hidden
                 className={cn("size-3.5", !colour && "text-muted-foreground")}
@@ -164,7 +168,14 @@ export function ActivityFeed({
               />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="flex min-w-0 items-baseline gap-1 text-body @max-3xs/activity:flex-col @max-3xs/activity:gap-0.5">
+              <p
+                className={cn(
+                  "flex min-w-0 items-baseline gap-1 text-body @max-3xs/activity:flex-col @max-3xs/activity:gap-0.5",
+                  // With nothing to press, the words still stand at the foot
+                  // of a press box, on the icon's centre with the line under.
+                  !(object && event.htmlUrl) && "max-sm:pointer-coarse:pt-6",
+                )}
+              >
                 <span className="shrink-0 text-muted-foreground @max-3xs/activity:max-w-full">
                   {verb}
                 </span>{" "}
@@ -175,8 +186,8 @@ export function ActivityFeed({
                       target="_blank"
                       rel="noopener noreferrer"
                       className={cn(
-                        "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
-                        mono && "font-mono text-xs",
+                        "min-w-0 truncate rounded-sm font-medium focus-ring hover:underline @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal max-sm:pointer-coarse:content-end!",
+                        mono && "font-id",
                       )}
                     >
                       {object}
@@ -185,7 +196,7 @@ export function ActivityFeed({
                     <span
                       className={cn(
                         "min-w-0 truncate font-medium @max-3xs/activity:wrap-anywhere @max-3xs/activity:whitespace-normal",
-                        mono && "font-mono text-xs",
+                        mono && "font-id",
                       )}
                     >
                       {object}

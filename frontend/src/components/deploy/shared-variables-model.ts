@@ -1,4 +1,4 @@
-import type { DeploymentSharedVariable, DeploymentSharedVariableUse } from "@/lib/types"
+import type { DeploymentSharedVariable } from "@/lib/types"
 
 /**
  * Where a shared variable lives: the server's own, read by every project, or
@@ -26,28 +26,6 @@ export function parseSharedReference(
 ): { kind: SharedScope["kind"]; name: string } | undefined {
   const match = /^\$\{\{(server|project)\.([A-Za-z][A-Za-z0-9_]{0,127})\}\}$/.exec(value.trim())
   return match ? { kind: match[1] as SharedScope["kind"], name: match[2] } : undefined
-}
-
-/**
- * The variables reading one shared variable, a project at a time — the
- * project once, then each of its environments' variables — so a value read
- * in production and a preview says the project's name once.
- */
-export function readersByProject(uses: DeploymentSharedVariableUse[]) {
-  const projects = new Map<
-    number,
-    { projectId: number; projectName: string; uses: DeploymentSharedVariableUse[] }
-  >()
-  for (const use of uses) {
-    const entry = projects.get(use.projectId) ?? {
-      projectId: use.projectId,
-      projectName: use.projectName,
-      uses: [],
-    }
-    entry.uses.push(use)
-    projects.set(use.projectId, entry)
-  }
-  return [...projects.values()]
 }
 
 /** How many of a variable's readers run an earlier value until they deploy again. */

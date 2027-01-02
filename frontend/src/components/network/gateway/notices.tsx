@@ -4,9 +4,10 @@ import { useAuth } from "@/hooks/use-auth"
 import { useState } from "react"
 import { ApiError, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import type { EntryFlow, EntryReadiness, GatewayView } from "@/lib/types"
+import type { EntryFlow, EntryReadiness, GatewayPreview, GatewayView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Information, Warning } from "@/components/icons"
+import { Disclosure } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button, hitAreaClasses } from "@/components/ui/button"
@@ -19,6 +20,7 @@ import {
   entryState,
 } from "@/components/network/gateway/evidence"
 import { FlowSummary } from "@/components/network/gateway/impacts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the gateway says before anything is pressed: that this host's firewall
@@ -37,7 +39,7 @@ export function GatewayNotices({ view }: { view: GatewayView }) {
           {capability.blocker && (
             <p className="mt-1">
               The chain that refuses is{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {capability.blocker.family} {capability.blocker.table} {capability.blocker.chain}
               </span>
               . Add this rule there, and forwards and NAT can be made here:{" "}
@@ -98,8 +100,10 @@ export function useAdmissionRepair(view: GatewayView | undefined, onRefresh: () 
 export function PolicyEvidence({
   view,
   onRepair,
+  children,
 }: {
   view: GatewayView
+  children: React.ReactNode
   /** Offered where an owned rule is absent and the reader may put it back. */
   onRepair?: () => void
 }) {
@@ -108,20 +112,24 @@ export function PolicyEvidence({
   const chains = admission.chains?.filter((chain) => chain.needed) ?? []
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} phoneTitle="Policy evidence">
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${state.label}, policy evidence`}
-          className="-mx-1 inline-flex min-w-0 items-center gap-1.5 rounded-sm px-1 focus-ring transition-colors hover:bg-row-hover"
+          className={cn(
+            "inline-flex max-w-full min-w-0 flex-wrap items-center gap-1.5 rounded-sm text-left focus-ring transition-colors hover:bg-row-hover",
+            hitAreaClasses,
+          )}
         >
-          <Status tone={state.tone} label={state.label} />
+          Chains
+          <Status tone={state.tone} label={state.label} className="min-w-0 whitespace-normal" />
+          <span className="sr-only">Policy evidence</span>
           <Information aria-hidden className="size-3.5 shrink-0 text-faint" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[26rem] space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm font-medium">Policy evidence</p>
+      <PopoverContent align="start" className="w-[26rem] space-y-4 wrap-anywhere">
+        <div className="flex flex-wrap items-center justify-between gap-3 phone-screen:not-has-[button]:hidden">
+          <p className="text-sm font-medium phone-screen:hidden">Policy evidence</p>
           {onRepair && (
             <Button
               type="button"
@@ -137,20 +145,22 @@ export function PolicyEvidence({
             </Button>
           )}
         </div>
+        <div className="space-y-1 text-hint text-muted-foreground">{children}</div>
         {chains.length > 0 && (
           <dl
             aria-label="Admission chains"
-            className="grid grid-cols-start-main gap-x-4 gap-y-1.5 text-hint"
+            className="grid grid-cols-start-main gap-x-4 gap-y-1.5 text-hint phone-screen:grid-cols-1"
           >
             {chains.map((chain) => (
               <div key={`${chain.family}:${chain.chain}`} className="contents">
-                <dt className="font-mono text-muted-foreground">
+                <dt className="font-id text-muted-foreground">
                   {chain.family === "inet6" ? "IPv6" : "IPv4"} {chain.chain}
                 </dt>
                 <dd className="min-w-0">
                   <Status
                     tone={chain.status === "present" ? "running" : "warning"}
                     label={chain.status === "present" ? "Owned rule present" : chain.status}
+                    className="whitespace-normal"
                   />
                   {chain.reason && (
                     <span className="block text-muted-foreground">{chain.reason}</span>
@@ -172,12 +182,11 @@ export function PolicyEvidence({
           </div>
         )}
         {Boolean(capability.layers?.length) && (
-          <details className="text-hint text-muted-foreground">
-            <summary className="cursor-pointer focus-ring">Checked policy layers</summary>
-            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+          <Disclosure quiet summary="Checked policy layers">
+            <ul className="max-h-48 space-y-1 overflow-y-auto text-hint text-muted-foreground phone-screen:max-h-none">
               {capability.layers?.map((layer, index) => (
                 <li key={index}>
-                  <span className="font-mono">
+                  <span className="font-id">
                     {layer.family} {layer.table} {layer.chain}
                   </span>
                   : {layer.status}
@@ -189,7 +198,7 @@ export function PolicyEvidence({
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         )}
         <p className="text-hint text-muted-foreground">
           {capability.unknownLayers?.length
@@ -231,7 +240,7 @@ export function EntryEvidence({
 }) {
   const state = entryState(enabled, readiness, flow)
   return (
-    <Popover>
+    <Popover phoneTitle="Entry evidence">
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -256,7 +265,9 @@ export function EntryEvidence({
         // A press in here is not a press on the row the word sits in.
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-mono text-xs font-medium break-all">{name}</p>
+        <p className="font-id text-body font-medium wrap-anywhere">
+          <MonoValue value={name} />
+        </p>
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>
@@ -291,17 +302,26 @@ export function EntryEvidence({
   )
 }
 
-/** The family a `forwarding_off` refusal names, from its sentence. */
-export function forwardingFamily(err: unknown): "ipv4" | "ipv6" | undefined {
-  if (!(err instanceof ApiError) || err.code !== "forwarding_off") return undefined
-  return /IPv6/.test(err.message) ? "ipv6" : "ipv4"
+/** The family named by a preview or a save that found forwarding off. */
+export function forwardingFamily(
+  err: unknown,
+  preview?: GatewayPreview,
+): "ipv4" | "ipv6" | undefined {
+  const message =
+    err instanceof ApiError && err.code === "forwarding_off"
+      ? err.message
+      : preview?.impacts.find(
+          (impact) => impact.severity === "refused" && impact.kind === "forwarding",
+        )?.message
+  if (message?.includes("IPv6")) return "ipv6"
+  if (message?.includes("IPv4")) return "ipv4"
 }
 
 /**
  * The refusal "forwarding is off", with the one thing that fixes it. The
  * server's sentence sends the reader to the Routing page; this is that page's
- * switch, here, and the form that was refused sends itself again once it is
- * on, so the reader does not have to find where they were.
+ * switch, here. Turning it on changes the host, so check the draft again
+ * before the reader saves it.
  */
 export function ForwardingOff({
   family,
@@ -310,8 +330,7 @@ export function ForwardingOff({
   disabled,
 }: {
   family: "ipv4" | "ipv6"
-  message: string
-  /** Called once forwarding is on; the form sends itself again. */
+  message?: string
   onTurnedOn: () => void
   disabled?: boolean
 }) {
@@ -332,7 +351,7 @@ export function ForwardingOff({
   }
   return (
     <Notice tone="warning" icon={Warning} title={`${name} forwarding is off`}>
-      <p>{message}</p>
+      <p>{message ?? "Turn it on to check this translation again before saving."}</p>
       <Button
         type="button"
         size="sm"

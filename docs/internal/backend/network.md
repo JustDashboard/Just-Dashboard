@@ -297,13 +297,27 @@ the samples lie side by side); `/traffic/containers/{name}` is one
 container at twice the grain with what Docker says it is now (id, image, compose project/service,
 networks).
 
-A window is worked out from every sample in it, a hundred and fifty thousand for a day of thirty
-containers, and pages poll it. So the steps of a window that have ended (two minutes ago, since a
-recorder writes a sample after its stamp) are kept in memory for the last eight windows of each kind
-(`kept_steps.go`, for the containers and for the devices' history), and a poll reads the step the window
-now starts in and the samples since. The answer is what reading all of it again would give, which is what
-the tests compare; samples the recorder has pruned leave it too, because no window starts before the oldest
-one. These reads run on the store's read pool.
+At fifteen-second intervals, thirty containers produce 172,800 samples a day. To avoid reading them
+all on every poll, `kept_steps.go` keeps completed steps in memory for the last eight container
+windows and the last eight device windows. A poll rereads the first partial step and all steps that
+overlap the last two minutes of the window. No window starts before the oldest retained sample.
+
+Docker stamps each container separately and the recorder writes the batch together. The device
+sampler keeps the tick's time while it waits for the writer. Either can commit a sample more than
+two minutes late. Each window remembers the last SQLite `rowid` and sample key it saw. Both recorders
+assign a new `rowid` even when correcting an interval. The next poll checks new rows in write order
+and rereads from the earliest changed step through the end of the window. A late container counter
+can change the next delta across a gap. Pruning can free row numbers for reuse, so the poll rebuilds
+the window if its last sample is gone or its row number has moved backwards. A newly written oldest
+row also triggers a rebuild, even for another series, because it can hide a prune. The check and the
+samples use one snapshot on the store's read pool. The next poll picks up any batch that committed
+during the read.
+
+Device percentiles use the same snapshot. They remember the exact range ranked within each
+five-minute grain and check new writes against it independently of the chart's step size. A late
+interval inside that range or a prune into it triggers a new ranking. An ordinary append after the
+range updates the chart without sorting the whole window again. Tests compare polled charts with
+fresh reads, including late arrivals, corrections and counter resets.
 
 A container's peers come from the socket history's exact container id, read by the page under the
 history's own admin route. Per-program traffic differences `ss -tinpH`'s per-socket byte counters
@@ -336,7 +350,11 @@ counts only translated flows, `ct status dnat`, and the forward chain also marks
 connections), `nat_pre` (each port forward: `fib daddr type local`, so a connection passing through to
 another host's same port is not captured, then `ct mark set` and `dnat`) and `nat_post` (masquerade or
 SNAT per NAT entry, and per forward whose source NAT resolves to masquerade). Every rule carries a
-comment its counters are read back by; the capability and counter reads use `nft -t -j`.
+comment its counters are read back by. The capability check can share `nft -t -j list ruleset` with
+other readers. Gateway, Protection and the recorder each run `nft -t -j list table inet jd_gateway`
+afresh. If the recorder advances while the page is reading, the page uses the recorded total.
+An older count can look like a reset or include traffic already carried across a real reset.
+
 Packet-rate limits match new-flow packets and can be global or per source; concurrent-connection
 ceilings are keyed by source address, and a separate optional ceiling for everyone together
 (`globalConnections`, `ct count over N`, comment `limit-global:<id>`) refuses past a total. Established
@@ -593,6 +611,10 @@ Technitium services. The view and the owner adapter read the host's file through
 (`/host` in the dashboard's container), following symbolic links component by component inside that
 root, so an absolute target such as `/run/NetworkManager/resolv.conf` or a `/var/run` link is read on
 the host's side and Docker's overlaid copy is never mistaken for the host's.
+
+The DNS view checks `systemctl is-active systemd-resolved` afresh, even when another page has just
+seen it running. Only a successful `active` answer allows `resolvectl status` and statistics. Running
+either command speculatively can start a stopped resolver through D-Bus.
 
 ### Resolver owner
 

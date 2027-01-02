@@ -231,6 +231,8 @@ test("each connection feature reads as its answer", async ({ page }) => {
 test("Cancel stops a deep scan with a clock until then, and Scan again runs it", async ({
   page,
 }) => {
+  const start = Date.now()
+  await page.clock.setFixedTime(new Date(start))
   await mockProxy(page, { included: true })
   const seen = await reports(page, { deep: () => "hold" })
   await page.goto("/proxy/tls?domain=app.example.com&deep=1")
@@ -238,15 +240,18 @@ test("Cancel stops a deep scan with a clock until then, and Scan again runs it",
   await expect(page.getByText(scan.summary)).toBeVisible()
   const progress = page.getByText(/Asking for every cipher suite/)
   await expect(progress).toBeVisible()
-  await expect(progress.locator(".numeric")).toHaveText(/^[1-9]\d*s$/, { timeout: 5000 })
+  await expect(progress.locator(".numeric")).toHaveText("0s")
+  await page.clock.setFixedTime(new Date(start + 9000))
+  await expect(progress.locator(".numeric")).toHaveText("9s")
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
-  await expect(page.getByText(/^The deep scan was cancelled after \d+s\.$/)).toBeVisible()
+  await expect(page.getByText(/^The deep scan was cancelled after 9s\.$/)).toBeVisible()
   await expect(progress).toHaveCount(0)
   await expect.poll(() => seen.held[0]?.aborted).toBe(true)
 
   await page.getByRole("button", { name: "Scan again" }).click()
   await expect(progress).toBeVisible()
   await expect.poll(() => seen.held.length).toBe(2)
+  await expect(progress.locator(".numeric")).toHaveText("0s")
   await seen.held[1].answer(deepScan)
   await expect(page.getByText("41 connections to")).toBeVisible()
   await expect(progress).toHaveCount(0)

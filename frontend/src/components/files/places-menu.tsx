@@ -147,17 +147,17 @@ export function PlacesMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className="w-64">
+      <DropdownMenuContent phoneTitle="Places" align={align} className="w-64">
         {placeSections(places, recent).map((section, i) => (
           <div key={section.key}>
             {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="eyebrow py-1">{section.title}</DropdownMenuLabel>
+            <DropdownMenuLabel>{section.title}</DropdownMenuLabel>
             {section.rows.map((row) => (
               <DropdownMenuItem
                 key={row.path}
                 title={row.path}
                 onSelect={() => onPick(row.path)}
-                className={cn("gap-2.5", row.path === current && "bg-accent font-medium")}
+                className={cn("gap-2.5", row.path === current && "font-medium glass-chosen")}
               >
                 <PlaceMark destination={row} className="size-4" />
                 <span className="min-w-0 flex-1 truncate text-body">{row.name}</span>

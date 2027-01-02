@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
+import { useFocusReturn } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import {
   DNS_SERVICE_BASE,
   dnsAttemptKey,
@@ -81,6 +83,9 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
   // session opened through Just Hub: such a session is not offered it.
   const hub = useHubSession()
   const [screen, setScreen] = useState<Screen>()
+  // The review replaces the draft sheet. Remember the page control across
+  // both so closing the review never targets the discarded submit button.
+  const returnFromSetup = useFocusReturn(screen?.kind === "provision" || screen?.kind === "setup")
   // Derived while rendering from the last request handled, so a handoff opens
   // its panel without an effect.
   const [handled, setHandled] = useState<number>()
@@ -108,17 +113,10 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
     provisions.refresh()
   }
   const close = () => setScreen(undefined)
-  const title =
-    screen?.kind === "connect"
-      ? "Connect native DNS engine"
-      : screen?.kind === "provision"
-        ? "Review owned DNS setup"
-        : "Retained owned DNS setup"
-
   const setups = provisions.data ?? []
   return (
     <>
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Connected engines"
           actions={
@@ -133,8 +131,15 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
               </IconAction>
               {/* With no engine the list's place holds the one Connect. */}
               {!hub && connections.data && connections.data.length > 0 && (
-                <Button size="xs" variant="outline" onClick={() => setScreen({ kind: "connect" })}>
-                  Connect engine
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-label="Connect engine"
+                  onClick={() => setScreen({ kind: "connect" })}
+                >
+                  <span>
+                    Connect<span className="max-sm:hidden"> engine</span>
+                  </span>
                 </Button>
               )}
             </>
@@ -153,7 +158,9 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
               description="AdGuard Home, Pi-hole or Technitium, read through its own API: queries, filters, clients, DHCP and records."
               action={
                 !hub && (
-                  <Button onClick={() => setScreen({ kind: "connect" })}>Connect engine</Button>
+                  <Button variant="outline" onClick={() => setScreen({ kind: "connect" })}>
+                    Connect engine
+                  </Button>
                 )
               }
             />
@@ -175,12 +182,15 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                   verb={`Inspect ${connection.name}`}
                   description={
                     <>
+                      <span className="@2xl/choice:hidden">
+                        {connection.management ? "Reviewed changes" : "Read-only"} ·{" "}
+                      </span>
                       {dnsEngineName(connection.engine)} ·{" "}
-                      <span className="align-top font-mono">{connection.endpoint}</span>
+                      <span className="font-id">{connection.endpoint}</span>
                     </>
                   }
                   trailing={
-                    <span className="w-44 max-sm:hidden">
+                    <span className="w-48 @max-2xl/choice:hidden">
                       <Status
                         tone={connection.management ? "notice" : "stopped"}
                         label={connection.management ? "Reviewed changes enabled" : "Read-only"}
@@ -197,7 +207,7 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
           is one (or its read failed), and reviewing a first one is in the
           page's menu rather than a second empty list under the first. */}
       {(setups.length > 0 || provisions.error) && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Owned setups"
             actions={
@@ -233,11 +243,11 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                   description={
                     <>
                       {dnsEngineName(setup.request.engine)} ·{" "}
-                      <span className="align-top font-mono">127.0.0.1:{setup.request.dnsPort}</span>
+                      <span className="font-id">127.0.0.1:{setup.request.dnsPort}</span>
                     </>
                   }
                   trailing={
-                    <span className="w-44 max-sm:hidden">
+                    <span className="w-48 @max-2xl/choice:hidden">
                       <DNSReviewStatus state={setup.state} />
                     </span>
                   }
@@ -248,40 +258,45 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
           </PanelBody>
         </Panel>
       )}
-      <SidePanel
-        open={Boolean(screen)}
-        onOpenChange={(open) => !open && close()}
-        title={title}
-        description="Private native DNS inventory and retained reviews."
-        size="xl"
-        initialFocus="body"
-      >
-        {screen?.kind === "connect" ? (
-          <DNSServiceConnectionForm
-            key={`new:${screen.seed?.engine ?? ""}:${screen.seed?.endpoint ?? ""}`}
-            seed={screen.seed}
-            onCancel={close}
-            onConnected={(view) => {
-              refresh()
-              router.push(engineHref(view.connection.id))
-            }}
-          />
-        ) : screen?.kind === "provision" ? (
-          <DNSServiceProvisionForm
-            onReviewed={(initial) => {
-              provisions.refresh()
-              setScreen({ kind: "setup", id: initial.id, initial })
-            }}
-          />
-        ) : screen?.kind === "setup" ? (
+      {screen?.kind === "connect" ? (
+        <DNSServiceConnectionForm
+          key={`new:${screen.seed?.engine ?? ""}:${screen.seed?.endpoint ?? ""}`}
+          seed={screen.seed}
+          onCancel={close}
+          onConnected={(view) => {
+            refresh()
+            const href = engineHref(view.connection.id)
+            // Connecting succeeded even if the reader stays to finish the resolver draft.
+            if (holdNavigation(href)) close()
+            else router.push(href)
+          }}
+        />
+      ) : screen?.kind === "provision" ? (
+        <DNSServiceProvisionForm
+          onCancel={close}
+          onReviewed={(initial) => {
+            provisions.refresh()
+            setScreen({ kind: "setup", id: initial.id, initial })
+          }}
+        />
+      ) : screen?.kind === "setup" ? (
+        <SidePanel
+          open
+          onOpenChange={(open) => !open && close()}
+          title="Retained owned DNS setup"
+          onCloseAutoFocus={returnFromSetup}
+          description="Private native DNS inventory and retained reviews."
+          size="xl"
+          initialFocus="body"
+        >
           <RetainedReview
             key={`${screen.kind}:${screen.id}`}
             screen={screen}
             attempts={attempts}
             onListsRefresh={refresh}
           />
-        ) : null}
-      </SidePanel>
+        </SidePanel>
+      ) : null}
     </>
   )
 }

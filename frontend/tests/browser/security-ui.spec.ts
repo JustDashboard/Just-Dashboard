@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectLogTools } from "./log-tools"
 import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
 import { expectPressBox } from "./press-box"
@@ -601,9 +602,9 @@ const PAGES = [
 ] as const
 
 /**
- * §2: a Panel frames a table's scroll region, so a row's offscreen actions
- * remain visibly contained. Findings and forms stay plain; pictures and the
- * Tools panes own their separate edges under §7.
+ * §2: a group holds a table or a list of rows, and the firewall's defaults are
+ * a list of settings, a row each. Findings and other forms stay plain;
+ * pictures and the Tools panes own their separate edges under §7.
  *
  * Asserted structurally rather than as a count, so the rule keeps holding as
  * pages gain and lose tables.
@@ -613,7 +614,12 @@ async function framedNonTables(page: Page) {
   // the Panel's own, and hid the one framed block that was not a table.
   return page.evaluate(() =>
     Array.from(document.querySelectorAll("[data-slot=page] [data-framed]"))
-      .filter((el) => !el.querySelector("[data-slot=table-container]"))
+      .filter(
+        (el) =>
+          !el.querySelector(
+            "[data-slot=table-container],[data-slot=row-list],[data-slot=firewall-default]",
+          ),
+      )
       .map((el) => el.outerHTML.slice(0, 120)),
   )
 }
@@ -1685,7 +1691,7 @@ test("a new diagnostic deep link overrides only that tool's saved input and neve
 test("the overview reads the access boundary and names the part that broke", async ({ page }) => {
   await mockSecurity(page)
   await page.goto("/security")
-  const boundary = page.locator("[data-slot=panel]").filter({ hasText: "Access boundary" })
+  const boundary = page.locator("section").filter({ hasText: "Access boundary" })
   await expect(boundary).toContainText("4 of 5 held")
   await expect(boundary).toContainText("Caddy is the only routable listener")
   await expect(boundary.getByRole("listitem").filter({ hasText: "Previews stay" })).toContainText(
@@ -1938,5 +1944,16 @@ test.describe("jail tuning on a narrow phone", () => {
     await loopback.press("Enter")
     await expect(loopback).toHaveCount(0)
     await expect(dialog.getByLabel("Address or range to never ban")).toBeFocused()
+  })
+})
+
+test.describe("SSH log tools on touch", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test("the embedded filter fits and Export stays with Live", async ({ page }) => {
+    const logs = await mockSecurity(page)
+    await page.goto("/security/ssh?tab=log")
+    await expectLogTools(page, true)
+    expect(logs.sockets.at(-1)?.get("source")).toBe("file:/var/log/auth.log")
+    expect(logs.searches.at(-1)?.get("source")).toBe("file:/var/log/auth.log")
   })
 })

@@ -19,21 +19,24 @@ import (
 // beside the other. Reads lets the questions of read requests share a run.
 //
 // Only a context marked with WithSharedReads takes part, which the API gives
-// to GET requests and to nothing else: whoever is changing the server, and
+// to GET and HEAD requests without an upgrade. Whoever is changing the server, and
 // every loop, runs its commands itself. Only a command sharedRead knows to be
 // a plain question about how things stand is shared; one that measures
 // (counters, rates) never is, since the point of asking twice is the
 // difference. And a run is only ever handed to somebody who asked after the
 // last change the dashboard made (ForgetReads).
 
-// readsKept is how old a shared answer may be, counted from when its command
-// started. It is shorter than any page's poll, so a poll always asks the
-// server, and about as long as the slowest of these commands takes: within one
-// page's opening an answer is the server's own of a moment ago.
+// readsKept is how old a completed answer may be, counted from when its
+// command started. It is shorter than any page's poll. A running command
+// can still be joined until it ends.
 const readsKept = 3 * time.Second
 
 // readsLongest bounds a shared run, which no one request's deadline does.
 const readsLongest = 30 * time.Second
+
+// maxAhead limits speculative host commands across requests. A skipped
+// question can still run when asked, without waiting behind unrelated work.
+const maxAhead = 8
 
 // readLargest is the longest answer kept; a longer one is only handed to who
 // is waiting for it.
@@ -95,7 +98,7 @@ func (r Read) key() string {
 }
 
 type readFlight struct {
-	started     time.Time
+	expires     time.Time // zero while the command is still running
 	done        chan struct{}
 	out, errOut string
 	err         error
@@ -106,18 +109,18 @@ type readShare struct {
 	// flights holds the runs under way and the ones begun in the last
 	// readsKept that have answered. A change empties it, so nothing begun
 	// before a change is found by who asks after it.
-	flights map[string]*readFlight
-	run     func(ctx context.Context, r Read) (stdout, stderr string, err error)
-	now     func() time.Time
+	flights     map[string]*readFlight
+	prefetching int // includes commands still running after forget
+	run         func(ctx context.Context, r Read) (stdout, stderr string, err error)
+	now         func() time.Time
 }
 
 var reads = &readShare{flights: map[string]*readFlight{}, run: runRead, now: time.Now}
 
 // CombinedOnHost runs a command on the host and returns what it printed on
 // both of its outputs, with the error as os/exec gives it. A read request's
-// plain question may be answered by a run another one began within the last few
-// seconds. Any other command run outside a read request may change the server,
-// so what was kept is forgotten once it has run.
+// plain question may join another run or reuse a recent answer. A command
+// outside a read request that may change the server clears shared answers.
 func CombinedOnHost(ctx context.Context, name string, args ...string) (string, error) {
 	out, _, err := reads.ask(ctx, Read{Name: name, Args: args, merged: true})
 	return out, err
@@ -126,18 +129,21 @@ func CombinedOnHost(ctx context.Context, name string, args ...string) (string, e
 // Question is what CombinedOnHost asks, for Ahead.
 func Question(name string, args ...string) Read { return Read{Name: name, Args: args, merged: true} }
 
-// Ahead begins what a read request is about to ask one after another, and does
-// not wait: each question then finds its own run under way, so a page takes as
-// long as its slowest command and not as all of them. It is a hint alone. Not
-// in a read request, for a command that is not shared, or for a tool the
-// server does not have, nothing is begun and whoever asks runs it as ever.
+// Ahead begins independent questions a read request is about to ask. It is
+// only a hint: when all slots are in use the remaining questions are left
+// to their callers. No command is queued for a page that may already be gone.
 func Ahead(ctx context.Context, questions ...Read) {
-	if !SharesReads(ctx) || ctx.Err() != nil {
+	if !SharesReads(ctx) {
 		return
 	}
 	for _, r := range questions {
+		if ctx.Err() != nil {
+			return
+		}
 		if sharedRead(r.Name, r.Args) && (r.Near || AvailableOnHost(r.Name)) {
-			reads.flight(r)
+			if reads.flight(ctx, r, true) == nil {
+				return
+			}
 		}
 	}
 }
@@ -155,9 +161,12 @@ func (s *readShare) forget() {
 }
 
 func (s *readShare) ask(ctx context.Context, r Read) (string, string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
 	if !SharesReads(ctx) {
 		// Whoever is changing the server, or a loop, which might be.
-		if !sharedRead(r.Name, r.Args) && !onlyMeasures(r.Name) {
+		if !sharedRead(r.Name, r.Args) && !onlyMeasures(r.Name, r.Args) {
 			defer s.forget()
 		}
 		return s.run(ctx, r)
@@ -165,7 +174,10 @@ func (s *readShare) ask(ctx context.Context, r Read) (string, string, error) {
 	if !sharedRead(r.Name, r.Args) {
 		return s.run(ctx, r)
 	}
-	flight := s.flight(r)
+	flight := s.flight(ctx, r, false)
+	if flight == nil {
+		return "", "", ctx.Err()
+	}
 	select {
 	case <-flight.done:
 		return flight.out, flight.errOut, flight.err
@@ -174,42 +186,61 @@ func (s *readShare) ask(ctx context.Context, r Read) (string, string, error) {
 	}
 }
 
-// flight is the run that answers r: the one under way or just over, or a new
-// one.
-func (s *readShare) flight(r Read) *readFlight {
+// A run can take longer than readsKept. Join it until it finishes, then
+// apply the age limit to its answer. Only a hint can be refused for capacity.
+func (s *readShare) flight(ctx context.Context, r Read, ahead bool) *readFlight {
 	key := r.key()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now()
-	flight := s.flights[key]
-	if flight == nil || now.Sub(flight.started) >= readsKept {
-		flight = &readFlight{started: now, done: make(chan struct{})}
-		s.flights[key] = flight
-		go s.fly(key, flight, r)
+	if ctx.Err() != nil {
+		return nil
 	}
+	now := s.now()
+	if f := s.flights[key]; f != nil && (f.expires.IsZero() || now.Before(f.expires)) {
+		return f
+	}
+	if ahead {
+		if s.prefetching >= maxAhead {
+			return nil
+		}
+		s.prefetching++
+	}
+	flight := &readFlight{done: make(chan struct{})}
+	s.flights[key] = flight
+	go s.fly(key, flight, r, now, ahead)
 	return flight
 }
 
 // fly runs a command for everyone waiting on flight. It is detached from the
 // request that began it: a closed tab does not end the others' read.
-func (s *readShare) fly(key string, flight *readFlight, r Read) {
-	defer close(flight.done)
+func (s *readShare) fly(key string, flight *readFlight, r Read, started time.Time, ahead bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), readsLongest)
 	defer cancel()
 	flight.out, flight.errOut, flight.err = s.run(ctx, r)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer close(flight.done)
+	if ahead {
+		s.prefetching--
+	}
+	if s.flights[key] != flight {
+		return
+	}
+	flight.expires = started.Add(readsKept)
+	remaining := flight.expires.Sub(s.now())
 	// A tool that ran and said no has answered: there is no such table, the
 	// unit is not active. One that could not be run or was cut short has not,
 	// which is all who is waiting can be told, and the next question asks
 	// again.
 	var no *exec.ExitError
 	answered := flight.err == nil || errors.As(flight.err, &no) && no.Exited() && ctx.Err() == nil
-	if !answered || printsKeys(r.Name, r.Args) || len(flight.out)+len(flight.errOut) > readLargest {
-		s.drop(key, flight)
+	if remaining <= 0 || !answered || printsKeys(r.Name, r.Args) || len(flight.out)+len(flight.errOut) > readLargest {
+		delete(s.flights, key)
 		return
 	}
 	// The answer goes by itself, asked for again or not: a page that is closed
 	// leaves nothing of what the server's tools said in memory.
-	time.AfterFunc(readsKept-s.now().Sub(flight.started), func() { s.drop(key, flight) })
+	time.AfterFunc(remaining, func() { s.drop(key, flight) })
 }
 
 // drop takes a run off the share, if it is still the one there.
@@ -241,10 +272,28 @@ func runRead(ctx context.Context, r Read) (string, string, error) {
 	return out.String(), errOut.String(), err
 }
 
-// onlyMeasures are tools that change nothing whatever they are given, and
-// whose every run is wanted for itself.
-func onlyMeasures(name string) bool {
+// A measurement needs a fresh run but changes no state, so a recorder
+// taking a sample leaves unrelated shared answers standing.
+func onlyMeasures(name string, args []string) bool {
+	if filepath.Base(name) == "nft" {
+		return len(nftList(args)) > 0
+	}
 	return slices.Contains([]string{"ss", "journalctl", "last", "lastb", "wtmpdb", "ping", "bridge", "modinfo", "bpftool"}, filepath.Base(name))
+}
+
+// nftList identifies the object being listed, after the output options.
+func nftList(args []string) []string {
+	for len(args) > 0 {
+		switch args[0] {
+		case "-j", "-t", "-a", "-n":
+			args = args[1:]
+		case "list":
+			return args[1:]
+		default:
+			return nil
+		}
+	}
+	return nil
 }
 
 // printsKeys reports whether a command that is shared prints private keys.
@@ -294,14 +343,10 @@ func sharedRead(name string, args []string) bool {
 	case "iptables-save", "ip6tables-save":
 		return slices.Equal(args, []string{"-t", "filter"})
 	case "nft":
-		for i, a := range args {
-			if !strings.HasPrefix(a, "-") {
-				return a == "list" && !slices.Contains(args[i:], "counters")
-			}
-			if a != "-j" && a != "-t" && a != "-a" && a != "-n" {
-				return false
-			}
-		}
+		// The gateway reads inline packet counters from the table itself.
+		list := nftList(args)
+		return len(list) > 0 && list[0] != "counter" && list[0] != "counters" &&
+			!slices.Equal(list, []string{"table", "inet", "jd_gateway"})
 	case "ss":
 		// Who listens and who is connected; with -i it is a measurement.
 		return strings.HasPrefix(args[0], "-") && !strings.ContainsAny(args[0], "ieK") &&

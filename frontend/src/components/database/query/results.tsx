@@ -1,9 +1,7 @@
 "use client"
 
-import { MenuItemText } from "@/components/ui/menu-item-text"
-
 import { useState } from "react"
-import { ChevronDown, Download, Sparkles, Warning } from "@/components/icons"
+import { ChevronDown, Sparkles, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { DbExportFormat } from "@/lib/types"
 import { Sweep } from "@/components/loading"
@@ -15,14 +13,13 @@ import { MessageMark } from "@/components/message-mark"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { EXPORT_FORMATS, EXPORT_ROWS, EXPORT_ROWS_MAX } from "@/components/database/data/export"
+import { RowExportMenu } from "@/components/database/data/export-menu"
+import { EXPORT_ROWS } from "@/components/database/data/export"
 import { EngineMark } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { RunningCommand } from "@/components/database/kit/running-command"
@@ -184,9 +181,10 @@ export function Results({
     body = running ? <Waiting run={run} onCancel={onCancel} /> : <ChartView result={step?.result} />
   } else if (!run) {
     body = (
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
+      <div className="flex min-h-0 flex-1 overflow-auto p-6">
         <EmptyState
-          className="border-0 py-6"
+          // Margins rather than centring: taller than the pane, its head stays in reach.
+          className="m-auto py-6"
           mark={<EngineMark engine={engine} />}
           title={checking ? "Checking the statement…" : "Nothing has been run in this tab"}
           description={
@@ -203,7 +201,7 @@ export function Results({
             !refusedWhy &&
             (empty ? (
               starters.length > 0 && (
-                <div className="flex max-w-xl flex-wrap justify-center gap-2">
+                <div className="flex max-w-sm flex-wrap justify-center gap-2">
                   {starters.map((starter) => (
                     <Button
                       key={starter.id}
@@ -277,7 +275,7 @@ export function Results({
       body = (
         <div className="flex min-h-0 flex-1 flex-col">
           {chips && (
-            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5">
+            <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 border-b border-hairline px-2.5 py-1.5 max-sm:px-3">
               {chips}
             </div>
           )}
@@ -318,8 +316,8 @@ export function Results({
               <StatementLine sql={step.sql} className="block" />
             </Refusal>
           ) : (
-            <div className="min-h-0 flex-1 overflow-auto p-4">
-              <p className="numeric text-2xl font-semibold">
+            <div className="min-h-0 flex-1 overflow-auto px-3 py-4">
+              <p className="numeric text-title font-semibold">
                 {step.result && step.result.rowsAffected > 0
                   ? grouped(step.result.rowsAffected)
                   : "Done"}
@@ -352,7 +350,7 @@ export function Results({
       data-slot="query-results"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
     >
-      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline pr-1.5 pl-1.5 max-sm:pl-2.25 @max-xl/short-db:compact-toolbar @max-2xs/db:compact-toolbar pointer-coarse:h-auto">
         <ViewTabList
           label="What the statement returned"
           size="sm"
@@ -418,7 +416,7 @@ function Waiting({ run, onCancel }: { run: Run; onCancel: () => void }) {
   return (
     <div role="status" className="flex min-h-0 flex-1 flex-col">
       <Sweep className="h-0.5 shrink-0" />
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto px-3 py-4">
         <p className="flex items-center gap-2 text-body">
           <TextShimmer>{doing}</TextShimmer>
           <span className="numeric text-muted-foreground">{elapsedText(elapsed)}</span>
@@ -530,9 +528,9 @@ function Truncated({
     <div
       role="status"
       data-slot="result-truncated"
-      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-2.5 py-1 text-hint text-foreground max-sm:px-3"
     >
-      <span className="min-w-0 grow basis-40 wrap-anywhere">
+      <span className="min-w-0 grow basis-40 leading-4 wrap-anywhere">
         <MessageMark tone="warning" />
         <span className="font-medium">Truncated.</span>{" "}
         {compact ? `First ${grouped(shown)} rows.` : `These are the first ${grouped(shown)} rows.`}{" "}
@@ -588,45 +586,14 @@ function ExportMenu({
   truncated: boolean
   onExport: (format: DbExportFormat, limit: number) => void
 }) {
-  const { engine } = useDatabase()
   const [rows, setRows] = useState(EXPORT_ROWS)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button size="xs" variant="outline" aria-label="Export" pending={pending}>
-          <Download />
-          <span className="max-sm:hidden">Export</span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <p className="px-2 pt-1.5 pb-1 text-hint text-muted-foreground">
-          {truncated
-            ? "Every row the statement returns, not only the ones shown"
-            : "Every row the statement returns"}
-          , up to {grouped(rows)}. The server runs it again as a read.
-        </p>
-        {engine.capabilities.exportFormats.map((format) => (
-          <DropdownMenuItem key={format} onSelect={() => onExport(format, rows)}>
-            <MenuItemText
-              hint={
-                <span className="text-hint text-muted-foreground">
-                  {EXPORT_FORMATS[format].detail}
-                </span>
-              }
-            >
-              <span className="w-20 shrink-0">{EXPORT_FORMATS[format].label}</span>
-            </MenuItemText>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={rows === EXPORT_ROWS_MAX}
-          onSelect={(event) => event.preventDefault()}
-          onCheckedChange={(checked) => setRows(checked === true ? EXPORT_ROWS_MAX : EXPORT_ROWS)}
-        >
-          Up to {grouped(EXPORT_ROWS_MAX)} rows
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <RowExportMenu
+      source={{ kind: "query", truncated }}
+      pending={pending}
+      rows={rows}
+      onRowsChange={setRows}
+      onExport={(format) => onExport(format, rows)}
+    />
   )
 }

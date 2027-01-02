@@ -132,8 +132,14 @@ export function SeriesKey({ color }: { color: string }) {
  * an open socket, so they are the one block that may say Live; while the
  * socket is down the figures are the last frame, and the head says so.
  */
-export function StreamState({ connection }: { connection: ConnectionState }) {
-  if (connection === "open") return <Status live tone="running" label="Live" />
+export function StreamState({
+  connection,
+  connectedLabel = "Live",
+}: {
+  connection: ConnectionState
+  connectedLabel?: "Live" | "Online"
+}) {
+  if (connection === "open") return <Status live tone="running" label={connectedLabel} />
   if (connection === "connecting") return <Status tone="notice" label="Connecting…" />
   return <Status tone="warning" label="Reconnecting…" />
 }

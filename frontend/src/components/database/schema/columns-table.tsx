@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { Fingerprint, Key, Linked } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { Tag } from "@/components/tag"
 import {
   Table,
@@ -23,9 +23,10 @@ import {
   columnDefault,
   columnMarks,
 } from "@/components/database/schema/columns-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
-const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
-const CELL = "px-3 py-1 first:pl-4 last:pr-4"
+const HEAD = "h-8 px-3"
+const CELL = "px-3 py-1"
 
 /** What can be done to each column, where the reader may change the table. */
 export type ColumnActions = { verbsFor: (column: DbColumn) => Verb[] }
@@ -58,8 +59,8 @@ export function ColumnsTable({
   className?: string
 }) {
   const { engine, href } = useDatabase()
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < COLUMNS_NARROW
+  const { rowRef: box, width, scale } = useColumnRoom()
+  const narrow = width > 0 && width < COLUMNS_NARROW * scale
   const marksOf = columnMarks(detail, engine.capabilities.rowIdentity)
   const acts = actions !== undefined && detail.columns.some((c) => actions.verbsFor(c).length > 0)
 
@@ -96,7 +97,7 @@ export function ColumnsTable({
                   })
                 : href("schema", tableParams(reference.schema, reference.table))
             }
-            className="hit-area flex items-center gap-1 rounded-sm font-mono text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:min-h-9"
+            className="hit-area flex items-center gap-1 rounded-sm font-id text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground"
           >
             <Linked aria-hidden className="size-3 text-chart-1" />
             {/* A key into another schema says which: the name alone would be
@@ -117,10 +118,10 @@ export function ColumnsTable({
             const verbs = actions?.verbsFor(column) ?? []
             const said = columnDefault(column)
             return (
-              <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+              <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-mono text-xs font-medium break-all">{column.name}</span>
+                    <MonoValue value={column.name} className="text-body font-medium" />
                     <Tag mono className="block max-w-full truncate" title={column.type}>
                       {column.type}
                     </Tag>
@@ -129,7 +130,7 @@ export function ColumnsTable({
                     <span>{column.nullable ? "takes NULL" : "not null"}</span>
                     {said && (
                       <span className="max-w-full min-w-0 truncate font-mono" title={said}>
-                        {column.generated ? "" : "default "}
+                        {column.generated ? "" : <span className="font-sans">default </span>}
                         {said}
                       </span>
                     )}
@@ -185,7 +186,7 @@ export function ColumnsTable({
                     {column.position}
                   </TableCell>
                   <TableCell className={CELL}>
-                    <span className="font-mono font-medium">{column.name}</span>
+                    <span className="font-id font-medium">{column.name}</span>
                     {/* What the column is for reads under its name: as a column
                         of its own it was the one that fell off the right edge
                         at an ordinary width. */}

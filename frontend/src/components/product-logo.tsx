@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Box } from "@/components/icons"
 import { StatusDot, type CornerSize } from "@/components/status-dot"
+import { Tile } from "@/components/tile"
 import type { DotTone } from "@/components/tone"
 import { hostOf, productOfHost, wordsProduct } from "@/lib/clients"
 import type { NotificationChannelKind, RailpackProvider } from "@/lib/types"
@@ -1339,7 +1340,7 @@ export function variableProduct(name: string): string | undefined {
 }
 
 /**
- * A product's logo on a recessed tile, the size of the mark a deployment card
+ * A product's logo on a `Tile`, the size of the mark a deployment card
  * carries (`ProjectMark`), so a template and the project it becomes are drawn
  * the same way.
  *
@@ -1376,33 +1377,18 @@ export function ProductLogo({
   const file = id ? own(LOGOS, id) : undefined
   const src = [favicon, file && `/logos/${file}`].find((path) => path && !failed.includes(path))
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg border border-hairline bg-background",
-        size === "sm" ? "size-8" : size === "lg" ? "size-12 rounded-xl" : "size-10",
-        className,
-      )}
-    >
+    <Tile aria-hidden="true" size={size} className={className}>
       {src ? (
         // Same-origin and already sized for the tile: a plain element, as
         // `ProjectMark`'s favicon is. Not lazy: the page scrolls an inner
         // column, which lazy loading does not see into, so a tile below the
         // fold stayed empty until it was scrolled to — for a 3 KB file.
         // eslint-disable-next-line @next/next/no-img-element -- same-origin and already sized for the tile
-        <img
-          src={src}
-          alt=""
-          className={cn(
-            "object-contain",
-            size === "sm" ? "size-4.5" : size === "lg" ? "size-7" : "size-6",
-          )}
-          onError={() => setFailed((paths) => [...paths, src])}
-        />
+        <img src={src} alt="" onError={() => setFailed((paths) => [...paths, src])} />
       ) : (
-        <Fallback className={cn("text-muted-foreground", size === "lg" ? "size-5.5" : "size-4")} />
+        <Fallback />
       )}
-    </span>
+    </Tile>
   )
 }
 
@@ -1456,16 +1442,37 @@ export function ProductGlyphs({ ids, max = 5 }: { ids: string[]; max?: number })
 }
 
 /**
+ * A second product in a tile's corner, the way a status sits on an avatar: the
+ * framework under a site's own icon, the system under a browser. The ring is
+ * the ground the tile stands on, so the badge reads as cut out of the tile.
+ */
+export function TileBadge({ id, large }: { id: string; large?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute -right-1 -bottom-1 flex items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]",
+        large ? "size-5" : "size-4",
+      )}
+    >
+      <ProductGlyph id={id} className={large ? "size-3.5" : "size-2.5"} />
+    </span>
+  )
+}
+
+/** The corner of the tile a stack leads with, so its ring follows it. */
+const TILE_CORNER = { sm: "rounded-md", md: "rounded-tile-md" } as const
+
+/**
  * The products inside one thing — a stack's services — as tiles that overlap,
  * the way a group of avatars does: the first is whole and each after it tucks
  * under its neighbour, so three marks take the width of two. Past three it
  * says how many more rather than drawing a wall.
  *
  * The ring that parts one tile from the next is the ground the stack sits
- * on, so it reads as a gap rather than a halo: the panel's ground where a
- * panel declares one, the page's otherwise — `ring-card` drew a lighter band
- * round every tile on a plain panel. A stack on a surface no panel describes,
- * a card you pick, passes that surface's ring.
+ * on, so it reads as a gap rather than a halo: the group's ground where one
+ * declares it (`--panel-ground`), the page's otherwise. The tiles are opaque
+ * here, or each would show the one under it.
  */
 export function ProductLogos({
   ids,
@@ -1495,11 +1502,16 @@ export function ProductLogos({
 }) {
   const tiles = [
     ...(lead
-      ? [{ key: "lead", tile: <span className={cn("flex rounded-lg ring-2", ring)}>{lead}</span> }]
+      ? [
+          {
+            key: "lead",
+            tile: <span className={cn("flex ring-2", TILE_CORNER[size], ring)}>{lead}</span>,
+          },
+        ]
       : []),
     ...ids.map((id) => ({
       key: id,
-      tile: <ProductLogo id={id} size={size} className={cn("ring-2", ring)} />,
+      tile: <ProductLogo id={id} size={size} className={cn("bg-control ring-2", ring)} />,
     })),
   ]
   // Without `room` three tiles and the count; with it, as many as fit, and
@@ -1543,11 +1555,11 @@ export function ProductLogos({
  * (36px), `lg` an identity header's (40px). Each takes the corner dot of its own size.
  */
 const STATE_MARK = {
-  sm: "size-7 rounded-md [&_svg]:size-3.5 [&_img]:size-4",
-  md: "size-9 rounded-lg [&_svg]:size-4 [&_img]:size-5",
+  sm: "size-7 rounded-sm [&_svg]:size-3.5 [&_img]:size-4",
+  md: "size-9 rounded-md [&_svg]:size-4 [&_img]:size-5",
   // The identity line's own tile (`IdentityHeader`'s, beside a state), so the
   // header keeps its height from the loading form to the read one.
-  lg: "size-10 rounded-lg [&_svg]:size-5 [&_img]:size-6",
+  lg: "size-10 rounded-tile-md [&_svg]:size-5 [&_img]:size-6",
 } as const
 
 /**

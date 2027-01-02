@@ -1,6 +1,7 @@
 "use client"
 
 import { FormFact, FormNote } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { bytesLabel } from "@/components/database/redis/bytes"
@@ -30,6 +31,7 @@ export function MemberDialog({
   error,
   disabled,
   size = "md",
+  initialFocus,
   children,
 }: {
   open: boolean
@@ -50,6 +52,7 @@ export function MemberDialog({
   error?: string
   disabled?: boolean
   size?: "md" | "lg"
+  initialFocus?: React.RefObject<HTMLElement | null>
   children: React.ReactNode
 }) {
   return (
@@ -58,12 +61,19 @@ export function MemberDialog({
       onOpenChange={(next) => !busy && onOpenChange(next)}
       title={title}
       size={size}
+      initialFocus={initialFocus}
       footer={
         <>
-          <Button variant="outline" onClick={onCancel} disabled={busy}>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form="redis-member-form" pending={busy} disabled={disabled}>
+          <Button
+            type="submit"
+            form="redis-member-form"
+            className={DIALOG_ACTION}
+            pending={busy}
+            disabled={disabled}
+          >
             {command}
           </Button>
         </>

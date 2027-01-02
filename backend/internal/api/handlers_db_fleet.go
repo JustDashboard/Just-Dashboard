@@ -82,6 +82,7 @@ type fleetEntry struct {
 	// machine, a file, or somewhere else; unknown for a broken row.
 	Source         string `json:"source"`
 	Container      string `json:"container,omitempty"`
+	ContainerID    string `json:"containerId,omitempty"`
 	ComposeProject string `json:"composeProject,omitempty"`
 	// Unit is the systemd unit a native server runs under, where one does.
 	Unit     string `json:"unit,omitempty"`
@@ -163,7 +164,7 @@ func readFleetRows(count, limit int, read func(int)) {
 func (s *Server) fleetEntries(ctx context.Context, conns []*dbConnection, bindings map[int64]int, jobDumps map[int64]time.Time) []fleetEntry {
 	out := make([]fleetEntry, len(conns))
 	view := s.newDBHostView(ctx)
-	readFleetRows(len(conns), 6, func(i int) {
+	readFleetRows(len(conns), fleetWorkers, func(i int) {
 		conn := conns[i]
 		out[i] = fleetEntry{dbConnection: conn, Exposure: "remote", Consumers: bindings[conn.ID]}
 		s.fillFleetEntry(ctx, view, &out[i], jobDumps)
@@ -198,7 +199,7 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 		e.Power = dbPower{Reason: dbPowerBrokenReason}
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, fleetDialTimeout)
 	defer cancel()
 	conn, dsn, err := s.dbConnRow(ctx, e.ID)
 	if err != nil {
@@ -215,6 +216,7 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 	defer func() { e.InFlight = s.dbConns.inFlight(conn.ID, e.State) }()
 	if place.Container != nil {
 		e.Container, e.ComposeProject = place.Container.Name, place.Container.ComposeProject
+		e.ContainerID = place.Container.ID
 	}
 	if place.Unit != nil {
 		e.Unit = place.Unit.Name
@@ -245,39 +247,220 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 	}
 }
 
-// fleetReadingFor is a connection's dial, shared between the requests that
-// ask for it within a few seconds of each other. The lock is per connection
-// and held across the dial, so a second poll arriving mid-dial waits for the
-// first one's answer instead of opening a second connection to get the same.
-func (s *Server) fleetReadingFor(ctx context.Context, conn *dbConnection, dsn, mark string) fleetReading {
-	sum := sha256.Sum256([]byte(dsn))
-	fresh := func() (fleetReading, bool) {
-		v, ok := s.dbConns.readings.Load(conn.ID)
-		if !ok {
-			return fleetReading{}, false
+// fleetDialTimeout bounds one connection's row, its dial included, and
+// fleetSilence is how much of that a server that says nothing is given before
+// its silence is its answer.
+//
+// fleetRetryWait is how long the page waits for a server that did not answer
+// the last time: one that is back answers well inside it, and one that is
+// still silent would hold the whole page, every other server's row with it,
+// for the full timeout at each poll, to say again what the row says already.
+// That row is only said again while it is younger than fleetFailureRepeats: a
+// server may be back and slow to answer, and an error from an hour ago, when
+// somebody last had the page open, says nothing of it.
+const (
+	fleetWorkers        = 6
+	fleetDialTimeout    = 12 * time.Second
+	fleetSilence        = 10 * time.Second
+	fleetRetryWait      = time.Second
+	fleetFailureRepeats = time.Minute
+)
+
+// A probe owns its connection's slot in running until it finishes or the
+// connection changes. Only that owner can publish a reading. The six dial
+// slots are shared across polls, and stay taken until the dial really ends.
+type fleetProbes struct {
+	mu      sync.Mutex
+	running map[int64]*fleetProbe
+	slots   chan struct{}
+	// An edit removes a probe from running before its dial has returned.
+	// Count every claim until it releases its slot, even across an edit.
+	active  int
+	drained chan struct{} // non-nil once shutdown has closed admission
+}
+
+type fleetProbe struct {
+	fleetReadingKept
+	done     chan struct{}
+	cancel   context.CancelFunc
+	admitted bool
+}
+
+// stop cancels even the retries detached from their requests. Shutdown can
+// stop other modules while the probes drain, but must wait before closing
+// the SQL pools a probe could still be opening.
+func (f *fleetProbes) stop() <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.drained != nil {
+		return f.drained
+	}
+	f.drained = make(chan struct{})
+	for _, probe := range f.running {
+		probe.cancel()
+	}
+	clear(f.running)
+	if f.active == 0 {
+		close(f.drained)
+	}
+	return f.drained
+}
+
+func (f *fleetProbes) pending() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.active
+}
+
+// claim reserves a retry before its goroutine exists. A full dial can wait
+// for capacity on the request's own worker. Called with f.mu held.
+func (f *fleetProbes) claim(ctx context.Context, id int64, target fleetReadingKept, retry bool) (*fleetProbe, context.Context) {
+	if f.drained != nil {
+		return nil, nil
+	}
+	if probe := f.running[id]; probe != nil {
+		return probe, nil
+	}
+	if f.running == nil {
+		f.running = make(map[int64]*fleetProbe)
+		f.slots = make(chan struct{}, fleetWorkers)
+	}
+	if retry {
+		select {
+		case f.slots <- struct{}{}:
+		default:
+			return nil, nil
 		}
-		kept := v.(fleetReadingKept)
-		return kept.reading, kept.dsn == sum && kept.mark == mark && time.Since(kept.at) < fleetReadingFresh
+		ctx = context.WithoutCancel(ctx)
 	}
-	if reading, ok := fresh(); ok {
-		return reading
+	dialCtx, cancel := context.WithTimeout(ctx, fleetDialTimeout)
+	probe := &fleetProbe{fleetReadingKept: target, done: make(chan struct{}), cancel: cancel, admitted: retry}
+	f.running[id] = probe
+	f.active++
+	return probe, dialCtx
+}
+
+// fleetReadingFor shares one attempt between polls. A request can stop
+// waiting independently, even when the owner is still opening a connection.
+func (s *Server) fleetReadingFor(ctx context.Context, conn *dbConnection, dsn, mark string) fleetReading {
+	target := fleetReadingKept{dsn: sha256.Sum256([]byte(dsn)), mark: mark}
+	f := &s.dbConns.fleet
+	for {
+		f.mu.Lock()
+		v, _ := s.dbConns.readings.Load(conn.ID)
+		kept, ok := v.(fleetReadingKept)
+		same := ok && kept.dsn == target.dsn && kept.mark == mark
+		age := time.Since(kept.at)
+		if same && age < fleetReadingFresh {
+			f.mu.Unlock()
+			return kept.reading
+		}
+		retry := same && !kept.reading.OK && age < fleetFailureRepeats
+		if err := ctx.Err(); err != nil {
+			f.mu.Unlock()
+			if retry {
+				return kept.reading
+			}
+			return fleetFailure(conn.Driver, err.Error())
+		}
+		probe, dialCtx := f.claim(ctx, conn.ID, target, retry)
+		f.mu.Unlock()
+		if probe == nil {
+			if !retry {
+				return fleetFailure(conn.Driver, "the dashboard is shutting down")
+			}
+			return kept.reading
+		}
+		if dialCtx != nil {
+			if !retry {
+				return s.runFleetProbe(dialCtx, conn, probe)
+			}
+			go func() {
+				defer safego.Recover(s.Log, "database fleet retry")
+				s.runFleetProbe(dialCtx, conn, probe)
+			}()
+		}
+
+		var timeout <-chan time.Time
+		if retry {
+			timer := time.NewTimer(fleetRetryWait)
+			defer timer.Stop()
+			timeout = timer.C
+		}
+		select {
+		case <-ctx.Done():
+			if !retry {
+				return fleetFailure(conn.Driver, ctx.Err().Error())
+			}
+		case <-timeout:
+		case <-probe.done:
+			if !probe.at.IsZero() && probe.dsn == target.dsn && probe.mark == mark {
+				return probe.reading
+			}
+			// A different placement, or the owner's request was cut short.
+			// This request still has its own budget to get an answer.
+		}
+		if retry {
+			return kept.reading
+		}
 	}
-	mu := s.dbConns.lock(conn.ID)
-	mu.Lock()
-	defer mu.Unlock()
-	if reading, ok := fresh(); ok {
-		return reading
+}
+
+func fleetFailure(driver dbx.Driver, message string) fleetReading {
+	return fleetReading{Error: message, Flavor: dbx.DefaultFlavor(driver), ObjectWord: fleetObjectWord(driver)}
+}
+
+func (st *dbConnState) finishFleetProbe(id int64, probe *fleetProbe) {
+	probe.cancel()
+	f := &st.fleet
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if probe.admitted {
+		<-f.slots
 	}
-	reading := s.dialFleetReading(ctx, conn, dsn)
-	// A dial the request's own deadline cut short is not an answer about the
-	// server, and keeping it would hand the next poll the same non-answer. Nor
-	// is a refusal from a server that is being started or restarted from here:
-	// kept, it would go on reading "unreachable" for ten seconds after the
-	// engine had begun to answer, with "Starting…" drawn beside it.
-	if _, changing := s.dbConns.power.Load(conn.ID); ctx.Err() == nil && (reading.OK || !changing) {
-		s.dbConns.readings.Store(conn.ID, fleetReadingKept{dsn: sum, mark: mark, at: time.Now(), reading: reading})
+	if f.running[id] == probe {
+		delete(f.running, id)
+		// A server being started must be asked again at the next poll.
+		_, changing := st.power.Load(id)
+		if !probe.at.IsZero() && (probe.reading.OK || !changing) {
+			st.readings.Store(id, probe.fleetReadingKept)
+		}
+	} else {
+		probe.at = time.Time{}
 	}
-	return reading
+	close(probe.done)
+	f.active--
+	if f.active == 0 && f.drained != nil {
+		close(f.drained)
+	}
+}
+
+func (s *Server) runFleetProbe(ctx context.Context, conn *dbConnection, probe *fleetProbe) fleetReading {
+	defer s.dbConns.finishFleetProbe(conn.ID, probe)
+	if !probe.admitted {
+		select {
+		case s.dbConns.fleet.slots <- struct{}{}:
+			probe.admitted = true
+		case <-ctx.Done():
+			return fleetFailure(conn.Driver, ctx.Err().Error())
+		}
+	}
+
+	// Placement was read before we claimed this ID. An edit or removal
+	// in between cannot cancel a probe that did not yet exist. Reopen the
+	// saved row here, so neither that race nor a queued retry can dial it.
+	current, dsn, err := s.dbConnRow(ctx, conn.ID)
+	if err != nil || current.Driver != conn.Driver || sha256.Sum256([]byte(dsn)) != probe.dsn || ctx.Err() != nil {
+		return fleetFailure(conn.Driver, "the connection could not be read")
+	}
+	began := time.Now()
+	probe.reading = s.dialFleetReading(ctx, current, dsn)
+	// A short request deadline says nothing about the server. One that
+	// spent its whole dial budget in silence has answered by it.
+	if ctx.Err() == nil || (ctx.Err() == context.DeadlineExceeded && time.Since(began) >= fleetSilence) {
+		probe.at = time.Now()
+	}
+	return probe.reading
 }
 
 func fleetObjectWord(driver dbx.Driver) string {
@@ -309,7 +492,7 @@ func (s *Server) dialFleetReading(ctx context.Context, conn *dbConnection, dsn s
 		defer client.Disconnect(context.Background())
 		e.OK = true
 		e.LatencyMs = time.Since(started).Milliseconds()
-		identify(s.identityOf(conn.ID, dsn, func() dbx.Identity { return dbx.IdentifyMongo(ctx, client) }))
+		identify(s.identityDuring(ctx, conn.ID, dsn, func() dbx.Identity { return dbx.IdentifyMongo(ctx, client) }))
 		if status, err := dbx.MongoServerStatus(ctx, client); err == nil {
 			if c, ok := status["connections"].(map[string]any); ok {
 				e.Sessions = intOf(c["current"])
@@ -328,7 +511,9 @@ func (s *Server) dialFleetReading(ctx context.Context, conn *dbConnection, dsn s
 	case dbx.DriverRedis:
 		// The connection string's own database, as the ping and the summary
 		// dial it, so the three agree on whether the connection works.
-		client, err := dbx.RedisClient(ctx, dsn, dbx.RedisDSNDatabase)
+		client, err := dbx.RedisOpen(ctx, dsn, dbx.RedisOpenOptions{
+			DB: dbx.RedisDSNDatabase, RespectContext: true, Retry: true,
+		})
 		if err != nil {
 			e.Error = connectError(dsn, err)
 			break
@@ -336,7 +521,7 @@ func (s *Server) dialFleetReading(ctx context.Context, conn *dbConnection, dsn s
 		defer client.Close()
 		e.OK = true
 		e.LatencyMs = time.Since(started).Milliseconds()
-		identify(s.identityOf(conn.ID, dsn, func() dbx.Identity { return dbx.IdentifyRedis(ctx, client) }))
+		identify(s.identityDuring(ctx, conn.ID, dsn, func() dbx.Identity { return dbx.IdentifyRedis(ctx, client) }))
 		if info, err := dbx.RedisInfo(ctx, client); err == nil {
 			e.Sessions = intOf(info["connected_clients"]) - 1
 			if e.Sessions < 0 {
@@ -357,13 +542,13 @@ func (s *Server) dialFleetReading(ctx context.Context, conn *dbConnection, dsn s
 			err = pool.PingContext(ctx)
 		}
 		if err != nil {
-			s.dropPoolAfter(conn.ID, err)
+			s.dropPoolAfter(conn.ID, pool, err)
 			e.Error = connectError(dsn, err)
 			break
 		}
 		e.OK = true
 		e.LatencyMs = time.Since(started).Milliseconds()
-		identify(s.identityOf(conn.ID, dsn, func() dbx.Identity { return dbx.IdentifySQL(ctx, pool, conn.Driver) }))
+		identify(s.identityDuring(ctx, conn.ID, dsn, func() dbx.Identity { return dbx.IdentifySQL(ctx, pool, conn.Driver) }))
 		s.fillSQLReadings(ctx, pool, conn, &e)
 	}
 	if !e.OK {

@@ -67,7 +67,7 @@ test("a container port keeps its protocol beside an icon command on a narrow pho
   await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports/tcp-5432")
   await expectTextFits(fact(page, "5432"))
-  await expectTextFits(fact(page, "tcp"))
+  await expectTextFits(fact(page, "TCP"))
   const open = page
     .locator("[data-slot=host-identity]")
     .getByRole("button", { name: "Open container" })
@@ -359,10 +359,10 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
     .locator("li")
     .filter({ hasText: "46505" })
   await expect(item).toHaveCount(1)
-  const line = item.locator(".font-mono", { hasText: "10.0.0.1" })
+  const line = item.locator(".font-id", { hasText: "10.0.0.1" })
   await expect(line).toContainText("10.0.0.1, fe80::b482:4dff:fe92:4281")
   // The protocol beside the port is whole and on the screen.
-  const protocol = item.getByText("tcp", { exact: true })
+  const protocol = item.getByText("TCP", { exact: true })
   await expect(protocol).toBeVisible()
   const box = await protocol.boundingBox()
   expect(box && box.x + box.width).toBeLessThanOrEqual(390)
@@ -388,8 +388,14 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
   await cell.getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-46505$/)
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(identity.getByText("10.0.0.1, fe80::b482:4dff:fe92:4281")).toBeVisible()
-  await expect(identity.getByText("ubuntu", { exact: true })).toBeVisible()
+  const binding = identity.getByText("10.0.0.1, fe80::b482:4dff:fe92:4281")
+  await expect(binding).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  await expectTextFits(binding)
+  const user = identity.getByText("ubuntu", { exact: true })
+  await expect(user).toBeVisible()
+  await expectTextFits(user)
 })
 
 test("a database is coloured by who can connect, and counted once however it is bound", async ({
@@ -729,7 +735,10 @@ test("a failed poll keeps the rows and says they are the last list that arrived"
 })
 
 test("refreshing can be paused, resumed at once, and asked for", async ({ page }) => {
-  await page.clock.install()
+  // Keep the age of the reading independent of the time taken to open the menu.
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1000))
   await mockProxy(page, { included: true })
   let requests = 0
   await page.route("**/api/v1/ports", async (route) => {
@@ -1483,6 +1492,7 @@ async function mockOrphanRule(page: Page) {
   }
   // What a DELETE left behind, or somebody else did.
   const rules = [rule]
+  const host = { listening: false }
   const deletes: string[] = []
   await mockHost(page)
   await page.route("**/api/v1/ports/firewall", (route) =>
@@ -1492,7 +1502,7 @@ async function mockOrphanRule(page: Page) {
       enabled: true,
       editable: true,
       incoming: "deny",
-      orphanRules: rules,
+      orphanRules: host.listening ? [] : rules,
     }),
   )
   await page.route("**/api/v1/firewall/", (route) =>
@@ -1504,13 +1514,14 @@ async function mockOrphanRule(page: Page) {
     rules.length = 0
     return json(route, { output: "Rule deleted" })
   })
-  return { deletes, rules }
+  return { deletes, rules, host }
 }
 
 const orphanRules = (page: Page) =>
   page
     .locator("[data-slot='panel']")
-    .filter({ has: page.getByRole("heading", { name: "Rules with nothing behind them" }) })
+    // The modal hides the page from assistive technology while a poll can still remove the panel.
+    .filter({ has: page.getByText("Rules with nothing behind them", { exact: true }) })
 
 test("a rule nothing answers is deleted by its identity and not by its number alone", async ({
   page,
@@ -1549,5 +1560,50 @@ test("a rule that is gone when the delete arrives is said to be, and leaves the 
   await expect(orphanRules(page)).toHaveCount(0)
   // The refusal is answered by the reader, not taken away with the list.
   await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test("a listener starting during confirmation keeps its unchanged firewall rule", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const { host, deletes } = await mockOrphanRule(page)
+  await page.goto("/proxy/ports")
+  await orphanRules(page).getByRole("button", { name: "Delete rule 3" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete firewall rule" })
+  host.listening = true
+  await page.clock.runFor(15_001)
+  await expect(orphanRules(page)).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByText(/Rule 3 has changed or its port may now be in use/)).toBeVisible()
+  expect(deletes).toEqual([])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+})
+
+test("a poll that removes the last orphan keeps its pending delete busy", async ({ page }) => {
+  await page.clock.install()
+  const { rules } = await mockOrphanRule(page)
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/firewall/rules/**", async (route) => {
+    rules.length = 0
+    await pending
+    await json(route, { output: "Rule deleted" })
+  })
+  await page.goto("/proxy/ports")
+  await orphanRules(page).getByRole("button", { name: "Delete rule 3" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete firewall rule" })
+  try {
+    await dialog.getByRole("button", { name: "Delete" }).click()
+    await expect.poll(() => rules.length).toBe(0)
+    await page.clock.runFor(15_001)
+    await expect(orphanRules(page)).toHaveCount(0)
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled()
+    await expect(dialog.getByRole("button", { name: "Delete" })).toBeDisabled()
+  } finally {
+    release()
+  }
   await expect(dialog).toHaveCount(0)
 })

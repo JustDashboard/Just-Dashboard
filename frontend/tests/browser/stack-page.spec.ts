@@ -62,21 +62,20 @@ test("a stack with no directory has no Files", async ({ page }) => {
   await expect(strip.getByRole("tab", { name: "Files" })).toHaveCount(0)
 })
 
-test("Logs, Files and Compose fill the panel and expand in Focus", async ({ page }) => {
-  await mockStackDetail(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  for (const [tab, name] of [
-    ["logs", "Logs"],
-    ["files", "Files"],
-    ["compose", "Compose"],
-  ] as const) {
+for (const name of ["Logs", "Files", "Compose"]) {
+  test(`${name} fills the panel and expands in Focus`, async ({ page }) => {
+    await mockStackDetail(page)
+    const tab = name.toLowerCase()
+    const read = page.waitForResponse(`**/api/v1/docker/stacks/${STACK}`)
     await page.goto(`/docker/stacks/${STACK}?tab=${tab}`)
+    await read
     // The page's own view, not the workbench's views inside it.
     const panel = page.getByRole("tabpanel", { name, exact: true })
     await expect(panel).toBeVisible()
-    await expectToolFrame(page, panel)
-  }
-})
+    // Logs and Files are tools; Compose is a page of groups that scrolls.
+    await expectToolFrame(page, panel, { group: name !== "Compose" })
+  })
+}
 
 test("a stack nothing here can act on says so on its line, not in a paragraph", async ({
   page,
@@ -129,6 +128,8 @@ for (const width of [390, 1440]) {
     const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     await risen(page)
+    const identity = page.locator("[data-slot=host-identity]")
+    const head = await identity.boundingBox()
     const before = (await waiting.boundingBox())!
     release()
     const panel = page.locator("[data-page-views=focus] > [data-state=active]")
@@ -136,6 +137,7 @@ for (const width of [390, 1440]) {
     await risen(page)
     // The panel also holds the hover gutter. Measure where the readings land.
     const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await identity.boundingBox()).toEqual(head)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
@@ -143,16 +145,25 @@ for (const width of [390, 1440]) {
   })
 }
 
-test("shared tabs links select the requested view and keep a single view in the address", async ({
+for (const view of ["Logs", "Files", "Compose"]) {
+  test(`shared tabs links select ${view} and keep a single view in the address`, async ({
+    page,
+  }) => {
+    await mockStackDetail(page)
+    const views = page.getByRole("tablist", { name: `Views of ${STACK}` })
+    const read = page.waitForResponse(`**/api/v1/docker/stacks/${STACK}`)
+    await page.goto(`/docker/stacks/${STACK}?tabs=${view.toLowerCase()}`)
+    await read
+    await expect(views.getByRole("tab", { name: view })).toHaveAttribute("aria-selected", "true")
+    await expect(page).toHaveURL(`/docker/stacks/${STACK}?tab=${view.toLowerCase()}`)
+  })
+}
+
+test("an explicit tab wins over the alias and preserves repeated unrelated parameters", async ({
   page,
 }) => {
   await mockStackDetail(page)
   const views = page.getByRole("tablist", { name: `Views of ${STACK}` })
-  for (const view of ["Logs", "Files", "Compose"]) {
-    await page.goto(`/docker/stacks/${STACK}?tabs=${view.toLowerCase()}`)
-    await expect(views.getByRole("tab", { name: view })).toHaveAttribute("aria-selected", "true")
-    await expect(page).toHaveURL(`/docker/stacks/${STACK}?tab=${view.toLowerCase()}`)
-  }
   await page.goto(`/docker/stacks/${STACK}?tab=logs&tabs=files&keep=1&keep=2`)
   await expect(views.getByRole("tab", { name: "Logs" })).toHaveAttribute("aria-selected", "true")
   await views.getByRole("tab", { name: "Overview" }).click()

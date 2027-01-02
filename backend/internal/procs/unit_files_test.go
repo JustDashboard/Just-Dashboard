@@ -24,6 +24,8 @@ case "$1" in
 show) echo %[2]q ;;
 list-unit-files)
 	state=disabled
+	dropin=%[2]q/a.service.d/override.conf
+	if [ -f "$dropin" ] && ! grep -q '^WantedBy=.' "$dropin"; then state=static; fi
 	[ -e %[2]q/multi-user.target.wants/a.service ] || [ -e %[2]q.enabled ] && state=enabled
 	echo "$1" >> %[1]q
 	while [ -e %[2]q.slow ]; do sleep 0.01; done
@@ -40,6 +42,61 @@ esac
 	return dir, func() int {
 		raw, _ := os.ReadFile(log)
 		return strings.Count(string(raw), "list-unit-files")
+	}
+}
+
+func TestUnitFileStateFollowsAnEditInsideAnExistingDropIn(t *testing.T) {
+	dir, listed := unitFolder(t)
+	dropIn := filepath.Join(dir, "a.service.d", "override.conf")
+	if err := os.Mkdir(filepath.Dir(dropIn), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSystemd()
+	check := func(content, want string, calls int) {
+		t.Helper()
+		if err := os.WriteFile(dropIn, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if got := s.enabledStates(t.Context())["a.service"]; got != want || listed() != calls {
+				t.Fatalf("got %q after %d listings, want %q after %d", got, listed(), want, calls)
+			}
+		}
+	}
+	check("[Install]\n", "static", 1)
+	check("[Install]\nWantedBy=multi-user.target\n", "disabled", 2)
+}
+
+func TestUnitFilesFollowDropInLinksFromTheHostsRoot(t *testing.T) {
+	root := t.TempDir()
+	for _, path := range []string{"units", "srv/drop-ins"} {
+		if err := os.MkdirAll(filepath.Join(root, path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{
+		"units/a.timer.d":            "/srv/drop-ins",
+		"srv/drop-ins/override.conf": "/srv/timer.conf",
+	} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folders := []string{"/units"}
+	path := filepath.Join(root, "srv/timer.conf")
+	put(t, path)
+	before := unitFilesState(folders, root)
+	if err := os.WriteFile(path, []byte("[Install]\nWantedBy=timers.target\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if after := unitFilesState(folders, root); before == "" || after == "" || before == after {
+		t.Fatalf("edited a linked timer drop-in: %q -> %q", before, after)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := unitFilesState(folders, root); got != "" {
+		t.Fatalf("a drop-in with an unresolved link gave a state: %q", got)
 	}
 }
 

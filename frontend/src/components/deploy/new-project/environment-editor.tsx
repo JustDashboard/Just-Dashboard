@@ -162,7 +162,7 @@ export function EnvironmentEditor({
               key={index}
               role="group"
               aria-label={`Environment variable ${index + 1}`}
-              className="min-w-0 gap-y-2 wrap-anywhere max-sm:not-first:border-t max-sm:not-first:border-hairline max-sm:not-first:pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"
+              className="min-w-0 gap-y-2 wrap-anywhere max-sm:not-first:pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]"
             >
               <Field
                 label={
@@ -184,7 +184,7 @@ export function EnvironmentEditor({
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="DATABASE_URL"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => update(index, { name: event.target.value })}
                 />
               </Field>
@@ -218,7 +218,6 @@ export function EnvironmentEditor({
                   <InputGroupAddon align="inline-end" className="gap-0 p-0">
                     {canGenerateSecret(row.name) && !row.value && row.setup !== "generate" && (
                       <InputGroupButton
-                        className="text-brand"
                         aria-description={keyName}
                         onClick={() => {
                           focusAfterEdit.current = `env-value-${index}`
@@ -267,7 +266,7 @@ export function EnvironmentEditor({
                       <ProductGlyph id={database.engine} />
                       {DATABASE_ENGINE_LABELS[database.engine] ?? database.engine}
                     </div>
-                    <span className="font-mono">{database.variable}</span> · {database.evidence}
+                    <span className="font-id">{database.variable}</span> · {database.evidence}
                   </div>
                   {/* A driver that speaks only its provider's protocol never
                       talks to a database started here, so the one honest
@@ -275,7 +274,7 @@ export function EnvironmentEditor({
                   {database.hosted ? (
                     <span className="basis-full">
                       Paste the {HOSTED_DATABASE_LABELS[database.hosted] ?? database.hosted}{" "}
-                      connection string into <span className="font-mono">{database.variable}</span>.
+                      connection string into <span className="font-id">{database.variable}</span>.
                     </span>
                   ) : (
                     <ProjectDatabase

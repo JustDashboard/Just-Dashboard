@@ -39,7 +39,7 @@ import { RX, TX } from "@/components/in-out"
 import { observationAge } from "@/lib/network/traffic"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { deviceHref } from "@/components/network/interfaces/device-facts"
-import { EventWho, HAPPENED } from "@/components/docker/event-marks"
+import { CornerGlyph, EventWho, HAPPENED } from "@/components/docker/event-marks"
 import { listeningAgo } from "@/components/docker/words"
 import { spanWords } from "@/lib/docker-events"
 import { networkHref, type MemberReading } from "@/components/docker/networks"
@@ -460,14 +460,7 @@ function RecentMark({
         size="sm"
         fallback={NetworkDevice}
       />
-      {Glyph && (
-        <span
-          aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
-        >
-          <Glyph className={cn("size-2.5", badge[1])} />
-        </span>
-      )}
+      {Glyph && <CornerGlyph glyph={Glyph} ink={badge[1]} />}
     </span>
   )
 }
@@ -500,7 +493,7 @@ function Leads({
               {way.words}
               <Link
                 href={deviceHref(way.device)}
-                className="rounded-sm font-mono focus-ring hover:underline"
+                className="rounded-sm font-id focus-ring hover:underline"
               >
                 {way.device}
               </Link>
@@ -511,10 +504,7 @@ function Leads({
         </p>
       )}
       {rows.length > 0 && (
-        <Panel
-          // Framed: a table: the frame is the edge of its scroll (§2).
-          framed
-        >
+        <Panel framed>
           <Table aria-label="Joined to" className="max-sm:table-fixed">
             <TableHeader>
               <TableRow>
@@ -539,7 +529,13 @@ function Leads({
                       className="block truncate max-sm:wrap-anywhere max-sm:whitespace-normal"
                       title={row.through.join(", ")}
                     >
-                      {row.through.join(", ")}
+                      {row.through.map((name, i) => (
+                        // A name breaks only where a line cannot hold it whole.
+                        <span key={name} className="max-sm:inline-block">
+                          {name}
+                          {i < row.through.length - 1 && <>,&nbsp;</>}
+                        </span>
+                      ))}
                       {row.more > 0 && <span className="numeric"> +{row.more}</span>}
                     </span>
                   </TableCell>

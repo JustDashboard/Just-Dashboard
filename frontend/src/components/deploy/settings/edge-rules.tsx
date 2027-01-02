@@ -259,7 +259,11 @@ export function EdgeRulesForm({
                   </WirePlaceholder>
                 }
                 title="Add a rule"
-                description="No rules: every request reaches the application"
+                description={
+                  <span className="whitespace-normal">
+                    No rules: every request reaches the application
+                  </span>
+                }
               />
             </ChoiceList>
           ) : (
@@ -313,7 +317,7 @@ function RateLimitFields({
           max={100000}
           value={limit.requests}
           readOnly={disabled}
-          className="font-mono"
+          className="font-id"
           onChange={(event) => onChange({ ...limit, requests: Number(event.target.value) || 0 })}
         />
       </Field>
@@ -341,7 +345,7 @@ function RateLimitFields({
           max={100000}
           value={limit.burst ?? 0}
           readOnly={disabled}
-          className="font-mono"
+          className="font-id"
           onChange={(event) =>
             onChange({ ...limit, burst: Number(event.target.value) || undefined })
           }
@@ -389,7 +393,7 @@ function EdgeRuleRow({
     <li aria-label={`Rule ${index + 1}: ${rule.name}`}>
       <Well className="space-y-3">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+          <p className="min-w-0 truncate font-id text-xs text-muted-foreground">
             <span className="text-foreground">{index + 1}.</span> {edgeRuleSummary(rule)}
           </p>
           <span className="flex shrink-0 items-center gap-1">
@@ -429,7 +433,7 @@ function EdgeRuleRow({
               id={`${id}-name`}
               value={rule.name}
               readOnly={disabled}
-              className="font-mono"
+              className="font-id"
               onChange={(event) => onChange({ ...rule, name: edgeRuleName(event.target.value) })}
             />
           </Field>
@@ -459,7 +463,7 @@ function EdgeRuleRow({
                   }
                   placeholder={pathKind === "prefix" ? "/admin" : "^/blog/[0-9]+$"}
                   readOnly={disabled}
-                  className="min-w-0 font-mono"
+                  className="min-w-0 font-id"
                   onChange={(event) =>
                     setMatch(
                       pathKind === "prefix"
@@ -488,7 +492,7 @@ function EdgeRuleRow({
             className="flex-wrap justify-start"
           >
             {EDGE_METHODS.map((method) => (
-              <ToggleGroupItem key={method} value={method} className="font-mono text-xs">
+              <ToggleGroupItem key={method} value={method} className="font-id text-xs">
                 {method}
               </ToggleGroupItem>
             ))}
@@ -505,7 +509,7 @@ function EdgeRuleRow({
               value={rule.match.userAgent ?? ""}
               placeholder="curl|python-requests"
               readOnly={disabled}
-              className="font-mono"
+              className="font-id"
               onChange={(event) => setMatch({ userAgent: event.target.value || undefined })}
             />
           </Field>
@@ -524,7 +528,13 @@ function EdgeRuleRow({
         {/* At the rule's foot: it can be about any field here, and under Name
             it read as the name being wrong. */}
         {problem && (
-          <FormNote role="alert" tone="danger" className="animate-rise">
+          <FormNote
+            role="alert"
+            tone="danger"
+            className="animate-rise rounded-sm focus-ring"
+            data-fault={`Rule ${index + 1}`}
+            tabIndex={-1}
+          >
             {problem}
           </FormNote>
         )}
@@ -590,7 +600,7 @@ function ActionFields({
             max={599}
             value={action.status}
             readOnly={disabled}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => onChange({ ...action, status: Number(event.target.value) || 0 })}
           />
         </Field>
@@ -603,7 +613,7 @@ function ActionFields({
               value={action.location}
               placeholder="https://example.com/ or /new"
               readOnly={disabled}
-              className="font-mono"
+              className="font-id"
               onChange={(event) => onChange({ ...action, location: event.target.value })}
             />
           </Field>

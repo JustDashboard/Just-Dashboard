@@ -12,8 +12,8 @@ import "time"
 // A pass is due when Docker reported an event since the last one began, when
 // what the loop reads of its own state differs, when the last pass failed and
 // retry has passed, when every has passed whatever was heard, and always while
-// the event stream is not connected. The loop keeps its own tick, so what is
-// repaired is repaired as soon as it was before.
+// the subscription or Docker's listing is unreliable. The loop keeps its
+// own tick, so what is repaired is repaired as soon as it was before.
 //
 // It is one loop's, and is not safe for two goroutines.
 type dockerQuiet struct {
@@ -22,11 +22,11 @@ type dockerQuiet struct {
 	every   time.Duration
 	retry   time.Duration
 
-	count  uint64
-	state  string
-	at     time.Time
-	looked bool
-	failed bool
+	count    uint64
+	state    string
+	at       time.Time
+	followed bool
+	failed   bool
 }
 
 // due says whether to pass now, for the loop's own state as it reads it now.
@@ -37,10 +37,13 @@ func (q *dockerQuiet) due(now time.Time, state string) bool {
 		count, following = q.changes()
 	}
 	since := now.Sub(q.at)
-	if following && q.looked && count == q.count && state == q.state && since < q.every && !(q.failed && since >= q.retry) {
+	if following && q.followed && count == q.count && state == q.state && since < q.every && !(q.failed && since >= q.retry) {
 		return false
 	}
-	q.count, q.state, q.at, q.looked, q.failed = count, state, now, true, false
+	// A pass begun while Docker was subscribing or updating its listing
+	// could miss a change. Settling does not itself move the count.
+	q.count, q.state, q.at = count, state, now
+	q.followed, q.failed = following, false
 	return true
 }
 

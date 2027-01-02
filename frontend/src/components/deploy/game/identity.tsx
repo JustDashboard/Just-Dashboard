@@ -124,7 +124,7 @@ function GameIdentityLine({ overview, aside }: { overview: GameOverview; aside: 
         {overview.address && (
           <Fact>
             <span className="inline-flex max-w-full min-w-0 items-center gap-0.5">
-              <span className="truncate font-mono text-foreground">{overview.address}</span>
+              <span className="truncate font-id text-foreground">{overview.address}</span>
               <CopyAction
                 text={overview.address}
                 label="Copy the join address"
@@ -165,7 +165,7 @@ function ReachNote({
     return (
       <FormNote>
         Only this server can connect: {port} is published on{" "}
-        <span className="font-mono">{reach.bind}</span>. To let players join, choose every interface
+        <span className="font-id">{reach.bind}</span>. To let players join, choose every interface
         under{" "}
         {projectId ? (
           <TextLink

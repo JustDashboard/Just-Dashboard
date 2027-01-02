@@ -51,7 +51,7 @@ export function ForeignKeyPicker({
   const [open, setOpen] = useState(false)
   const target = foreignKey.schema ?? schema
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={`Choose from ${foreignKey.table}`} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" size="xs" variant="outline" className="min-w-0">
           <ListUnordered />
@@ -178,17 +178,17 @@ function Rows({
 
   return (
     <>
-      <div className="flex items-center gap-1.5 border-b border-hairline bg-surface-header px-3 py-2">
+      <div className="flex items-center gap-1.5 px-3 pt-2.5 pb-1">
         <KindGlyph kind="table" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium">
+        <span className="min-w-0 flex-1 truncate font-id text-body font-medium">
           {schema ? `${schema}.` : ""}
           {foreignKey.table}
         </span>
-        <span className="shrink-0 font-mono text-hint text-muted-foreground">
+        <span className="shrink-0 font-id text-hint text-muted-foreground">
           {foreignKey.column}
         </span>
       </div>
-      <div className="border-b border-hairline p-1.5">
+      <div className="p-1.5 pb-0.5">
         <SearchInput
           dense
           autoFocus
@@ -206,7 +206,10 @@ function Rows({
         role="listbox"
         aria-label={`Rows of ${foreignKey.table}`}
         aria-busy={loading || undefined}
-        className={cn("max-h-72 overflow-y-auto p-1", loading && page && "opacity-70")}
+        className={cn(
+          "max-h-72 overflow-y-auto p-1 in-[[data-screen-content]]:max-h-none",
+          loading && page && "opacity-70",
+        )}
         onKeyDown={(event) => step(event, "list")}
       >
         {error && !unsearchable ? (
@@ -241,8 +244,8 @@ function Rows({
                 role="option"
                 aria-selected={chosen}
                 className={cn(
-                  "flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left focus-ring-inset transition-colors",
-                  chosen ? "bg-accent" : "hover:bg-menu-hover",
+                  "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left focus-ring-inset transition-colors in-[[data-screen-content]]:min-h-11",
+                  chosen ? "glass-chosen" : "hover:glass-hover",
                 )}
                 onClick={() => onPick(row[at] ?? null)}
               >
@@ -261,7 +264,7 @@ function Rows({
         )}
       </div>
       {listed?.truncated && (
-        <p className="border-t border-hairline px-3 py-1.5 text-hint text-muted-foreground">
+        <p className="px-3 pt-0.5 pb-2 text-hint text-muted-foreground">
           The first {ROWS} rows. Type to find another.
         </p>
       )}

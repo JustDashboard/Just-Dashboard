@@ -337,6 +337,50 @@ test("the rehearsal terms are saved apart from the plan, from the Build page", a
   )
 })
 
+test("the save bar names the field that holds it, and leads there", async ({ page }) => {
+  await mockProject(page, { rehearsal: turnedOn })
+  const form = await openBuild(page, [5])
+  const limit = form.getByLabel("Restore limit")
+  await limit.fill("400")
+  await expect(form.getByText("The restore limit is between 1 and 360 minutes.")).toBeVisible()
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: "Save", exact: true })
+  await expect(save).toBeDisabled()
+
+  // From the other end of a long page, which is where the bar is no help
+  // unless it says which field it means.
+  await page
+    .getByRole("heading", { level: 1 })
+    .first()
+    .evaluate((el) => el.scrollIntoView())
+  await expect(limit).not.toBeInViewport()
+  await bar.getByRole("button", { name: "Fix “Restore limit” before saving" }).click()
+  await expect(limit).toBeFocused()
+  await expect(limit).toBeInViewport({ ratio: 1 })
+
+  // It follows the form: the next field in the way, then none.
+  await form.getByLabel("Largest backup restored").fill("0")
+  await limit.fill("30")
+  await expect(
+    bar.getByRole("button", { name: "Fix “Largest backup restored” before saving" }),
+  ).toBeVisible()
+  await form.getByLabel("Largest backup restored").fill("4096")
+  await expect(bar.getByRole("button", { name: /^Fix / })).toHaveCount(0)
+  await expect(save).toBeEnabled()
+
+  // Switched off, the field is folded away with its wrong value, which the
+  // server refuses all the same: the section says it and the bar leads there.
+  await limit.fill("0")
+  await form
+    .getByRole("switch", { name: "Rehearse release tasks on a copy of the database" })
+    .click()
+  await expect(limit).toHaveCount(0)
+  await expect(form.getByText("The restore limit is between 1 and 360 minutes.")).toBeVisible()
+  await expect(
+    bar.getByRole("button", { name: "Fix “Migration rehearsal” before saving" }),
+  ).toBeVisible()
+})
+
 test("several databases ask which one the migration rehearses against", async ({ page }) => {
   await mockProject(page, { rehearsal: turnedOn })
   const form = await openBuild(page, [5, 9])

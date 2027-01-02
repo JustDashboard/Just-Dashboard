@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
+	cerrdefs "github.com/containerd/errdefs"
 )
 
 // The pass that keeps databases joined to the applications linked to them ran
@@ -16,8 +19,8 @@ import (
 // containers three times and inspected every one of them. Nearly every pass
 // found what the last one had. It is now three steps, dearest last:
 //
-//   - pass asks whether anything could have changed since the last look, from
-//     the event stream and the store, and does nothing when nothing did;
+//   - pass checks the event stream and the store, with a time limit because
+//     Docker can change stopped containers' networks without an event;
 //   - Reconcile looks at every binding from one listing they share;
 //   - only a binding the look found out of place, or could not vouch for, is
 //     repaired, by the same code reading Docker for itself.
@@ -58,7 +61,7 @@ func (o *deploymentDatabaseNetworks) look(ctx context.Context) *databaseLook {
 func (o *deploymentDatabaseNetworks) inPlace(ctx context.Context, environmentID, connectionID int64) bool {
 	network, err := o.network(ctx, environmentID, true)
 	if err == nil {
-		err = o.bind(ctx, network, connectionID)
+		err = o.bind(ctx, network, connectionID, false)
 	}
 	if err == nil {
 		err = o.attachApplications(ctx, network)
@@ -77,21 +80,42 @@ func databaseNetworkContainers(ctx context.Context, docker *dockerx.Client) ([]d
 }
 
 // aliasTaken says whether a container other than except answers to a name on
-// the network. A stopped container that names the network counts: it takes
-// the name back when it starts. One that cannot be inspected has names nobody
-// knows, and is passed over.
+// the network. Docker can publish a live endpoint before the listing catches
+// up. A stopped container, conversely, has no endpoint until it starts again.
+// Neither source alone can establish that the name is free.
 func (o *deploymentDatabaseNetworks) aliasTaken(ctx context.Context, network deploymentDatabaseNetwork, alias string, except ...string) (bool, error) {
-	containers, err := databaseNetworkContainers(ctx, o.server.modules.docker)
+	docker := o.server.modules.docker
+	containers, err := databaseNetworkContainers(ctx, docker)
 	if err != nil {
 		return false, err
 	}
+	members := maps.Clone(network.endpoints)
+	if members == nil {
+		observed, err := docker.InspectNetwork(ctx, network.Name)
+		if err != nil {
+			return false, err
+		}
+		members = make(map[string]string, len(observed.Containers))
+		for id, endpoint := range observed.Containers {
+			members[id] = endpoint.Name
+		}
+	}
 	for _, container := range containers {
-		if slices.Contains(except, container.ID) || !slices.Contains(container.Networks, network.Name) {
+		if slices.Contains(container.Networks, network.Name) {
+			members[container.ID] = container.Name
+		}
+	}
+	// A stable first failure keeps a repeated fault from looking new.
+	for _, id := range slices.Sorted(maps.Keys(members)) {
+		if slices.Contains(except, id) {
 			continue
 		}
-		detail, err := o.server.modules.docker.Inspect(ctx, container.ID)
-		if err != nil {
+		detail, err := docker.Inspect(ctx, id)
+		if cerrdefs.IsNotFound(err) {
 			continue
+		}
+		if err != nil || detail.ID != id || !slices.Contains(detail.Networks, network.Name) {
+			return false, fmt.Errorf("could not inspect the database network aliases of %s", members[id])
 		}
 		for _, endpoint := range detail.NetworkList {
 			if endpoint.Name == network.Name && slices.Contains(endpoint.Aliases, alias) {
@@ -115,24 +139,15 @@ const bindingState = `SELECT
   COALESCE((SELECT group_concat(environment_id||'/'||resource_id) FROM deploy_dependencies
     WHERE release_id=0 AND (kind='database' OR resource_kind='database_connection')),'')`
 
-// bindingsConfirmed is how often an unchanged pass says so on the rows: the
-// pages call a binding stale once its last check is thirty seconds old.
-const bindingsConfirmed = 15 * time.Second
-
 // pass is one tick of the loop.
 func (o *deploymentDatabaseNetworks) pass(ctx context.Context, quiet *dockerQuiet, passes *safego.Passes) {
-	now := time.Now()
+	if o.retryBinding.Swap(false) {
+		quiet.failedPass()
+	}
 	var state string
-	if err := o.server.Store.PreparedRow(ctx, bindingState).Scan(&state); err == nil && !quiet.due(now, state) {
-		if now.Sub(o.confirmed) >= bindingsConfirmed {
-			// Docker has reported nothing since these were looked at, so what
-			// was found then is found now.
-			o.confirmed = now
-			_, _ = o.server.Store.Bulk().ExecContext(ctx, `UPDATE deploy_database_bindings SET checked_at=? WHERE status IN ('connected','unavailable')`, now.UTC().Unix())
-		}
+	if err := o.server.Store.PreparedRow(ctx, bindingState).Scan(&state); err == nil && !quiet.due(time.Now(), state) {
 		return
 	}
-	o.confirmed = now
 	err := o.Reconcile(ctx)
 	if err != nil {
 		quiet.failedPass()

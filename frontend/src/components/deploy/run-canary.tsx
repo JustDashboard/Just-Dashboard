@@ -90,6 +90,7 @@ function CanaryPanel({
           </>
         ),
       confirmLabel: verb === "promote" ? "Promote" : "Abort",
+      tone: verb === "promote" ? "command" : undefined,
       workingLabel: verb === "promote" ? "Promoting…" : "Aborting…",
       action: async () => {
         try {
@@ -103,7 +104,7 @@ function CanaryPanel({
     })
 
   return (
-    <Panel plain aria-label="Canary trial">
+    <Panel framed aria-label="Canary trial">
       <PanelHeader
         title={canaryTitle(canary)}
         actions={
@@ -127,7 +128,7 @@ function CanaryPanel({
           ) : null
         }
       />
-      <PanelBody flush className="pt-1">
+      <PanelBody flush>
         {canaryOpen(canary) && (
           <div className="px-5 pb-3">
             <div className="flex items-baseline justify-between gap-3 text-hint text-muted-foreground">

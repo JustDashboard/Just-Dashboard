@@ -15,13 +15,19 @@ import {
   OptionList,
   OptionRow,
 } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { SecretField } from "@/components/secret-field"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Engine } from "@/components/database/engine"
-import { instanceWhere } from "@/components/database/connect/inventory"
+import { ConnectionRefusal } from "@/components/database/connect/connection-refusal"
+import {
+  hostAccountScope,
+  instanceAddress,
+  instanceWhere,
+} from "@/components/database/connect/inventory"
 import { ACCOUNT_NAME, CONNECTION_NAME } from "@/components/database/connect/rules"
 import type {
   DbHostConnectRequest,
@@ -85,12 +91,18 @@ export function FoundConnectDialog({
   // to make, and what the dashboard does from here is read the one there is.
   const accounts = engine.kind !== "keyvalue"
   const endpoint = instance.endpoints.find((one) => one.primary)
+  const target = endpoint?.port
+    ? `${endpoint.host || "127.0.0.1"}:${endpoint.port}`
+    : instanceAddress(instance) || instance.name
   const nameOk = name.trim() === "" || CONNECTION_NAME.test(name.trim())
   const ready =
     nameOk &&
     (mode === "password"
       ? password !== ""
-      : !accounts || (ACCOUNT_NAME.test(account.trim()) && accountPassword.length >= 8))
+      : choice &&
+        Boolean(endpoint?.port) &&
+        instance.driver !== "" &&
+        (!accounts || (ACCOUNT_NAME.test(account.trim()) && accountPassword.length >= 8)))
 
   const submit = async () => {
     if (!ready || busy) return
@@ -146,7 +158,7 @@ export function FoundConnectDialog({
         id={`${id}-${suffix}`}
         value={database}
         onChange={(event) => setDatabase(event.target.value)}
-        className="font-mono"
+        className="font-id"
         autoComplete="off"
         spellCheck={false}
       />
@@ -161,13 +173,49 @@ export function FoundConnectDialog({
       description={`${engine.label} was found on this server and states no password the dashboard can read.`}
       footer={
         <>
-          <p className="mr-auto min-w-0 flex-1 basis-40 text-hint text-muted-foreground">
-            Nothing is saved until the sign-in works.
+          <p
+            id={`${id}-review`}
+            data-slot="found-review"
+            aria-live="polite"
+            className="min-w-0 basis-full text-hint wrap-anywhere text-muted-foreground"
+          >
+            {mode === "password" ? (
+              <>
+                Sign in{" "}
+                {user.trim() && (
+                  <>
+                    as <span className="font-id text-foreground">{user.trim()}</span>{" "}
+                  </>
+                )}
+                on <span className="font-id text-foreground">{target}</span> with the existing
+                password. The account stays unchanged.
+              </>
+            ) : accounts ? (
+              <>
+                <span className="font-id text-foreground">{account.trim() || "…"}</span> on{" "}
+                <span className="font-id text-foreground">{target}</span>.{" "}
+                {hostAccountScope(instance.driver, superuser)}{" "}
+                <span className="text-foreground">
+                  If this account exists, its password will be reset.
+                </span>
+              </>
+            ) : (
+              <>
+                Read the configured password for{" "}
+                <span className="font-id text-foreground">{target}</span> and sign in.
+              </>
+            )}
           </p>
-          <Button variant="outline" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose} className={DIALOG_ACTION}>
             Cancel
           </Button>
-          <Button disabled={!ready} pending={busy} onClick={() => void submit()}>
+          <Button
+            aria-describedby={`${id}-review`}
+            disabled={!ready}
+            pending={busy}
+            onClick={() => void submit()}
+            className={DIALOG_ACTION}
+          >
             {mode === "account" ? <Sparkles /> : <Key />}
             {mode === "account"
               ? accounts
@@ -178,161 +226,174 @@ export function FoundConnectDialog({
         </>
       }
     >
-      <div className="grid gap-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <EngineMark engine={engine} size="sm" />
-          <div className="min-w-0 space-y-0.5">
-            <p className="truncate text-body font-medium">
-              {engine.label}
-              {instance.version ? ` ${instance.version}` : ""}
-            </p>
-            <FormFacts>
-              <FormFact label={where.kind} mono>
-                {where.text}
-              </FormFact>
-              {instance.host?.user && (
-                <FormFact label="runs as" mono>
-                  {instance.host.user}
+      <fieldset className="min-w-0" disabled={busy}>
+        <div className="grid min-w-0 gap-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <EngineMark engine={engine} size="sm" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="truncate text-body font-medium">
+                {engine.label}
+                {instance.version ? ` ${instance.version}` : ""}
+              </p>
+              <FormFacts>
+                <FormFact label={where.kind} mono>
+                  {where.text}
                 </FormFact>
-              )}
-            </FormFacts>
+                {instance.host?.user && (
+                  <FormFact label="runs as" mono>
+                    {instance.host.user}
+                  </FormFact>
+                )}
+              </FormFacts>
+            </div>
           </div>
-        </div>
 
-        {error ? (
-          <Notice title="It refused the sign-in" tone="danger">
-            <span className="break-words whitespace-pre-wrap">{error}</span>
-          </Notice>
-        ) : (
-          message && (
-            <Notice title="What it states did not sign in" tone="warning">
-              <span className="break-words">{message}</span>
-            </Notice>
-          )
-        )}
+          {error ? (
+            <ConnectionRefusal title="It refused the sign-in" reason={error} />
+          ) : (
+            message && (
+              <Notice title="What it states did not sign in" tone="warning">
+                <span className="break-words">{message}</span>
+              </Notice>
+            )
+          )}
 
-        {choice && (
-          <ChoiceGrid columns={2} role="group" aria-label="How to sign in">
-            <ChoiceCard
-              verb={accounts ? "Make an account from this server" : "Read its password"}
-              selected={mode === "account"}
-              onClick={() => setMode("account")}
-              mark={Sparkles}
-              title={accounts ? "Make an account" : "Read its password"}
-              description={
-                accounts
-                  ? `Runs ${engine.cli} on this machine as the server's own system account, which needs no password, and creates one there.`
-                  : "Reads the password out of the server's configuration file on this machine and connects with it."
-              }
-            />
-            <ChoiceCard
-              verb="I know a password"
-              selected={mode === "password"}
-              onClick={() => setMode("password")}
-              mark={Key}
-              title="I know a password"
-              description="Sign in with an account that already has one."
-            />
-          </ChoiceGrid>
-        )}
-
-        {mode === "account" && accounts && (
-          <>
-            <FieldRow>
-              <Field
-                label="Account to make"
-                htmlFor={`${id}-account`}
-                hint="Created if missing; its password is reset if it exists."
-                error={
-                  account.trim() !== "" && !ACCOUNT_NAME.test(account.trim())
-                    ? "Letters, digits and underscores, starting with a letter."
-                    : undefined
-                }
-              >
-                <Input
-                  id={`${id}-account`}
-                  value={account}
-                  onChange={(event) => setAccount(event.target.value)}
-                  className="font-mono"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </Field>
-              {databaseField("account-database")}
-            </FieldRow>
-            <SecretField
-              id={`${id}-account-password`}
-              label="Its password"
-              hint="Kept sealed with the connection, where Connect can show it again."
-              value={accountPassword}
-              onChange={setAccountPassword}
-            />
-            <OptionList>
-              <OptionRow
-                title="Make it an administrator of the whole server, so accounts, databases and extensions can be managed from here"
-                checked={superuser}
-                onCheckedChange={setSuperuser}
-              />
-            </OptionList>
-          </>
-        )}
-
-        {mode === "password" && (
-          <>
-            <FieldRow>
-              <Field label="User" htmlFor={`${id}-user`}>
-                <Input
-                  id={`${id}-user`}
-                  value={user}
-                  onChange={(event) => setUser(event.target.value)}
-                  className="font-mono"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-              </Field>
-              {databaseField("database")}
-            </FieldRow>
-            <Field label="Password" htmlFor={`${id}-password`}>
-              <Input
-                id={`${id}-password`}
-                type="password"
-                autoComplete="off"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void submit()
+          {choice && (
+            // These two cards use no container queries. With inline-size containment,
+            // Chromium can collapse both to zero height when the fieldset changes.
+            <ChoiceGrid
+              className="@container-normal"
+              columns={2}
+              role="group"
+              aria-label="How to sign in"
+            >
+              <ChoiceCard
+                verb={accounts ? "Make an account from this server" : "Read its password"}
+                selected={mode === "account"}
+                onClick={() => {
+                  setMode("account")
+                  setError(undefined)
                 }}
-                className="font-mono"
+                mark={Sparkles}
+                title={accounts ? "Make an account" : "Read its password"}
+                description={
+                  accounts
+                    ? `Runs ${engine.cli} on this machine as the server's own system account, which needs no password, and creates one there.`
+                    : "Reads the password out of the server's configuration file on this machine and connects with it."
+                }
               />
-            </Field>
-          </>
-        )}
+              <ChoiceCard
+                verb="I know a password"
+                selected={mode === "password"}
+                onClick={() => {
+                  setMode("password")
+                  setError(undefined)
+                }}
+                mark={Key}
+                title="I know a password"
+                description="Sign in with an account that already has one."
+              />
+            </ChoiceGrid>
+          )}
 
-        <Field
-          label="Name"
-          htmlFor={`${id}-name`}
-          hint="How it is listed here. Empty takes the server's own name."
-          error={
-            nameOk
-              ? undefined
-              : "Letters, digits, spaces, dots, dashes and underscores, starting with a letter or digit."
-          }
-        >
-          <Input
-            id={`${id}-name`}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={instance.name}
-            autoComplete="off"
-          />
-        </Field>
-        {mode === "account" && !accounts && (
-          <FormNote>
-            {engine.label} has one password rather than accounts. A server with none connects as it
-            is.
-          </FormNote>
-        )}
-      </div>
+          {mode === "account" && accounts && (
+            <>
+              <FieldRow>
+                <Field
+                  label="Account to make"
+                  htmlFor={`${id}-account`}
+                  hint="Created if missing. Its password is reset if it exists."
+                  error={
+                    account.trim() !== "" && !ACCOUNT_NAME.test(account.trim())
+                      ? "Letters, digits and underscores, starting with a letter."
+                      : undefined
+                  }
+                >
+                  <Input
+                    id={`${id}-account`}
+                    value={account}
+                    onChange={(event) => setAccount(event.target.value)}
+                    className="font-id"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </Field>
+                {databaseField("account-database")}
+              </FieldRow>
+              <SecretField
+                id={`${id}-account-password`}
+                label="Its password"
+                hint="Kept sealed with the connection, where Connect can show it again."
+                value={accountPassword}
+                onChange={setAccountPassword}
+              />
+              <OptionList>
+                <OptionRow
+                  title="Make it an administrator of the whole server, so accounts, databases and extensions can be managed from here"
+                  checked={superuser}
+                  onCheckedChange={setSuperuser}
+                />
+              </OptionList>
+            </>
+          )}
+
+          {mode === "password" && (
+            <>
+              <FieldRow>
+                <Field label="User" htmlFor={`${id}-user`}>
+                  <Input
+                    id={`${id}-user`}
+                    value={user}
+                    onChange={(event) => setUser(event.target.value)}
+                    className="font-id"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </Field>
+                {databaseField("database")}
+              </FieldRow>
+              <Field label="Password" htmlFor={`${id}-password`}>
+                <Input
+                  id={`${id}-password`}
+                  type="password"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void submit()
+                  }}
+                  className="font-id"
+                />
+              </Field>
+            </>
+          )}
+
+          <Field
+            label="Name"
+            htmlFor={`${id}-name`}
+            hint="How it is listed here. Empty takes the server's own name."
+            error={
+              nameOk
+                ? undefined
+                : "Letters, digits, spaces, dots, dashes and underscores, starting with a letter or digit."
+            }
+          >
+            <Input
+              id={`${id}-name`}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={instance.name}
+              autoComplete="off"
+            />
+          </Field>
+          {mode === "account" && !accounts && (
+            <FormNote>
+              {engine.label} has one password rather than accounts. A server with none connects as
+              it is.
+            </FormNote>
+          )}
+        </div>
+      </fieldset>
     </Modal>
   )
 }

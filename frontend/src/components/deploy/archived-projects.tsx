@@ -12,8 +12,10 @@ import { usePoll } from "@/hooks/use-poll"
 import type { ArchivedDeployment } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { Fact } from "@/components/fact-line"
 import { FormFact } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
+import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
@@ -55,7 +57,7 @@ export function ArchivedProjects() {
   const [query, setQuery] = useSessionState("deploy.archived.query", "")
   const [restoringId, setRestoringId] = useState<number>()
   const result = usePoll(
-    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived" }, signal),
+    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived", log: false }, signal),
     10000,
   )
   const term = query.trim().toLowerCase()
@@ -138,8 +140,8 @@ export function ArchivedProjects() {
 
   return (
     <Page rise>
-      <PageContext back={BACK} title="Archived" />
-      <Panel plain>
+      <ArchivedHead count={result.data?.length} failed={Boolean(result.error)} />
+      <Panel>
         {result.data && (
           <Stale
             form="strip"
@@ -157,15 +159,14 @@ export function ArchivedProjects() {
               aria-label="Search archive"
               clearable
             />
-            {result.data && (
+            {result.data && term && (
               <span role="status" className="numeric ml-auto text-hint text-muted-foreground">
-                {term && `${projects.length} of `}
-                {plural(result.data.length, "project")}
+                {projects.length} of {result.data.length}
               </span>
             )}
           </PanelToolbar>
         )}
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {result.error && !result.data ? (
             <ErrorState what="archived projects" error={result.error} onRetry={result.refresh} />
           ) : !result.data ? (
@@ -180,7 +181,7 @@ export function ArchivedProjects() {
             <EmptyState
               icon={MagnifyingGlass}
               title="No matching deployments"
-              className="border-0 py-6"
+              className="py-6"
               action={
                 <Button size="sm" variant="outline" onClick={() => setQuery("")}>
                   Clear search
@@ -215,7 +216,10 @@ export function ArchivedProjects() {
                           </span>
                         </span>
                       ) : (
-                        <span title={`Created ${calendarDate(project.createdAt)}`}>
+                        <span
+                          title={`Created ${calendarDate(project.createdAt)}`}
+                          className="whitespace-normal"
+                        >
                           Archived {relativeTime(project.archivedAt)}
                         </span>
                       )
@@ -247,7 +251,29 @@ export function ArchivedProjects() {
   )
 }
 
-const BACK = { href: "/deploy", label: "Deployments" }
+/** The archive's name and how many projects rest in it, under the way back to the fleet. */
+function ArchivedHead({ count, failed = false }: { count?: number; failed?: boolean }) {
+  const loading = count === undefined && !failed
+  return (
+    <>
+      <PageContext back={{ href: "/deploy", label: "Projects" }} title="Archived" />
+      <IdentityHeader
+        label="About archived projects"
+        title="Archived"
+        fallback={Archive}
+        oneLine
+        loading={loading}
+        facts={
+          count !== undefined ? (
+            <Fact>{plural(count, "project")}</Fact>
+          ) : failed ? (
+            <Fact className="text-warning">Archive unavailable</Fact>
+          ) : undefined
+        }
+      />
+    </>
+  )
+}
 
 /** Three rows in the archive's shape, before its first answer. */
 function ArchivedRows() {
@@ -262,12 +288,12 @@ function ArchivedRows() {
 export function ArchivedSkeleton() {
   return (
     <Page>
-      <PageContext back={BACK} title="Archived" />
-      <Panel plain>
+      <ArchivedHead />
+      <Panel>
         <PanelToolbar>
           <SearchInputSkeleton />
         </PanelToolbar>
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           <ArchivedRows />
         </PanelBody>
       </Panel>
@@ -330,7 +356,7 @@ function ArchivedSource({ project }: { project: ArchivedDeployment }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
       {product && <ProductGlyph id={product} />}
-      <span className="min-w-0 truncate font-mono">{facts.sourceRepository}</span>
+      <span className="min-w-0 truncate font-id">{facts.sourceRepository}</span>
     </span>
   )
 }

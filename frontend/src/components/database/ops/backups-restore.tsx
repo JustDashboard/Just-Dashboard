@@ -202,7 +202,7 @@ export function RestoreDump({
       size="lg"
       subject={{
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{file.file}</span>,
+        name: <span className="font-id">{file.file}</span>,
         facts: (
           <>
             <DumpFacts file={file} compact />
@@ -215,9 +215,15 @@ export function RestoreDump({
       dirty={name.trim() !== "" || target !== (wide ? undefined : "this") || !dumpFirst}
       busy={busy}
       refusal={refusal}
-      command={target === "new" ? "Restore" : "Restore…"}
+      note={
+        target === "new"
+          ? `Restore into a new database on ${conn.name}. If the destination is in use, the restore stops.`
+          : target === "this"
+            ? `Review replacing ${here} on ${conn.name} before restoring.`
+            : undefined
+      }
+      command={target === "new" ? "Restore" : "Continue"}
       commandIcon={RotateCounterClockwise}
-      destructive={target === "this"}
       disabled={target === undefined || Boolean(problem)}
       onRun={() => void run()}
       onClose={onClose}
@@ -226,16 +232,22 @@ export function RestoreDump({
         <ChoiceGrid columns={canNew ? 2 : "fill"} mode="single" label="Restore destination">
           <ChoiceCard
             selected={target === "this"}
-            onClick={() => setTarget("this")}
+            onClick={() => {
+              setTarget("this")
+              setRefusal(undefined)
+            }}
             mark={CurrentDatabaseMark}
             verb={`Restore to ${here}`}
             title={numbered ? "Original location" : "Current database"}
-            description={<span className="font-mono wrap-anywhere">{here}</span>}
+            description={<span className="font-id wrap-anywhere">{here}</span>}
           />
           {canNew && (
             <ChoiceCard
               selected={target === "new"}
-              onClick={() => setTarget("new")}
+              onClick={() => {
+                setTarget("new")
+                setRefusal(undefined)
+              }}
               mark={Plus}
               verb={numbered ? "Choose an empty database" : "Create a new database"}
               title={numbered ? "Empty database" : "New database"}
@@ -275,11 +287,14 @@ export function RestoreDump({
           <Input
             id={field}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value)
+              setRefusal(undefined)
+            }}
             inputMode={numbered ? "numeric" : undefined}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       ) : target === "this" ? (

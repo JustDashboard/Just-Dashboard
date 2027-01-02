@@ -7,12 +7,15 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 )
 
 // A page opens with its requests all at once, and each used to write when the
 // session was last seen and wait for the disk before it answered.
 func TestASessionsUseIsNotedOnceAndNotWaitedFor(t *testing.T) {
 	svc, user := newTestService(t, false)
+	storetest.OwnHandles(t, svc.st)
 	session := passwordSession(t, svc, user)
 	if _, err := svc.st.DB.Exec(`UPDATE sessions SET last_seen_at = last_seen_at - 40`); err != nil {
 		t.Fatal(err)
@@ -32,6 +35,7 @@ func TestASessionsUseIsNotedOnceAndNotWaitedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer tx.Rollback()
 	var wg sync.WaitGroup
 	started := time.Now()
 	for range 8 {

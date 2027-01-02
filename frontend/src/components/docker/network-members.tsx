@@ -4,6 +4,7 @@ import { InOut } from "@/components/in-out"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -20,12 +21,10 @@ import {
 
 import { surfacePress } from "@/lib/choice-press"
 import { duration } from "@/lib/format"
-import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerNetwork, NetworkEndpoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { answersTo, networkHue } from "@/components/docker/networks"
 import { NetworkAddress } from "./network-address"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 export type Placement = { network: DockerNetwork; endpoint?: NetworkEndpoint }
 
@@ -59,18 +58,23 @@ type RowsProps = {
  * why a container moved there by hand stops finding its database. A row
  * opens the container; a network's chip narrows the table to that network.
  *
- * A row is one height, whatever the container is on: two networks are the
- * row's two lines, a third and later are counted after the first (each is on
+ * A table row is one height, whatever the container is on: two networks are
+ * its two lines, a third and later are counted after the first (each is on
  * the container's own page and on that network's), and the names stay on one
- * line with the rest behind a count. A container on two networks used to be
- * a taller row, and one whose names wrapped a taller one again.
+ * line with the rest behind a count. On a phone a row is as tall as its one
+ * network or its two: how many a container is on does not change while it is
+ * read, and room held for a second one was a hole in most of the rows. What
+ * does change in place, its state and its rates, keeps its line there too.
  */
-export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Container[] }) {
+export function ContainerNetworkRows({
+  wide,
+  rows,
+  ...rest
+}: RowsProps & { wide: boolean; rows: Container[] }) {
   const arrived = useArrivals(rows.map((c) => c.id))
-  const wide = useBreakpoint("xl")
   if (!wide) {
     return (
-      <ul aria-label="Containers" className="@container/members divide-y divide-hairline px-4">
+      <ul aria-label="Containers" className={cn("@container/members", BLED_LINES)}>
         {rows.map((container) => (
           <ContainerNarrowRow
             key={container.id}
@@ -83,7 +87,7 @@ export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Cont
     )
   }
   return (
-    <Table className="table-fixed" containerClassName="max-h-rail">
+    <Table className="table-fixed" containerClassName="@container/placed max-h-rail">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
           <TableHead>Container</TableHead>
@@ -91,7 +95,7 @@ export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Cont
               the table begins: at their full width they left it the logo. */}
           <TableHead className="w-32 2xl:w-40">State</TableHead>
           <TableHead className="w-64 2xl:w-80">Networks</TableHead>
-          <TableHead className="w-44 2xl:w-56">Answers to</TableHead>
+          <TableHead className="w-44 @5xl/placed:w-56">Answers to</TableHead>
           <TableHead className="w-36 text-right">Traffic</TableHead>
         </TableRow>
       </TableHeader>
@@ -150,8 +154,8 @@ function ContainerTableRow({
 
 /**
  * A container drawn down rather than across, nothing dropped: its name and
- * state, the networks it is on in a box two lines tall, then its names and
- * its traffic on one line, so every container is the same row.
+ * state, the networks it is on right under them, then its names and its
+ * traffic on one line.
  */
 function ContainerNarrowRow({
   container,
@@ -169,11 +173,10 @@ function ContainerNarrowRow({
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        // A height rather than padding: the hairline over every row but the
-        // first is inside it, so the first is not a pixel shorter. At large
-        // type let each fact take its own line before the state crowds out the name.
-        "group flex h-[9.5rem] min-w-0 flex-col justify-center gap-2 transition-colors hover:bg-row-hover pointer-coarse:h-44 pointer-coarse:gap-1",
-        "@max-3xs/members:h-auto! @max-3xs/members:gap-2! @max-3xs/members:py-2 @max-3xs/members:[&>div]:h-auto @max-3xs/members:[&>div]:pl-0",
+        // At large type let each fact take its own line before the state
+        // crowds out the name.
+        "group flex min-w-0 flex-col gap-1.5 py-3 transition-colors hover:bg-row-hover",
+        "@max-3xs/members:gap-2 @max-3xs/members:py-2 @max-3xs/members:[&>div]:h-auto @max-3xs/members:[&>div]:pl-0",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
@@ -183,10 +186,10 @@ function ContainerNarrowRow({
         <ContainerTitle container={container} onOpen={() => onOpen(container)} />
         <ContainerState container={container} />
       </div>
-      <div className="flex h-12 items-center pl-11 pointer-coarse:h-22">
+      <div className="flex items-center pl-11">
         <NetworkChips placed={placed} focused={focused} onNetwork={onNetwork} />
       </div>
-      <div className="flex h-7 min-w-0 items-center justify-between gap-x-4 pl-11 @max-3xs/members:flex-col @max-3xs/members:items-start @max-3xs/members:gap-y-1 @max-3xs/members:[&>span]:max-w-full">
+      <div className="flex h-7 min-w-0 items-center justify-between gap-x-2 pl-11 @max-3xs/members:flex-col @max-3xs/members:items-start @max-3xs/members:gap-y-1 @max-3xs/members:[&>span]:max-w-full">
         <Names container={container} placed={placed} />
         <ContainerRate container={container} placed={placed} traffic={traffic.get(container.id)} />
       </div>
@@ -194,7 +197,7 @@ function ContainerNarrowRow({
   )
 }
 
-/** The container as the product it runs, its name, and the compose project in its lane hue. */
+/** The container as the product it runs, its name, and the compose project it belongs to. */
 function ContainerTitle({ container, onOpen }: { container: Container; onOpen: () => void }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
@@ -211,13 +214,11 @@ function ContainerTitle({ container, onOpen }: { container: Container; onOpen: (
         <p className="truncate text-hint text-muted-foreground">
           {container.composeStack ? (
             <>
-              <span style={{ color: hueFor(container.composeStack, LANES) }}>
-                {container.composeStack}
-              </span>
+              <span className="text-foreground">{container.composeStack}</span>
               {container.composeService && ` · ${container.composeService}`}
             </>
           ) : (
-            <span className="font-mono" title={container.image}>
+            <span className="font-id" title={container.image}>
               {container.image}
             </span>
           )}
@@ -247,6 +248,23 @@ function ContainerState({ container }: { container: Container }) {
 }
 
 /**
+ * On a phone a network's line is 24px and its two presses, the name and the
+ * address, are 44: each reaches past its line, a container's first network up
+ * and its second down, so that two of them never meet. The ground a press
+ * would draw is left out there, since it would lie over the lines beside it.
+ */
+const REACH = {
+  only: "pointer-coarse:@3xs/members:relative pointer-coarse:@3xs/members:z-raised pointer-coarse:@3xs/members:-my-2.5",
+  first:
+    "pointer-coarse:@3xs/members:relative pointer-coarse:@3xs/members:z-raised pointer-coarse:@3xs/members:-mt-5 pointer-coarse:@3xs/members:pt-5",
+  second:
+    "pointer-coarse:@3xs/members:relative pointer-coarse:@3xs/members:z-raised pointer-coarse:@3xs/members:-mb-5 pointer-coarse:@3xs/members:pb-5",
+}
+
+const reach = (index: number, count: number) =>
+  count === 1 ? REACH.only : index === 0 ? REACH.first : REACH.second
+
+/**
  * Each network the container is on, in that network's colour, with its
  * address there. A press narrows the table to the network, which is how
  * "who else is on proxy" is asked from any row.
@@ -263,13 +281,13 @@ function NetworkChips({
   if (placed.length === 0) {
     return <span className="text-hint text-muted-foreground">on no network</span>
   }
-  // Two lines is the row: with more than two networks the first keeps its
+  // Two lines at most: with more than two networks the first keeps its
   // line and the rest are counted on the second.
   const shown = placed.length > 2 ? placed.slice(0, 1) : placed
   const rest = placed.slice(shown.length)
   return (
     <ul className="grid w-full min-w-0 grid-cols-[minmax(3rem,11rem)_auto] items-center gap-x-4 @max-3xs/members:compact-toolbar @max-3xs/members:grid-cols-1 @max-3xs/members:[&>li]:col-span-full">
-      {shown.map(({ network, endpoint }) => (
+      {shown.map(({ network, endpoint }, index) => (
         <li key={network.id} className="col-span-2 grid grid-cols-subgrid items-center">
           <Button
             type="button"
@@ -286,7 +304,11 @@ function NetworkChips({
                 ? "Show containers on every network"
                 : `Show the containers on ${network.name}`
             }
-            className="-mx-1 min-w-0 justify-start rounded-sm px-1 text-body font-normal pointer-coarse:h-11"
+            className={cn(
+              "-mx-2 min-w-0 justify-start px-2 text-body font-normal pointer-coarse:h-11",
+              reach(index, placed.length),
+              "pointer-coarse:@3xs/members:active:bg-transparent",
+            )}
           >
             <span className="truncate" style={{ color: networkHue(network.name) }}>
               {network.name}
@@ -295,7 +317,7 @@ function NetworkChips({
           <NetworkAddress
             endpoint={endpoint}
             name={network.name}
-            className="numeric max-w-28 text-muted-foreground"
+            className={cn("numeric max-w-28 text-muted-foreground", reach(index, placed.length))}
           >
             {network.driver === "host" ? "host" : network.driver === "null" ? "—" : "no address"}
           </NetworkAddress>

@@ -1,3 +1,4 @@
+import { expectPhoneScreen } from "./phone-screen"
 import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView } from "./page-views"
 import {
@@ -350,6 +351,12 @@ test("a staged draft survives a switch of view, and the strip and the table say 
   await expect(passwords).toContainText("staged")
   // The table reads what sshd runs, not the draft.
   await expect(passwords).toContainText("accepted")
+
+  await line(page).getByRole("link", { name: "Add a key" }).click()
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(leave).toContainText("sshd settings")
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await expect(page).toHaveURL(/\/security\/ssh$/)
 
   await views(page)
     .getByRole("tab", { name: /^Settings/ })
@@ -781,6 +788,21 @@ for (const width of [1280, 1720, 2000]) {
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("the phone section index hands focus to the chosen heading", async ({ page }) => {
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    await index(page).tap()
+    const menu = page.getByRole("menu", { name: "Sections of sshd's settings" })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    await entry(page, "Access").tap()
+    await expect(menu).toHaveCount(0)
+    await expect(
+      page.locator("#ssh-section-access").getByRole("heading", { name: "Access", exact: true }),
+    ).toBeFocused()
+    await expect(index(page)).toContainText("Access")
+  })
+
   test("every view is one pane and nothing scrolls sideways", async ({ page }) => {
     await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
     const sideways = () =>
@@ -805,7 +827,11 @@ test.describe("on a phone", () => {
     const log = (await pane.boundingBox())!
     expect(Math.abs(log.x - sheet.x)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(log.width - sheet.width)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
+    // Its foot, with the count of lines, stands clear of the tab bar and close over it.
+    const tabs = (await page.locator("[data-slot=tab-bar]").boundingBox())!
+    const clear = tabs.y - log.y - log.height
+    expect(clear).toBeGreaterThanOrEqual(0)
+    expect(clear).toBeLessThanOrEqual(12)
     const strip = (await page.locator("[data-slot=page-view-controls]").boundingBox())!
     expect(Math.abs(log.y - (strip.y + strip.height + 16))).toBeLessThanOrEqual(0.5)
 
@@ -1035,7 +1061,7 @@ test.describe("A narrow phone", () => {
     await page.goto("/security/ssh")
     await loaded(page)
     const table = page.getByRole("table", { name: "Signed in over SSH" })
-    const sources = table.locator("[data-slot=session-from] .font-mono")
+    const sources = table.locator("[data-slot=session-from] .font-id")
     await expect(sources).toHaveText(withV6.map((session) => session.from))
     for (const [width, size] of [
       [320, "100%"],
@@ -1069,9 +1095,10 @@ test.describe("A narrow phone", () => {
     }
   })
 
-  test("a finding shares its line with Change and keeps the whole title when enlarged", async ({
+  test("a finding shares its line with Change where both fit, and keeps the whole title when enlarged", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
     await mock(page)
     await page.goto("/security/ssh")
     await loaded(page)
@@ -1085,6 +1112,14 @@ test.describe("A narrow phone", () => {
     const action = (await remedy.boundingBox())!
     expect(text.x + text.width).toBeLessThan(action.x)
     expect(Math.abs(text.y + text.height / 2 - action.y - action.height / 2)).toBeLessThan(2)
+
+    // With less room than both need, Change goes under the words, not the dot.
+    await page.setViewportSize({ width: 320, height: 900 })
+    await stillFrame(page)
+    const words = (await title.boundingBox())!
+    const below = (await remedy.boundingBox())!
+    expect(below.y).toBeGreaterThanOrEqual(words.y + words.height)
+    expect(Math.abs(below.x - words.x)).toBeLessThanOrEqual(1)
 
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%"
@@ -1175,8 +1210,16 @@ for (const width of [640, 820]) {
     }
     const rows = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
     expect(new Set(rows.map((row) => Math.round(row.y))).size).toBe(
-      (await page.locator("[data-slot=day-filters]").boundingBox())!.width >= 672 ? 1 : 2,
+      (await page.locator("[data-slot=day-counts]").boundingBox())!.width >= 672 ? 1 : 2,
     )
+    // One reading of the day, not a grid of tiles: no count has an edge or a
+    // fill of its own, and each is still a control.
+    const counts = page.locator("[data-slot=day-counts] [data-slot=day-count] button")
+    await expect(counts).toHaveCount(4)
+    for (const count of await counts.all()) {
+      await expect(count).toHaveCSS("border-top-width", "0px")
+      await expect(count).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    }
   })
 }
 
@@ -1536,13 +1579,24 @@ test("the index marks the section being read, and a press takes the keyboard to 
   expect(await fromTop(page, "ssh-section-access")).toBeGreaterThanOrEqual(62)
 
   // The reader's own scroll takes the mark on: at the foot the last section
-  // is the one being read, and at the head the first.
-  await page.getByRole("tabpanel").hover()
-  await page.mouse.wheel(0, 6000)
-  await expect.poll(() => atFoot(page)).toBe(true)
+  // is the one being read, and at the head the first. A browser may cap
+  // the distance of a single wheel event to one screen.
+  const view = page.getByRole("tabpanel")
+  await view.hover()
+  await expect
+    .poll(async () => {
+      if (!(await atFoot(page))) await page.mouse.wheel(0, 6000)
+      return atFoot(page)
+    })
+    .toBe(true)
   await expect(index(page)).toContainText("Connect through it")
   expect(Math.abs((await index(page).boundingBox())!.y - indexTop)).toBeLessThanOrEqual(0.5)
-  await page.mouse.wheel(0, -12000)
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -6000)
+      return view.evaluate((el) => el.scrollTop)
+    })
+    .toBe(0)
   await expect(index(page)).toContainText("Authentication")
 
   // A staged edit is said in place of the count, and named with it.
@@ -1793,6 +1847,7 @@ test("an SSH change applies until confirmed, with what it does to the tunnel sho
   await expect(bar(page)).toContainText("1 unsaved change")
   await bar(page).getByRole("button", { name: "Save" }).click()
   const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
   await expect(dialog.getByRole("list", { name: "Staged changes" })).toContainText("Port")
   await expect(dialog.getByRole("list", { name: "Staged changes" })).toContainText("22 → 2222")
   // A move names what it leaves behind: the firewall, and fail2ban's sshd jail on 22.
@@ -1822,6 +1877,10 @@ test("a change sshd would not use is refused in the review, in the server's word
 }) => {
   const mutations: Mutation[] = []
   await mock(page, mutations, {
+    overrides: {
+      "/system/host": { hostname: "ssh-gateway.example.test" },
+      "/network/changes/current": { available: true, owned: false, change: null },
+    },
     refuse: {
       "POST /ssh/config": {
         status: 409,
@@ -1837,10 +1896,17 @@ test("a change sshd would not use is refused in the review, in the server's word
   const dialog = page.getByRole("dialog", { name: "Apply SSH changes" })
   await dialog.getByRole("button", { name: "Test and apply" }).click()
   await expect(dialog.getByRole("alert")).toContainText("50-cloud-init.conf line 1 sets")
+  await expect(dialog).toContainText("ssh-gateway.example.test")
+  await expect(dialog).toContainText("yes → no")
+  await expect(dialog).toContainText("Existing sessions stay open")
+  await expect(dialog.getByRole("switch", { name: /Restore unless confirmed/ })).toBeChecked()
   // Still staged, still open: the reader decides what to do with it.
   await expect(dialog).toBeVisible()
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(bar(page)).toContainText("1 unsaved change")
+  await expect(
+    page.locator("[data-slot=ssh-setting]").filter({ hasText: "Password authentication" }),
+  ).toContainText("sshd runs yes")
 })
 
 test("an apply whose job fails after the write stages its change again", async ({ page }) => {
@@ -2157,5 +2223,44 @@ test.describe("without Tailscale or Docker data", () => {
     await page.getByLabel("Another host").fill("10.0.0.5")
     await page.getByRole("button", { name: "Add" }).click()
     await expect(page.locator("[data-slot=snippet]").first()).toContainText("HostName 10.0.0.5")
+  })
+})
+
+test.describe("SSH directive help on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Root login help and its policy picker have independent press areas", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mock(page, mutations)
+    await page.goto("/security/ssh?tab=settings")
+    const row = page.locator("[data-slot=ssh-setting]").filter({ hasText: "permitrootlogin" })
+    const help = row.getByRole("button", { name: "About Root login" })
+    const policy = row.getByRole("combobox", { name: "Root login" })
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      await row.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(help)
+      await expectPressBox(policy)
+      const box = (await help.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual((await policy.boundingBox())!.y)
+    }
+    await help.tap()
+    await expect(page.getByRole("dialog", { name: "About Root login" })).toContainText(
+      "Whether root may log in over SSH",
+    )
+    await expect(policy).toHaveAttribute("aria-expanded", "false")
+    await page.keyboard.press("Escape")
+    await policy.tap()
+    await page.getByRole("option", { name: "no", exact: true }).tap()
+    await expect(row).toContainText("sshd runs prohibit-password")
+    await bar(page).getByRole("button", { name: "Save" }).tap()
+    const review = page.getByRole("dialog", { name: "Apply SSH changes" })
+    await expect(review).toContainText("prohibit-password → no")
+    await expect(review.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(review).toHaveCount(0)
+    await expect(policy).toContainText("no")
+    await expect(row).toContainText("sshd runs prohibit-password")
+    expect(mutations).toEqual([])
   })
 })

@@ -22,15 +22,16 @@ export function useFloatingBarHost() {
 /** The Save shortcut's keycap. Read once a bar is on screen, which is only ever in the browser. */
 export const saveShortcut = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘S" : "Ctrl S")
 
-/** The keycap at the end of a bar's primary command; hidden on a phone and while it runs. */
+/**
+ * The keycap at the end of a bar's primary command; hidden on a phone and while
+ * it runs. Its weight is what makes it quieter than the command: white is only
+ * just readable on the blue face, so it cannot fade.
+ */
 export function SaveKey({ hidden }: { hidden?: boolean }) {
   return (
     <kbd
       aria-hidden
-      className={cn(
-        "ml-0.5 font-sans text-hint font-normal opacity-60 max-sm:hidden",
-        hidden && "hidden",
-      )}
+      className={cn("ml-0.5 font-sans text-hint font-normal max-sm:hidden", hidden && "hidden")}
     >
       {saveShortcut()}
     </kbd>
@@ -41,11 +42,15 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl", xl: "max-w-3xl" } as const
 
 /**
  * The bar that floats at the foot of a settings page while there is something
- * to save: what is unsaved, what saving does, and the commands. It is the one
- * thing on such a page that floats, so it takes a popover's surface and
- * shadow (§2), and it sits in the bottom stack (`components/dock.tsx`): the
- * docks rise above it, and the page's scroller stops a focused field short of
- * it, where a field near the foot of a long form used to sit under the bar.
+ * to save: what is unsaved, what saving does, and the commands. The glass is
+ * solid above a phone's tabs and Search, which use both live blurs. It sits
+ * in the bottom stack (`components/dock.tsx`): the docks rise above it, and
+ * the page's scroller stops a focused field short of it, where a field near
+ * the foot of a long form used to sit under the bar.
+ *
+ * It arrives by sliding up, never by fading in: an element below full opacity
+ * is where its own blur stops looking, so a fading bar shows the form through
+ * itself unblurred until the fade is over.
  *
  * The surface was written three times — the settings save bar, a proxy site's
  * bar with its two saves, a grants strip — and the copies had drifted on
@@ -104,8 +109,8 @@ export function FloatingBar({
    */
   onEscape?: () => void
   /**
-   * What a screen reader is told, in place of the whole bar. The bar is a
-   * polite live region by default, which suits a save bar whose words change
+   * What a screen reader is told, in place of the headline and note. The
+   * status is polite by default, which suits a save bar whose words change
    * when something is saved; a bar whose counts change at every press, or
    * that counts a run through, says only this, when it changes.
    */
@@ -124,33 +129,37 @@ export function FloatingBar({
     }, 100)
     return () => clearTimeout(timer)
   }, [announce])
-  // Over a pane page's bottom bar (order 0) when both are up, never on it.
-  const id = useStackOccupant(frame, "bar", { order: 1 })
-  const { bars, occupied } = useBottomStack()
-  const lift = bars[id] ?? occupied
   const sticky = position === "sticky"
+  // Over a phone's tab bar when both are up, never on it.
+  const id = useStackOccupant(frame, "bar", { order: 1, nested: sticky })
+  const { bars, occupied, nav } = useBottomStack()
+  const lift = bars[id] ?? occupied
   if (!sticky && !host) return null
 
   // Include the inset in the measured box. Changing only a CSS bottom offset
   // would leave the old clearance in place until the next viewport resize.
-  // A pane switcher underneath already accounts for the indicator.
-  const bottom = `calc(${lift}px + var(--bar-gap, ${STACK_EDGE}px))`
+  // A tab bar underneath already accounts for the indicator, and a page framed
+  // to the window already ends above it (`FRAME_FOOT`): a bar inside the page
+  // is lifted only by what is left.
+  const under = sticky ? `max(0px, ${lift}px - var(--frame-foot, 0px))` : `${lift}px`
+  const bottom = `calc(${under} + var(--bar-gap, ${STACK_EDGE}px))`
   const paddingBottom = `max(0px, var(--safe-bottom) - ${lift}px)`
   const bar = (
     <div
       ref={setFrame}
       data-slot="floating-bar"
+      data-glass={nav ? "solid" : undefined}
       style={{ bottom, paddingBottom }}
       className={cn(
         "@container/floating pointer-events-none z-float flex justify-center",
-        sticky ? "sticky" : "absolute inset-x-0 px-3",
+        // On a phone it stands on the tab bar's own edges.
+        sticky ? "sticky" : "absolute inset-x-0 px-3 max-sm:px-[min(1.25rem,20px)]",
         !sticky && !lift && "md:[--bar-gap:1.5rem]",
       )}
     >
       <div
         role="region"
         aria-label={label}
-        aria-live={announce === undefined ? "polite" : undefined}
         onKeyDown={
           onEscape &&
           ((event) => {
@@ -160,43 +169,45 @@ export function FloatingBar({
           })
         }
         className={cn(
-          "pointer-events-auto flex w-full animate-rise flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg",
+          "glass-bar pointer-events-auto flex w-full flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-2.5 pl-5 transition-[translate] duration-slow ease-snappy motion-safe:starting:translate-y-[calc(100%+2rem)]",
           // Keep the operator's text size. Compact just the spacing and
           // action heights when a wrapped bar would fill a short screen.
-          "@max-md/floating:compact-toolbar @max-md/floating:gap-x-2 @max-md/floating:p-2",
+          "@max-md/floating:compact-toolbar @max-md/floating:gap-x-2 @max-md/floating:p-2.5 @max-md/floating:pl-4.5",
           WIDTHS[width],
         )}
       >
         {announce !== undefined && <span ref={status} role="status" className="sr-only" />}
-        {/* Keyed on what it is saying, so each change of state arrives
-            (§11) rather than being repainted under the reader's eye. */}
+        {/* A modal leaves explicit aria-live regions exposed. Keep just the
+            message in a stable status so covered actions leave the reading order. */}
         <div
-          key={state}
-          className="min-w-0 flex-[1_1_10rem] animate-rise @max-md/floating:basis-40"
+          role={announce === undefined ? "status" : undefined}
+          className="min-w-0 flex-[1_1_10rem] @max-md/floating:basis-40"
         >
-          <p className="flex min-w-0 items-center gap-2 text-body leading-snug font-medium">
-            {state === "saved" ? (
-              <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
-            ) : (
-              mark && <StatusDot tone="warning" />
-            )}
-            {state === "saving" ? (
-              <TextShimmer>{headline}</TextShimmer>
-            ) : (
-              <span className="numeric">{headline}</span>
-            )}
-          </p>
-          {note && (
-            <p
-              className={cn(
-                "mt-0.5 text-xs text-muted-foreground",
-                !noteWraps && "max-sm:line-clamp-2 sm:truncate",
-                mark && "pl-4",
+          <div key={state} className="animate-rise">
+            <p className="flex min-w-0 items-center gap-2 text-body leading-snug font-medium">
+              {state === "saved" ? (
+                <CheckCircle aria-hidden className="size-4 shrink-0 text-success" />
+              ) : (
+                mark && <StatusDot tone="warning" />
               )}
-            >
-              {note}
+              {state === "saving" ? (
+                <TextShimmer>{headline}</TextShimmer>
+              ) : (
+                <span className="numeric">{headline}</span>
+              )}
             </p>
-          )}
+            {note && (
+              <p
+                className={cn(
+                  "mt-0.5 text-xs text-muted-foreground",
+                  !noteWraps && "max-sm:line-clamp-2 sm:truncate",
+                  mark && "pl-3",
+                )}
+              >
+                {note}
+              </p>
+            )}
+          </div>
         </div>
         {actions && (
           <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">

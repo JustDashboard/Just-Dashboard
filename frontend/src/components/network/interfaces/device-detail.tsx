@@ -5,7 +5,7 @@ import { get } from "@/lib/api"
 import type { NetworkLinkDetail, NetworkReading } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { SettingSection } from "@/components/settings/setting-card"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -19,11 +19,12 @@ import { errorRows } from "./device-reading"
  * the kernel keeps. Read when a view that shows it opens and again every half
  * minute; a part that could not be read says why instead of reading as empty.
  */
-export function useDeviceDetail(name: string) {
+export function useDeviceDetail(name: string, enabled = true) {
   return usePoll<NetworkLinkDetail>(
     (signal) => get(`/network/links/${encodeURIComponent(name)}/detail`, undefined, signal),
     30_000,
     [name],
+    { enabled },
   )
 }
 
@@ -69,30 +70,27 @@ function DetailBody({
 /** Every error counter the kernel keeps for the link, the ones that counted anything. */
 export function DeviceErrors({ detail }: { detail: DetailRead }) {
   return (
-    <Panel plain>
-      <PanelHeader title="Link errors" />
-      <PanelBody>
-        <DetailBody detail={detail} rows={2}>
-          {(d) =>
-            d.errorsRead.state !== "ok" ? (
-              <ReadingWords reading={d.errorsRead} />
-            ) : errorRows(d.errors).length === 0 ? (
-              <p className="text-body text-muted-foreground">
-                No CRC, frame, FIFO, carrier or drop has been counted.
-              </p>
-            ) : (
-              <DetailList aria-label="Link errors" stackOnNarrow>
-                {errorRows(d.errors).map((row) => (
-                  <Detail key={row.label} label={row.label}>
-                    <span className="numeric text-warning">{row.value.toLocaleString()}</span>
-                  </Detail>
-                ))}
-              </DetailList>
-            )
-          }
-        </DetailBody>
-      </PanelBody>
-    </Panel>
+    <GroupSection title="Link errors">
+      <DetailBody detail={detail} rows={2}>
+        {(d) =>
+          d.errorsRead.state !== "ok" ? (
+            <ReadingWords reading={d.errorsRead} />
+          ) : errorRows(d.errors).length === 0 ? (
+            <p className="text-body text-muted-foreground">
+              No CRC, frame, FIFO, carrier or drop has been counted.
+            </p>
+          ) : (
+            <DetailList aria-label="Link errors" stackOnNarrow>
+              {errorRows(d.errors).map((row) => (
+                <Detail key={row.label} label={row.label}>
+                  <span className="numeric text-warning">{row.value.toLocaleString()}</span>
+                </Detail>
+              ))}
+            </DetailList>
+          )
+        }
+      </DetailBody>
+    </GroupSection>
   )
 }
 
@@ -106,7 +104,7 @@ export function DeviceDriver({ detail }: { detail: DetailRead }) {
             <DetailList>
               <Detail label="Driver">
                 {d.driver ? (
-                  <span className="font-mono">
+                  <span className="font-id">
                     {d.driver.name}
                     {d.driver.version ? ` ${d.driver.version}` : ""}
                   </span>
@@ -117,7 +115,7 @@ export function DeviceDriver({ detail }: { detail: DetailRead }) {
               {d.driver?.firmware && <Detail label="Firmware">{d.driver.firmware}</Detail>}
               {d.driver?.bus && (
                 <Detail label="Bus">
-                  <span className="font-mono">{d.driver.bus}</span>
+                  <span className="font-id">{d.driver.bus}</span>
                 </Detail>
               )}
             </DetailList>

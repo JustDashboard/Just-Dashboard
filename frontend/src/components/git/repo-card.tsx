@@ -13,6 +13,7 @@ import {
 import { post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { forgeRepository, type RepoPulls } from "@/lib/git-repos"
+import { listedPull } from "@/lib/git-pull-target"
 import { canTest, cleanupFailed, previewHeld, previewOutOfDate } from "@/lib/pull-requests"
 import { notify } from "@/lib/toast"
 import type { DeploymentEngineRun, DeploymentPreview, GitPullRequest, GitRepo } from "@/lib/types"
@@ -24,17 +25,14 @@ import { LanguageBar, LanguageList, RepoMark } from "@/components/git/languages"
 import { AuthorMark, BranchChip, ShortSha, TreeState } from "@/components/git/marks"
 import { MergePullDialog } from "@/components/git/merge-pull-dialog"
 import { PullRequestRow } from "@/components/git/pull-request-row"
-import { TestPullDialog } from "@/components/git/test-pull-dialog"
+import { TestCheckoutPull } from "@/components/git/test-pull-dialog"
 import { WORKTREES_SECTION } from "@/components/git/worktree-list"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Modal } from "@/components/modal"
+import { ChoiceList } from "@/components/choice-row"
 import { OpenCard } from "@/components/open-card"
 import { ProductGlyph, hostProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
-
-type Deployment = RepoPulls["deployments"][number]
 
 /**
  * The grid a shelf of cards is laid out in — beside the card, as `ChoiceGrid`
@@ -64,7 +62,7 @@ export const REPO_GRID =
  *
  * **Every card is one shape.** Nothing on it is a list that grows: the
  * worktrees are counted here and listed in a section of their own under the
- * shelves (`worktree-list.tsx`), and the foot is one line of one height —
+ * shelves (`worktree-list.tsx`), and the foot keeps the room for one request —
  * the first request, the rest counted beside it, or why there is none. A
  * card that grew with its worktrees made every card in its row as tall, for
  * nothing, because the grid's rows stretch to their tallest card. The
@@ -107,8 +105,7 @@ export function RepoCard({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const [testing, setTesting] = useState<{ pull: GitPullRequest; deployment: Deployment }>()
-  const [choosing, setChoosing] = useState<GitPullRequest>()
+  const [testing, setTesting] = useState<GitPullRequest>()
   const [merging, setMerging] = useState<GitPullRequest>()
   // The retry in flight, so no row offers a second one until it answers.
   const [retrying, setRetrying] = useState(false)
@@ -155,19 +152,23 @@ export function RepoCard({
 
   const verbsFor = (p: GitPullRequest): Verb[] => {
     const verbs: Verb[] = []
-    const built = p.preview
+    const listed = !pulls?.error && listedPull(p, pulls)
+    const built = listed ? listed.preview : undefined
     // Held while its preview is ready at this commit, building, closing or
     // waiting on a failed cleanup: the Overview's rule, so the two pages
     // never disagree about whether pressing it builds anything.
-    if (can("system.admin") && deployments.length > 0 && canTest(p) && !previewHeld(built)) {
+    if (
+      listed &&
+      can("system.admin") &&
+      deployments.length > 0 &&
+      canTest(p) &&
+      !previewHeld(built)
+    ) {
       verbs.push({
         key: "test",
         label: previewOutOfDate(built) ? "Update preview" : "Test this pull request",
         icon: Play,
-        run: () =>
-          deployments.length === 1
-            ? setTesting({ pull: p, deployment: deployments[0] })
-            : setChoosing(p),
+        run: () => setTesting(p),
       })
     }
     if (built?.lastRun && cleanupFailed(built) && can("service.control")) {
@@ -263,17 +264,17 @@ export function RepoCard({
                 <span className="truncate">no remote — only on this server</span>
               )}
             </p>
-            <p className="mt-0.5 truncate font-mono text-hint text-faint" title={repo.path}>
+            <p className="mt-0.5 truncate font-id text-hint text-faint" title={repo.path}>
               {repo.path}
             </p>
           </>
         }
-        // What is waiting to be merged, on one line of one height whatever it
+        // What is waiting to be merged, with room kept for both lines on a narrow card, whatever it
         // holds — the first request, the rest counted — so a card with ten
         // requests is the height of one with none and never stretches the row
         // it stands in.
         foot={
-          <div className="border-t border-hairline px-2 pt-2 pb-2">
+          <div className="@container/pulls px-2 pb-2">
             {first ? (
               // The container swallows the press: the row and each verb in
               // it is a control of its own, and none of them is "open the
@@ -281,11 +282,16 @@ export function RepoCard({
               <div
                 role="presentation"
                 onClick={(event) => event.stopPropagation()}
-                className="flex h-[2.875rem] min-w-0 items-center gap-1"
+                className="flex min-h-[2.875rem] min-w-0 items-center gap-1 @max-sm/pulls:min-h-24"
               >
-                <ChoiceList aria-label={`Pull requests in ${repo.name}`} className="flex-1">
+                <ChoiceList
+                  aria-label={`Pull requests in ${repo.name}`}
+                  className="min-w-0 flex-1 concentric-2 [&_[data-slot=pick-surface]]:rounded-concentric"
+                >
                   <PullRequestRow
                     compact
+                    // On the edge the card's other lines stand on, its fill reaching past it.
+                    className="px-[5px]"
                     pull={first}
                     verbs={verbsFor(first)}
                     onOpen={onOpenPull ? () => onOpenPull(repo.path, first.number) : undefined}
@@ -295,7 +301,7 @@ export function RepoCard({
                   <Button
                     size="xs"
                     variant="ghost"
-                    className="numeric shrink-0 text-muted-foreground"
+                    className="numeric shrink-0 text-muted-foreground pointer-coarse:min-w-11"
                     aria-label={more}
                     title={more}
                     onClick={() => onOpenPull(repo.path)}
@@ -306,7 +312,7 @@ export function RepoCard({
               </div>
             ) : (
               <p
-                className="flex h-[2.875rem] min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground"
+                className="flex min-h-[2.875rem] min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground @max-sm/pulls:min-h-24"
                 // gh could not answer for this checkout — not signed in as
                 // its owner, most often: its own sentence is a hover away.
                 title={pulls?.error}
@@ -338,7 +344,7 @@ export function RepoCard({
 
         {/* Where HEAD is, the shape of the tree on it, and what last
             happened there. */}
-        <div className="mt-3 border-t border-hairline px-3.5 py-2.5">
+        <div className="px-3.5 pt-3.5 pb-2.5">
           <div className="flex min-w-0 items-center gap-2">
             {/* One line: a long branch name gives way before a card grows. */}
             <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -378,7 +384,7 @@ export function RepoCard({
                   document.getElementById(WORKTREES_SECTION)?.scrollIntoView({ block: "start" })
                 }
                 title="Listed under Worktrees, below the repositories"
-                className="flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground focus-ring hover:bg-accent hover:text-foreground"
+                className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground focus-ring hover:bg-fill hover:text-foreground"
               >
                 <SourceFork aria-hidden className="size-3.5" />
                 {plural(worktrees, "worktree")}
@@ -395,7 +401,7 @@ export function RepoCard({
           <p
             className={cn(
               "mt-2 h-5 truncate text-body leading-5",
-              repo.subject && !repo.empty ? "text-foreground" : "text-muted-foreground italic",
+              repo.subject && !repo.empty ? "text-foreground" : "text-muted-foreground",
             )}
             title={repo.subject}
           >
@@ -424,42 +430,12 @@ export function RepoCard({
       {/* The dialogs stand beside the card, not inside it: a press in a
           portal still bubbles through the React tree, and inside the card
           it would open the repository under the dialog. */}
-      {choosing && (
-        <Modal
-          open
-          onOpenChange={(o) => !o && setChoosing(undefined)}
-          title={`Which project tests #${choosing.number}?`}
-          description={`${deployments.length} projects deploy ${pulls?.repository ?? repo.name}.`}
-          size="sm"
-        >
-          <ChoiceList>
-            {deployments.map((d) => (
-              <ChoiceRow
-                key={d.projectId}
-                title={d.name}
-                verb={`Test in ${d.name}`}
-                description={`project ${d.projectId}`}
-                onSelect={() => {
-                  setTesting({ pull: choosing, deployment: d })
-                  setChoosing(undefined)
-                }}
-              />
-            ))}
-          </ChoiceList>
-        </Modal>
-      )}
-      {testing && (
-        <TestPullDialog
-          open
-          onOpenChange={(o) => !o && setTesting(undefined)}
-          projectId={testing.deployment.projectId}
-          projectName={testing.deployment.name}
-          pull={testing.pull}
-          preview={testing.pull.preview}
-          onStarted={(runId) => {
-            changed()
-            router.push(`/deploy/${testing.deployment.projectId}/runs/${runId}`)
-          }}
+      {testing && can("system.admin") && (
+        <TestCheckoutPull
+          pull={testing}
+          deployments={!pulls?.error && listedPull(testing, pulls) ? deployments : []}
+          preview={testing.preview}
+          onClose={() => setTesting(undefined)}
           onRefresh={changed}
         />
       )}
@@ -469,7 +445,7 @@ export function RepoCard({
           onOpenChange={(o) => !o && setMerging(undefined)}
           repoPath={repo.path}
           pull={merging}
-          headSha={merging.headSha}
+          current={pulls?.error ? undefined : listedPull(merging, pulls)}
           onMerged={changed}
         />
       )}

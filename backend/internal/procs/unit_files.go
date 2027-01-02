@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/maphash"
 	"maps"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -178,8 +179,9 @@ var unitFilesSeed = maphash.MakeSeed()
 // unitFilesState names what is in systemd's folders: every entry with its
 // number, size, time and mode. Enabling a unit adds a link to one of the
 // .wants folders, which moves that folder's own time; masking one makes it a
-// link itself. "" is not known, which one folder that cannot be read is enough
-// for.
+// link itself. Editing an existing drop-in leaves its directory unchanged,
+// though its [Install] section can change a unit from static to disabled.
+// "" is not known, which one folder that cannot be read is enough for.
 func unitFilesState(folders []string, root string) string {
 	var h maphash.Hash
 	h.SetSeed(unitFilesSeed)
@@ -195,10 +197,35 @@ func unitFilesState(folders []string, root string) string {
 		}
 		for _, entry := range entries {
 			fmt.Fprintf(&h, "%s %s\n", entry.Name, entry.FileMark)
+			if strings.HasSuffix(entry.Name, ".d") && !markDropIns(&h, root, filepath.Join(folder, entry.Name)) {
+				return ""
+			}
 		}
 	}
 	if read == 0 {
 		return ""
 	}
 	return fmt.Sprintf("%016x", h.Sum64())
+}
+
+// A drop-in directory or a .conf file can itself be a link. Resolve both
+// under the host's root, including links with absolute targets.
+func markDropIns(h *maphash.Hash, root, dir string) bool {
+	entries, there, err := hostexec.Marks(root, dir)
+	if err != nil || !there {
+		return false
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name, ".conf") {
+			continue
+		}
+		if entry.IsLink() {
+			entry.FileMark, err = hostexec.Mark(root, filepath.Join(dir, entry.Name))
+		}
+		if err != nil || !entry.There() {
+			return false
+		}
+		fmt.Fprintf(h, "%s %s\n", entry.Name, entry.FileMark)
+	}
+	return true
 }

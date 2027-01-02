@@ -211,7 +211,12 @@ var ensurePrivsep = func(ctx context.Context, msg string) bool {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return hostexec.CommandOnHost(runCtx, "mkdir", "-p", "-m", "0755", m[1]).Run() == nil
+	if err := hostexec.CommandOnHost(runCtx, "mkdir", "-p", "-m", "0755", m[1]).Run(); err != nil {
+		return false
+	}
+	// sshd -T's refusal was a completed answer, but it predates the repair.
+	hostexec.ForgetReads()
+	return true
 }
 
 // SSHDStatus reads the effective configuration: what every caller that needs

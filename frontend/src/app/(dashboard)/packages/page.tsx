@@ -38,7 +38,6 @@ import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { platformProduct } from "@/components/product-logo"
 import {
-  HEAD_LINE,
   PANEL_INSET,
   VIEW_SCROLL,
   ViewBody,
@@ -162,6 +161,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
   const upgradeRequest = (securityOnly: boolean): ConfirmRequest => ({
     title: securityOnly ? "Install security updates" : "Upgrade all packages",
     confirmLabel: securityOnly ? "Install" : "Upgrade",
+    tone: "command",
     description: (
       <>
         <p>
@@ -240,9 +240,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
     (data?.packages ?? []).reduce((n, p) => n + Math.max(p.size ?? 0, 0), 0),
     data?.totalSize ?? 0,
   )
+  const operations = packageOperations(console_)
   const menu: VerbSpec[] = [
     { key: "reread", label: "Re-read", icon: RefreshClockwise, run: reread },
-    ...packageOperations(console_),
+    ...operations,
   ]
   if (canUpgrade) {
     if (securityCount > 0) {
@@ -273,8 +274,11 @@ function PackagesPage({ asked }: { asked: string | null }) {
       className={cn(
         "flex min-w-0 flex-col gap-6",
         showViews && "pb-8",
+        // The views' scroll box clips, so the first field's focus ring needs
+        // the 4px it stands out by inside it. The box itself has no padding.
+        showViews && !log && "pt-1",
         log &&
-          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
+          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none",
       )}
     >
       <PackageConsole
@@ -300,7 +304,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
           />
           {/* An interrupted transaction can make the database unreadable.
                     The host's log is still useful for finding out why. */}
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Package log" />
             <PanelBody flush>
               <PackageLogView product={product} />
@@ -366,22 +370,14 @@ function PackagesPage({ asked }: { asked: string | null }) {
             <ViewHead>
               <IdentityHeader
                 label="About packages"
-                className={HEAD_LINE}
                 oneLine
                 loading={!data}
                 mark={product}
                 fallback={Puzzle}
-                title={
-                  data ? (
-                    host?.platform ? (
-                      platformName(host)
-                    ) : (
-                      "Packages"
-                    )
-                  ) : (
-                    <TextShimmer>Reading the package database…</TextShimmer>
-                  )
-                }
+                // The name the line lands on, from the start: a sentence in
+                // the title's size took two lines on a phone and moved the
+                // views when the packages arrived.
+                title={host?.platform ? platformName(host) : "Packages"}
                 state={
                   !data ? (
                     true
@@ -406,14 +402,20 @@ function PackagesPage({ asked }: { asked: string | null }) {
                 }
                 menu={
                   <>
-                    <VerbMenu verbs={menu} label="Package actions" />
+                    <VerbMenu
+                      verbs={menu}
+                      label="Package actions"
+                      phoneTitle={operations.length ? "Package actions" : undefined}
+                    />
                     <span className="max-sm:hidden">
                       <WorkspaceHelp compact />
                     </span>
                   </>
                 }
                 facts={
-                  data && (
+                  !data ? (
+                    <TextShimmer>Reading the package database…</TextShimmer>
+                  ) : (
                     <>
                       {indexStale && <Fact className="text-warning">Index out of date</Fact>}
                       {report?.rebootRequired && failed && (
@@ -465,7 +467,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
                     VIEW_SCROLL,
                     PANEL_INSET,
                     "flex flex-col",
-                    log && "max-sm:-ml-(--page-inset) max-sm:px-0",
+                    log ? "max-sm:-ml-(--page-inset) max-sm:px-0" : "-mt-1",
                   )}
                 >
                   {content}

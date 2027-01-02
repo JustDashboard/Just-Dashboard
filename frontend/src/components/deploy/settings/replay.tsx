@@ -84,7 +84,7 @@ export function ReplaySection({
         value={draft[term]}
         readOnly={!canEdit}
         aria-invalid={Boolean(errorFor(id))}
-        className="font-mono"
+        className="font-id"
         placeholder={String(REPLAY_DEFAULTS[term])}
         onChange={(event) => onChange({ [term]: event.target.value })}
       />

@@ -158,7 +158,7 @@ its revision or `updated_at`, so the backfill never puts an open editor into a c
 `/excalidraw` (`components/boards/drawing-list.tsx`) is a reading page. It opens on Excalidraw's own
 logo and a line of facts — drawings, shapes, linked server items, the last edit — in the identity shape
 the Overview gives the machine (`IdentityHeader`), where a row of stat tiles would have counted what the
-cards below already show. Each drawing is a lit card (`SpotlightBorder`) whose picture is the drawing:
+cards below already show. Each drawing is a card on a fill of its own whose picture is the drawing:
 `components/boards/drawing-preview.tsx` draws the preview's shapes in the scene's own colours and its
 words in Excalidraw's Virgil (`--font-drawing`). The root layout registers the same versioned
 font file as the editor through `EXCALIDRAW_ASSETS`, so previews can load it before the editor.
@@ -174,6 +174,10 @@ shows a small drawing of what the editor is for here instead of a glyph.
 the page title and facts. The identity line wraps on narrow screens.
 
 ## Server cards and embeds
+
+On desktop the picker sits beside the mounted canvas. On a phone **Add server item** opens
+**Add from this server** as a full screen in both orientations. Back restores focus to the
+trigger without adding a card.
 
 The insert panel reads the deployment list and database fleet through their existing authenticated
 APIs. It can place a card for this host, an unarchived deployment project, or a saved database
@@ -238,7 +242,10 @@ The main menu is the dashboard's (`board-menus.tsx`): Save to this server first,
 open, export, image, command palette, find, help, reset and background items, without its links to
 GitHub, X and Discord; a reader sees no save, open or reset. An empty drawing shows Excalidraw's
 welcome screen in this dashboard's terms, with Add a project, database or this server, Describe a
-diagram, Open and Help.
+diagram, Open and Help. The labels use the editor’s lighter grey in dark mode. The menu can
+scroll between the toolbars while the rest of the canvas still accepts drawing gestures.
+`board-touch.css` measures the drawing pane, including when text grows. More tools remains
+at the end of the sliding tool strip and opens outside that strip.
 
 ## Tests
 
@@ -248,3 +255,6 @@ and tombstones, the library and its fetch's URL table, text to diagram against a
 relay with real sockets. `lib/board/files.test.js`, `lib/board/embeds.test.js` and
 `lib/board/live.test.js` hold the editor's pure rules, and `tests/browser/boards-ui.spec.ts` drives the
 editor against a mock of the handlers, the live room included through a routed WebSocket.
+It checks a populated preview with a long name and measures contrast and press targets on the
+welcome menu at double text size on desktop and in both phone orientations.
+It also rotates the open server picker and returns to the drawing with Back.

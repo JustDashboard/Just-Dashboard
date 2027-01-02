@@ -7,6 +7,7 @@ import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { relativeTime } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
+import { FormFact, FormFacts } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -21,6 +22,7 @@ import { RunActorMark } from "@/components/deploy/run-marks"
 import { ReleaseRevision } from "@/components/deploy/release-revision"
 import { runCommit, runTitle, runTriggerLine } from "@/components/deploy/vocabulary"
 import { DATA_COPY_HOURS, NOT_POINTED } from "@/components/deploy/data-rollback-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Roll back the live release to a retained one.
@@ -36,8 +38,8 @@ import { DATA_COPY_HOURS, NOT_POINTED } from "@/components/deploy/data-rollback-
  *
  * Choosing is picking one of a run of releases, so each is a card with the
  * lit edge (§16), led by the face or product of whoever deployed it. The
- * review says the move in words: the live release over the one the domains
- * go back to, then the domains that move.
+ * review shows the live release over its replacement. Operations observes
+ * the current routes only. The retained release has its own frozen settings.
  *
  * The database is never rolled back with the release. What the review can
  * add, off unless ticked, is a side copy of each linked database as it was
@@ -49,6 +51,7 @@ export function RollbackDialog({
   open,
   onOpenChange,
   projectId,
+  target,
   environmentId,
   liveRelease,
   releases,
@@ -60,12 +63,13 @@ export function RollbackDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   projectId: number
+  target: string
   environmentId: number
   liveRelease?: DeploymentRelease
   releases: DeploymentRelease[]
   runs: DeploymentEngineRun[]
-  /** Hostnames that move to whichever release is live. */
-  domains: string[]
+  /** Undefined without current route evidence. An empty list confirms no public domains. */
+  domains: string[] | undefined
   /** The project's source remote, so a push is drawn as the forge it came from. */
   remote?: string
   /** Preselects a release and opens straight into the review step. */
@@ -134,18 +138,24 @@ export function RollbackDialog({
     }
   }
 
+  const previous =
+    step === "review" && !initialReleaseId ? () => !busy && setStep("choose") : undefined
   return (
     <Modal
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
+      onBack={previous}
       title={step === "review" && release ? `Roll back to release #${release.number}` : "Roll back"}
       description="Choose a retained release and review what moves before rolling back."
       footer={
-        // On a phone the buttons share the row, so the command is never a
-        // small target at the far edge.
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:[&>*]:flex-1">
-          {step === "review" && !initialReleaseId && (
-            <Button variant="outline" onClick={() => setStep("choose")} disabled={busy}>
+        <>
+          {previous && (
+            <Button
+              variant="outline"
+              className="phone-screen:hidden"
+              onClick={previous}
+              disabled={busy}
+            >
               Back
             </Button>
           )}
@@ -161,7 +171,7 @@ export function RollbackDialog({
               Roll back
             </Button>
           )}
-        </div>
+        </>
       }
     >
       {step === "choose" ? (
@@ -191,7 +201,7 @@ export function RollbackDialog({
                     selected={candidate.id === selected}
                     onClick={() => setSelected(candidate.id)}
                     className="min-h-0"
-                    logo={run && <RunActorMark run={run} remote={remote} />}
+                    logo={<RunActorMark run={run} remote={remote} />}
                     title={
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="numeric shrink-0">Release #{candidate.number}</span>
@@ -229,6 +239,9 @@ export function RollbackDialog({
       ) : (
         release && (
           <div className="space-y-5">
+            <FormFacts>
+              <FormFact label="Target">{target}</FormFact>
+            </FormFacts>
             <div className="space-y-2">
               {liveRelease && (
                 <ReleaseLine
@@ -244,14 +257,18 @@ export function RollbackDialog({
 
             <section aria-label="Domains" className="space-y-1.5">
               <p className="text-body font-medium">
-                {domains.length === 0 ? "No public domain moves back" : "Domains that move back"}
+                {!domains
+                  ? "Domains not confirmed"
+                  : domains.length === 0
+                    ? "The live release has no public domains"
+                    : "Public domains on the live release"}
               </p>
-              {domains.length > 0 && (
+              {domains && domains.length > 0 && (
                 <ul className="space-y-1">
                   {domains.map((hostname) => (
                     <li key={hostname} className="flex min-w-0 items-center gap-2">
                       <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate font-mono text-xs text-foreground">{hostname}</span>
+                      <MonoValue value={hostname} className="text-body text-foreground" />
                     </li>
                   ))}
                 </ul>
@@ -259,9 +276,10 @@ export function RollbackDialog({
             </section>
 
             <Notice tone="warning" title="Databases and files are not rolled back">
-              The application image, its variables and its configuration move back. Anything a
-              database or a persistent volume holds stays exactly as it is now, and so does a value
-              read from a shared variable or a secret store, unless the reference pins a version.
+              The application image, its variables and its configuration, including domain settings,
+              move back. Anything a database or a persistent volume holds stays exactly as it is
+              now, and so does a value read from a shared variable or a secret store, unless the
+              reference pins a version.
               {copying &&
                 ` Once the rollback finishes, each linked database is also restored as it was when release #${release.number} went live, into a side copy beside production for ${DATA_COPY_HOURS} hours.`}
             </Notice>
@@ -317,7 +335,7 @@ function ReleaseLine({
   const commit = runCommit(run)
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {run && <RunActorMark run={run} remote={remote} />}
+      <RunActorMark run={run} remote={remote} />
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="flex min-w-0 items-baseline gap-2 text-body font-medium">
           <span className="numeric shrink-0">Release #{release.number}</span>

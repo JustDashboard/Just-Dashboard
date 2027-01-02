@@ -256,7 +256,8 @@ API's description, `docs/api/deploy-openapi.json`.
   image that a rebuild picks up, with the fixed version shown only on a finding whose own base moved).
   Each section gives severity counts and groups listed findings at or above the floor by package
   copy (`groupFindings`), with its distribution or ecosystem mark (Go's for a binary's standard
-  library), advisories and then advice. A counts-only section distinguishes findings below the
+  library), advisories and then advice. When the total includes more findings than the list, the
+  section gives the number listed separately from the severity totals. A counts-only section distinguishes findings below the
   floor from findings the scan counted but could not list. Base image freshness follows the
   sections. The version that fixes a package is
   shown where the fix is the reader's to take — their own packages, and a base's once a newer image is

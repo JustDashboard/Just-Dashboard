@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { checkCredentialResult } from "./credential-result"
 import {
   backupJob,
   deployment,
@@ -7,6 +8,7 @@ import {
   json,
   mockProject,
   now,
+  pasteResponsePage,
   project,
   run,
   saveBar,
@@ -14,6 +16,7 @@ import {
   steps,
 } from "./deploy-fixture"
 import { stillFrame } from "./risen"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 
 /**
@@ -84,6 +87,7 @@ test.describe("Domains", () => {
 
     await page.getByRole("button", { name: "Add domain", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "Add domain" })
+    await expect(sheet.locator(':scope > [tabindex="-1"]')).toBeFocused()
     await expect(sheet).toBeVisible()
     await sheet.getByRole("textbox", { name: "Hostname" }).fill("next.example.test")
     await sheet.getByRole("textbox", { name: "Hostname" }).press("Tab")
@@ -640,6 +644,52 @@ test.describe("Tailnet only", () => {
 })
 
 test.describe("Maintenance and error pages", () => {
+  test("a page draft belongs to one response in one deployment environment until reset", async ({
+    page,
+  }) => {
+    await mockProject(page, { normalized: true, runtimePlan: { errorPages: [502] } })
+    const writes: string[] = []
+    page.on("request", (request) => {
+      if (request.method() === "PUT" && request.url().includes("/pages/"))
+        writes.push(request.url())
+    })
+    await page.goto("/deploy/7/settings/domains")
+    const pages = page.getByRole("form", { name: "Maintenance page and error pages" })
+    const gateway = pages.getByRole("button", { name: "Edit 502 Bad gateway" })
+    await gateway.click()
+    const editor = page.getByRole("dialog", { name: /502 Bad gateway · api\.example\.test/ })
+    const lines = editor.locator(".monaco-editor .view-lines")
+    await expect(lines).toContainText("Shipped", { timeout: 20_000 })
+    await lines.click()
+    await pasteResponsePage(page, "<h1>Gateway-draft</h1>")
+    await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
+      "srcdoc",
+      "<h1>Gateway-draft</h1>",
+    )
+    await editor.getByRole("button", { name: "Cancel" }).click()
+    await pages.getByRole("button", { name: "Edit Maintenance page" }).click()
+    const maintenance = page.getByRole("dialog", { name: /Maintenance page · api\.example\.test/ })
+    await expect(maintenance.getByTitle("Preview of Maintenance page")).toHaveAttribute(
+      "srcdoc",
+      /Shipped maintenance page/,
+    )
+    await maintenance.getByRole("button", { name: "Cancel" }).click()
+    await gateway.click()
+    await expect(lines).toContainText("Gateway-draft")
+    await editor.getByRole("button", { name: "Reset draft" }).click()
+    const discard = page.getByRole("dialog", { name: "Discard changes?" })
+    await expect(discard).toContainText("502 Bad gateway")
+    await discard.getByRole("button", { name: "Keep editing" }).click()
+    await expect(lines).toContainText("Gateway-draft")
+    await editor.getByRole("button", { name: "Reset draft" }).click()
+    await discard.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
+      "srcdoc",
+      /Shipped 502 page/,
+    )
+    expect(writes).toEqual([])
+  })
+
   test("the switch applies at once, and who is let past and the pages save beside the runtime", async ({
     page,
   }) => {
@@ -1108,6 +1158,33 @@ test.describe("Databases & backups", () => {
     await expect(evidence.getByTitle(detail, { exact: true })).toHaveText(detail)
   })
 
+  test("saved backup and volume choices stay visible while the lists load", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route(
+      ({ pathname }) => ["/api/v1/backups/", "/api/v1/docker/volumes/"].includes(pathname),
+      async (route) => {
+        await held
+        await route.fallback()
+      },
+    )
+    await page.goto("/deploy/7/settings/databases")
+    const job = page.getByRole("combobox", { name: "Backup job", exact: true })
+    const volume = page.getByRole("combobox", { name: "Volume", exact: true })
+    try {
+      await expect(job).toBeDisabled()
+      await expect(job).toHaveText("Job #4")
+      await expect(volume).toBeDisabled()
+      await expect(volume).toHaveText("api-data")
+    } finally {
+      release()
+    }
+    await expect(page.getByRole("link", { name: "Open the backup job api-nightly" })).toBeVisible()
+    await expect(volume).toBeEnabled()
+    await expect(volume).toHaveText("api-data")
+  })
+
   test("a volume dependency can be added and saved", async ({ page }) => {
     await mockProject(page)
     await page.route("**/api/v1/docker/volumes/", (route) =>
@@ -1343,8 +1420,8 @@ test.describe("Databases & backups evidence", () => {
         request.method() === "PUT",
     )
     await page.goto("/deploy/7/settings/databases")
-    await expect(page.getByRole("heading", { name: "Previews get" })).toBeVisible()
-    await expect(page.getByText("No database of this environment's")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Preview databases" })).toBeVisible()
+    await expect(page.getByText("No branches selected")).toBeVisible()
     await page.getByRole("radio", { name: "A masked branch" }).click()
     await page
       .getByRole("textbox", { name: "Columns of orders-db to mask" })
@@ -1646,6 +1723,9 @@ test.describe("Automation", () => {
       page.getByText(`${new URL(page.url()).origin}/api/v1/hooks/providers/github/provider-hook`),
     ).toBeVisible()
     await expect(page.getByText("one-time-provider-secret")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await sheet.getByRole("button", { name: "Go back" }).click()
+    await expect(page.getByText("one-time-provider-secret")).toBeVisible()
     // The sheet became its own result: where on GitHub the two values go.
     await expect(
       sheet.getByText("Open the repository's Settings → Webhooks → Add webhook."),
@@ -1663,6 +1743,37 @@ test.describe("Automation", () => {
     await page.getByRole("menuitem", { name: "Remove" }).click()
     await page.getByRole("dialog").getByRole("button", { name: "Remove webhook" }).click()
     await expect(page.getByText("Deploy hook", { exact: true })).toHaveCount(0)
+  })
+
+  test("a phone keeps the schedule draft while searching time zones", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockProject(page)
+    await page.goto("/deploy/7/settings/automation")
+    await page.getByRole("button", { name: "Add schedule", exact: true }).first().click()
+    const sheet = page.getByRole("dialog", { name: "Add schedule" })
+    const name = sheet.getByRole("textbox", { name: "Name" })
+    await name.fill("Evening report")
+    const zone = sheet.getByRole("combobox", { name: "Timezone" })
+    const before = await zone.textContent()
+    await zone.click()
+    const picker = page.getByRole("dialog", { name: "Time zone" })
+    await expectPhoneScreen(picker, "task", 390, 844)
+    const search = picker.getByPlaceholder("Search zones…")
+    await expect(search).toBeFocused()
+    await search.fill("Tokyo")
+    await expect(picker.getByRole("option", { name: /Asia\/Tokyo/ })).toBeVisible()
+    const close = await expectPhoneBack(picker, "Close")
+    await close.click()
+    await expect(zone).toBeFocused()
+    expect(await zone.textContent()).toBe(before)
+
+    await zone.press("Enter")
+    await search.fill("Paris")
+    await expect(picker.getByRole("option", { name: /Europe\/Paris/ })).toBeVisible()
+    await search.press("Enter")
+    await expect(zone).toBeFocused()
+    await expect(zone).toContainText("Europe/Paris")
+    await expect(name).toHaveValue("Evening report")
   })
 
   test("creating a schedule with a backup action can be viewed, paused and removed", async ({
@@ -1738,6 +1849,7 @@ test.describe("Automation", () => {
     await page.getByRole("button", { name: "Runs", exact: true }).click()
     const runsSheet = page.getByRole("dialog", { name: "Nightly backup · history" })
     await expect(runsSheet).toBeVisible()
+    await expect(runsSheet.getByRole("heading", { name: "Nightly backup · history" })).toBeFocused()
     await expect(runsSheet.getByText("#4 Deploy", { exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
 
@@ -2008,7 +2120,7 @@ test.describe("Automation", () => {
     await page.getByRole("button", { name: "Actions for Deploy hook" }).click()
     await page.getByRole("menuitem", { name: "Deliveries" }).click()
 
-    await expect(page.getByRole("heading", { name: "Deploy hook · history" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Deploy hook · history" })).toBeFocused()
     const sheet = page.getByRole("dialog")
     await expect(sheet.getByText("Accepted", { exact: true })).toBeVisible()
     await expect(sheet.getByText("Ignored", { exact: true })).toBeVisible()
@@ -2029,6 +2141,20 @@ test.describe("Automation", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Rotate secret" }).click()
     await expect(page.getByText("Copy the new secret for Deploy hook now")).toBeVisible()
     await expect(page.getByText("rotated-webhook-secret", { exact: true })).toBeVisible()
+    const result = page.getByRole("dialog", { name: "New secret for Deploy hook" })
+    await checkCredentialResult(result, "secret", "rotated-webhook-secret")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(result.getByRole("button", { name: "Copy secret" })).toBeInViewport({ ratio: 1 })
+    await result.getByRole("button", { name: "I have saved it" }).click()
+    await expect(page.getByText("rotated-webhook-secret", { exact: true })).toHaveCount(0)
+    await expect
+      .poll(() =>
+        page
+          .getByRole("button", { name: "Actions for Deploy hook" })
+          .or(page.locator("#webhooks h2"))
+          .evaluateAll((els) => els.some((el) => el === document.activeElement)),
+      )
+      .toBe(true)
     expect(rotated).toBe(1)
   })
 
@@ -2257,7 +2383,7 @@ test.describe("Danger zone", () => {
 
   test("start replaces stop once the live release is stopped", async ({ page }) => {
     const dashboard = await mockProject(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project,
@@ -2268,7 +2394,7 @@ test.describe("Danger zone", () => {
     await page.goto("/deploy/7/settings/danger")
 
     const card = page
-      .locator('[data-slot="panel"]')
+      .locator('[data-slot="setting"]')
       .filter({ has: page.getByRole("heading", { name: "Start the application" }) })
     await expect(card).toBeVisible()
     await card.getByRole("button", { name: "Start", exact: true }).click()
@@ -2311,7 +2437,7 @@ test.describe("Danger zone", () => {
 
   test("an archived project can remove a volume, then be deleted permanently", async ({ page }) => {
     await mockProject(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project: { ...project, archivedAt: now },
@@ -2577,7 +2703,7 @@ test.describe("A domain row", () => {
       })
       await expect(expired).toBeVisible()
       // The line cuts what does not fit at its end, so a danger is not left
-      // there: it is inside the line whole, and the redirect follows it.
+      // there: it is inside the line whole, and nothing else is on its line.
       const cut = await expired.evaluate((word) => {
         let line = word.parentElement!
         while (getComputedStyle(line).overflowX !== "clip") line = line.parentElement!
@@ -2585,7 +2711,7 @@ test.describe("A domain row", () => {
       })
       expect(cut).toBeLessThanOrEqual(0.5)
       const [danger, target] = [(await expired.boundingBox())!, (await sends.boundingBox())!]
-      expect(target.x).toBeGreaterThan(danger.x + danger.width)
+      expect(target.y + target.height).toBeLessThanOrEqual(danger.y)
       // And the row is still the height of the plain one before it.
       const [plain, full] = [(await rows.nth(0).boundingBox())!, (await row.boundingBox())!]
       // The first row has no padding above it; the rest of a row is the same.
@@ -2664,3 +2790,103 @@ test.describe("Password protection", () => {
     expect((puts[2].domains as Record<string, unknown>[])[0]).not.toHaveProperty("protection")
   })
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`Preview variable links at ${width}px`, () => {
+    const touch = width === 390
+    test.use({ hasTouch: touch, viewport: { width, height: touch ? 844 : 900 } })
+    const query = "variable=LAB_MODE&scope=build&value=demo&without=runtime"
+
+    for (const detail of [false, true]) {
+      const area = detail ? "Preview" : "Automation"
+      test(`${area} ignores variable remedies even after Variables opens`, async ({ page }) => {
+        await mockProject(page)
+        const writes: string[] = []
+        let reads = 0
+        // The fixture supplies production (12). Preview #51 has its own environment (52).
+        await page.route("**/api/v1/deploy/7/**", async (route) => {
+          const request = route.request()
+          const path = new URL(request.url()).pathname
+          if (request.method() !== "GET") {
+            writes.push(request.method() + " " + path)
+            return route.abort()
+          }
+          if (path !== "/api/v1/deploy/7/environments/52/configuration") return route.fallback()
+          reads++
+          return json(route, {
+            revision: 1,
+            build: { method: "recipe", recipe: "node" },
+            variables: [],
+            pending: { pending: false, desiredRevision: 1, changes: [] },
+          })
+        })
+        const path = "/deploy/7/settings/automation" + (detail ? "/previews/51" : "")
+        const address = path + "?" + query
+        await page.goto(address)
+        const owner = detail
+          ? page.getByRole("region", { name: "About pr-42" })
+          : page.getByRole("list", { name: "Preview environments" })
+        // A phone's row keeps its verbs in its one menu.
+        const inMenu = touch && !detail
+        const opener = owner.getByRole("button", {
+          name: inMenu ? "Actions for pr-42" : "Variables",
+          exact: true,
+        })
+        await expect(opener).toBeVisible()
+        await expect(page.getByRole("dialog")).toHaveCount(0)
+        await expect(page).toHaveURL(address)
+        expect(reads).toBe(0)
+        if (touch) await opener.tap()
+        else await opener.click()
+        if (inMenu) await page.getByRole("menuitem", { name: "Variables", exact: true }).tap()
+
+        const sheet = page.getByRole("dialog", { name: "Preview 42 variables" })
+        await expect(sheet.getByLabel("Variable name", { exact: true })).toHaveValue("")
+        await expect(sheet.getByLabel("Value", { exact: true })).toHaveValue("")
+        await expect(sheet.getByRole("switch", { name: /^Build/ })).not.toBeChecked()
+        await expect(sheet.getByRole("switch", { name: /^Runtime/ })).toBeChecked()
+        await expect(sheet.getByRole("switch", { name: /^Release task/ })).not.toBeChecked()
+        await expect(sheet.getByRole("button", { name: "Add variable", exact: true })).toBeVisible()
+        await expect(page.getByRole("dialog")).toHaveCount(1)
+        expect(reads).toBeGreaterThan(0)
+        await page.keyboard.press("Escape")
+        await expect(sheet).toBeHidden()
+        await expect(page).toHaveURL(address)
+        expect(writes).toEqual([])
+      })
+    }
+
+    test("only Variables consumes the remedy and applies scopes to a draft", async ({ page }) => {
+      await mockProject(page, { showcase: true })
+      const writes: string[] = []
+      await page.route("**/api/v1/deploy/7/**", async (route) => {
+        const request = route.request()
+        if (request.method() === "GET") return route.fallback()
+        writes.push(request.method() + " " + new URL(request.url()).pathname)
+        return route.abort()
+      })
+      const path = "/deploy/7/settings/variables"
+      await page.goto(path + "?" + query)
+      const add = page.getByRole("dialog", { name: "Add variable" })
+      await expect(add.getByLabel("Variable name", { exact: true })).toHaveValue("LAB_MODE")
+      await expect(add.getByLabel("Value", { exact: true })).toHaveValue("demo")
+      await expect(add.getByRole("switch", { name: /^Build/ })).toBeChecked()
+      await expect(add.getByRole("switch", { name: /^Runtime/ })).not.toBeChecked()
+      await expect(page).toHaveURL(path)
+      await add.getByRole("button", { name: "Cancel" }).click()
+      await expect(add).toBeHidden()
+
+      // LOG_LEVEL starts with runtime only. An existing variable ignores the suggested value.
+      await page.goto(path + "?" + query.replace("LAB_MODE", "LOG_LEVEL"))
+      const edit = page.getByRole("dialog", { name: "Edit variable" })
+      await expect(edit.getByText("LOG_LEVEL", { exact: true })).toBeVisible()
+      await expect(edit.getByLabel("Value", { exact: true })).toHaveValue("")
+      await expect(edit.getByRole("switch", { name: /^Build/ })).toBeChecked()
+      await expect(edit.getByRole("switch", { name: /^Runtime/ })).not.toBeChecked()
+      await expect(page).toHaveURL(path)
+      await edit.getByRole("button", { name: "Cancel" }).click()
+      await expect(edit).toBeHidden()
+      expect(writes).toEqual([])
+    })
+  })
+}

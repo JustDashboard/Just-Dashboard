@@ -120,7 +120,7 @@ export function StepReview({
                 key={`${volume.service}:${volume.target}`}
                 glyph={Archive}
                 title={
-                  <code className={cn("font-mono break-all", CODE.path)}>{volume.target}</code>
+                  <code className={cn("font-mono wrap-anywhere", CODE.path)}>{volume.target}</code>
                 }
                 detail={
                   <>
@@ -151,7 +151,7 @@ export function StepReview({
                   key={`${mount.source}:${mount.target}`}
                   glyph={Archive}
                   title={
-                    <code className={cn("font-mono break-all", CODE.path)}>{mount.target}</code>
+                    <code className={cn("font-mono wrap-anywhere", CODE.path)}>{mount.target}</code>
                   }
                   detail={[
                     config.purpose,
@@ -258,7 +258,9 @@ export function StepReview({
                 title={<code className={cn("font-mono", CODE.key)}>{variable.name}</code>}
                 detail={
                   <>
-                    <code className={cn("font-mono break-all", CODE.string)}>{variable.value}</code>
+                    <code className={cn("font-mono wrap-anywhere", CODE.string)}>
+                      {variable.value}
+                    </code>
                     {variable.domainTemplate ? " · follows the domain" : ""}
                   </>
                 }
@@ -336,7 +338,7 @@ function Verdict({
       className="min-w-0 scroll-mt-4 space-y-3 rounded-sm wrap-anywhere focus-ring"
     >
       <div role="status" aria-atomic="true" className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 className="flex items-center gap-2 text-title font-semibold tracking-tight">
+        <h2 className="flex items-center gap-2 text-title font-semibold">
           <StatusDot tone={tone} />
           {checking ? <TextShimmer>Checking the plan…</TextShimmer> : headline}
         </h2>
@@ -379,7 +381,7 @@ function Verdict({
                   {finding.title}
                 </p>
                 <div id={`${id}-details`} className="space-y-1 text-muted-foreground">
-                  {finding.measured && <p className="font-mono">{finding.measured}</p>}
+                  {finding.measured && <p className="font-id">{finding.measured}</p>}
                   {finding.means && finding.means !== finding.measured && <p>{finding.means}</p>}
                   {remedy && <p className="text-foreground">{remedy}</p>}
                 </div>

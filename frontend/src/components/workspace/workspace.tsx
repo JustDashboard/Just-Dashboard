@@ -25,6 +25,27 @@ const client = () => true
 const server = () => false
 const visible = (node: HTMLElement) => node.getClientRects().length > 0
 const itemSelector = "[data-workspace-item]"
+
+// Scrolling to the commands can leave the field above the pane. A pinned
+// footer can also cover it from below. Preserve the saved offset otherwise.
+function revealFlowField(field: HTMLElement, shell: HTMLElement | null) {
+  const panel = field.closest('[data-slot="flow-panel"]')
+  if (!panel) return false
+  const footer = panel.querySelector<HTMLElement>('[data-slot="sticky-flow-footer"]')
+  if (footer?.contains(field)) return false
+  const box = field.getBoundingClientRect()
+  const pane = shell?.getBoundingClientRect()
+  // The page can still rise four pixels (jd-rise) after focus lands. Aligning
+  // to the nearest edge would tuck the field back underneath the header.
+  const clipped = pane && (box.top < pane.top + 4 || box.bottom > pane.bottom)
+  const bar =
+    footer && getComputedStyle(footer).position === "sticky" ? footer.getBoundingClientRect() : null
+  const covered = bar && box.bottom > bar.top && box.right > bar.left && box.left < bar.right
+  if (!clipped && !covered) return false
+  field.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })
+  return true
+}
+
 // Only a box on screen: a pane hidden behind another (one pane at a time
 // below `lg`) keeps its box mounted, and Find aimed there swallowed the
 // browser's own Find and focused nothing.
@@ -306,12 +327,23 @@ export function Workspace({
                 ? undefined
                 : fields()[lastField]
             if (!target?.isConnected || overlayOpen()) return
-            if (!target.matches("a, button, input, textarea, select, [tabindex]"))
+            // Not a control: it takes the focus so that Tab goes on from there, and a
+            // ring round a whole section would say it can be pressed.
+            if (!target.matches("a, button, input, textarea, select, [tabindex]")) {
               target.tabIndex = -1
+              target.style.outline = "none"
+            }
             applyingFocus = true
             target.focus({ preventScroll: true })
             applyingFocus = false
-            if (document.activeElement === target) focusedTarget = target
+            if (document.activeElement === target) {
+              focusedTarget = target
+              if (visitPlace && !item && revealFlowField(target, shell)) {
+                // Hydration can retry the restore. Keep the corrected position on every frame.
+                lastScroll = scrollers().map((el) => el.scrollTop)
+                visitPlace = { ...visitPlace, scroll: lastScroll }
+              }
+            }
           })
         })
       }

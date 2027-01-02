@@ -204,13 +204,13 @@ type StatsSampler struct {
 	// list is where SampleAll takes the running containers from, when not
 	// from Docker (Listing).
 	list func(context.Context) ([]Container, error)
-	// sizesEvery, when set, is how long a reading of the writable sizes
-	// serves this sampler (WithSizesEvery): sizes is the last one, sizesDue
-	// when the next may begin, and sizesOut is closed once the one that is
-	// out has ended.
+	// WithSizesEvery keeps the last writable sizes until sizesUntil.
+	// Retrying a failed refresh moves sizesDue, never that deadline.
+	// sizesOut closes once the reading in progress ends.
 	sizesEvery time.Duration
 	sizes      map[string]int64
 	sizesDue   time.Time
+	sizesUntil time.Time
 	sizesOut   chan struct{}
 }
 
@@ -259,10 +259,9 @@ func (s *StatsSampler) Listing(list func(context.Context) ([]Container, error)) 
 // share measures every volume and image as well and is asked for again each
 // minute it is in use, which a recorder running all day is.
 //
-// A sample does not wait for that reading, which takes minutes where the
-// layers are large and the disk is slow: the figures it comes with would be
-// stored long after the time they carry, and none stored meanwhile. The
-// context of the sample that begins one has to outlive it, as a recorder's does.
+// Only the first sample waits briefly. A slow disk may take minutes,
+// during which the recorder must keep sampling. The context of the sample
+// that begins a reading has to outlive it, as a recorder's does.
 func (s *StatsSampler) WithSizesEvery(d time.Duration) *StatsSampler {
 	s.sizesEvery = d
 	return s
@@ -279,15 +278,18 @@ const sizesLimit = 30 * time.Minute
 // sizesAgain is how soon a reading of the sizes that failed is tried again.
 const sizesAgain = time.Minute
 
-// ownSizes is the last reading WithSizesEvery keeps, and begins the next when
-// it is due. A container started since has none until the next; one whose layer
-// Docker cannot measure keeps the last figure it had.
+// ownSizes begins a reading when due. Give a slow or failed refresh one
+// more interval before samples report the sizes as unavailable.
 func (s *StatsSampler) ownSizes(ctx context.Context) map[string]int64 {
 	s.mu.Lock()
+	now := time.Now()
+	if !now.Before(s.sizesUntil) {
+		s.sizes = nil
+	}
 	var first chan struct{}
-	if s.sizesOut == nil && !time.Now().Before(s.sizesDue) {
+	if s.sizesOut == nil && !now.Before(s.sizesDue) {
 		s.sizesOut = make(chan struct{})
-		if s.sizes == nil {
+		if s.sizesDue.IsZero() {
 			first = s.sizesOut
 		}
 		go s.readSizes(ctx, s.sizesOut)
@@ -332,6 +334,7 @@ func (s *StatsSampler) readSizes(ctx context.Context, out chan struct{}) {
 	switch {
 	case err == nil:
 		s.sizes, s.sizesDue = sizes, time.Now().Add(s.sizesEvery)
+		s.sizesUntil = s.sizesDue.Add(s.sizesEvery)
 	case ctx.Err() != nil:
 		s.sizesDue = time.Now().Add(s.sizesEvery)
 	default:

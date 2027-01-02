@@ -1276,7 +1276,9 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	stack, err := s.checkStackAction(r.Context(), name, action, service,
+	// A GET, because a browser opens a socket with one, and a change all the
+	// same: what is being changed is read from the Engine now.
+	stack, err := s.checkStackAction(dockerx.ReadToShow(r.Context(), false), name, action, service,
 		func() error { return requireComposePhraseWS(w, r, action, name) })
 	if err != nil {
 		var refused *httpx.APIError

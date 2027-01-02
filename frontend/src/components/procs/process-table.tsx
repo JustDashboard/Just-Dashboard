@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Cpu, Cross, ListOrdered, Pause, Play, SettingsSliders } from "@/components/icons"
 import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
+import { useBelow, useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
@@ -14,8 +15,10 @@ import { Fact } from "@/components/fact-line"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
+import { SidePanel } from "@/components/side-panel"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { PanelBody, PanelFooter, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import {
   ProductGlyph,
   ProductLogo,
@@ -23,15 +26,15 @@ import {
   platformProduct,
   processProduct,
 } from "@/components/product-logo"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Meter } from "@/components/meter"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -328,6 +331,52 @@ export function LiveProcesses() {
   const memTotal = snapshot?.memory?.total ?? 0
   const known = !!(host && snapshot?.cpu && snapshot.memory)
   const chosenGroup = data?.groups?.find((g) => g.key === group)
+  const shortTouch = useShortTouch()
+  const phone = useBelow("sm") || shortTouch
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const activeFilters = [state, manager, user].filter(Boolean).length
+  const stateChips = data && (
+    <StateChips data={data} value={state} onChange={setState} phone={phone} />
+  )
+  const workload = group && (
+    <FilterChip
+      selected
+      className="max-w-full truncate"
+      aria-label={`Showing ${chosenGroup ? groupName(chosenGroup) : groupLabel(group)}'s processes; press to show every workload`}
+      onClick={() => setGroup("")}
+    >
+      {chosenGroup ? groupName(chosenGroup) : groupLabel(group)}
+      <Cross aria-hidden className="size-3" />
+    </FilterChip>
+  )
+  const ownerChips = (
+    <ChipStrip
+      aria-label="Owner"
+      bleed={!phone}
+      className={phone ? "flex-wrap overflow-visible" : undefined}
+    >
+      <FilterChip selected={manager === ""} onClick={() => setManager("")}>
+        All <ChipCount>{data?.available ?? 0}</ChipCount>
+      </FilterChip>
+      {data?.managers.map((option) => (
+        <FilterChip
+          key={option.value}
+          selected={manager === option.value}
+          title={
+            option.value === "unmanaged"
+              ? "Started by nothing that would start it again: it does not survive a reboot"
+              : undefined
+          }
+          onClick={() => setManager(manager === option.value ? "" : option.value)}
+        >
+          {option.label} <ChipCount>{option.count}</ChipCount>
+        </FilterChip>
+      ))}
+    </ChipStrip>
+  )
+  const userChips = Boolean(data?.users.length) && (
+    <UserChips users={data?.users ?? []} value={user} onChange={setUser} phone={phone} />
+  )
   const controls = (
     <div className="flex items-center gap-3 sm:gap-1">
       <ProcessTableSettings
@@ -393,7 +442,7 @@ export function LiveProcesses() {
           loading={!known}
           mark={host && platformProduct(host.platform)}
           fallback={ListOrdered}
-          title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
+          title={host?.hostname ?? "Processes"}
           facts={known ? hostFacts(host, snapshot, data) : undefined}
           command={controls}
           oneLine
@@ -425,51 +474,84 @@ export function LiveProcesses() {
             }}
           />
         ) : (
-          /* Framed, because it is a table: the grid owns a scroll region and
-             the edge is what says so (§2). Everything above it stays plain. */
-          <Panel framed>
-            <PanelHeader title="Processes">
-              {data && <StateChips data={data} value={state} onChange={setState} />}
-            </PanelHeader>
-            <PanelToolbar>
-              <SearchInput
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label="Search processes"
-                placeholder="Name, command, PID, user, owner"
-                containerClassName="sm:w-64"
-              />
-              <ChipStrip aria-label="Owner">
-                <FilterChip selected={manager === ""} onClick={() => setManager("")}>
-                  All <ChipCount>{data?.available ?? 0}</ChipCount>
-                </FilterChip>
-                {data?.managers.map((option) => (
-                  <FilterChip
-                    key={option.value}
-                    selected={manager === option.value}
-                    title={
-                      option.value === "unmanaged"
-                        ? "Started by nothing that would start it again: it does not survive a reboot"
-                        : undefined
+          <Section
+            grouped
+            title="Processes"
+            strip={
+              phone ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label="Filters"
+                    aria-description={activeFilters ? `${activeFilters} active` : undefined}
+                    aria-haspopup="dialog"
+                    aria-expanded={filtersOpen}
+                    onClick={() => setFiltersOpen(true)}
+                  >
+                    Filters
+                    {activeFilters > 0 && <ChipCount>{activeFilters}</ChipCount>}
+                  </Button>
+                  <SidePanel
+                    open={filtersOpen}
+                    onOpenChange={setFiltersOpen}
+                    title="Filters"
+                    initialFocus="body"
+                    size="sm"
+                    footer={
+                      <>
+                        {activeFilters > 0 && (
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setState("")
+                              setManager("")
+                              setUser("")
+                            }}
+                          >
+                            Clear filters
+                          </Button>
+                        )}
+                        <Button onClick={() => setFiltersOpen(false)}>Done</Button>
+                      </>
                     }
-                    onClick={() => setManager(manager === option.value ? "" : option.value)}
                   >
-                    {option.label} <ChipCount>{option.count}</ChipCount>
-                  </FilterChip>
-                ))}
-                {group && (
-                  <FilterChip
-                    selected
-                    aria-label={`Showing ${chosenGroup ? groupName(chosenGroup) : groupLabel(group)}'s processes; press to show every workload`}
-                    onClick={() => setGroup("")}
-                  >
-                    {chosenGroup ? groupName(chosenGroup) : groupLabel(group)}
-                    <Cross aria-hidden className="size-3" />
-                  </FilterChip>
-                )}
-              </ChipStrip>
-              <UserChips users={data?.users ?? []} value={user} onChange={setUser} />
-            </PanelToolbar>
+                    {(
+                      [
+                        ["State", stateChips],
+                        ["Owner", ownerChips],
+                        ["User", userChips],
+                      ] as const
+                    ).map(
+                      ([name, chips]) =>
+                        chips && (
+                          <div key={name} className="grid gap-3 pb-6">
+                            <h3 className="text-body font-medium">{name}</h3>
+                            {chips}
+                          </div>
+                        ),
+                    )}
+                  </SidePanel>
+                </>
+              ) : (
+                stateChips
+              )
+            }
+            toolbar={
+              <PanelToolbar className="p-0">
+                <SearchInput
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label="Search processes"
+                  placeholder="Name, command, PID, user, owner"
+                  containerClassName="sm:w-80"
+                />
+                {!phone && ownerChips}
+                {!phone && userChips}
+                {workload}
+              </PanelToolbar>
+            }
+          >
             <PanelBody flush>
               {processList.loading && !data && <LoadingPanel />}
               {processList.error && !data && <ErrorState error={processList.error} />}
@@ -526,7 +608,7 @@ export function LiveProcesses() {
                 )}
               </PanelFooter>
             )}
-          </Panel>
+          </Section>
         )}
 
         {dialog}
@@ -596,7 +678,11 @@ function hostFacts(
     <>
       <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
       <Fact product={cpuProduct(host.cpuModel, host.kernelArch)} className="numeric">
-        <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        {/* One box: beside the processor's mark the fact is a row, whose gap
+            stood between the figure, its sign and its word. */}
+        <span>
+          <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        </span>
       </Fact>
       <Fact className="numeric">
         load <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
@@ -619,13 +705,19 @@ function StateChips({
   data,
   value,
   onChange,
+  phone,
 }: {
+  phone: boolean
   data: ProcessList
   value: string
   onChange: (value: string) => void
 }) {
   return (
-    <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
+    <ChipStrip
+      aria-label="State"
+      bleed={!phone}
+      className={phone ? "flex-wrap overflow-visible" : "mr-auto"}
+    >
       {STATES.map(({ value: option, label, tone }) => {
         const count = data.states.find((f) => f.value === option)?.count ?? 0
         if (count === 0 && value !== option && option !== "running") return null
@@ -725,65 +817,74 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
   // host's total, a column of 2% processes is a column of empty tracks.
   const heaviest = rows.reduce((top, p) => Math.max(top, p.rss), 0)
   const initial = useInitialRows(rows)
-  const wide = useBreakpoint("xl")
-  return wide ? (
-    <div className="min-w-0">
-      <Table className="table-fixed" containerClassName="@container/processes max-h-rail">
-        <TableHeader className={stickyTableHeader}>
-          <TableRow>
-            <TableHead className="w-24">PID</TableHead>
-            <TableHead>Process</TableHead>
-            {/* When Network joins the other readings, let the text columns
+  // Allow for the ranked Disk or Network reading even while Automatic
+  // has CPU first. A change of rank must not replace the table mid-read.
+  const [measure, fits] = useComparisonTable(59)
+  const wide = useBreakpoint("xl") && fits
+  return (
+    <div ref={measure} className="min-w-0">
+      {wide ? (
+        <Table className="table-fixed" containerClassName="@container/processes max-h-rail">
+          <TableHeader className={stickyTableHeader}>
+            <TableRow>
+              <TableHead className="w-22 @5xl/processes:w-24">PID</TableHead>
+              <TableHead>Process</TableHead>
+              {/* When Network joins the other readings, let the text columns
                 share the space so the process keeps room for its mark and name. */}
-            <TableHead className={cn("w-40", rest.network && "@6xl/processes:w-1/10")}>
-              Owner
-            </TableHead>
-            <TableHead className={cn("w-1/12", EXTRA_COLUMN)}>User</TableHead>
-            <TableHead className="w-28">State</TableHead>
-            <TableHead className="w-32 text-right">CPU</TableHead>
-            <TableHead className="w-36 text-right">Memory</TableHead>
-            <TableHead className={cn("w-28 text-right", rest.resource !== "disk" && EXTRA_COLUMN)}>
-              Disk I/O
-            </TableHead>
-            {rest.network && (
               <TableHead
-                className={cn("w-28 text-right", rest.resource !== "network" && EXTRA_COLUMN)}
+                className={cn("w-30 @5xl/processes:w-40", rest.network && "@6xl/processes:w-1/10")}
               >
-                Network
+                Owner
               </TableHead>
-            )}
-            <TableHead className={cn("w-1/12", STARTED_COLUMN)}>Started</TableHead>
-            <TableHead className="w-16">
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {initial.map((process, index) => (
-            <ProcessTableRow
-              eager={rows.length <= 40 || index < 10}
+              <TableHead className={cn("w-1/12", EXTRA_COLUMN)}>User</TableHead>
+              <TableHead className="w-28">State</TableHead>
+              <TableHead className="w-32 text-right">CPU</TableHead>
+              <TableHead className="w-36 text-right">Memory</TableHead>
+              <TableHead
+                className={cn("w-28 text-right", rest.resource !== "disk" && EXTRA_COLUMN)}
+              >
+                Disk I/O
+              </TableHead>
+              {rest.network && (
+                <TableHead
+                  className={cn("w-28 text-right", rest.resource !== "network" && EXTRA_COLUMN)}
+                >
+                  Network
+                </TableHead>
+              )}
+              <TableHead className={cn("w-1/12", STARTED_COLUMN)}>Started</TableHead>
+              <TableHead className="w-16">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {initial.map((process, index) => (
+              <ProcessTableRow
+                eager={rows.length <= 40 || index < 10}
+                key={processKey(process)}
+                process={process}
+                ratesReady={ratesReady}
+                heaviest={heaviest}
+                arrived={arrived.has(processKey(process))}
+                {...rest}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <RowList className="@container/processes">
+          {initial.map((process) => (
+            <ProcessNarrowRow
               key={processKey(process)}
               process={process}
-              ratesReady={ratesReady}
-              heaviest={heaviest}
               arrived={arrived.has(processKey(process))}
               {...rest}
             />
           ))}
-        </TableBody>
-      </Table>
+        </RowList>
+      )}
     </div>
-  ) : (
-    <ul className="@container/processes divide-y divide-hairline px-4">
-      {initial.map((process) => (
-        <ProcessNarrowRow
-          key={processKey(process)}
-          process={process}
-          arrived={arrived.has(processKey(process))}
-          {...rest}
-        />
-      ))}
-    </ul>
   )
 }
 
@@ -842,7 +943,7 @@ function ProcessTableRow({
       className={cn("group", arrived && "animate-rise")}
       onActivate={() => onOpen(process)}
     >
-      <TableCell className="numeric py-2 font-mono text-muted-foreground">{process.pid}</TableCell>
+      <TableCell className="numeric py-2 font-id text-muted-foreground">{process.pid}</TableCell>
       <TableCell className="py-2">
         <div className="flex w-full min-w-0 items-center gap-3">
           {full ? (
@@ -857,7 +958,7 @@ function ProcessTableRow({
             <p
               className={cn(
                 "truncate text-hint text-muted-foreground",
-                process.cmdline ? "font-mono" : "italic",
+                process.cmdline ? "font-id" : "italic",
               )}
               title={process.cmdline || undefined}
             >
@@ -885,7 +986,7 @@ function ProcessTableRow({
           </TableCell>
           <TableCell
             className={cn(
-              "numeric py-2 text-right font-mono",
+              "numeric py-2 text-right font-id",
               resource === "disk" ? "text-foreground" : cn("text-muted-foreground", EXTRA_COLUMN),
             )}
           >
@@ -894,7 +995,7 @@ function ProcessTableRow({
           {network && (
             <TableCell
               className={cn(
-                "numeric py-2 text-right font-mono",
+                "numeric py-2 text-right font-id",
                 resource === "network"
                   ? "text-foreground"
                   : cn("text-muted-foreground", EXTRA_COLUMN),
@@ -978,12 +1079,12 @@ function ProcessNarrowRow({
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
-          <span className="numeric font-mono text-hint text-muted-foreground">{process.pid}</span>
+          <span className="numeric font-id text-hint text-muted-foreground">{process.pid}</span>
         </div>
         <p
           className={cn(
             "truncate text-hint text-muted-foreground",
-            process.cmdline ? "font-mono" : "italic",
+            process.cmdline ? "font-id" : "italic",
           )}
         >
           {processCaption(process)}
@@ -992,18 +1093,18 @@ function ProcessNarrowRow({
           <ProcessState process={process} busy={busy} />
           <span
             className={cn(
-              "numeric font-mono",
+              "numeric font-id",
               cpuTone(process.cpuPercent) !== "default" && "text-warning",
             )}
           >
             {process.cpuReady === false ? "Sampling CPU" : `${percent(process.cpuPercent)} CPU`}
           </span>
-          <span className="numeric font-mono text-muted-foreground">
+          <span className="numeric font-id text-muted-foreground">
             {bytes(process.rss)}
             {memTotal > 0 && ` · ${((process.rss / memTotal) * 100).toFixed(0)}%`}
           </span>
           {resource === "disk" && (
-            <span className="numeric font-mono">
+            <span className="numeric font-id">
               {rate((process.ioReadRate ?? 0) + (process.ioWriteRate ?? 0))} disk
             </span>
           )}
@@ -1033,8 +1134,9 @@ function ProcessNarrowRow({
 function NarrowNetwork({ process }: { process: ProcessRow }) {
   const net = networkFigure(process)
   return (
-    <span className="numeric font-mono" title={net.title}>
-      {net.total === null ? "— network" : `${rate(net.total)} network`}
+    <span className="numeric font-id" title={net.title}>
+      <span className="whitespace-nowrap">{net.total === null ? "—" : rate(net.total)}</span>{" "}
+      network
     </span>
   )
 }
@@ -1042,12 +1144,7 @@ function NarrowNetwork({ process }: { process: ProcessRow }) {
 /** The state, or the verb in flight while a signal is out — lit, because it is happening. */
 function ProcessState({ process, busy }: { process: ProcessRow; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   return <Status state={processStateTone(process.state)} label={process.state} />
 }
@@ -1071,7 +1168,7 @@ function CpuReading({ process }: { process: ProcessRow }) {
       />
       <span
         className={cn(
-          "numeric w-13 text-right font-mono",
+          "numeric w-13 text-right font-id",
           tone === "danger"
             ? "font-medium text-destructive"
             : tone === "warning"
@@ -1105,7 +1202,7 @@ function MemoryReading({
         value={heaviest > 0 ? (process.rss / heaviest) * 100 : 0}
         color={HUE.mem}
       />
-      <span className="numeric w-16 text-right font-mono">{bytes(process.rss)}</span>
+      <span className="numeric w-16 text-right font-id">{bytes(process.rss)}</span>
     </div>
   )
 }
@@ -1166,7 +1263,9 @@ function UserChips({
   users,
   value,
   onChange,
+  phone,
 }: {
+  phone: boolean
   users: ProcessList["users"]
   value: string
   onChange: (value: string) => void
@@ -1177,14 +1276,18 @@ function UserChips({
   const rest = fold ? users.slice(USER_CHIPS) : []
   const chosen = rest.find((option) => option.value === value)
   return (
-    <ChipStrip aria-label="User">
+    <ChipStrip
+      aria-label="User"
+      bleed={!phone}
+      className={phone ? "flex-wrap overflow-visible" : undefined}
+    >
       {[...shown, ...(chosen ? [chosen] : [])].map((option) => (
         <FilterChip
           key={option.value}
           selected={value === option.value}
           onClick={() => onChange(value === option.value ? "" : option.value)}
         >
-          <span className="font-mono">{option.label}</span> <ChipCount>{option.count}</ChipCount>
+          <span className="font-id">{option.label}</span> <ChipCount>{option.count}</ChipCount>
         </FilterChip>
       ))}
       {rest.length > 0 && (
@@ -1200,7 +1303,7 @@ function UserChips({
             >
               {rest.map((option) => (
                 <DropdownMenuRadioItem key={option.value} value={option.value}>
-                  <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate font-id">{option.label}</span>
                   <span className="numeric text-hint text-muted-foreground">{option.count}</span>
                 </DropdownMenuRadioItem>
               ))}
@@ -1240,7 +1343,7 @@ function ProcessTableSettings({
           Every {refreshSeconds}s · {limit} rows
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuContent phoneTitle="Process list settings" align="end" className="w-52">
         {/* Age is the one order that is not a resource: the picture stays
             on its resource, and the table lists the longest-running first. */}
         <DropdownMenuLabel>Order</DropdownMenuLabel>

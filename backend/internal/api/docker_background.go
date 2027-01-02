@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -18,9 +19,9 @@ import (
 //
 // Its readers share the slices and must not change them, and may use only
 // what an event announces: what there is, its state, health, limits, labels,
-// ports and networks. How long something has been up and the words of its
-// status are of the moment it was listed. A page lists for itself, and so
-// does anything about to change a container.
+// ports and running containers' networks. A stopped container can join or
+// leave a network silently. Uptime and status text are as of the listing.
+// A page lists for itself, and so does anything about to change a container.
 type backgroundInventory struct {
 	// turn is held by the one that reads; the others wait for its answer.
 	turn       chan struct{}
@@ -54,8 +55,18 @@ func (b *backgroundInventory) take(ctx context.Context) error {
 	}
 }
 
+// A request (for example the update notice) can trigger a refresh. Keep
+// its cancellation and deadline, but never let a request's read snapshot
+// from before the event become the background inventory after it.
+type backgroundListingContext struct{ context.Context }
+
+func (backgroundListingContext) Value(any) any { return nil }
+
 // read is the kept listing, or a new one when it is due. The turn is held.
 func (b *backgroundInventory) read(ctx context.Context, s *Server) ([]dockerx.Container, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if b.docker != s.modules.docker {
 		b.docker, b.containers = s.modules.docker, nil
 		b.quiet = s.dockerQuiet(backgroundListEvery, 0)
@@ -64,13 +75,30 @@ func (b *backgroundInventory) read(ctx context.Context, s *Server) ([]dockerx.Co
 		return b.containers, nil
 	}
 	b.containers, b.stacks = nil, nil
-	list, err := b.docker.ListContainers(ctx, true)
+	list, err := b.docker.ListContainers(backgroundListingContext{ctx}, true)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		b.quiet.failedPass()
 		return nil, err
 	}
+	// ListContainers keeps the other rows when an inspection fails. This
+	// reader can still use them, but the next must retry even without an event.
+	for i := range list {
+		if list[i].State == "running" && unknownContainerHealth(&list[i]) {
+			b.quiet.failedPass()
+			return list, nil
+		}
+	}
 	b.containers = list
 	return list, nil
+}
+
+// An inspected container with no check has no health to report. One with
+// a missing inspection or a check whose result is missing is still unknown.
+func unknownContainerHealth(ct *dockerx.Container) bool {
+	return !ct.Inspected || ct.HasHealthchk && ct.Health == ""
 }
 
 // backgroundContainers is every container of the server, stopped ones
@@ -96,6 +124,9 @@ func (s *Server) backgroundStacks(ctx context.Context) ([]dockerx.ComposeStack, 
 	if err != nil {
 		return nil, err
 	}
+	if b.containers == nil {
+		return dockerx.StacksOf(list, s.Cfg.ComposeRoots), nil
+	}
 	if b.stacks == nil || time.Since(b.stacksAt) >= backgroundStacksEvery {
 		b.stacks, b.stacksAt = dockerx.StacksOf(list, s.Cfg.ComposeRoots), time.Now()
 	}
@@ -104,16 +135,11 @@ func (s *Server) backgroundStacks(ctx context.Context) ([]dockerx.ComposeStack, 
 
 // labelledRows are the ids found in label on the dashboard's own containers
 // and volumes: the rows of the store something of theirs is still in Docker
-// for, which is what a sweep for leftovers starts from.
+// for, which is what a sweep for leftovers starts from. Each listing can
+// identify work on its own. Return what was read and an error to retry the rest.
 func (s *Server) labelledRows(ctx context.Context, label string) (map[int64]bool, error) {
-	containers, err := s.backgroundContainers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	volumes, err := s.modules.docker.ListVolumesUnmeasured(ctx)
-	if err != nil {
-		return nil, err
-	}
+	containers, containerErr := s.backgroundContainers(ctx)
+	volumes, volumeErr := s.modules.docker.ListVolumesUnmeasured(ctx)
 	ids := map[int64]bool{}
 	note := func(value string) {
 		if id, err := strconv.ParseInt(value, 10, 64); err == nil && id > 0 {
@@ -128,5 +154,5 @@ func (s *Server) labelledRows(ctx context.Context, label string) (map[int64]bool
 	for _, volume := range volumes {
 		note(volume.Labels[label])
 	}
-	return ids, nil
+	return ids, errors.Join(containerErr, volumeErr)
 }

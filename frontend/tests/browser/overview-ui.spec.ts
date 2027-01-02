@@ -234,6 +234,37 @@ test("the live resource readings keep per-core use and memory capacity", async (
   await expect(lines.first().getByRole("link")).toHaveAccessibleName("CPU on Metrics")
 })
 
+test("enlarged Overview readings wrap long rates and keep their own Metrics links", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 772 })
+  const show = await holdFrame(page, {
+    ...snapshot,
+    mounts: [],
+    net: [{ ...snapshot.net[0], recvRate: 999.1 * 1024 ** 4, sendRate: 999.9 * 1024 ** 3 }],
+  })
+  await page.goto("/")
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  const readings = page.locator("[data-slot=resources]")
+  const lines = readings.locator("[data-slot=reading-line]")
+  await expect(lines).toHaveCount(6)
+  const before = (await lines.first().boundingBox())!.height
+  show()
+  await expect(lines).toHaveCount(5)
+  await expect(lines.getByRole("link")).toHaveCount(5)
+  const network = lines.nth(3)
+  // The live counter starts when this row comes into view.
+  await network.scrollIntoViewIfNeeded()
+  await expect(network.getByRole("link")).toHaveAccessibleDescription(/999\.1\s+TB\/s in/)
+  await expectTextFits(network.getByText("999.1", { exact: true }))
+  await expectTextFits(network.getByText(/999\.9 GB\/s out/))
+  const disk = lines.nth(4)
+  await expect(disk).toContainText("Not reported")
+  await expect(disk.getByRole("link")).toHaveAttribute("href", "/metrics")
+  expect((await lines.first().boundingBox())!.height).toBeGreaterThanOrEqual(before)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test("no metric card is left on the page", async ({ page }) => {
   await page.goto("/")
   await expect(page.locator("[data-slot=resources] [data-slot=reading-line]")).toHaveCount(5)
@@ -353,8 +384,11 @@ test("a rename the host refuses keeps the form open with the host's reason", asy
   await page.goto("/")
   const dialog = await openRename(page)
 
-  // The name it has is not a rename: the form closes and nothing is asked.
-  await dialog.getByRole("button", { name: "Rename" }).click()
+  // An unchanged name cannot be submitted, including from the keyboard.
+  await expect(dialog.getByRole("button", { name: "Rename" })).toBeDisabled()
+  await dialog.getByRole("textbox", { name: "Name" }).press("Enter")
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   expect(asked).toBe(0)
 
@@ -657,7 +691,10 @@ test("a phone waits for the Services list before asking for the lower inventorie
     if (url.pathname.startsWith("/api/v1/")) asked.push(url.pathname.slice(7) + url.search)
   })
   await page.goto("/")
-  await expect(page.locator("[data-slot=reading-line]").first()).toContainText("23.4% busy")
+  // The number counts up after the first frame, as in the live readings check above.
+  await expect(page.locator("[data-slot=reading-line]").first()).toContainText("23.4% busy", {
+    timeout: 20_000,
+  })
   expect(asked).not.toContain("/git/")
   expect(asked).not.toContain("/systemd/?view=summary")
   const services = page.getByRole("list", { name: "Services" })
@@ -919,8 +956,9 @@ test.describe("Overview shortcuts on touch", () => {
     const projects = page.locator("section", {
       has: page.getByRole("heading", { name: "Deployments" }),
     })
-    for (const name of ["New project", "All projects"]) {
-      const link = projects.getByRole("link", { name })
+    // New project is the first shortcut, just above, so a phone's head has the one link.
+    const create = page.locator("[data-slot=shortcut]").filter({ hasText: "New project" })
+    for (const link of [create, projects.getByRole("link", { name: "All projects" })]) {
       await expect(link).toBeVisible()
       await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expect(link).toBeInViewport({ ratio: 1 })
@@ -986,7 +1024,8 @@ test("a new terminal opens in the account's home, and is a link the whole way ac
   const card = page.getByRole("link", { name: /New terminal/ })
   await expect(card).toHaveAttribute("href", "/terminal?cwd=%2Fhome%2Foperator")
   const box = (await card.boundingBox())!
-  await page.mouse.click(box.x + box.width - 4, box.y + box.height - 4)
+  // The far end of the capsule: its corner is no longer part of it.
+  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
   // Only the path: the terminal takes the directory off the address once it has used it.
   await expect(page).toHaveURL(/\/terminal(\?|$)/)
 })
@@ -1128,7 +1167,8 @@ test("on a phone the readings are one column and the fleet keeps its worst three
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto("/")
   const cards = page.getByRole("list", { name: "Deployment projects" }).locator(":scope > li")
-  await expect(cards).toHaveCount(3)
+  // The fleet arrives separately from the page shell, before its rows can be measured.
+  await expect(cards).toHaveCount(3, { timeout: 20_000 })
   await expect(cards.first()).toContainText("docs-site")
   await expect(page.getByText("Showing 3 of 6")).toBeVisible()
   // The shortcuts stand two by two, and every label is whole.

@@ -47,6 +47,23 @@ describe("leaving a site's Settings", () => {
     expect(leavesSettings(here, to("?tab=settings&view=https#site-custom"))).toBe(false)
   })
 
+  test("Back and Forward between steps keep the same new site", () => {
+    const routing = to("/proxy/new?step=routing")
+    const review = to("/proxy/new?step=review")
+    expect(leavesSettings(routing, to("/proxy/new"))).toBe(false)
+    expect(leavesSettings(review, routing)).toBe(false)
+    expect(leavesSettings(routing, review)).toBe(false)
+    expect(leavesSettings(review, to("/proxy/sites"))).toBe(true)
+  })
+
+  test("entering, changing or leaving a copy starts another draft", () => {
+    const copy = to("/proxy/new?copy=app.example.com&step=routing")
+    expect(leavesSettings(copy, to("/proxy/new?step=review&copy=app.example.com"))).toBe(false)
+    expect(leavesSettings(copy, to("/proxy/new?copy=other.example.com"))).toBe(true)
+    expect(leavesSettings(copy, to("/proxy/new"))).toBe(true)
+    expect(leavesSettings(to("/proxy/new"), copy)).toBe(true)
+  })
+
   test("another view of the site, another site and another page all leave it", () => {
     expect(leavesSettings(here, to("/proxy/sites/app.example.com"))).toBe(true)
     expect(leavesSettings(here, to("/proxy/sites/app.example.com?tab=logs"))).toBe(true)

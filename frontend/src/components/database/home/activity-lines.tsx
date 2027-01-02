@@ -3,8 +3,7 @@
 import { memo, useMemo } from "react"
 import { ArrowUpDown, Cpu, Layers, Lightning, Table, Users, type Icon } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
-import { WireMark } from "@/components/wire/wire"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { HistoryFact, HistoryRange } from "@/components/database/home/activity"
 import { offeredViews, type ChartView } from "@/components/database/home/charts"
 import { lineReading } from "@/components/database/home/lines"
@@ -74,14 +73,20 @@ export const ActivityLines = memo(function ActivityLines({
       : "Rates need two recorded readings"
   return (
     // The block is found by its name, as the page's other blocks are.
-    <Panel plain aria-label="Activity" className="min-w-0">
+    <Panel aria-label="Activity" className="min-w-0">
       <PanelHeader
         title="Activity"
         actions={
           <>
             {error && samples.length > 0 && <Stale error={error} />}
-            {performance && <SectionLink href={performance}>Performance</SectionLink>}
             <HistoryRange hours={hours} onHours={onHours} retentionHours={retentionHours} />
+            {/* On a phone the range takes the title's line, and every reading
+                under it is the same way on. */}
+            {performance && (
+              <SectionLink href={performance} className="max-sm:hidden">
+                Performance
+              </SectionLink>
+            )}
           </>
         }
       >
@@ -97,11 +102,7 @@ export const ActivityLines = memo(function ActivityLines({
                 key={view.id}
                 href={performance}
                 label={`${view.label} on Performance`}
-                mark={
-                  <WireMark size="md" hue={first.color}>
-                    <Glyph aria-hidden />
-                  </WireMark>
-                }
+                mark={<ReadingMark hue={first.color} glyph={Glyph} />}
                 name={view.label}
                 hint={reading.words ? reading.rest : waiting}
               >

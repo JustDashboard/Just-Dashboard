@@ -207,7 +207,7 @@ async function mockImports(page: Page, options: Mock = {}) {
     }
     if (path === "/databases/1/imports/inspect") {
       write()
-      return answer(options.inspected ?? inspection())
+      return answer((await options.inspected) ?? inspection())
     }
     if (path === "/databases/1/imports" && method === "POST") {
       write()
@@ -349,6 +349,19 @@ test("a source that does not answer is said beside the fields that caused it", a
   await page.getByRole("button", { name: "Check the source" }).click()
   await expect(page.getByText("The source could not be read")).toBeVisible()
   await expect(page.getByText("connection refused")).toBeVisible()
+  await expect(page.getByRole("alert").filter({ hasText: "connection refused" })).toBeFocused()
+  await page.getByRole("radio", { name: "URL", exact: true }).click()
+  const url = page.getByLabel("Connection string")
+  await expect(url).toHaveAttribute("type", "password")
+  const pasted = `postgres://reader:${PASSWORD}@db.example.com:5432/shop`
+  await url.fill(pasted)
+  await expect(page.locator("body")).not.toContainText(PASSWORD)
+  await expect(page.getByText("connection refused")).toHaveCount(0)
+  await page.getByRole("radio", { name: "Fields", exact: true }).click()
+  await expect(page.getByLabel("Password")).toHaveValue(PASSWORD)
+  await page.getByRole("radio", { name: "URL", exact: true }).click()
+  await expect(url).toHaveValue(pasted)
+  await page.getByRole("radio", { name: "Fields", exact: true }).click()
   // Still on the first step, with what was typed.
   await expect(page.getByLabel("Host")).toHaveValue("db.example.com")
   await expect(plan(page)).toHaveCount(0)
@@ -424,20 +437,20 @@ test("copying once is a choice, and sends no replication name", async ({ page })
 test("what stands in the way is said before the command, and the command waits", async ({
   page,
 }) => {
-  const { sent } = await mockImports(page, {
-    inspected: inspection({
-      ready: true,
-      replicationReady: false,
-      replication: {
-        ...inspection().replication,
-        walLevel: "replica",
-        blockers: [
-          "The source's wal_level is replica. Set it to logical (ALTER SYSTEM SET wal_level = 'logical') and restart that server.",
-          'Run on the source: ALTER TABLE "public"."tags" REPLICA IDENTITY FULL;',
-        ],
-      },
-    }),
+  const blocked = inspection({
+    ready: true,
+    replicationReady: false,
+    replication: {
+      ...inspection().replication,
+      walLevel: "replica",
+      blockers: [
+        "The source's wal_level is replica. Set it to logical (ALTER SYSTEM SET wal_level = 'logical') and restart that server.",
+        'Run on the source: ALTER TABLE "public"."tags" REPLICA IDENTITY FULL;',
+      ],
+    },
   })
+  const options: Mock = { inspected: blocked }
+  const { sent } = await mockImports(page, options)
   await visit(page, "/databases/1/import")
   await typeSource(page)
   await page.getByRole("button", { name: "Check the source" }).click()
@@ -451,10 +464,58 @@ test("what stands in the way is said before the command, and the command waits",
   await expect(plan(page).getByText("Not yet")).toHaveCount(0)
   await expect(plan(page).getByRole("button", { name: "Start the import" })).toBeEnabled()
   await plan(page).getByRole("button", { name: "Keep it current" }).click()
+  // A failed read still needs a retry when the new mode has no blockers.
+  const check = plan(page).getByRole("button", { name: "Check again" })
+  const start = plan(page).getByRole("button", { name: "Start the import" })
+  options.inspected = { reachable: false, error: "Source unavailable" }
+  await check.click()
+  await expect(plan(page)).toContainText("Source unavailable")
+  await plan(page).getByRole("button", { name: "Copy it once" }).click()
+  await expect(plan(page).getByText("Not yet")).toHaveCount(0)
+  await expect(start).toBeDisabled()
+  options.inspected = blocked
+  await check.click()
+  await expect(start).toBeEnabled()
+  await expect(check).toHaveCount(0)
+  expect(sent.filter((one) => one.request === "POST /databases/1/imports/inspect")).toHaveLength(3)
+  expect(sent.some((one) => one.request === "POST /databases/1/imports")).toBe(false)
+})
+
+test("a delayed recheck keeps the mode chosen while it was running", async ({ page }) => {
+  const options: Mock = {
+    inspected: inspection({
+      replicationReady: false,
+      replication: { ...inspection().replication, blockers: ["Set wal_level to logical."] },
+    }),
+  }
+  const { sent } = await mockImports(page, options)
+  await visit(page, "/databases/1/import")
+  await typeSource(page)
+  await page.getByRole("button", { name: "Check the source" }).click()
+  await expect(plan(page).getByRole("button", { name: "Keep it current" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+
+  let release!: () => void
+  options.inspected = new Promise((resolve) => {
+    release = () => resolve(inspection())
+  })
   await plan(page).getByRole("button", { name: "Check again" }).click()
   await expect
     .poll(() => sent.filter((one) => one.request === "POST /databases/1/imports/inspect").length)
     .toBe(2)
+  const once = plan(page).getByRole("button", { name: "Copy it once" })
+  const start = plan(page).getByRole("button", { name: "Start the import" })
+  await once.click()
+  await expect(start).toBeDisabled()
+  release()
+  await expect(start).toBeEnabled()
+  await expect(once).toHaveAttribute("aria-pressed", "true")
+  await start.click()
+  await expect
+    .poll(() => sent.find((one) => one.request === "POST /databases/1/imports")?.body)
+    .toMatchObject({ mode: "stream" })
 })
 
 test("a name the server would refuse is refused on the page", async ({ page }) => {
@@ -481,7 +542,7 @@ test("a replication shows each table, how far behind it is, and no cutover until
   await visit(page, "/databases/1/import")
 
   // With one still going, the page opens on it.
-  await expect(question(page, "Ready to cut over?")).toBeVisible()
+  await expect(question(page, "How far has it got?")).toBeVisible()
   const run = page.getByRole("region", { name: /shop on db.example.com:5432 → shop_copy/ })
   await expect(run).toContainText("replicating")
   // The replication is said in rows, not drawn: the source with how far behind
@@ -507,12 +568,67 @@ test("a replication shows each table, how far behind it is, and no cutover until
   ).toHaveText("Copy")
 })
 
+test("a healthy copy with lag can start a final wait, and review follows current readings", async ({
+  page,
+}) => {
+  const state = { 7: caughtUp({ lag: { exists: true, active: true, bytes: 2_516_582 } }) }
+  const { sent } = await mockImports(page, { imports: [record()], live: state })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await visit(page, "/databases/1/import")
+  const step = page.getByRole("list", { name: "Progress" }).locator("[aria-current=step]")
+  const advance = page.getByRole("button", { name: "Cut over…" })
+  const reason = page.getByText(/Cutover waits up to 15 minutes/)
+  await expect(reason).toBeVisible()
+  await expect(step).toHaveText("Cutover")
+  await expect(question(page, "Ready for the final catch-up?")).toBeVisible()
+  await expect(advance).toBeEnabled()
+  const lag = page.locator("[data-slot=replication-facts]").getByText(/2.4 MB behind/)
+  await expect(lag).toBeVisible()
+  for (const size of [16, 32]) {
+    await page.evaluate((px) => {
+      document.documentElement.style.fontSize = `${px}px`
+    }, size)
+    const stop = page.getByRole("button", { name: "Stop replicating" })
+    const note = (await reason.boundingBox())!
+    expect((await lag.boundingBox())!.y).toBeLessThan(note.y)
+    expect(note.y + note.height).toBeLessThanOrEqual((await stop.boundingBox())!.y + 1)
+    for (const command of [stop, advance]) {
+      const box = (await command.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(391)
+      expect(await command.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    }
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = ""
+  })
+  await advance.click()
+  const dialog = page.getByRole("dialog", { name: "Cut over" })
+  await expect(dialog).toContainText("2.4 MB behind")
+  await expect(dialog).toContainText("WAL position once and waits up to 15 minutes")
+  const confirm = dialog.getByRole("button", { name: "Cut over", exact: true })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole("switch").click()
+  await expect(confirm).toBeEnabled()
+  state[7] = caughtUp({ lag: { exists: true, active: false, bytes: 256 } })
+  await expect(dialog).toContainText("Replication is paused")
+  await expect(confirm).toBeDisabled()
+  state[7] = caughtUp()
+  await expect(dialog).toContainText("caught up")
+  await expect(confirm).toBeEnabled()
+  state[7] = copying()
+  await expect(confirm).toBeDisabled()
+  await expect(dialog).toContainText("3 tables are still being copied")
+  expect(sent.some((one) => one.request.endsWith("/cutover"))).toBe(false)
+})
+
 test("the cutover is offered once every table is in, and asks that the writes have stopped", async ({
   page,
 }) => {
+  const state = { 7: caughtUp() }
   const { sent } = await mockImports(page, {
     imports: [record()],
-    live: { 7: caughtUp() },
+    live: state,
     jobs: {
       j8: {
         job: job("j8", "import-cutover", "running"),
@@ -524,6 +640,7 @@ test("the cutover is offered once every table is in, and asks that the writes ha
   })
   await visit(page, "/databases/1/import")
   const run = page.getByRole("region", { name: /→ shop_copy/ })
+  await expect(question(page, "Ready to cut over?")).toBeVisible()
   await expect(run.locator("[data-slot=replication-facts]")).toContainText("caught up")
   await expect(run).toContainText("5 of 5 tables copied")
   await expect(
@@ -532,8 +649,10 @@ test("the cutover is offered once every table is in, and asks that the writes ha
   await run.getByRole("button", { name: "Cut over…" }).click()
 
   const dialog = page.getByRole("dialog", { name: "Cut over" })
-  await expect(dialog).toContainText("What the source writes after that is not copied")
+  await expect(dialog).toContainText("Changes made after cutover starts may be missed")
   const command = dialog.getByRole("button", { name: "Cut over", exact: true })
+  state[7] = caughtUp({ lag: { exists: true, active: true, bytes: 256 } })
+  await expect(dialog).toContainText("256 B behind")
   await expect(command).toBeDisabled()
   await dialog.getByRole("switch", { name: "Nothing is writing to the source any more" }).click()
   await expect(command).toBeEnabled()

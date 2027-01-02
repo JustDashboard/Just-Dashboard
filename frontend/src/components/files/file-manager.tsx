@@ -23,7 +23,7 @@ import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
 import { useFilePlaces } from "@/components/files/file-places"
 import { fileColumns, PLACES, DETAILS } from "@/lib/workspace-columns"
-import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { SidePanel } from "@/components/side-panel"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -176,13 +176,23 @@ function PlacesPane({
   )
 }
 
+function listedEntry(contents: HTMLElement | null, entry: FileEntry | null) {
+  return entry
+    ? contents?.querySelector<HTMLElement>(`[data-entry-path="${CSS.escape(entry.path)}"]`)
+    : null
+}
+
 function FileDetails({
   columns: { single, inDrawer, strip, right },
   pane,
+  listing,
+  active,
   children,
 }: {
   columns: ReturnType<typeof useFileColumns>
   pane: FilesPane
+  listing: React.RefObject<HTMLElement | null>
+  active: FileEntry | null
   children: ReactNode
 }) {
   if (inDrawer) {
@@ -193,6 +203,15 @@ function FileDetails({
         size="sm"
         title="Details"
         initialFocus="body"
+        onCloseAutoFocus={(event) => {
+          // Moving on to a viewer or editor gives that layer the keyboard.
+          if (document.querySelector('[role="dialog"][data-state="open"]')) return
+          const row = listedEntry(listing.current, active)
+          if (!row || !row.getClientRects().length) return
+          event.preventDefault()
+          row.scrollIntoView({ block: "nearest" })
+          row.focus({ preventScroll: true })
+        }}
         bodyClassName="flex flex-col"
       >
         {children}
@@ -204,7 +223,9 @@ function FileDetails({
     <div
       className={cn(
         "relative flex min-h-0 min-w-0 flex-col",
-        single ? "flex-1" : "w-(--jd-files-inspector) shrink-0 border-l border-hairline",
+        single
+          ? "flex-1 px-[calc(var(--tool-inset,1rem)-1rem)]"
+          : "w-(--jd-files-inspector) shrink-0 border-l border-hairline",
       )}
     >
       {!single && (
@@ -391,7 +412,7 @@ function ManagerBody({
   const [tile, setTile] = useViewState<TileSize>(kept("tile"), "md")
   const [showHidden, setShowHidden] = useViewState(kept("hidden"), false)
   const body = scope?.body
-  const [rowRef, width] = useWorkspaceWidth()
+  const [rowRef, width] = useColumnWidth()
   const columns = useFileColumns(scope?.storageKey ?? "files", path, Boolean(body), width)
   const { single, left, right, strip } = columns
   const [sort, setSort] = useViewState<Sort>(kept("sort"), { key: "name", dir: "asc" })
@@ -601,11 +622,7 @@ function ManagerBody({
       requestAnimationFrame(() => {
         const contents = listingElement.current
         if (contents?.dataset.folderPath !== path) return
-        const row = activeEntry
-          ? contents.querySelector<HTMLElement>(
-              `[data-entry-path="${CSS.escape(activeEntry.path)}"]`,
-            )
-          : null
+        const row = listedEntry(contents, activeEntry)
         const focusTarget = row ?? contents
         focusTarget?.focus({ preventScroll: true })
       })
@@ -892,9 +909,7 @@ function ManagerBody({
   const focusEntry = (entry: FileEntry) => {
     activateEntry(entry)
     requestAnimationFrame(() => {
-      const el = listingElement.current?.querySelector<HTMLElement>(
-        `[data-entry-path="${CSS.escape(entry.path)}"]`,
-      )
+      const el = listedEntry(listingElement.current, entry)
       el?.scrollIntoView({ block: "nearest" })
       el?.focus({ preventScroll: true })
     })
@@ -1002,9 +1017,6 @@ function ManagerBody({
           {
             "--jd-files-rail": `${left.value}px`,
             "--jd-files-inspector": `${right.value}px`,
-            // Not a Panel, so it declares the ground its sticky table header
-            // is opaque with; without it the rows show through the header.
-            "--panel-ground": "var(--card)",
           } as React.CSSProperties
         }
         className="@container/files flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
@@ -1145,7 +1157,12 @@ function ManagerBody({
           )}
 
           {!body && (
-            <FileDetails columns={columns} pane={pane}>
+            <FileDetails
+              columns={columns}
+              pane={pane}
+              listing={listingElement}
+              active={activeEntry}
+            >
               <PreviewPanel
                 entry={activeEntry}
                 folder={paneFolder(here, root)}
@@ -1188,7 +1205,7 @@ function ManagerBody({
       viewing={{ index: viewing, set: setViewing }}
       editing={{ path: editing, set: setEditing, at: searchLocation, setAt: setSearchLocation }}
       editingImage={{ path: editingImage, set: setEditingImage }}
-      perms={{ entry: permsEntry, set: setPermsEntry }}
+      perms={{ entry: permsEntry, set: setPermsEntry, focusEntry }}
       symlink={{ open: symlinkOpen, setOpen: setSymlinkOpen }}
       guarded={guard.at}
       navigate={navigate}
@@ -1291,7 +1308,11 @@ function ManagerSheets({
     setAt: (at: { path: string; line?: number }) => void
   }
   editingImage: { path: string | null; set: (path: string | null) => void }
-  perms: { entry: FileEntry | null; set: (entry: FileEntry | null) => void }
+  perms: {
+    entry: FileEntry | null
+    set: (entry: FileEntry | null) => void
+    focusEntry: (entry: FileEntry) => void
+  }
   symlink: Toggle
   /** Runs an opening unless the path is a link that leads out of the place. */
   guarded: (path: string, go: () => void) => void
@@ -1369,6 +1390,7 @@ function ManagerSheets({
       />
       <PermissionsDialog
         entry={perms.entry}
+        focusEntry={perms.focusEntry}
         onOpenChange={(open) => !open && perms.set(null)}
         onDone={reload}
       />

@@ -77,7 +77,7 @@ export function Availability({
   const shown = pointed !== undefined ? days[pointed] : undefined
   const lead = data?.status === "available" ? availabilityLead(data) : undefined
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Availability"
         actions={
@@ -100,8 +100,10 @@ export function Availability({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
-        {poll.error && !data && <ErrorState error={poll.error} onRetry={poll.refresh} />}
+      <PanelBody className="space-y-4">
+        {poll.error && !data && (
+          <ErrorState what="the availability record" error={poll.error} onRetry={poll.refresh} />
+        )}
         {poll.loading && !data && <LoadingRows rows={1} />}
         {data?.status === "unavailable" && <EmptyNote>{data.reason}</EmptyNote>}
         {lead && data?.status === "available" && (

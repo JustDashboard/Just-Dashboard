@@ -94,8 +94,7 @@ export function BranchesPanel({
   onChanged,
 }: BranchesPanelProps) {
   const [creating, setCreating] = useState<"branch" | "tag" | null>(null)
-  const [renaming, setRenaming] = useState<GitBranch | null>(null)
-  const [tracking, setTracking] = useState<GitBranch | null>(null)
+  const [editing, setEditing] = useState<{ branch: GitBranch; upstream: boolean }>()
   const [matching, setMatching] = useState(false)
   const current = (!head.detached && head.branch) || "HEAD"
   const [search, setSearch] = useSessionState(`git.${repoPath}.branches.search`, "")
@@ -186,13 +185,13 @@ export function BranchesPanel({
       confirmLabel: force ? "Force delete" : "Delete",
       description: force ? (
         <p className="text-destructive">
-          Deletes <span className="font-mono">{b.name}</span> even if it has commits that exist
+          Deletes <span className="font-id">{b.name}</span> even if it has commits that exist
           nowhere else. Those commits may become unreachable.
         </p>
       ) : (
         <p>
-          Deletes the local branch <span className="font-mono">{b.name}</span>. Git refuses if it
-          has commits not merged anywhere, so nothing is lost by accident.
+          Deletes the local branch <span className="font-id">{b.name}</span>. Git refuses if it has
+          commits not merged anywhere, so nothing is lost by accident.
         </p>
       ),
       action: async () => {
@@ -208,8 +207,8 @@ export function BranchesPanel({
       confirmLabel: "Delete on remote",
       description: (
         <p>
-          Removes the branch <span className="font-mono">{name}</span> from{" "}
-          <span className="font-mono">{remote}</span>. Everyone who fetches will see it gone. The
+          Removes the branch <span className="font-id">{name}</span> from{" "}
+          <span className="font-id">{remote}</span>. Everyone who fetches will see it gone. The
           commits stay on the remote until it prunes them, and in any local branch that has them.
         </p>
       ),
@@ -260,9 +259,9 @@ export function BranchesPanel({
               confirmLabel: "Merge",
               description: (
                 <p>
-                  Every commit on <span className="font-mono">{b.name}</span> that{" "}
-                  <span className="font-mono">{current}</span> lacks is brought in. A conflict
-                  pauses the merge so you can resolve it in Changes and continue.
+                  Every commit on <span className="font-id">{b.name}</span> that{" "}
+                  <span className="font-id">{current}</span> lacks is brought in. A conflict pauses
+                  the merge so you can resolve it in Changes and continue.
                 </p>
               ),
               action: async () => {
@@ -284,14 +283,14 @@ export function BranchesPanel({
         label: "Rename",
         icon: Pencil,
         disabled: !!busy || !!b.worktree,
-        run: () => setRenaming(b),
+        run: () => setEditing({ branch: b, upstream: false }),
       })
       verbs.push({
         key: "upstream",
         label: "Set upstream",
         icon: ArrowLeftRight,
         disabled: !!busy,
-        run: () => setTracking(b),
+        run: () => setEditing({ branch: b, upstream: true }),
       })
       if (b.upstream)
         verbs.push({
@@ -418,7 +417,7 @@ export function BranchesPanel({
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {searchable && (
-        <div className="flex shrink-0 items-center border-b border-hairline px-2 py-1.5">
+        <div className="flex shrink-0 items-center px-2 py-1.5">
           {/* Applied after a short pause, not on every key: each value
               redraws every row, and a checkout of thousands of branches
               took a second a letter. */}
@@ -507,7 +506,7 @@ export function BranchesPanel({
             {(!searching || shownLocal.length > 0) && (
               <GroupLabel label="Local" explain="branch" count={shownLocal.length} />
             )}
-            <ul className="divide-y divide-hairline">
+            <ul className="divide-y divide-hairline px-1.5">
               {shownLocal.map((b) => (
                 <LocalBranchRow
                   key={b.name}
@@ -535,7 +534,7 @@ export function BranchesPanel({
             {shownRemote.length > 0 && (
               <>
                 <GroupLabel label="Remote" explain="remote" count={shownRemote.length} />
-                <ul className="divide-y divide-hairline">
+                <ul className="divide-y divide-hairline px-1.5">
                   {shownRemote.map((b) => {
                     const mine = b.local ? localByName.get(b.local) : undefined
                     return (
@@ -567,12 +566,12 @@ export function BranchesPanel({
               <GroupLabel label="Tags" explain="tag" count={shownTags.length} />
             )}
             {tags.error && <ErrorState error={tags.error} className="m-3" />}
-            <ul className="divide-y divide-hairline">
+            <ul className="divide-y divide-hairline px-1.5">
               {shownTags.map((t) => (
                 <TagRow key={t.name} tag={t} verbs={tagVerbs(t)} onSelect={onSelect} />
               ))}
               {tagList.length === 0 && !tags.loading && !searching && (
-                <li className="px-3 py-3 text-hint text-muted-foreground">
+                <li className="px-1.5 py-3 text-hint text-muted-foreground">
                   No tags. A tag pins a name to one commit — a release, say.
                 </li>
               )}
@@ -585,45 +584,58 @@ export function BranchesPanel({
         )}
       </div>
 
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={tracking !== null}
-        onOpenChange={(open) => !open && setTracking(null)}
-        title={`Set upstream for ${tracking?.name ?? "branch"}`}
-        label="Upstream branch"
-        initial={tracking?.upstream ?? ""}
-        placeholder="origin/main"
-        hint="Fetch first if the remote branch is new."
-        verb="Set upstream"
-        onSubmit={async (ref) => {
-          if (!tracking) return
-          await run("Upstream updated", () =>
-            post<GitResult>("/git/upstream", { name: tracking.name, ref }, { query: q }),
-          )
-          refresh()
-        }}
-      />
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={renaming !== null}
-        onOpenChange={(o) => !o && setRenaming(null)}
-        title={`Rename ${renaming?.name ?? "branch"}`}
-        label="New name"
-        initial={renaming?.name ?? ""}
-        verb="Rename"
-        onSubmit={async (name) => {
-          if (!renaming) return
-          land("branches", name)
-          await run(`Renamed to ${name}`, () =>
-            post<GitResult>("/git/branch/rename", { ref: renaming.name, name }, { query: q }),
-          )
-          reveal(name)
-          refresh()
-        }}
-      />
+      {editing && (
+        <BranchPrompt
+          {...editing}
+          onClose={() => setEditing(undefined)}
+          onSubmit={async (name) => {
+            const ref = editing.branch.name
+            if (editing.upstream) {
+              await run("Upstream updated", () =>
+                post<GitResult>("/git/upstream", { name: ref, ref: name }, { query: q }),
+              )
+            } else {
+              land("branches", name)
+              await run(`Renamed to ${name}`, () =>
+                post<GitResult>("/git/branch/rename", { ref, name }, { query: q }),
+              )
+              reveal(name)
+            }
+            refresh()
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function BranchPrompt({
+  branch,
+  upstream,
+  onClose,
+  onSubmit,
+}: {
+  branch: GitBranch
+  upstream: boolean
+  onClose: () => void
+  onSubmit: (value: string) => Promise<void>
+}) {
+  const initial = upstream ? (branch.upstream ?? "") : branch.name
+  return (
+    <PromptDialog
+      open
+      mono
+      refusal="git refused"
+      onOpenChange={(open) => !open && onClose()}
+      title={`${upstream ? "Set upstream for" : "Rename"} ${branch.name}`}
+      label={upstream ? "Upstream branch" : "New name"}
+      initial={initial}
+      requireChange
+      placeholder={upstream ? "origin/main" : undefined}
+      hint={upstream ? "Fetch first if the remote branch is new." : undefined}
+      verb={upstream ? "Set upstream" : "Rename"}
+      onSubmit={onSubmit}
+    />
   )
 }
 
@@ -732,7 +744,7 @@ function BranchVerbsBar({
   onPushTags: () => void
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2 py-1.5">
+    <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
       <Button
         size="xs"
         variant="outline"
@@ -811,83 +823,85 @@ function LocalBranchRow({
   return (
     <li
       data-branch={b.name}
-      className="group flex min-w-0 scroll-mt-8 items-center gap-2 py-1.5 pr-1.5 pl-3 focus-ring-inset transition-colors hover:bg-row-hover"
+      className="min-w-0 scroll-mt-8 focus-ring-inset focus-visible:rounded-lg"
     >
-      {/* The branch's mark says what it is before its name is read:
+      <div className="group flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 transition-colors hover:bg-row-hover">
+        {/* The branch's mark says what it is before its name is read:
           the one checked out in the success hue, one whose work is
           merged as the merge in the merged hue, one whose upstream is
           gone in red. */}
-      {!b.current && b.merged && !b.gone ? (
-        <SourceMerge aria-hidden className="size-4 shrink-0 text-pull-merged" />
-      ) : (
-        <SourceBranch
-          aria-hidden
-          className={cn(
-            "size-4 shrink-0",
-            b.current
-              ? "text-success"
-              : b.gone
-                ? "text-destructive"
-                : b.worktree
-                  ? "text-warning"
-                  : "text-muted-foreground",
-          )}
-        />
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-1.5">
-          <span className={cn("truncate font-mono text-xs", b.current && "font-semibold")}>
-            {b.name}
-          </span>
-          {b.current && <Tag tone="success">current</Tag>}
-          {b.gone && <Tag tone="danger">gone</Tag>}
-          {!b.current && b.merged && !b.gone && <Tag>merged</Tag>}
-          {b.worktree && <Tag tone="warning">in use</Tag>}
-        </p>
-        <p
-          className="flex min-w-0 items-center gap-1.5 text-micro text-muted-foreground"
-          title={b.worktree ?? b.subject}
-        >
-          {b.worktree ? (
-            <span className="truncate">checked out in {b.worktree}</span>
-          ) : (
-            <>
-              {/* Tracking the same name on origin is the normal case
+        {!b.current && b.merged && !b.gone ? (
+          <SourceMerge aria-hidden className="size-4 shrink-0 text-pull-merged" />
+        ) : (
+          <SourceBranch
+            aria-hidden
+            className={cn(
+              "size-4 shrink-0",
+              b.current
+                ? "text-success"
+                : b.gone
+                  ? "text-destructive"
+                  : b.worktree
+                    ? "text-warning"
+                    : "text-muted-foreground",
+            )}
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5">
+            <span className={cn("truncate font-id text-body", b.current && "font-semibold")}>
+              {b.name}
+            </span>
+            {b.current && <Tag tone="success">current</Tag>}
+            {b.gone && <Tag tone="danger">gone</Tag>}
+            {!b.current && b.merged && !b.gone && <Tag>merged</Tag>}
+            {b.worktree && <Tag tone="warning">in use</Tag>}
+          </p>
+          <p
+            className="flex min-w-0 items-center gap-1.5 text-micro text-muted-foreground"
+            title={b.worktree ?? b.subject}
+          >
+            {b.worktree ? (
+              <span className="truncate">checked out in {b.worktree}</span>
+            ) : (
+              <>
+                {/* Tracking the same name on origin is the normal case
                   and says nothing; an upstream under another name is
                   worth the room. */}
-              {b.upstream && b.upstream !== `origin/${b.name}` && (
-                <span className="max-w-[50%] min-w-0 truncate font-mono text-muted-foreground">
-                  {b.upstream}
-                </span>
-              )}
-              <span className="min-w-0 flex-1 truncate">{b.subject}</span>
-              {b.at && <span className="shrink-0 whitespace-nowrap">{relativeTime(b.at)}</span>}
-            </>
-          )}
-        </p>
+                {b.upstream && b.upstream !== `origin/${b.name}` && (
+                  <span className="max-w-[50%] min-w-0 truncate font-id text-muted-foreground">
+                    {b.upstream}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 truncate">{b.subject}</span>
+                {b.at && <span className="shrink-0 whitespace-nowrap">{relativeTime(b.at)}</span>}
+              </>
+            )}
+          </p>
+        </div>
+        <AheadBehind ahead={b.ahead} behind={b.behind} />
+        {canControl && !b.current && !b.worktree && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={!!busy}
+                className="shrink-0"
+                onClick={onSwitch}
+              >
+                {updates(b) ? "Switch and update" : "Switch"}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {updates(b)
+                ? `Check out ${b.name} and bring it up to ${b.upstream}`
+                : `Check out ${b.name}`}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        <VerbActions verbs={verbs} reveal />
       </div>
-      <AheadBehind ahead={b.ahead} behind={b.behind} />
-      {canControl && !b.current && !b.worktree && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={!!busy}
-              className="shrink-0"
-              onClick={onSwitch}
-            >
-              {updates(b) ? "Switch and update" : "Switch"}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {updates(b)
-              ? `Check out ${b.name} and bring it up to ${b.upstream}`
-              : `Check out ${b.name}`}
-          </TooltipContent>
-        </Tooltip>
-      )}
-      <VerbActions verbs={verbs} reveal />
     </li>
   )
 }
@@ -912,38 +926,40 @@ function RemoteBranchRow({
   verbs: Verb[]
 }) {
   return (
-    <li className="group flex min-w-0 items-center gap-2 py-1.5 pr-1.5 pl-3 text-muted-foreground transition-colors hover:bg-row-hover">
-      <CloudDownload aria-hidden className="size-4 shrink-0 opacity-60" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-mono text-xs">{b.name}</p>
-        {b.subject && (
-          <p className="truncate text-micro">
-            {b.subject}
-            {b.at ? ` · ${relativeTime(b.at)}` : ""}
-          </p>
+    <li className="min-w-0">
+      <div className="group flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 text-muted-foreground transition-colors hover:bg-row-hover">
+        <CloudDownload aria-hidden className="size-4 shrink-0 opacity-60" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-id text-body">{b.name}</p>
+          {b.subject && (
+            <p className="truncate text-micro">
+              {b.subject}
+              {b.at ? ` · ${relativeTime(b.at)}` : ""}
+            </p>
+          )}
+        </div>
+        {canControl && b.local && !mine?.current && !mine?.worktree && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={!!busy}
+                className="shrink-0"
+                onClick={onCheckOut}
+              >
+                Check out
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {mine
+                ? `Switch to your ${b.local} and bring it up to ${b.name}`
+                : `Make a local ${b.local} that tracks ${b.name}, and switch to it`}
+            </TooltipContent>
+          </Tooltip>
         )}
+        <VerbActions verbs={verbs} reveal />
       </div>
-      {canControl && b.local && !mine?.current && !mine?.worktree && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={!!busy}
-              className="shrink-0"
-              onClick={onCheckOut}
-            >
-              Check out
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {mine
-              ? `Switch to your ${b.local} and bring it up to ${b.name}`
-              : `Make a local ${b.local} that tracks ${b.name}, and switch to it`}
-          </TooltipContent>
-        </Tooltip>
-      )}
-      <VerbActions verbs={verbs} reveal />
     </li>
   )
 }
@@ -976,36 +992,35 @@ function TagRow({
   onSelect: (p: GitPreview) => void
 }) {
   return (
-    <li
-      data-tag={t.name}
-      className="group flex min-w-0 scroll-mt-8 items-center gap-2 py-1.5 pr-1.5 pl-3 focus-ring-inset transition-colors hover:bg-row-hover"
-    >
-      <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-1.5">
-          <button
-            type="button"
-            disabled={!t.commit}
-            onClick={() => t.commit && onSelect({ kind: "commit", sha: t.commit })}
-            className="truncate font-mono text-xs focus-ring-inset hover:underline"
-          >
-            {t.name}
-          </button>
-          {t.annotated && <Tag>annotated</Tag>}
-        </p>
-        <p className="truncate text-micro text-muted-foreground" title={t.message}>
-          {t.commit ? <span className="font-mono">{t.commit}</span> : null}
-          {t.message ? ` · ${t.message}` : ""}
-          {t.at ? ` · ${relativeTime(t.at)}` : ""}
-        </p>
+    <li data-tag={t.name} className="min-w-0 scroll-mt-8 focus-ring-inset focus-visible:rounded-lg">
+      <div className="group flex min-w-0 items-center gap-2 rounded-lg py-1.5 pl-1.5 transition-colors hover:bg-row-hover">
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!t.commit}
+              onClick={() => t.commit && onSelect({ kind: "commit", sha: t.commit })}
+              className="min-h-6 min-w-6 truncate text-left font-id text-body focus-ring-inset hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            >
+              {t.name}
+            </button>
+            {t.annotated && <Tag>annotated</Tag>}
+          </p>
+          <p className="truncate text-micro text-muted-foreground" title={t.message}>
+            {t.commit ? <span className="font-mono">{t.commit}</span> : null}
+            {t.message ? ` · ${t.message}` : ""}
+            {t.at ? ` · ${relativeTime(t.at)}` : ""}
+          </p>
+        </div>
+        <VerbActions verbs={verbs} reveal />
       </div>
-      <VerbActions verbs={verbs} reveal />
     </li>
   )
 }
 
 function GroupLabel({ label, explain, count }: { label: string; explain: string; count: number }) {
   return (
-    <div className="sticky top-0 z-raised flex h-8 items-center gap-1.5 border-b border-hairline bg-card px-3">
+    <div className="sticky top-0 z-raised flex h-8 items-center gap-1.5 bg-card px-3">
       <span className="eyebrow">{label}</span>
       <span className="numeric text-hint text-muted-foreground">{count}</span>
       <GitExplain name={explain} />
@@ -1035,7 +1050,7 @@ function CreateBranchRow({
   useEffect(() => ref.current?.focus(), [])
   return (
     <form
-      className="flex flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header/60 px-2 py-1.5"
+      className="flex flex-wrap items-center gap-1.5 px-2 py-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         if (name.trim()) onCreate(name.trim(), from === "HEAD" ? "" : from)
@@ -1050,7 +1065,7 @@ function CreateBranchRow({
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
         placeholder="New branch name"
         aria-label="New branch name"
-        className="h-7 min-w-0 flex-1 font-mono text-xs sm:h-7"
+        className="h-7 min-w-0 flex-1 font-id text-xs sm:h-7"
       />
       <Select
         value={from}
@@ -1061,12 +1076,12 @@ function CreateBranchRow({
       >
         <SelectItem value="HEAD">from here</SelectItem>
         {branches.map((b) => (
-          <SelectItem key={b.name} value={b.name} className="font-mono text-xs">
+          <SelectItem key={b.name} value={b.name} className="font-id">
             {b.name}
           </SelectItem>
         ))}
       </Select>
-      <Button type="submit" size="xs" disabled={busy || !name.trim()}>
+      <Button type="submit" size="xs" variant="outline" disabled={busy || !name.trim()}>
         Create
       </Button>
       <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
@@ -1091,7 +1106,7 @@ function CreateTagRow({
   useEffect(() => ref.current?.focus(), [])
   return (
     <form
-      className="flex flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header/60 px-2 py-1.5"
+      className="flex flex-wrap items-center gap-1.5 px-2 py-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         if (name.trim()) onCreate(name.trim(), message.trim())
@@ -1106,7 +1121,7 @@ function CreateTagRow({
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
         placeholder="v1.0.0"
         aria-label="Tag name"
-        className="h-7 w-32 font-mono text-xs sm:h-7"
+        className="h-7 w-32 font-id text-xs sm:h-7"
       />
       <Input
         value={message}
@@ -1117,7 +1132,7 @@ function CreateTagRow({
         aria-label="Tag message"
         className="h-7 min-w-0 flex-1 text-xs sm:h-7"
       />
-      <Button type="submit" size="xs" disabled={busy || !name.trim()}>
+      <Button type="submit" size="xs" variant="outline" disabled={busy || !name.trim()}>
         Tag HEAD
       </Button>
       <Button type="button" size="xs" variant="ghost" onClick={onCancel}>

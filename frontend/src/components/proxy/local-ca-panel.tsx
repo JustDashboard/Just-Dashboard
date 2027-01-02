@@ -10,12 +10,14 @@ import { notify } from "@/lib/toast"
 import type { Certificate, LocalCA, LocalCALeaf } from "@/lib/types"
 import { FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { trustSentence } from "@/components/proxy/private-cert-dialog"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The local CA: a root of this server's own for names no public authority
@@ -68,102 +70,108 @@ export function LocalCAPanel({
   const exists = Boolean(ca?.exists)
 
   return (
-    <Panel plain>
-      <PanelHeader
-        title="Local CA"
-        actions={
-          exists && (
-            <>
-              <Button size="sm" variant="outline" asChild>
-                <a href={downloadUrl("/certificates/local-ca/root.pem")} download>
-                  <Download className="size-3.5" />
-                  Download root
-                </a>
-              </Button>
-              {admin && (
-                <Button size="sm" variant="outline" onClick={onIssue} disabled={Boolean(ca?.error)}>
-                  <ShieldCheck className="size-3.5" />
-                  Issue
-                </Button>
-              )}
-            </>
-          )
-        }
-      />
-      <PanelBody flush>
-        {loading ? (
-          <LoadingRows rows={2} />
-        ) : error ? (
-          <ErrorState error={error} onRetry={onRetry} />
-        ) : ca && exists ? (
-          <LocalCABody ca={ca} />
-        ) : (
-          <div className="space-y-3 pt-1">
-            <FormNote>
-              A root of this server&rsquo;s own signs certificates for internal names and addresses
-              that no public authority will, and renews them here. They are trusted only on devices
-              where its root is installed.
-            </FormNote>
-            <Button size="sm" variant="outline" onClick={create} pending={creating}>
-              <ShieldCheck className="size-3.5" />
-              Create the local CA
+    <Section
+      label="Local CA"
+      title="Local CA"
+      actions={
+        exists && (
+          <>
+            <Button size="sm" variant="outline" asChild>
+              <a href={downloadUrl("/certificates/local-ca/root.pem")} download>
+                <Download className="size-3.5" />
+                Download root
+              </a>
             </Button>
-          </div>
-        )}
-      </PanelBody>
-    </Panel>
+            {admin && (
+              <Button size="sm" variant="outline" onClick={onIssue} disabled={Boolean(ca?.error)}>
+                <ShieldCheck className="size-3.5" />
+                Issue
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {loading ? (
+        <LoadingRows rows={2} />
+      ) : error ? (
+        <ErrorState error={error} onRetry={onRetry} />
+      ) : ca && exists ? (
+        <LocalCABody ca={ca} />
+      ) : (
+        <div className="space-y-3">
+          <FormNote>
+            A root of this server&rsquo;s own signs certificates for internal names and addresses
+            that no public authority will, and renews them here. They are trusted only on devices
+            where its root is installed.
+          </FormNote>
+          <Button size="sm" variant="outline" onClick={create} pending={creating}>
+            <ShieldCheck className="size-3.5" />
+            Create the local CA
+          </Button>
+        </div>
+      )}
+    </Section>
   )
 }
 
 function LocalCABody({ ca }: { ca: LocalCA }) {
   const trouble = checkTrouble(ca.lastCheck)
   return (
-    <div className="animate-rise space-y-4 pt-1">
-      <div className="space-y-1">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <p className="min-w-0 text-body font-medium break-words">{ca.name}</p>
-          {rootExpired(ca) ? (
-            <Status verdict="critical" label="root expired" />
-          ) : (
-            <Status verdict="ok" label={`root valid until ${calendarDate(ca.notAfter)}`} />
-          )}
-        </div>
-        <FormNote>
-          {trustSentence("local-ca")} Its key stays on this server, readable by root only, and is
-          never exported.
-        </FormNote>
-      </div>
-      {ca.fingerprint && (
-        <div className="flex min-w-0 items-start gap-2">
-          <p className="min-w-0 flex-1 text-hint text-muted-foreground">
-            <span className="mr-1.5">SHA-256</span>
-            {/* Wrapped only between bytes, so no pair is split across lines. */}
-            <span className="font-mono break-words text-foreground">
-              {ca.fingerprint.replaceAll(":", ":\u200b")}
-            </span>
-          </p>
-          <IconAction
-            label="Copy the root's fingerprint"
-            onClick={() => void copyText(ca.fingerprint ?? "", "Fingerprint copied")}
-          >
-            <Copy />
-          </IconAction>
-        </div>
-      )}
+    <div className="animate-rise space-y-4">
       {ca.error && (
         <Notice tone="danger" icon={Warning} title="The local CA cannot sign">
           <span className="break-words">{ca.error}</span>
         </Notice>
       )}
-      {ca.leaves.length === 0 ? (
-        <EmptyNote className="py-3 text-left">Nothing issued yet.</EmptyNote>
-      ) : (
-        <ul aria-label="Certificates the local CA issued" className="divide-y divide-hairline">
-          {ca.leaves.map((leaf) => (
-            <LeafRow key={leaf.path} leaf={leaf} renewBefore={ca.renewBefore} />
-          ))}
-        </ul>
-      )}
+      <Panel framed className="divide-y divide-hairline px-5">
+        <div className="space-y-4 py-4">
+          <div className="space-y-1">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <p className="min-w-0 text-body font-medium break-words">{ca.name}</p>
+              {rootExpired(ca) ? (
+                <Status verdict="critical" label="root expired" />
+              ) : (
+                <Status
+                  verdict="ok"
+                  label={`root valid until ${calendarDate(ca.notAfter)}`}
+                  className="whitespace-normal"
+                />
+              )}
+            </div>
+            <FormNote>
+              {trustSentence("local-ca")} Its key stays on this server, readable by root only, and
+              is never exported.
+            </FormNote>
+          </div>
+          {ca.fingerprint && (
+            <div className="flex min-w-0 items-start gap-2">
+              <p className="min-w-0 flex-1 text-hint text-muted-foreground">
+                <span className="mr-1.5">SHA-256</span>
+                {/* Wrapped only between bytes, so no pair is split across lines. */}
+                <span className="font-mono break-words text-foreground">
+                  {ca.fingerprint.replaceAll(":", ":\u200b")}
+                </span>
+              </p>
+              <IconAction
+                label="Copy the root's fingerprint"
+                onClick={() => void copyText(ca.fingerprint ?? "", "Fingerprint copied")}
+              >
+                <Copy />
+              </IconAction>
+            </div>
+          )}
+        </div>
+        {ca.leaves.length === 0 ? (
+          <EmptyNote className="py-4 text-left">Nothing issued yet.</EmptyNote>
+        ) : (
+          <ul aria-label="Certificates the local CA issued" className="divide-y divide-hairline">
+            {ca.leaves.map((leaf) => (
+              <LeafRow key={leaf.path} leaf={leaf} renewBefore={ca.renewBefore} />
+            ))}
+          </ul>
+        )}
+      </Panel>
       {trouble ? (
         <Notice tone={trouble.tone} icon={Warning} title={trouble.title}>
           <p>Checked {relativeTime(ca.lastCheck?.at)}.</p>
@@ -190,7 +198,7 @@ function LocalCABody({ ca }: { ca: LocalCA }) {
 function LeafRow({ leaf, renewBefore }: { leaf: LocalCALeaf; renewBefore: number }) {
   const state = leafState(leaf, renewBefore)
   return (
-    <li className="space-y-1 py-3 first:pt-0">
+    <li className="space-y-1 py-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 truncate text-body font-medium" title={leaf.name}>
           {leaf.name}
@@ -205,10 +213,10 @@ function LeafRow({ leaf, renewBefore }: { leaf: LocalCALeaf; renewBefore: number
           <Status verdict="ok" label={`renews ${calendarDate(leaf.renewsAt)}`} />
         )}
       </div>
-      <p className="font-mono text-hint break-all text-muted-foreground">
-        {leaf.domains.join(", ")}
+      <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+        <MonoValue value={leaf.domains.join(", ")} />
       </p>
-      <p className="text-hint break-all text-muted-foreground">
+      <p className="text-hint wrap-anywhere text-muted-foreground">
         Used by {leaf.usedBy.join(", ") || "no site"}
       </p>
       {leaf.error && <p className="text-hint break-words text-destructive">{leaf.error}</p>}

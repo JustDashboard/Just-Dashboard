@@ -20,7 +20,12 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { OVERLAY_BODY, OVERLAY_FOOTER, OVERLAY_FORM } from "@/components/ui/overlay-styles"
+import {
+  OVERLAY_BODY,
+  OVERLAY_FOOTER,
+  OVERLAY_FORM,
+  OVERLAY_HEADER,
+} from "@/components/ui/overlay-styles"
 
 /**
  * The overlays' size names, one vocabulary for `Modal` and `SidePanel`: the
@@ -51,7 +56,7 @@ const WIDTHS = {
   xl: "sm:max-w-4xl",
   // The whole viewport, for the one task that is looking at a thing rather
   // than filling in a form: the file viewer. Still a dialog — it owns the
-  // keyboard and Escape closes it — with its title strip and footer intact,
+  // keyboard and Escape closes it — with its title and footer intact,
   // so a picture opens the same way a form does and closes the same way too.
   full: "h-[var(--overlay-height,100svh)] max-h-[var(--overlay-height,100svh)] max-w-none rounded-none border-0 sm:max-w-none",
 } as const satisfies Record<OverlaySize | "full", string>
@@ -60,9 +65,9 @@ const WIDTHS = {
  * The centred task surface: create a container, rename a file, import a
  * certificate, edit a row.
  *
- * Deliberately the same anatomy as `SidePanel` — a title on a tinted strip with
- * a hairline under it, a scrolling body, and a footer
- * strip holding the buttons. The two are the same idea pointed in two
+ * Deliberately the same anatomy as `SidePanel` — a title, a scrolling body,
+ * and the buttons at the foot, all on one sheet of glass with no strip and no
+ * rule between them. The two are the same idea pointed in two
  * directions, and until this existed they looked nothing alike: a sheet had a
  * header strip and a dialog had `p-6` and a gap, so the same task rendered two
  * ways depending on how much room it needed.
@@ -71,8 +76,8 @@ const WIDTHS = {
  * a dialog that says "Remove volume" does not need a picture of a disk to say
  * it; the action and its subject are named in the confirmation body.
  *
- * The footer being a strip rather than a row of buttons floating in the body is
- * what makes a long form usable: the raw `DialogContent` scrolls as one box, so
+ * The footer standing outside the body rather than at its end is what makes a
+ * long form usable: the raw `DialogContent` scrolls as one box, so
  * a form taller than the window pushed its own Save button off the bottom edge.
  * Here the header and footer stay put while a field fits between them.
  *
@@ -83,6 +88,12 @@ const WIDTHS = {
 export function Modal({
   open,
   onOpenChange,
+  onBack,
+  backLabel,
+  id,
+  onClick,
+  onOpenAutoFocus,
+  onEscapeKeyDown,
   title,
   description,
   size = "md",
@@ -99,6 +110,15 @@ export function Modal({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** On a phone a step can go back inside the task, keeping its draft. */
+  onBack?: () => void
+  backLabel?: string
+  /** An anchored task retains its trigger and keyboard behaviour on a phone. */
+  id?: string
+  /** A task opened inside a clickable row may need to stop clicks on its header too. */
+  onClick?: React.MouseEventHandler<HTMLDivElement>
+  onOpenAutoFocus?: (event: Event) => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
   title: React.ReactNode
   /** Read to a screen reader, never drawn. See the note at the call site. */
   description?: React.ReactNode
@@ -142,7 +162,7 @@ export function Modal({
   children: React.ReactNode
 }) {
   const body = useRef<HTMLDivElement>(null)
-  const surface = usePhoneOverlay(open, () => onOpenChange(false), body)
+  const surface = usePhoneOverlay(open, onBack ?? (() => onOpenChange(false)), body)
   const returnFocus = useFocusReturn(open)
   const alert = variant === "alert"
   // A press outside an alert is not an answer to it (WAI-ARIA's alert
@@ -152,15 +172,24 @@ export function Modal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={surface}
+        {...(id && { id })}
+        onClick={onClick}
         // Spread, not `role={undefined}`: Radix spreads its props after its
         // own `role="dialog"`, and an undefined one would take the role away.
         {...(alert && { role: role ?? "alertdialog" })}
         data-variant={variant}
-        onEscapeKeyDown={keepSearchOpen}
+        screen={alert ? undefined : "task"}
+        solid={size === "full"}
+        onBack={onBack}
+        backLabel={backLabel}
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event)
+          keepSearchOpen(event)
+        }}
         className={cn(
           CENTERED_INSET,
           OVERLAY_FORM,
-          "top-[calc(var(--overlay-top,0px)+var(--overlay-height,100%)/2)] flex w-[calc(100%-2*var(--overlay-inset))] flex-col gap-0 overflow-hidden rounded-xl p-0",
+          "top-[calc(var(--overlay-top,0px)+var(--overlay-height,100%)/2)] flex w-[calc(100%-2*var(--overlay-inset))] flex-col gap-0 overflow-hidden p-0",
           size !== "full" &&
             "max-h-[calc(var(--overlay-height,100svh)-2rem)] sm:max-h-[calc(var(--overlay-height,100svh)-4rem)]",
           WIDTHS[size],
@@ -170,7 +199,7 @@ export function Modal({
         onInteractOutside={holdOutside}
         onOpenAutoFocus={
           initialFocus === "first"
-            ? undefined
+            ? onOpenAutoFocus
             : (event) => {
                 const target = initialFocus === "body" ? body.current : initialFocus.current
                 if (!target) return
@@ -183,7 +212,7 @@ export function Modal({
           returnFocus(event)
         }}
       >
-        <DialogHeader className="shrink-0 gap-1 border-b border-hairline bg-surface-header px-4 py-3 pr-12 text-left @max-2xs/overlay:compact-toolbar">
+        <DialogHeader className={OVERLAY_HEADER}>
           <div className="flex min-w-0 items-center gap-3">
             <div className="min-w-0 flex-1">
               <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 text-title leading-tight font-semibold">
@@ -198,8 +227,12 @@ export function Modal({
                 <DialogDescription className="sr-only">{description}</DialogDescription>
               )}
             </div>
+            {/* Taller than the title they stand beside, so they reach into the
+                header's padding: the close button is centred on the title. */}
             {actions && (
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>
+              <div className="-my-1.5 flex shrink-0 flex-wrap items-center gap-1.5 pointer-coarse:-my-2.5">
+                {actions}
+              </div>
             )}
           </div>
         </DialogHeader>
@@ -207,7 +240,7 @@ export function Modal({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          className={cn(OVERLAY_BODY, bodyClassName ?? "p-4")}
+          className={cn(OVERLAY_BODY, bodyClassName ?? "scroll-fade p-4")}
         >
           {children}
         </div>
@@ -283,7 +316,7 @@ export function DialogSubject({
         <p
           className={cn(
             "truncate text-body font-medium @max-3xs/overlay:whitespace-normal",
-            mono && "font-mono",
+            mono && "font-id",
           )}
         >
           {name}
@@ -299,7 +332,7 @@ export function DialogSubject({
 }
 
 const STAGE_BUTTON =
-  "flex size-8 shrink-0 items-center justify-center rounded-md text-white focus-ring transition-colors hover:bg-white/10 pointer-coarse:size-11 [&_svg]:size-4"
+  "flex size-8 shrink-0 items-center justify-center rounded-full text-white focus-ring transition-colors hover:bg-white/10 pointer-coarse:size-11 [&_svg]:size-4"
 
 /**
  * The third dialog surface: a viewer that takes the whole window on a dark
@@ -339,7 +372,7 @@ export function StageModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPortal>
-        <DialogOverlay data-slot={`${slot}-overlay`} className="bg-black/95 backdrop-blur-sm" />
+        <DialogOverlay data-slot={`${slot}-overlay`} className="bg-black/95" />
         <DialogBareContent
           ref={surface}
           data-slot={slot}
@@ -407,9 +440,10 @@ export function PaletteModal({
           phone the line is the top, clear of the keyboard that rises under it. */}
       <DialogContent
         ref={surface}
+        screen="search"
         className={cn(
           CENTERED_INSET,
-          "top-[calc(var(--overlay-top,0px)+1rem)] max-h-[calc(var(--overlay-height,100svh)-2rem)] w-[calc(100%-2rem-2*var(--overlay-inset))] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:max-w-2xl sm:pointer-fine:top-[calc(var(--overlay-top,0px)+var(--overlay-height,100svh)*0.12)] sm:pointer-fine:max-h-[calc(var(--overlay-height,100svh)*0.88-2rem)]",
+          "top-[calc(var(--overlay-top,0px)+1rem)] max-h-[calc(var(--overlay-height,100svh)-2rem)] w-[calc(100%-2rem-2*var(--overlay-inset))] translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:max-w-2xl sm:pointer-fine:top-[calc(var(--overlay-top,0px)+var(--overlay-height,100svh)*0.12)] sm:pointer-fine:max-h-[calc(var(--overlay-height,100svh)*0.88-2rem)]",
           className,
         )}
         showCloseButton={false}
@@ -433,7 +467,7 @@ export function PaletteCancel() {
       <Button
         type="button"
         variant="ghost"
-        className="mr-1 h-11 px-2 text-brand sm:pointer-fine:hidden"
+        className="mr-1 h-11 px-3 sm:pointer-fine:hidden"
         onKeyDown={(event) => {
           if (event.key === "Enter") event.stopPropagation()
         }}

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { jobs, mockWorkbench, run } from "./workbench-fixture"
 
 /**
@@ -128,6 +129,13 @@ async function mockEncryption(
     (url) => url.pathname === "/api/v1/backups/2/runs",
     (route) => json(route, { runs: sealedRuns, running: false }),
   )
+  await page.route(
+    (url) => /^\/api\/v1\/backups\/runs\/\d+\/log$/.test(url.pathname),
+    (route) => {
+      const id = Number(route.request().url().split("/").at(-2))
+      return json(route, { log: sealedRuns.find((run) => run.id === id)?.log ?? "" })
+    },
+  )
   return state
 }
 
@@ -167,6 +175,46 @@ test("the key is drawn with what depends on it, and says so while no copy has le
   // Which jobs seal what they write is on their cards.
   await expect(card(page, "Databases nightly")).toContainText("operator-backups · encrypted")
   await expect(card(page, "Nginx configuration")).not.toContainText("encrypted")
+})
+
+test("key import keeps its warning, explicit actions and a private draft on a phone", async ({
+  page,
+}) => {
+  await mockEncryption(page)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto("/backups")
+  const launch = keyPanel(page).getByRole("button", { name: "Import key…" })
+  await launch.click()
+  const dialog = page.getByRole("dialog", { name: "Import a backup key" })
+  const key = dialog.getByRole("textbox", { name: "Key file" })
+  await expect(key).toBeFocused()
+  const submit = dialog.getByRole("button", { name: "Import key", exact: true })
+  await expect(submit).toBeDisabled()
+  await expectTextFits(dialog.getByText(/Compare the public key/))
+  await expect(dialog).toContainText("Anyone holding this file")
+  await dialog.getByLabel("Open a saved key").setInputFiles({
+    name: "fixture.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("AGE-SECRET-KEY-1FIXTURE"),
+  })
+  await expect(key).toHaveValue("AGE-SECRET-KEY-1FIXTURE")
+  await expect(submit).toBeEnabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(launch).toBeFocused()
+  await launch.click()
+  await expect(key).toHaveValue("")
+  await key.fill("test-only")
+  await page.route("**/api/v1/backups/key/import", (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: "invalid_key", message: "Check the backup key file." } },
+    }),
+  )
+  await submit.click()
+  await expect(dialog.getByRole("alert")).toContainText("Check the backup key file.")
+  await expect(key).toHaveValue("test-only")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
 })
 
 test("exporting the key asks first, then saves the file and records when", async ({ page }) => {

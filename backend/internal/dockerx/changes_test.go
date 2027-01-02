@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -29,7 +30,7 @@ func TestChangesMoveOnEveryEventAndEveryConnection(t *testing.T) {
 	if following {
 		t.Fatal("a stream connected this moment is relied on")
 	}
-	e.changes.since = time.Now().Add(-changesSettle)
+	e.changes.reliableAt = time.Now()
 	if _, following = e.Changes(); !following {
 		t.Fatal("a settled stream is not relied on")
 	}
@@ -50,6 +51,43 @@ func TestChangesMoveOnEveryEventAndEveryConnection(t *testing.T) {
 	if now, following := e.Changes(); now == last || following {
 		t.Fatalf("the stream ending: count moved %v, following %v", now != last, following)
 	}
+}
+
+func TestChangesWaitForTheListingAfterNetworkAndPauseEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := (&Client{}).NewEventLog(nil)
+		log.setRunning(true)
+		log.record(Event{Type: "network", Action: "connect"})
+		time.Sleep(time.Second)
+		if _, reliable := log.Changes(); reliable {
+			t.Fatal("an early network event shortened the subscription wait")
+		}
+		time.Sleep(changesSettle - time.Second)
+		for _, ev := range []Event{
+			{Type: "network", Action: "connect"},
+			{Type: "network", Action: "disconnect"},
+			{Type: "container", Action: "pause"},
+			{Type: "container", Action: "unpause"},
+		} {
+			log.record(ev)
+			count, reliable := log.Changes()
+			if reliable {
+				t.Errorf("a listing taken immediately after %s was trusted", ev.Action)
+			}
+			time.Sleep(time.Second - time.Millisecond)
+			if _, reliable := log.Changes(); reliable {
+				t.Errorf("a listing taken less than a second after %s was trusted", ev.Action)
+			}
+			time.Sleep(time.Millisecond)
+			if after, reliable := log.Changes(); !reliable || after != count {
+				t.Errorf("after %s settled, count %d (was %d), reliable %v", ev.Action, after, count, reliable)
+			}
+		}
+		log.record(Event{Type: "container", Action: "start"})
+		if _, reliable := log.Changes(); !reliable {
+			t.Fatal("an ordinary container event forced an extra listing")
+		}
+	})
 }
 
 // A recorder samples all day: it is handed the containers, and measures their
@@ -113,11 +151,11 @@ func wantSize(t *testing.T, s *StatsSampler, size int64) {
 }
 
 // Measuring the writable layers of a large, slow disk takes minutes. A sample
-// carries the time it was begun at and is stored when it is handed over, and a
-// chart takes a step it has worked out for settled two minutes on.
+// carries the time it was begun at, and the next sample cannot start until
+// this one is handed over.
 func TestARecordersSampleDoesNotWaitForTheSizes(t *testing.T) {
 	var measured atomic.Int64
-	begun, slow, broken := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	begun, slow := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(slow) })
 	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -129,11 +167,10 @@ func TestARecordersSampleDoesNotWaitForTheSizes(t *testing.T) {
 				close(begun)
 				<-slow
 				_, _ = w.Write([]byte(`{"Containers":[{"Id":"db","SizeRw":200}]}`))
-			case 3:
+			case 3, 4:
 				w.WriteHeader(http.StatusInternalServerError)
-				close(broken)
 			default:
-				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"Containers":[{"Id":"db","SizeRw":300}]}`))
 			}
 		case strings.HasSuffix(r.URL.Path, "/containers/db/stats"):
 			_, _ = fmt.Fprintf(w, `{"read":%q,"memory_stats":{"usage":50,"limit":1000}}`, time.Now().UTC().Format(time.RFC3339Nano))
@@ -173,37 +210,54 @@ func TestARecordersSampleDoesNotWaitForTheSizes(t *testing.T) {
 		}
 		awaitCacheSignal(t, begun)
 	}
+	s.mu.Lock()
+	s.sizesUntil = time.Now()
+	s.mu.Unlock()
+	if stats, err := s.SampleAll(cacheTestContext(t)); err != nil || len(stats) != 1 || stats[0].SizeRw != 0 {
+		t.Fatalf("expired sizes during a slow refresh: %+v, %v", stats, err)
+	}
 	if n := measured.Load(); n != 2 {
-		t.Fatalf("three samples began %d measurements beside the first", n-1)
+		t.Fatalf("samples began %d measurements beside the first", n-1)
 	}
 	release()
 	wantSize(t, s, 200)
 
-	// One that fails leaves the last figures, and is not tried at every sample.
-	due()
-	wantSize(t, s, 200)
-	awaitCacheSignal(t, broken)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+	// Failed retries may change when to try again, never how long the
+	// previous reading can stand. Move the deadlines instead of sleeping.
+	s.mu.Lock()
+	expires, next := s.sizesUntil, s.sizesDue
+	s.mu.Unlock()
+	if expires.Sub(next) != s.sizesEvery {
+		t.Errorf("last reading good for %v after the next is due, want %v", expires.Sub(next), s.sizesEvery)
+	}
+	for range 2 {
+		due()
+		wantSize(t, s, 200)
 		s.mu.Lock()
 		out := s.sizesOut
 		s.mu.Unlock()
-		if out == nil {
-			break
+		if out != nil {
+			awaitCacheSignal(t, out)
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("a measurement that failed does not end")
+		s.mu.Lock()
+		until := s.sizesUntil
+		s.mu.Unlock()
+		if !until.Equal(expires) {
+			t.Fatal("a failed retry extended the old reading")
 		}
-	}
-	for range 3 {
-		wantSize(t, s, 200)
 	}
 	s.mu.Lock()
-	out := s.sizesOut
+	s.sizesUntil = time.Now()
 	s.mu.Unlock()
-	if out != nil {
-		<-out
+	for range 3 {
+		stats, err := s.SampleAll(cacheTestContext(t))
+		if err != nil || len(stats) != 1 || stats[0].SizeRw != 0 {
+			t.Fatalf("expired sizes after repeated failures: %+v, %v", stats, err)
+		}
 	}
-	if n := measured.Load(); n != 3 {
-		t.Fatalf("a measurement that failed was made %d times", n-2)
+	if n := measured.Load(); n != 4 {
+		t.Fatalf("a measurement that failed was made %d times, want two attempts", n-2)
 	}
+	due()
+	wantSize(t, s, 300)
 }

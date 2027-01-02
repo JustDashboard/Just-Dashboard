@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 import { FileText, Warning } from "@/components/icons"
-import { bytes, relativeTime } from "@/lib/format"
+import { bytes, plural, relativeTime } from "@/lib/format"
 import type { ProxyConfigEntry, ProxyConfigFiles } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 import { SearchInput } from "@/components/search-input"
@@ -12,6 +12,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
 import { ConfigFolderPicker } from "@/components/proxy/config-reach"
 import { openableFile } from "@/components/proxy/engine-lifecycle"
@@ -61,6 +62,7 @@ export function ConfigFilesView({
   // A remembered filter with nothing under it any more shows every file
   // rather than an empty list with no chip lit to explain it.
   const active = filter !== "all" && counts[filter] === 0 ? "all" : filter
+  const choices = FILTERS.filter((key) => key === "all" || counts[key] > 0)
   const groups = useMemo(
     () => groupByFolder(visibleFiles(entries, tree.root, active, query), tree.root),
     [entries, tree.root, active, query],
@@ -75,7 +77,7 @@ export function ConfigFilesView({
           <div className="space-y-2">
             <p>
               {problemFile && (
-                <span className="font-mono break-all">
+                <span className="font-id wrap-anywhere">
                   {relativePath(problemFile, tree.root)}
                   {problem.line ? `:${problem.line}` : ""}
                 </span>
@@ -104,13 +106,14 @@ export function ConfigFilesView({
       ) : (
         <>
           <ListToolbar
+            className="@container/files [&>div:nth-child(2)]:@max-xs/files:basis-full"
             search={
               <SearchInput
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Find a file"
                 clearable
-                containerClassName="flex-1 max-sm:basis-0 sm:max-w-80"
+                containerClassName="min-w-0 flex-[1_1_9rem] max-sm:basis-36 @xs/files:max-w-80"
                 aria-label="Search files"
               />
             }
@@ -123,14 +126,31 @@ export function ConfigFilesView({
               />
             }
             chips={
-              <ChipStrip>
-                {FILTERS.filter((key) => key === "all" || counts[key] > 0).map((key) => (
-                  <FilterChip key={key} selected={active === key} onClick={() => setFilter(key)}>
-                    {FILTER_LABEL[key]}
-                    <ChipCount>{counts[key]}</ChipCount>
-                  </FilterChip>
-                ))}
-              </ChipStrip>
+              <>
+                <div className="@xl/files:hidden">
+                  <Select
+                    value={active}
+                    onValueChange={(value) => setFilter(value as FileFilter)}
+                    aria-label="Filter entries"
+                    size="sm"
+                    className="w-full"
+                  >
+                    {choices.map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {FILTER_LABEL[key]} · {plural(counts[key], "entry", "entries")}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </div>
+                <ChipStrip className="hidden @xl/files:flex">
+                  {choices.map((key) => (
+                    <FilterChip key={key} selected={active === key} onClick={() => setFilter(key)}>
+                      {FILTER_LABEL[key]}
+                      <ChipCount>{counts[key]}</ChipCount>
+                    </FilterChip>
+                  ))}
+                </ChipStrip>
+              </>
             }
           />
 
@@ -210,7 +230,7 @@ function FileRow({
       onSelect={open ? () => onOpen(open) : undefined}
       verb={`${admin ? "Edit" : "View"} ${relativePath(entry.path, root)}`}
       className="min-h-0 gap-3 px-3 py-2.5"
-      title={<span className="font-mono">{entry.path.split("/").pop()}</span>}
+      title={<span className="font-id">{entry.path.split("/").pop()}</span>}
       description={entryNote(entry, root, bytes, (iso) => relativeTime(iso))}
       trailing={
         <>

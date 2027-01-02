@@ -23,21 +23,32 @@ export function terminalColumns(
   wantRail: boolean,
   wantTools: boolean,
   choice?: "sessions" | "tools" | "neither",
+  rem = 16,
 ) {
-  const room = width - TERMINAL_MIN
-  const single = room < Math.max(SESSIONS.min, TOOLS.min)
-  const pair = !single && room < SESSIONS.min + TOOLS.min
+  // Cover the controls at enlarged type without rewriting a saved pixel width.
+  const scale = Math.max(1, rem / 16)
+  const sized = (limits: Limits) => ({
+    ...limits,
+    min: Math.ceil(limits.min * scale),
+    max: Math.ceil(limits.max * scale),
+  })
+  const rail = sized(SESSIONS)
+  const panel = sized(TOOLS)
+  const room = width - Math.ceil(TERMINAL_MIN * scale)
+  const single = room < Math.max(rail.min, panel.min)
+  const pair = !single && room < rail.min + panel.min
   // Only one column fits. The two toggles borrow that space in turn.
   const selected = choice ?? (wantRail ? "sessions" : wantTools ? "tools" : "neither")
   const showRail = !single && (pair ? selected === "sessions" : wantRail)
   const showTools = !single && (pair ? selected === "tools" : wantTools)
-  const right = column(TOOLS, tools, room - (showRail ? SESSIONS.min : 0))
-  const left = column(SESSIONS, sessions, room - (showTools ? right.value : 0))
+  const right = column(panel, tools, room - (showRail ? rail.min : 0))
+  const left = column(rail, sessions, room - (showTools ? right.value : 0))
   return { single, pair, showRail, showTools, left, right }
 }
 
 export const TREE = { min: 208, max: 480, base: 240 }
-export const WORK = { min: 300, max: 640, base: 424 }
+// Wide enough at its base for the four views with a count on two of them.
+export const WORK = { min: 300, max: 640, base: 448 }
 const PREVIEW_MIN = 360
 
 export function gitColumns(width: number, tree: number, work: number) {

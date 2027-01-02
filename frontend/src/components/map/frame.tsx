@@ -4,7 +4,6 @@ import { createContext, memo, useContext } from "react"
 import { useStore, type Node, type NodeProps } from "@xyflow/react"
 import { ChevronDown, ChevronRight, Layers, Terminal } from "@/components/icons"
 import { DimActions, IconAction } from "@/components/icon-action"
-import { Status } from "@/components/status-dot"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import {
   SECTION_SHAPES,
@@ -13,11 +12,12 @@ import {
   type SectionShape,
   type SectionTint,
 } from "@/lib/server-map"
-import { SYSTEM_LABEL, SYSTEM_LOOK, lookOf, type SystemKind } from "@/lib/server-systems"
+import { FRAME, SYSTEM_LABEL, SYSTEM_LOOK, lookOf, type SystemKind } from "@/lib/server-systems"
 import type { MapItem } from "@/lib/types"
 import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
-import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { ItemMark, ItemState } from "@/components/map/marks"
+import { Tile } from "@/components/tile"
 
 /**
  * A system's frame: the ground its diagram is drawn on, and the head it is
@@ -241,13 +241,19 @@ function WindowDots() {
  * Stop at half the header's width and keep clear of the top resize grip.
  * Only this wrapper follows zoom, so a pan never redraws the menus.
  */
-function FrameActions({ children }: { children: React.ReactNode }) {
+function FrameActions({ children, folded }: { children: React.ReactNode; folded: boolean }) {
   const target = useMediaQuery("(pointer: coarse)") ? 44 : 24
   const size = useStore(({ transform }) => Math.max(32, target, Math.ceil(target / transform[2])))
+  // Leave 8px above the controls for the resize grip. On an open frame,
+  // the inset before the first node can absorb a taller press box.
+  const height = Math.min(size, folded ? FRAME.head - 4 : FRAME.head + FRAME.pad - 10)
   return (
     <DimActions
-      className="-mr-2 max-w-1/2 [&>button]:size-(--frame-hit) [&>button]:max-h-12 [&>button]:shrink"
-      style={{ "--frame-hit": `${size}px` } as React.CSSProperties}
+      className={cn(
+        "-mr-2 max-w-1/2 [&>button]:h-(--frame-height) [&>button]:w-(--frame-hit) [&>button]:shrink",
+        !folded && height > FRAME.head - 16 && "mt-2 self-start",
+      )}
+      style={{ "--frame-hit": `${size}px`, "--frame-height": `${height}px` } as React.CSSProperties}
     >
       {children}
     </DimActions>
@@ -294,9 +300,9 @@ function Head({
       >
         {shape === "window" && <WindowDots />}
         {loose ? (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background">
-            <Layers className="size-4 text-muted-foreground" />
-          </span>
+          <Tile>
+            <Layers />
+          </Tile>
         ) : (
           <ItemMark item={data.anchor} kind={data.anchorKind} />
         )}
@@ -307,7 +313,7 @@ function Head({
           <span
             className={cn(
               "flex min-w-0 items-center gap-1 truncate text-hint text-muted-foreground",
-              shape === "window" && "font-mono",
+              shape === "window" && "font-id",
             )}
           >
             {shape === "window" && <Terminal aria-hidden className="size-3 shrink-0" />}
@@ -318,9 +324,8 @@ function Head({
           </span>
         </div>
         {!loose && (
-          <Status
-            tone={TONE_DOT[data.anchor.tone]}
-            label={data.anchor.state}
+          <ItemState
+            item={data.anchor}
             className="max-w-[40%] min-w-0 text-hint [&>span:last-child]:truncate"
           />
         )}
@@ -328,7 +333,7 @@ function Head({
       {/* A column of their own, so always drawn and quiet until the pointer
           is on the frame (`DimActions`): hidden, they kept their width empty. */}
       {controls && (
-        <FrameActions>
+        <FrameActions folded={folded}>
           {/* The verb it does, as the menu's Fold says it. */}
           <IconAction
             label={folded ? `Unfold ${data.title}` : `Fold ${data.title}`}

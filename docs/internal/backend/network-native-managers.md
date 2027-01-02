@@ -109,9 +109,10 @@ or applying a new candidate. IPv6 RA routes remain acquired when automatic DNS i
 The [v8 authored-policy proof](evidence/native-manager-netplan-v8-2026-10-09.md) records the measured
 DHCPv4/SLAAC slice and its remaining platform limits.
 
-The DNS page's per-link split-DNS editor writes through this same `PUT`: the complete current intent
-with only per-family DNS servers, one link-level list of routing (`~`) and search domains on every
-enabled family and the ignore-automatic-DNS choice changed. `TestNativeManagerOwnerLive` applies that
+The DNS page's split-DNS editor sends the current generation and complete intent through the same
+`PUT`. It splits edited servers by address family and applies each edited domain list (routing
+with `~` or search) to every enabled family. Each family keeps its own untouched server and
+domain lists and automatic DNS preference. `TestNativeManagerOwnerLive` applies that
 shape temporarily on the networkd owner, confirms it and waits for runtime agreement, including
 networkd's report of the routing and search domains.
 

@@ -10,10 +10,12 @@ import (
 
 // revalidated answers one GET the way the feature routes do, with the tag the
 // caller holds, if any.
-func revalidated(h http.HandlerFunc, method, held string) *httptest.ResponseRecorder {
+func revalidated(h http.HandlerFunc, method string, held ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, "/x", nil)
-	if held != "" {
-		r.Header.Set("If-None-Match", held)
+	for _, field := range held {
+		if field != "" {
+			r.Header.Add("If-None-Match", field)
+		}
 	}
 	w := httptest.NewRecorder()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -53,9 +55,27 @@ func TestARereadOfAnUnchangedAnswerIsA304(t *testing.T) {
 // that nothing changed.
 func TestOnlyANamedTagIsA304(t *testing.T) {
 	read := func(w http.ResponseWriter, _ *http.Request) { JSON(w, http.StatusOK, []int{1}) }
-	for _, held := range []string{"*", `"1"`, `W/""`, "  "} {
+	for _, held := range []string{"*", " \t* ", `"1"`, `W/""`, "  ", `"unrelated,*,opaque"`, `"other", *`} {
 		if w := revalidated(read, http.MethodGet, held); w.Code != http.StatusOK || w.Body.Len() == 0 {
 			t.Errorf("If-None-Match %q: %d, %q", held, w.Code, w.Body)
+		}
+	}
+}
+
+func TestRevalidateReadsCompleteTagsAcrossFields(t *testing.T) {
+	read := func(w http.ResponseWriter, _ *http.Request) { JSON(w, http.StatusOK, []int{1}) }
+	tag := revalidated(read, http.MethodGet).Header().Get("ETag")
+	if w := revalidated(read, http.MethodGet, `"first,opaque"`, tag); w.Code != http.StatusNotModified {
+		t.Errorf("match in the second header field: %d", w.Code)
+	}
+	for _, held := range []string{`"left,abc,right"`, `"abc`, `"abc"extra`, `abc`, `"abc", *`, `"abc-br-gzip"`} {
+		if TagHeld(held, "abc") {
+			t.Errorf("%q matched abc", held)
+		}
+	}
+	for _, held := range []string{`*`, `"first,opaque", W/"abc"`, `"abc-zstd"`, `"abc-br"`, `"abc-gzip"`} {
+		if !TagHeld(held, "abc") {
+			t.Errorf("%q did not match abc", held)
 		}
 	}
 }

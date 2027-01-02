@@ -406,7 +406,7 @@ function ChangeChecks({
         <ul className="list-inside list-disc">
           {validation.moved.map((flow) => (
             <li key={flow.address} className="break-words">
-              <span className="font-mono">{flow.address}</span>: {flow.before} → {flow.after}
+              <span className="font-id">{flow.address}</span>: {flow.before} → {flow.after}
             </li>
           ))}
         </ul>

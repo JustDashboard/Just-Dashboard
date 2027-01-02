@@ -5,29 +5,14 @@ import { ArrowCircleUp } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { installSentence } from "@/lib/update-offer"
 import { useSelfUpdate } from "@/hooks/use-self-update"
-import { Modal } from "@/components/modal"
+import { Modal, ModalDescription } from "@/components/modal"
+import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 
 /**
- * "Update to 0.7.5?" — yes or not now, and nothing else to read.
- *
- * This was the shared `ConfirmDialog`, and that dialog exists for acts that
- * are awkward to undo — most of them deletions — so its command is always
- * destructive red. An update is the opposite kind of act: the operator is
- * taking something, and the dialog asking them to confirm it wore the same
- * red as "Delete database". So it has its own, with the brand face (§3: the
- * one action on the surface).
- *
- * It asks and does not explain. A dialog that also listed the releases, the
- * breaking notes and what the updater does was too much to read for a yes or
- * a no; all of that is on the Version page, where the notice's *View patch
- * notes* goes. The one thing its sentence adds is for a fork: that what is
- * about to be installed is the head of a branch and not a tagged release.
- * What is drawn is the two versions in words, *Installed* and *Latest*, the
- * way the sidebar notice says them: no marks joined by a line (#721).
- *
- * No phrase to type: the route is destructive, but installing an update is
- * not one of the unrecoverable acts that require one (security invariant 3).
+ * One last check at either entry point. The full changelog stays on Version,
+ * but a person coming straight from the rail also needs the manual steps.
+ * The update is a brand action and requires no typed phrase (invariant 3).
  */
 export function UpdateDialog({
   open,
@@ -41,6 +26,7 @@ export function UpdateDialog({
   if (!report?.latest) return null
 
   const target = report.latest
+  const steps = report.releases.filter((release) => release.breaking)
 
   const start = async () => {
     setBusy(true)
@@ -60,8 +46,7 @@ export function UpdateDialog({
       onOpenChange={(next) => !busy && onOpenChange(next)}
       size="sm"
       title={`Update to ${target}`}
-      description={installSentence(report)}
-      bodyClassName="p-0"
+      bodyClassName="scroll-fade space-y-4 p-4"
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
@@ -76,10 +61,33 @@ export function UpdateDialog({
     >
       {/* Hidden from a screen reader: the description already says both
           versions, and saying them twice is noise. */}
-      <dl aria-hidden className="grid grid-cols-2 gap-3 px-5 py-4" data-slot="update-versions">
+      <dl
+        aria-hidden
+        className="grid grid-cols-2 gap-3 @max-3xs/overlay:grid-cols-1"
+        data-slot="update-versions"
+      >
         <VersionLabel label="Installed" version={report.version} />
         <VersionLabel label="Latest" version={target} next />
       </dl>
+      <ModalDescription className="wrap-anywhere">
+        <p>{installSentence(report)} Keep this tab open while the dashboard is offline.</p>
+        {(steps.length > 0 || report.breaking) && (
+          <Notice title="Before you update" tone="warning">
+            {steps.length > 0 ? (
+              <ul className="space-y-2">
+                {steps.map((release) => (
+                  <li key={release.version}>
+                    <strong className="numeric font-medium">{release.version}</strong>{" "}
+                    {release.breakingNote || "Check the patch notes for the manual steps."}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              "Check the patch notes for the manual steps."
+            )}
+          </Notice>
+        )}
+      </ModalDescription>
     </Modal>
   )
 }
@@ -94,13 +102,13 @@ function VersionLabel({
   next?: boolean
 }) {
   return (
-    <div className="grid gap-0.5">
+    <div className="grid min-w-0 gap-0.5 wrap-anywhere">
       <dt className="eyebrow">{label}</dt>
       <dd
         className={
           next
-            ? "numeric text-base leading-tight font-semibold"
-            : "numeric text-base leading-tight text-muted-foreground"
+            ? "numeric text-title font-semibold"
+            : "numeric text-title font-normal text-muted-foreground"
         }
       >
         {version}

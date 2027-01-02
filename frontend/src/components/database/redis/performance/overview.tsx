@@ -7,7 +7,8 @@ import { TextLink } from "@/components/inline-link"
 import { ChartPanel } from "@/components/chart-panel"
 import { ChartReadings, SeriesReading } from "@/components/metrics/chart-reading"
 import type { Series } from "@/components/metrics/metric-chart"
-import { RowLink } from "@/components/row-link"
+import { DatabaseBreakdown } from "@/components/database/ops/performance-readings"
+import { Stale } from "@/components/stale"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState, EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -110,7 +111,6 @@ export function OverviewView({
     <div className="space-y-8">
       <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 [&>*]:min-w-0">
         <ChartPanel
-          plain
           title="Throughput"
           actions={
             <ChartReadings>
@@ -128,7 +128,6 @@ export function OverviewView({
           note={waiting}
         />
         <ChartPanel
-          plain
           title="Memory"
           actions={
             <ChartReadings>
@@ -148,7 +147,6 @@ export function OverviewView({
           note="The server does not report its memory."
         />
         <ChartPanel
-          plain
           title="Lookups"
           actions={
             <ChartReadings>
@@ -172,7 +170,6 @@ export function OverviewView({
           note={waiting}
         />
         <ChartPanel
-          plain
           title="Clients"
           actions={
             <ChartReadings>
@@ -198,7 +195,6 @@ export function OverviewView({
           yTicks={clientScale.ticks}
         />
         <ChartPanel
-          plain
           title="Network"
           actions={
             <ChartReadings>
@@ -222,7 +218,6 @@ export function OverviewView({
           note={waiting}
         />
         <ChartPanel
-          plain
           title="Keys leaving"
           actions={
             <ChartReadings>
@@ -253,9 +248,12 @@ export function OverviewView({
       </p>
 
       <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
-          <PanelHeader title="Databases" />
-          <PanelBody flush className="group-data-[plain]/panel:-mx-4">
+        <Panel>
+          <PanelHeader
+            title="Databases"
+            actions={<Stale error={server.data ? server.error : undefined} />}
+          />
+          <PanelBody flush>
             {server.error && !server.data ? (
               <ErrorState
                 retryable
@@ -268,43 +266,28 @@ export function OverviewView({
             ) : keyspace.length === 0 ? (
               <EmptyNote>No database holds a key.</EmptyNote>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead>Database</TableHead>
-                    <TableHead className="text-right">Keys</TableHead>
-                    <TableHead className="text-right">Set to expire</TableHead>
-                    <TableHead className="text-right">Average time left</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {keyspace.map((space) => (
-                    <TableRow key={space.db}>
-                      <TableCell>
-                        <RowLink mono onClick={() => redis.goto("data", { db: String(space.db) })}>
-                          db{space.db}
-                          {space.db === server.data?.db ? " · connects here" : ""}
-                        </RowLink>
-                      </TableCell>
-                      <TableCell className="numeric text-right">
-                        {space.keys.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="numeric text-right">
-                        {space.expires.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="numeric text-right text-muted-foreground">
-                        {space.expires > 0 ? duration(space.avgTtlMs / 1000) : "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DatabaseBreakdown
+                columns={["Keys", "Set to expire", "Average time left"]}
+                primary={0}
+                rows={keyspace.map((space) => ({
+                  name: `db${space.db}`,
+                  link: `Open db${space.db} in Data`,
+                  open: () => redis.goto("data", { db: String(space.db) }),
+                  connected: space.db === server.data?.db,
+                  selected: space.db === redis.db,
+                  values: [
+                    space.keys.toLocaleString(),
+                    space.expires.toLocaleString(),
+                    space.expires > 0 ? duration(space.avgTtlMs / 1000) : "—",
+                  ],
+                }))}
+              />
             )}
           </PanelBody>
         </Panel>
 
         {engine.can("latency") && (
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Latency spikes" />
             <PanelBody flush className="group-data-[plain]/panel:-mx-4">
               {latency.error && !latency.data ? (
@@ -322,7 +305,7 @@ export function OverviewView({
                     `Nothing has taken longer than ${latency.data.thresholdMs ?? 0} ms.`}{" "}
                   {!latency.data.enabled && latency.data.supported && (
                     <>
-                      Set <span className="font-mono text-xs">latency-monitor-threshold</span> under{" "}
+                      Set <span className="font-id">latency-monitor-threshold</span> under{" "}
                       <TextLink href={href("settings")}>Settings</TextLink> to record them.
                     </>
                   )}
@@ -340,7 +323,7 @@ export function OverviewView({
                   <TableBody>
                     {latency.data.events.map((event) => (
                       <TableRow key={event.event}>
-                        <TableCell className="font-mono">{event.event}</TableCell>
+                        <TableCell className="font-id">{event.event}</TableCell>
                         <TableCell className="numeric text-right">{event.latestMs} ms</TableCell>
                         <TableCell className="numeric text-right">{event.maxMs} ms</TableCell>
                         <TableCell className="text-right text-muted-foreground">

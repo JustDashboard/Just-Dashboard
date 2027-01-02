@@ -2,9 +2,11 @@ package proxysvc
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +151,200 @@ func TestParseCaddyReadFramesTheTwoReports(t *testing.T) {
 	read, _, data = parseCaddyRead([]byte("file 9 9 9\n"), nil)
 	if !read.Exists || len(data) != 0 {
 		t.Fatalf("report only: read %+v data %q", read, data)
+	}
+}
+
+// Run both production scripts against real files without needing a Docker
+// daemon. Where BusyBox is installed, use the same tools as caddy:2-alpine.
+func localCaddyAccessLog(t *testing.T, path string) *caddyAccessLog {
+	t.Helper()
+	bin := t.TempDir()
+	script := "#!/bin/sh\n[ \"$1 $2 $3\" = 'exec -i fixture' ] || exit 1\nshift 3\nexec \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if busybox, err := exec.LookPath("busybox"); err == nil {
+		for _, name := range []string{"sh", "stat", "head", "tail"} {
+			if err := os.Symlink(busybox, filepath.Join(bin, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return &caddyAccessLog{edge: dockerCaddy{ID: "fixture"}, path: path}
+}
+
+func TestCaddyAccessLogFollowsOnlyItsRoute(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "just-dashboard-env-1")
+	reader := localCaddyAccessLog(t, base+".log")
+	write := func(name, contents string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(reader.path, "/one\n")
+	read, _, next, err := reader.Read(t.Context(), "", 0, 100, nil)
+	if err != nil || !read.Exists || next != 5 {
+		t.Fatalf("first read %+v, offset %d, %v", read, next, err)
+	}
+	// Reuse the inode under a different route, with the same byte count
+	// as the vanished generation a restore would try to read again.
+	other := filepath.Join(dir, "just-dashboard-env-2.log")
+	if err := os.Rename(reader.path, other); err != nil {
+		t.Fatal(err)
+	}
+	write(other, "/two\n")
+	write(reader.path, "/new\n")
+	if stat := statPath(other); stat.Identity != read.Identity || stat.Size != next {
+		t.Fatalf("replacement %+v, want the old inode and size of %+v", stat, read)
+	}
+	if err := os.Symlink(other, base+"-2026-09-19T10-00-00.123-size.log"); err != nil {
+		t.Fatal(err)
+	}
+	wrong := []string{
+		other,
+		base + "0-2026-09-19T10-00-00.123.log",
+		base + "-preview.log",
+		base + "-preview-2026-09-19T10-00-00.123.log",
+		base + "-2026-09-19T10-00-00.123-extra.log",
+		base + "-2026-09-19T10-00-00.123-size.log.gz",
+	}
+	for _, path := range wrong {
+		write(path, "/two\n")
+		var lines []string
+		got, live, offset, err := reader.Read(t.Context(), statPath(path).Identity, 0, next, func(line string) {
+			lines = append(lines, line)
+		})
+		if err != nil || got.Exists || live.Identity != statPath(reader.path).Identity || offset != 0 || len(lines) != 0 {
+			t.Errorf("foreign %q read as %+v, live %+v, offset %d, %q, %v", path, got, live, offset, lines, err)
+		}
+	}
+	if rolled, err := reader.Rolled(t.Context()); err != nil || len(rolled) != 0 {
+		t.Errorf("foreign generations listed: %+v, %v", rolled, err)
+	}
+}
+
+// Exercise the drain's cursor and the page's restore together. A directory-
+// wide inode lookup would rewind into the other route after the cut.
+func TestCaddyRestoreCannotSendAnotherRoutesRequestsToATail(t *testing.T) {
+	dir := t.TempDir()
+	reader := localCaddyAccessLog(t, filepath.Join(dir, "just-dashboard-env-1.log"))
+	now := time.Now().UTC()
+	request := func(at time.Time, path string) string {
+		return fmt.Sprintf(`{"ts":%d,"request":{"method":"GET","uri":%q},"status":200}`+"\n", at.Unix(), path)
+	}
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := request(now.Add(-3*time.Hour), "/a1") + request(now.Add(-2*time.Hour), "/a2") + request(now, "/a3")
+	write(reader.path, first)
+	// Fill the store through the public reader interface. The two other
+	// records together leave room for just the recent request on this one.
+	old := "127.0.0.1 - - [" + now.Add(-2*time.Hour).Format("02/Jan/2006:15:04:05 -0700") + "] \"GET / HTTP/1.1\" 200 1\n"
+	for i, n := range []int{150_000, 149_999} {
+		write(filepath.Join(dir, fmt.Sprintf("nginx-%d", i)), strings.Repeat(old, n))
+	}
+	opens := 0
+	store := accesslog.NewStore(func(_ context.Context, route string) (accesslog.Reader, accesslog.Facts, error) {
+		if route == "a" {
+			opens++
+			return reader, accesslog.Facts{}, nil
+		}
+		return &fileAccessLog{path: filepath.Join(dir, route)}, accesslog.Facts{}, nil
+	})
+	started := time.Now()
+	_, cursor, err := store.After(t.Context(), "a", accesslog.FromNow, accesslog.Filter{}, 1)
+	if err != nil || cursor != 3 {
+		t.Fatalf("initial cursor %d, %v", cursor, err)
+	}
+	for _, route := range []string{"nginx-0", "nginx-1"} {
+		if _, _, err := store.After(t.Context(), route, accesslog.FromNow, accesslog.Filter{}, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := filepath.Join(dir, "just-dashboard-env-2.log")
+	if err := os.Rename(reader.path, other); err != nil {
+		t.Fatal(err)
+	}
+	write(other, strings.ReplaceAll(first, "/a", "/b"))
+	write(reader.path, request(now, "/new"))
+	// The widening read must be past the store's 400 ms refresh interval.
+	time.Sleep(time.Until(started.Add(500 * time.Millisecond)))
+	window, err := store.Window(t.Context(), "a", accesslog.Filter{})
+	if err != nil || opens != 2 || window.Coverage.Complete || window.Coverage.Held != 2 {
+		t.Fatalf("restored after %d opens: %+v, %v", opens, window.Coverage, err)
+	}
+	got, next, err := store.After(t.Context(), "a", cursor, accesslog.Filter{}, 10)
+	if err != nil || len(got) != 1 || got[0].Path != "/new" || next != cursor+1 {
+		t.Fatalf("tail got %+v, cursor %d, %v", got, next, err)
+	}
+}
+
+func TestAccessLogRollOrderComesFromFilenames(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		suffixes []string
+	}{
+		{"Caddy", []string{
+			"-2026-09-19T10-00-00.010.log",
+			"-2026-09-19T10-00-00.020-size.log",
+			"-2026-09-19T10-00-00.030-time.log",
+			"-2026-09-19T10-00-01-size.log",
+		}},
+		{"nginx numbered", []string{".log.10", ".log.2", ".log.1"}},
+		{"nginx dated", []string{".log-20260917", ".log-20260918", ".log-20260919"}},
+		{"nginx dated and numbered", []string{".log-20260918.1", ".log-20260919.2", ".log-20260919.1", ".log-20260919"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			base := filepath.Join(dir, "just-dashboard-env-7")
+			var reader accesslog.Reader = &fileAccessLog{path: base + ".log"}
+			if tc.name == "Caddy" {
+				reader = localCaddyAccessLog(t, base+".log")
+			}
+			// Give every file the same mtime and choose the filenames so
+			// that sorting the inodes as strings puts them in reverse.
+			at := time.Unix(1789812000, 0)
+			var paths []string
+			for i := range tc.suffixes {
+				path := filepath.Join(dir, fmt.Sprintf("file%d", i))
+				if err := os.WriteFile(path, []byte("first\ntail\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(path, at, at); err != nil {
+					t.Fatal(err)
+				}
+				paths = append(paths, path)
+			}
+			sort.Slice(paths, func(i, j int) bool { return statPath(paths[i]).Identity > statPath(paths[j]).Identity })
+			for i, path := range paths {
+				if err := os.Rename(path, base+tc.suffixes[i]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rolled, err := reader.Rolled(t.Context())
+			if err != nil || len(rolled) != len(paths) {
+				t.Fatalf("rolled %+v, %v", rolled, err)
+			}
+			for i, gen := range rolled {
+				want := statPath(base + tc.suffixes[i])
+				if gen.Identity != want.Identity || !gen.Modified.Equal(at) {
+					t.Fatalf("generation %d got %+v, want %+v (%s)", i, gen, want, tc.suffixes[i])
+				}
+				var lines []string
+				got, _, next, err := reader.Read(t.Context(), gen.Identity, 6, 100, func(line string) {
+					lines = append(lines, line)
+				})
+				if err != nil || got.Identity != gen.Identity || next != gen.Size || len(lines) != 1 || lines[0] != "tail" {
+					t.Fatalf("following %s got %+v, offset %d, %q, %v", tc.suffixes[i], got, next, lines, err)
+				}
+			}
+		})
 	}
 }
 

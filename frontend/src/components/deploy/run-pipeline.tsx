@@ -262,7 +262,8 @@ export function StageStrip({
             className={cn(
               "min-w-0 flex-1 truncate text-micro",
               index === current
-                ? "font-medium text-foreground"
+                ? // Alone on a phone, so its word may run past its bar.
+                  "font-medium text-foreground max-sm:overflow-visible"
                 : "text-muted-foreground max-sm:invisible",
             )}
           >

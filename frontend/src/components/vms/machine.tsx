@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { DetailFrame, DetailHead, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
 import { useDetailTab } from "@/components/detail-page"
+import { DOCKER_TOOL } from "@/components/docker/detail-views"
 import { Fact } from "@/components/fact-line"
 import { Layers, RefreshClockwise } from "@/components/icons"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -32,8 +33,6 @@ const VMConsole = dynamic(() => import("./console").then((module) => module.VMCo
   loading: () => <LoadingRows rows={4} />,
 })
 const TABS = ["overview", "snapshots", "console"] as const
-const reading =
-  "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:var(--page-inset)] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]"
 
 export function MachinePage() {
   const params = useParams<{ provider: string; id: string }>()
@@ -153,12 +152,12 @@ function MachineDetail({ provider, id }: { provider: string; id: string }) {
               ...(terminal ? [{ key: "console", label: "Console" }] : []),
             ]}
           >
-            <TabsContent value="overview" className={reading}>
+            <TabsContent value="overview" className={READING_SCROLL}>
               <div className={READING}>
                 <MachineOverview machine={machine} controls={controls} />
               </div>
             </TabsContent>
-            <TabsContent value="snapshots" className={reading}>
+            <TabsContent value="snapshots" className={READING_SCROLL}>
               <div className={READING}>
                 <MachineSnapshots machine={machine} controls={controls} />
               </div>
@@ -168,7 +167,12 @@ function MachineDetail({ provider, id }: { provider: string; id: string }) {
                 value="console"
                 forceMount
                 hidden={tab !== "console"}
-                className={cn(WORKBENCH_PANE, tab !== "console" && "hidden")}
+                // The form that opens a session is a reading, on the page's own ground.
+                className={cn(
+                  DOCKER_TOOL,
+                  "has-data-[slot=console-setup]:bg-transparent",
+                  tab !== "console" && "hidden",
+                )}
               >
                 <VMConsole machine={machine} active={tab === "console"} />
               </TabsContent>

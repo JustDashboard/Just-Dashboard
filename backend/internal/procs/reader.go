@@ -2,14 +2,17 @@ package procs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"io/fs"
+	"os"
 	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/common"
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/process"
 	"golang.org/x/sys/unix"
@@ -31,15 +34,26 @@ type reader struct {
 	buf   []byte
 }
 
+// Match gopsutil's PID enumeration and detail lookups. The same PID can
+// name an unrelated process in the dashboard's own /proc.
+func procRoot(ctx context.Context) string {
+	env, _ := ctx.Value(common.EnvKey).(common.EnvMap)
+	return cmp.Or(env[common.HostProcEnvKey], os.Getenv(string(common.HostProcEnvKey)), "/proc")
+}
+
 func newReader(ctx context.Context) *reader {
 	boot, _ := host.BootTimeWithContext(ctx)
-	return &reader{root: "/proc", boot: boot, total: hostMemoryTotal(ctx), users: map[string]string{}, buf: make([]byte, 16<<10)}
+	return &reader{root: procRoot(ctx), boot: boot, total: hostMemoryTotal(ctx), users: map[string]string{}, buf: make([]byte, 16<<10)}
+}
+
+func (r *reader) pidDir(pid int32) string {
+	return r.root + "/" + strconv.Itoa(int(pid))
 }
 
 // file reads one of a process's files into the reader's buffer, which the
 // next read overwrites.
 func (r *reader) file(pid int32, name string) ([]byte, error) {
-	path := r.root + "/" + strconv.Itoa(int(pid)) + "/" + name
+	path := r.pidDir(pid) + "/" + name
 	fd, err := openRetrying(path)
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: path, Err: err}

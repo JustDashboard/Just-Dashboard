@@ -1,19 +1,15 @@
 "use client"
 
-import { useState } from "react"
 import { ApiError, del, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { SiteDeleteResult, SiteRenameResult, VHost, VHostLinkResult } from "@/lib/types"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
-import { Modal } from "@/components/modal"
-import { Well } from "@/components/panel"
+import { useNginxOutput } from "@/components/proxy/nginx-output"
 import { siteTitle } from "@/components/proxy/site-details"
 import { reloadFailure, reloadOutput } from "@/components/proxy/site-outcome"
 import { reloadOutcome, type ReloadOutcome } from "@/components/proxy/site-serving"
-import { retireRoute, routeRetirement } from "@/components/proxy/site-verbs"
-
-/** nginx's own words about a change, kept for the operator who asks to see them. */
-type NginxOutput = { title: string; output: string }
+import { retireRoute, routeRetirement, sitePath } from "@/components/proxy/site-verbs"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What a change that landed says when nginx did not reload: `notRunning` when
@@ -64,14 +60,23 @@ export function useSiteChanges({
   onDeleted?: (vhost: VHost) => void
   onRenamed?: (vhost: VHost, res: SiteRenameResult) => void
 }) {
-  const [output, setOutput] = useState<NginxOutput | null>(null)
-
-  // The whole of what nginx printed, one press away from the toast that
-  // carries its first line.
-  const showOutput = (name: string, text: string | undefined) =>
-    text
-      ? { label: "Show nginx output", onClick: () => setOutput({ title: name, output: text }) }
-      : undefined
+  const { showOutput, outputDialog } = useNginxOutput((title) => {
+    const site = hosts.find((host) => host.name === title || siteTitle(host) === title)
+    if (site) {
+      const row = document.querySelector<HTMLElement>(
+        `[data-site-list] a[href="${CSS.escape(sitePath(site.name))}"]`,
+      )
+      if (row) return row
+      const menu = document.querySelector<HTMLElement>(
+        `[data-slot="host-identity"] [aria-label="More actions for ${CSS.escape(siteTitle(site))}"]`,
+      )
+      if (menu) return menu
+    }
+    const review =
+      title === "nginx -t" &&
+      document.querySelector<HTMLElement>('[aria-label="Review nginx changes"]')
+    return review || document.querySelector<HTMLElement>('[aria-label="Search sites"]')
+  })
 
   /**
    * Says when a change that landed did not reload, and returns whether it
@@ -167,7 +172,7 @@ export function useSiteChanges({
                 {vhost.linkedAs.map((alias, i) => (
                   <span key={alias}>
                     {i > 0 && " and "}
-                    <code className="font-mono break-all">sites-enabled/{alias}</code>
+                    <code className="font-id wrap-anywhere">sites-enabled/{alias}</code>
                   </span>
                 ))}
                 , which {vhost.linkedAs.length === 1 ? "serves" : "serve"} it under another name.
@@ -190,12 +195,14 @@ export function useSiteChanges({
         confirmLabel: "Enable and reload",
         description: (
           <p>
-            <code className="font-mono break-all">sites-enabled/{vhost.name}</code> is how nginx
+            <code className="font-id wrap-anywhere">sites-enabled/{vhost.name}</code> is how nginx
             serves{" "}
             {displaced ? (
               <b>{displaced.name}</b>
             ) : (
-              <code className="font-mono break-all">{vhost.linkTarget}</code>
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={vhost.linkTarget} />
+              </code>
             )}{" "}
             now. Enabling points it at this site&apos;s file, and{" "}
             {displaced ? (
@@ -223,8 +230,8 @@ export function useSiteChanges({
       description: (
         <p>
           The file and its symlink are removed and nginx reloads. The previous content is kept
-          beside it as <code className="font-mono">{vhost.name}.bak</code>, which nginx does not
-          read and this list does not show.
+          beside it as <code className="font-id">{vhost.name}.bak</code>, which nginx does not read
+          and this list does not show.
         </p>
       ),
       action: async () => {
@@ -291,18 +298,6 @@ export function useSiteChanges({
     }
   }
 
-  const outputDialog = (
-    <Modal
-      open={output !== null}
-      onOpenChange={(open) => !open && setOutput(null)}
-      title={`nginx output — ${output?.title ?? ""}`}
-      size="lg"
-      initialFocus="body"
-    >
-      <Well className="max-h-[60svh] break-all whitespace-pre-wrap">{output?.output}</Well>
-    </Modal>
-  )
-
   return {
     toggle,
     remove,
@@ -312,7 +307,6 @@ export function useSiteChanges({
     reportLink,
     reportRefusal,
     showOutput,
-    setOutput,
     outputDialog,
   }
 }

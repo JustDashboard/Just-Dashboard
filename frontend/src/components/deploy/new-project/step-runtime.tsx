@@ -128,7 +128,7 @@ export function StepRuntime({
             trailing={
               flow.candidate?.port ? (
                 <span id="detected-port" className="text-hint text-muted-foreground">
-                  Detected <span className="font-mono">{flow.candidate.port}</span>
+                  Detected <span className="font-id">{flow.candidate.port}</span>
                 </span>
               ) : undefined
             }
@@ -154,7 +154,7 @@ export function StepRuntime({
                   ),
                 })
               }}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}

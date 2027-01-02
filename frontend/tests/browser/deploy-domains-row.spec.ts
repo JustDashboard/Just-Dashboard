@@ -52,7 +52,9 @@ test("a row's controls share one axis and its readings one line", async ({ page 
   const route = (await line.getByText("Routed here", { exact: true }).boundingBox())!
   const certificate = (await line.getByText("Certificate valid", { exact: true }).boundingBox())!
   expect(Math.abs(route.y - certificate.y)).toBeLessThanOrEqual(1)
-  expect((await line.boundingBox())!.height).toBeLessThanOrEqual(60)
+  // Two lines: the controls', and the readings' own under them.
+  expect(route.y).toBeGreaterThan((await middle(owner)).y)
+  expect((await line.boundingBox())!.height).toBeLessThanOrEqual(80)
 
   await owner.hover()
   await expect(page.getByRole("tooltip")).toContainText(
@@ -236,8 +238,16 @@ test("a password left empty holds the save instead of quietly saving no password
   await page.goto("/deploy/7/settings/domains")
   await page.getByRole("button", { name: "Password on api.example.test" }).click()
   const bar = page.getByRole("region", { name: "Save changes" })
-  await expect(bar).toContainText("fix it to save")
   await expect(bar.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  // The two fields are in a layer the row's mark opens, so the bar leads to the mark.
+  await page.keyboard.press("Escape")
+  await expect(page.getByLabel("User name")).toHaveCount(0)
+  await bar
+    .getByRole("button", { name: "Fix “Password for api.example.test” before saving" })
+    .click()
+  const mark = page.getByRole("button", { name: /^Password · .* on api\.example\.test$/ })
+  await expect(mark).toBeFocused()
+  await page.keyboard.press("Enter")
 
   await page.getByLabel("User name").fill("two words")
   await expect(page.getByText(/^Letters, digits, dots/)).toBeVisible()

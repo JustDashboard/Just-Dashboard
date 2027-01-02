@@ -18,6 +18,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
 import { Layout } from "@/components/icons"
+import { INLINE_LINK } from "@/components/inline-link"
 import { DashboardMark } from "@/components/logo"
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
@@ -35,7 +36,9 @@ import {
 } from "@/components/settings/settings-column"
 import { hideableSections } from "@/components/shell/nav"
 import { Status } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 
 export default function FeaturesPage() {
   const defaults = usePoll(
@@ -55,7 +58,7 @@ export default function FeaturesPage() {
           facts={defaults.error ? <Fact>Your account</Fact> : undefined}
         />
       )}
-      <SaveBarProvider>
+      <SaveBarProvider guard="page">
         {defaults.data ? (
           <Editor initial={defaults.data} />
         ) : defaults.error ? (
@@ -163,12 +166,6 @@ function Editor({ initial }: { initial: ServerFeatures }) {
         <SettingSection
           title={canChooseScope ? (server ? "Pages" : "Pages and tabs") : "My workspace"}
           state={server && "Existing workspaces and running services stay as they are."}
-          actions={
-            <Explain label="What changes when I hide a feature?" layout="control">
-              Hiding a feature keeps its data and scheduled work. Search and direct links still
-              work. Showing a feature installs no software.
-            </Explain>
-          }
         >
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             {canChooseScope && (
@@ -188,11 +185,12 @@ function Editor({ initial }: { initial: ServerFeatures }) {
                 }}
               />
             )}
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
               <Segments
+                activation="manual"
                 label="Starting point"
                 fill="auto"
-                className="sm:w-fit"
+                className="sm:w-48"
                 value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
                 options={[
                   { value: "essentials", label: "Essentials" },
@@ -232,8 +230,12 @@ function Editor({ initial }: { initial: ServerFeatures }) {
               />
             ))}
           </SwitchRows>
+          <p className="text-hint text-pretty text-muted-foreground">
+            Hiding a feature keeps its data and scheduled work, and search and direct links still
+            open it. Showing one installs no software.
+          </p>
           {!server && (
-            <Link className="text-body text-brand hover:underline" href="/account/workspace">
+            <Link className={cn("self-start text-body", INLINE_LINK)} href="/account/workspace">
               Customize the entire sidebar
             </Link>
           )}
@@ -259,15 +261,11 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             title="Host tools"
             state={`Installed with ${profileName(defaults.installProfile)}`}
           >
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2">
               {[...tools, "zsh"].map((tool) => (
-                <Link
-                  key={tool}
-                  className="text-body text-brand hover:underline"
-                  href={`/packages?q=${tool}`}
-                >
-                  {tool}
-                </Link>
+                <Button key={tool} size="sm" variant="outline" asChild>
+                  <Link href={`/packages?q=${tool}`}>{tool}</Link>
+                </Button>
               ))}
             </div>
           </SettingSection>

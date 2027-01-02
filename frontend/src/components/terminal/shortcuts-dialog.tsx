@@ -37,6 +37,7 @@ export function ShortcutsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const title = useRef<HTMLSpanElement>(null)
   const map = useKeymap()
   const [recording, setRecording] = useState<ShortcutAction | null>(null)
   const [rejected, setRejected] = useState<string | null>(null)
@@ -90,7 +91,12 @@ export function ShortcutsDialog({
       open={open}
       onOpenChange={change}
       size="lg"
-      title="Keyboard shortcuts"
+      initialFocus={title}
+      title={
+        <span ref={title} tabIndex={-1} className="outline-none">
+          Keyboard shortcuts
+        </span>
+      }
       description="Select a shortcut, then press a new key combination. Try Ctrl+Alt or Ctrl+Shift."
       footer={
         <>
@@ -116,11 +122,11 @@ export function ShortcutsDialog({
         <Notice tone="warning" icon={Warning} live="alert" title={rejected} className="mb-3" />
       )}
 
-      <div className="max-h-[55svh] space-y-4 overflow-y-auto pr-1">
+      <div className="space-y-4">
         {groups.map(([group, specs]) => (
           <section key={group}>
             <h3 className="mb-1 text-body font-medium">{group}</h3>
-            <div className="space-y-0.5">
+            <div className="divide-y divide-hairline text-body">
               {specs.map((spec) => (
                 <ShortcutRow
                   key={spec.action}
@@ -183,7 +189,7 @@ function ShortcutRow({
   }
 
   return (
-    <div className="group flex flex-wrap items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-row-hover">
+    <div className="group flex flex-wrap items-center gap-1 py-1">
       <span className="min-w-20 flex-1 wrap-anywhere">{spec.label}</span>
       <div className="ml-auto flex max-w-full items-center gap-1">
         {isCustomised(spec.action) && !recording && (
@@ -225,8 +231,8 @@ function ShortcutRow({
           aria-pressed={recording}
           onClick={onRecord}
           className={cn(
-            "h-auto min-h-6 min-w-24 shrink py-0.5 font-mono text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
-            !chord && !recording && "border-dashed text-muted-foreground",
+            "h-auto min-h-6 min-w-24 shrink py-0.5 font-id text-hint wrap-anywhere whitespace-normal pointer-coarse:min-h-11",
+            !chord && !recording && "text-muted-foreground",
           )}
         >
           {label}

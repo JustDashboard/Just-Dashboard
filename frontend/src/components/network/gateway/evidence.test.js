@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test"
-import { admissionRepairable, admissionState, entryState, flowOf, gatewayState } from "./evidence"
+import {
+  admissionRepairable,
+  admissionState,
+  entryAdmission,
+  entryState,
+  flowOf,
+  gatewayState,
+} from "./evidence"
 
 const ready = (fields) => ({
   policy: "installed",
@@ -106,4 +113,22 @@ test("the gateway is in force only when something enabled is in the kernel", () 
     tone: "warning",
   })
   expect(gatewayState({ loaded: true, forwards: [], nat: [entry(true)] }).label).toBe("In force")
+})
+
+test("entry admission follows the enabled target or translated network, independently of the chains", () => {
+  const entries = entryAdmission({
+    forwards: [
+      { target: "10.0.0.9", enabled: false, readiness: ready({ admission: "absent" }) },
+      { target: "2001:db8::2", enabled: true, readiness: ready({ admission: "absent" }) },
+      { target: "10.0.0.3", enabled: true, readiness: ready({ admission: "unreadable" }) },
+    ],
+    nat: [
+      { source: "fd00::/64", enabled: true, readiness: ready({ admission: "absent" }) },
+      { source: "10.0.0.0/24", enabled: true, readiness: ready({ admission: "unsupported" }) },
+      { source: "10.0.1.0/24", enabled: true, readiness: ready({ admission: "not_required" }) },
+      { source: "10.0.2.0/24", enabled: true },
+    ],
+  })
+  expect(entries.IPv6).toEqual({ active: 2, absent: 2, unreadable: 0, unsupported: 0 })
+  expect(entries.IPv4).toEqual({ active: 4, absent: 0, unreadable: 1, unsupported: 1 })
 })

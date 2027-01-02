@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Layers } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import type { FileEntry, GitStatus, StackDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useSettled } from "@/hooks/use-settled"
@@ -123,15 +124,15 @@ export function StackFilesTab({
     ? rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
     : rows.filter((row) => row.place === "directory" || row.place === "compose")
 
-  const open = (row: ReadRow, at: ScopeAt) => {
+  const open = (row: ReadRow, at: ScopeAt, showFolder: () => void) => {
     if (row.place === "compose") return onOpenCompose()
     const there = found[row.key]
     if (!row.path || there?.state !== "there") return
-    if (row.place === "outside") {
-      if (there.folder) setPlace(row.path)
-      else setFile(there.entry)
-      return
-    }
+    // A mounted file opens over Reads. Switching panes here would
+    // unmount its opener before the editor could remember it.
+    if (row.place === "outside" && !there.folder) return setFile(there.entry)
+    showFolder()
+    if (row.place === "outside") return setPlace(row.path)
     const target = there.folder ? { dir: row.path } : { dir: parentOf(row.path), entry: row.path }
     if (place !== null) {
       setPlace(null)
@@ -161,10 +162,7 @@ export function StackFilesTab({
           at={at}
           queued={queued}
           onQueuedShown={() => setQueued(null)}
-          onPick={(row) => {
-            open(row, at)
-            opened()
-          }}
+          onPick={(row) => open(row, at, opened)}
         />
       ),
     },
@@ -287,7 +285,10 @@ function ReadsList({
     />
   )
   return (
-    <nav aria-label="What compose reads" className="min-h-0 min-w-0 flex-1 overflow-auto px-2 pb-2">
+    <nav
+      aria-label="What compose reads"
+      className="min-h-0 min-w-0 flex-1 overflow-auto px-[calc(var(--tool-inset)-0.5rem)] pb-2"
+    >
       <div className="flex h-10 items-center justify-between gap-2 px-2">
         <h3 className="eyebrow">Compose reads</h3>
         {loading && <Spinner label="Checking paths" className="size-3.5 text-muted-foreground" />}
@@ -297,13 +298,13 @@ function ReadsList({
         <ErrorState what="the Compose file" error={error} onRetry={retry} className="mt-2" />
       )}
       {outside.length > 0 && (
-        <section className="mt-2 border-t border-hairline pt-2">
+        <section className="mt-3">
           <h3 className="eyebrow px-2 pb-1">Outside the directory</h3>
           <ul className="space-y-px">{outside.map(item)}</ul>
         </section>
       )}
       {unresolved.length > 0 && (
-        <section className="mt-2 border-t border-hairline pt-2">
+        <section className="mt-3">
           <h3 className="eyebrow px-2 pb-1">Set at runtime</h3>
           <ul className="space-y-px">{unresolved.map(item)}</ul>
         </section>
@@ -342,7 +343,7 @@ function ReadItem({
       onClick={pressable ? onPick : undefined}
       title={closed ? undefined : [row.path, ...targets].filter(Boolean).join("\n") || undefined}
       className={cn(
-        "flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left focus-ring-inset",
+        "flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left focus-ring-inset",
         !pressable && "cursor-default",
       )}
     >
@@ -354,7 +355,7 @@ function ReadItem({
         <span className="flex min-w-0 items-baseline gap-2">
           <span
             className={cn(
-              "min-w-0 flex-1 truncate font-mono text-body",
+              "min-w-0 flex-1 truncate font-id text-body",
               active && "font-medium",
               !pressable && "text-muted-foreground",
             )}
@@ -384,7 +385,7 @@ function ReadItem({
         </span>
         <span className="flex min-w-0 gap-1 truncate text-hint text-faint">
           {row.place === "directory" ? (
-            <span className="truncate font-mono">{row.path}</span>
+            <span className="truncate font-id">{row.path}</span>
           ) : (
             <span className="truncate">
               {line.verb}
@@ -405,8 +406,8 @@ function ReadItem({
   return (
     <li
       className={cn(
-        "group/row flex items-center rounded-md transition-colors",
-        active ? "bg-accent text-accent-foreground" : pressable && "hover:bg-row-hover",
+        "group/row flex items-center rounded-lg transition-colors",
+        active ? rowChosen : pressable && "hover:bg-row-hover",
       )}
     >
       {closed ? (
@@ -422,7 +423,7 @@ function ReadItem({
           label={`Details for ${row.name}`}
           className={closed ? undefined : rowReveal("row")}
           entry={{
-            title: <span className="font-mono">{row.path ?? row.name}</span>,
+            title: <span className="font-id">{row.path ?? row.name}</span>,
             body: (
               <div className="space-y-1">
                 {closed && <p>{closed.words}</p>}

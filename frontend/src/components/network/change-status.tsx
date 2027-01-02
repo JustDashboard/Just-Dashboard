@@ -4,6 +4,7 @@ import type { NetworkChangeStatus } from "@/lib/types"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
+import { Disclosure } from "@/components/form"
 import { Notice } from "@/components/state"
 import {
   BOOT_STATE,
@@ -17,7 +18,7 @@ import {
 export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
   const status = changeStatus(change)
   return (
-    <Panel plain aria-label="Latest network change">
+    <Panel aria-label="Latest network change">
       <PanelHeader
         title="Latest network change"
         actions={<Status tone={status.tone} label={status.label} />}
@@ -43,9 +44,8 @@ export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
             </ul>
           </Notice>
         )}
-        <details className="text-hint text-muted-foreground">
-          <summary className="cursor-pointer focus-ring">Change record</summary>
-          <dl className="mt-2 space-y-1 break-all">
+        <Disclosure quiet summary="Change record">
+          <dl className="space-y-1 text-hint wrap-anywhere text-muted-foreground">
             <div>
               <dt className="inline">Updated: </dt>
               <dd className="inline">
@@ -54,14 +54,14 @@ export function NetworkChange({ change }: { change: NetworkChangeStatus }) {
             </div>
             <div>
               <dt className="inline">ID: </dt>
-              <dd className="inline font-mono">{change.id || "unavailable"}</dd>
+              <dd className="inline font-id">{change.id || "unavailable"}</dd>
             </div>
             <div>
               <dt className="inline">Generation: </dt>
-              <dd className="inline font-mono">{change.generation || "unavailable"}</dd>
+              <dd className="inline font-id">{change.generation || "unavailable"}</dd>
             </div>
           </dl>
-        </details>
+        </Disclosure>
       </PanelBody>
     </Panel>
   )

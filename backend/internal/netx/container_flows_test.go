@@ -6,11 +6,112 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestContainerFlowsIncludeLateSamplesInKeptSteps(t *testing.T) {
+	db := containerDB(t)
+	warm := &Service{db: db}
+	// A sixty-point hour has 62-second steps. The first late sample falls
+	// just inside a step already kept, even with no other samples in it.
+	const now = 1_800_000_000 / 62 * 62
+	check := func(wantRx uint64) {
+		t.Helper()
+		for _, view := range []struct {
+			only   string
+			points int64
+		}{{"", seriesPoints}, {"web", detailPoints}} {
+			read := func(s *Service) *ContainerTraffic {
+				t.Helper()
+				got, err := s.containerFlows(t.Context(), time.Hour, time.Unix(now, 0), view.only, view.points)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			got, cold := read(warm), read(&Service{db: db})
+			if len(cold.Containers) != 1 || cold.Containers[0].RxBytes != wantRx || !reflect.DeepEqual(got, cold) {
+				t.Fatalf("view %q, want %d received bytes\n warm %+v\n cold %+v", view.only, wantRx, got, cold)
+			}
+		}
+	}
+	addSample(t, db, "web", now-600, 100, 10, true)
+	check(0)
+	addSample(t, db, "web", now-180, 300, 30, true)
+	check(200)
+	// A late counter before a restart changes the next step's delta too.
+	addSample(t, db, "web", now-400, 450, 45, true)
+	check(650)
+	// Even a write in the first, partial step changes the first kept delta.
+	addSample(t, db, "web", now-597, 30, 3, true)
+	check(750)
+	// The newest write was an old sample. Pruning it frees its rowid for
+	// another late sample, which must not pass for the one already read.
+	if _, err := db.Exec(`DELETE FROM metric_container_samples WHERE ts < ?`, now-500); err != nil {
+		t.Fatal(err)
+	}
+	addSample(t, db, "web", now-260, 500, 50, true)
+	check(350)
+	// A correction can also remove a counter from the chart.
+	if _, err := db.Exec(`INSERT OR REPLACE INTO metric_container_samples(ts,name,network_available)
+		VALUES (?, 'web', 0)`, now-180); err != nil {
+		t.Fatal(err)
+	}
+	check(50)
+	// A backfill outside the window, even for another container, can hide
+	// the fact that pruning just removed the first of web's two counters.
+	addSample(t, db, "other", now-5000, 0, 0, false)
+	addSample(t, db, "other", now-5, 0, 0, false)
+	check(50)
+	if _, err := db.Exec(`DELETE FROM metric_container_samples WHERE ts < ?`, now-300); err != nil {
+		t.Fatal(err)
+	}
+	addSample(t, db, "other", now-4000, 0, 0, false)
+	check(0)
+}
+
+func TestContainerRatesExpireBetweenSeconds(t *testing.T) {
+	db := containerDB(t)
+	s := &Service{db: db}
+	const now = 1_800_000_000
+	addSample(t, db, "web", now-130, 100, 10, true)
+	addSample(t, db, "web", now-120, 300, 30, true)
+	for _, ns := range []int64{0, 500_000_000} {
+		at := time.Unix(now, ns)
+		got, err := s.containerFlows(t.Context(), time.Hour, at, "", seriesPoints)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := s.flowsInSQL(t.Context(), time.Hour, at, "", seriesPoints)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Containers) != 1 || got.Containers[0].RxRate != want.Containers[0].RxRate ||
+			(got.Containers[0].RxRate == 0) != (ns > 0) {
+			t.Fatalf("at %v: got %+v, want %+v", at, got, want)
+		}
+	}
+}
+
+// Checking for late arrivals must not cost a scan of all the steps kept.
+func TestContainerFlowsCheckOnlyNewRows(t *testing.T) {
+	db := containerDB(t)
+	var id, parent, unused int
+	var plan string
+	err := db.QueryRow("EXPLAIN QUERY PLAN "+changedFlowSamples, 42, 3600, 0, 0, "").
+		Scan(&id, &parent, &unused, &plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "USING INTEGER PRIMARY KEY (rowid>?)") {
+		t.Fatalf("the poll must seek past rows already read, got %s", plan)
+	}
+}
 
 // Whatever was kept of a window, a poll says what reading every sample of it
 // again would: over restarts, containers that come and go, samples without a
@@ -66,7 +167,7 @@ func TestAPollSaysWhatReadingTheWholeWindowWould(t *testing.T) {
 			}
 			args := []any{ts, c.name, c.rx, c.tx, available}
 			if random.IntN(12) == 0 {
-				delayed = append(delayed, late{ts + 20 + random.Int64N(70), args})
+				delayed = append(delayed, late{ts + 20 + random.Int64N(580), args})
 				continue
 			}
 			if _, err := insert.Exec(args...); err != nil {

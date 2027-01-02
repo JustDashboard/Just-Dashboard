@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import type { ProtectionBlocklist, ProtectionException } from "@/lib/types"
 import { LockOpen, Plus, Trash } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { Field, FieldRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
@@ -102,9 +103,10 @@ export function ExceptionList({
               }
               subtitle={
                 <>
-                  {/* The figure has a column from `sm`; on a phone it leads
-                      the line, which is cut at its end. */}
+                  {/* The state and the figure have columns from `sm`; on a
+                      phone they lead the line, which is cut at its end. */}
                   <span className="numeric sm:hidden">
+                    <Status tone={state.tone} label={state.label} className="align-top" /> ·{" "}
                     {compactCount(e.packets)} let through ·{" "}
                   </span>
                   {[
@@ -118,15 +120,11 @@ export function ExceptionList({
               }
               trailing={
                 <>
-                  <span className="numeric w-28 text-right font-mono text-micro text-muted-foreground max-sm:hidden">
+                  <span className="numeric w-28 text-right font-id text-micro text-muted-foreground max-sm:hidden">
                     {compactCount(e.packets)} let through
                   </span>
-                  <span className="flex sm:w-44">
-                    <Status
-                      tone={state.tone}
-                      label={state.label}
-                      className="@max-3xs/rows:whitespace-normal"
-                    />
+                  <span className="hidden w-44 sm:flex">
+                    <Status tone={state.tone} label={state.label} />
                   </span>
                   {removable && (
                     <DimActions>
@@ -151,9 +149,10 @@ export function ExceptionList({
 
 /**
  * A row of an address list at one height, whether or not it has a second
- * line: its title and a line under it, and the row's own padding.
+ * line: its title and a line under it, and the row's own padding. A
+ * phone's hint line is 2px taller.
  */
-export const ROW_HEIGHT = "min-h-[3.75rem]"
+export const ROW_HEIGHT = "min-h-[3.75rem] phone-screen:min-h-[3.875rem]"
 
 // Below 16rem the status and menu would leave no room for the address.
 export const ADDRESS_ROW = `${ROW_HEIGHT} ${NETWORK_ROW}`
@@ -179,6 +178,11 @@ export function ExceptionModal({
   const [expiry, setExpiry] = useState<string>("24h")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(address, scope, reason, expiry),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
   const ready = address.trim() && reason.trim()
   const submit = async () => {
     setBusy(true)
@@ -202,23 +206,25 @@ export function ExceptionModal({
   return (
     <Modal
       open
-      onOpenChange={(next) => !busy && onOpenChange(next)}
+      onOpenChange={dismiss}
       title="New exception"
       description="Let a network past the drops for a reason, until a time"
       footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="exception-form"
-            disabled={!can("destructive") || !ready || busy}
-            pending={busy}
-          >
-            Make exception
-          </Button>
-        </>
+        footer ?? (
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="exception-form"
+              disabled={!can("destructive") || !ready || busy}
+              pending={busy}
+            >
+              Make exception
+            </Button>
+          </>
+        )
       }
     >
       <form
@@ -226,7 +232,7 @@ export function ExceptionModal({
         className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (ready && !busy) void submit()
+          if (can("destructive") && ready && !busy && !asking) void submit()
         }}
       >
         <FieldRow>
@@ -240,7 +246,7 @@ export function ExceptionModal({
               value={address}
               placeholder="198.51.100.7"
               onChange={(event) => setAddress(event.target.value)}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
             />
           </Field>
@@ -284,6 +290,15 @@ export function ExceptionModal({
             </Select>
           </Field>
         </FieldRow>
+        {ready && (
+          <p className="text-hint wrap-anywhere text-muted-foreground">
+            <span className="font-id text-foreground">{address.trim()}</span> ·{" "}
+            {scope === ALL
+              ? "Every list and limit"
+              : (lists.find((list) => scope === `blocklist:${list.id}`)?.name ?? scope)}{" "}
+            · {EXPIRY_CHOICES.find((choice) => (choice.value || "never") === expiry)?.label}
+          </p>
+        )}
         {error && (
           <p role="alert" className="animate-rise text-body text-destructive">
             {error}

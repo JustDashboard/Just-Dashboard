@@ -24,6 +24,7 @@ import {
 import {
   WaitingItems,
   WaitingRows,
+  LARGE_ROW,
   LIST_ROW,
   LoginList,
   LoginTable,
@@ -36,11 +37,21 @@ import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { VerbMenu } from "@/components/verbs"
 
+// The address keeps the width an IPv4 one takes with its mark: it is what the
+// row is about, and the words beside it are the ones that may be cut.
 const ADDRESS_COLUMNS =
-  "grid-cols-[minmax(0,1.1fr)_6.5rem_5.5rem_minmax(0,1.4fr)_6.5rem_6.5rem_minmax(0,0.9fr)_6.5rem]"
+  "grid-cols-[minmax(9rem,1.1fr)_5.5rem_4.5rem_minmax(0,1fr)_5.5rem_5.5rem_minmax(0,1.15fr)_6.5rem]"
 const ACCOUNT_COLUMNS = "grid-cols-[minmax(0,1fr)_6rem_6rem_minmax(0,1fr)_7rem]"
 const ROW_HEIGHT = "h-12"
 const ITEM_HEIGHT = "h-16"
+// At large text the address reads whole: its verbs go under it, and a fact that
+// has no room beside another takes the next line.
+const LARGE_ITEM = cn(
+  LARGE_ROW,
+  "@max-3xs/logins:flex-wrap @max-3xs/logins:justify-end @max-3xs/logins:gap-y-1",
+)
+const LARGE_FACTS =
+  "@max-3xs/logins:flex-wrap @max-3xs/logins:justify-between @max-3xs/logins:gap-x-3 @max-3xs/logins:gap-y-0"
 
 const ADDRESS_HEADING = [
   { label: "Address" },
@@ -161,6 +172,7 @@ function WindowLine({
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
       <Segments
         label="Window"
+        scrollable
         value={String(hours)}
         onChange={(value) => onHours(Number(value))}
         options={FAILED_WINDOWS.map((h) => ({
@@ -239,7 +251,7 @@ function Tried({ attacker }: { attacker: Attacker }) {
   if (!head) return <span className="text-faint">none recorded</span>
   return (
     <span className="flex min-w-0 items-center gap-1.5" title={attacker.users.join(", ")}>
-      <span className="truncate font-mono">{head}</span>
+      <span className="truncate font-id">{head}</span>
       {more > 0 && <span className="numeric shrink-0 text-muted-foreground">+{more}</span>}
     </span>
   )
@@ -280,7 +292,11 @@ function AddressActions({
 function BlockedWords({ blocked }: { blocked: string[] }) {
   if (blocked.length === 0) return <span className="text-faint">—</span>
   return (
-    <span className="flex min-w-0 items-center gap-1.5" data-slot="blocked">
+    <span
+      className="flex min-w-0 items-center gap-1.5"
+      data-slot="blocked"
+      title={blocked.join(", ")}
+    >
       <span className="text-foreground">blocked</span>
       <span className="truncate text-muted-foreground">{blocked.join(", ")}</span>
     </span>
@@ -308,7 +324,7 @@ function AddressRow({
         "hover:bg-row-hover has-aria-expanded:bg-row-hover",
       )}
     >
-      <div role="cell" className="min-w-0 truncate">
+      <div role="cell" className="flex min-w-0 items-center">
         <Address ip={attacker.address} className="max-w-full text-foreground" />
       </div>
       <div role="cell" className="min-w-0 truncate text-muted-foreground">
@@ -353,16 +369,21 @@ function AddressItem({
     <li
       data-workspace-item={attacker.address}
       data-workspace-name={attacker.address}
-      className={cn(LIST_ROW, ITEM_HEIGHT)}
+      className={cn(LIST_ROW, ITEM_HEIGHT, LARGE_ITEM)}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 flex-col gap-1 @max-3xs/logins:basis-full">
+        <span className={cn("flex min-w-0 items-center gap-2", LARGE_FACTS)}>
           <Address ip={attacker.address} className="min-w-0 text-foreground" />
-          <span className="flex-1" />
+          <span className="flex-1 @max-3xs/logins:hidden" />
           <span className="numeric shrink-0 text-body">{attacker.attempts.toLocaleString()}</span>
         </span>
-        <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-2 text-hint text-muted-foreground",
+            LARGE_FACTS,
+          )}
+        >
+          <span className="min-w-0 flex-1 @max-3xs/logins:flex-initial">
             <Tried attacker={attacker} />
           </span>
           {blocked.length > 0 ? (
@@ -389,7 +410,7 @@ function AccountTable({ accounts }: { accounts: TriedAccount[] | undefined }) {
         ) : (
           accounts.map((account) => (
             <li key={account.user} className={cn(LIST_ROW, "h-12")}>
-              <span className="min-w-0 flex-1 truncate font-mono text-body">{account.user}</span>
+              <span className="min-w-0 flex-1 truncate font-id text-body">{account.user}</span>
               <Here account={account} />
               <span className="numeric w-16 shrink-0 text-right">
                 {account.attempts.toLocaleString()}
@@ -418,7 +439,7 @@ function AccountTable({ accounts }: { accounts: TriedAccount[] | undefined }) {
               data-account={account.user}
               className={cn(TABLE_ROW, "h-11", ACCOUNT_COLUMNS, "hover:bg-row-hover")}
             >
-              <div role="cell" className="min-w-0 truncate font-mono text-foreground">
+              <div role="cell" className="min-w-0 truncate font-id text-foreground">
                 {account.user}
               </div>
               <div role="cell" className="numeric text-right">

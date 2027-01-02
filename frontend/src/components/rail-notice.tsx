@@ -19,7 +19,7 @@ const TILE: Record<RailNoticeTone, string> = {
 
 /** The mark's ink: the tone says itself in the glyph, never in a tile behind it. */
 const INK: Record<RailNoticeTone, string> = {
-  brand: "text-signal",
+  brand: "text-brand",
   success: "text-success",
   warning: "text-warning",
   danger: "text-destructive",
@@ -27,9 +27,9 @@ const INK: Record<RailNoticeTone, string> = {
 
 /**
  * A notice in the rail, above the account card: the dashboard's own update,
- * what a linked hub has to say. Drawn as Just Hub's own rail notices are
- * (Spoke's `BannerCard`): a compact neutral card, a 16px glyph in
- * the tone's ink at the start of its first line and the dismiss at that line's end.
+ * what a linked hub has to say. It stands on the rail's glass, so it is a flat
+ * fill: a 16px glyph in the tone's ink at the start of its first line and the
+ * dismiss at that line's end.
  *
  * `head` is the first line, which shares its row with the dismiss; `children`
  * are the lines under it, which take the card's full width.
@@ -107,7 +107,7 @@ export function RailNotice({
       data-tone={tone}
       data-slot={slot}
       className={cn(
-        "relative isolate min-w-0 animate-rise overflow-hidden rounded-lg border border-sidebar-border bg-card",
+        "relative isolate min-w-0 animate-rise overflow-hidden rounded-lg border border-transparent bg-fill",
         className,
       )}
     >

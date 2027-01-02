@@ -39,31 +39,32 @@ export function RetentionDialog({
   onRetry: () => void
   onChanged: () => void
 }) {
+  if (open && policy)
+    return (
+      <RetentionEditor
+        key={`${policy.maxRuns}:${policy.maxAgeHours}`}
+        policy={policy}
+        onOpenChange={onOpenChange}
+        onChanged={() => {
+          onChanged()
+          onOpenChange(false)
+        }}
+      />
+    )
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Retention policy">
-      {policy ? (
-        <RetentionEditor
-          key={`${policy.maxRuns}:${policy.maxAgeHours}`}
-          policy={policy}
-          onChanged={() => {
-            onChanged()
-            onOpenChange(false)
-          }}
-        />
-      ) : error ? (
-        <ErrorState error={error} onRetry={onRetry} />
-      ) : (
-        <LoadingRows rows={2} />
-      )}
+      {error ? <ErrorState error={error} onRetry={onRetry} /> : <LoadingRows rows={2} />}
     </Modal>
   )
 }
 
 function RetentionEditor({
   policy,
+  onOpenChange,
   onChanged,
 }: {
   policy: DiagnosticRetention
+  onOpenChange: (open: boolean) => void
   onChanged: () => void
 }) {
   const [runs, setRuns] = useState(String(policy.maxRuns))
@@ -72,56 +73,66 @@ function RetentionEditor({
   const problem = diagnosticRetentionProblem(runs, hours)
   const changed = Number(runs) !== policy.maxRuns || Number(hours) !== policy.maxAgeHours
   return (
-    <div className="space-y-4">
-      <p className="text-body text-muted-foreground">
-        Now {retentionWords(policy)}. Running records are kept whatever the limits.
-      </p>
-      <FieldRow>
-        <Field label="Finished runs to retain" htmlFor="retain-runs">
-          <Input
-            id="retain-runs"
-            inputMode="numeric"
-            value={runs}
-            onChange={(event) => setRuns(event.target.value)}
-          />
-        </Field>
-        <Field label="Retention hours" htmlFor="retain-hours">
-          <Input
-            id="retain-hours"
-            inputMode="numeric"
-            value={hours}
-            onChange={(event) => setHours(event.target.value)}
-          />
-        </Field>
-      </FieldRow>
-      {problem && (
-        <p role="alert" className="text-hint text-destructive">
-          {problem}
+    <Modal
+      open
+      onOpenChange={onOpenChange}
+      title="Retention policy"
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!changed || Boolean(problem)}
+            onClick={() =>
+              confirm({
+                title: "Change diagnostic retention",
+                description: `Keep up to ${plural(Number(runs), "finished run")} for ${plural(Number(hours), "hour")}. Finished runs beyond either limit will be erased immediately. Running records remain available.`,
+                confirmLabel: "Save retention",
+                action: async () => {
+                  await put("/network/diagnostics/policy", {
+                    maxRuns: Number(runs),
+                    maxAgeHours: Number(hours),
+                  })
+                },
+                onDone: onChanged,
+              })
+            }
+          >
+            Save retention
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-body text-muted-foreground">
+          Now {retentionWords(policy)}. Running records are kept whatever the limits.
         </p>
-      )}
-      <div className="flex justify-end">
-        <Button
-          disabled={!changed || Boolean(problem)}
-          onClick={() =>
-            confirm({
-              title: "Change diagnostic retention",
-              description:
-                "Finished runs beyond the new count or age limits will be erased immediately. Running records remain available.",
-              confirmLabel: "Save retention",
-              action: async () => {
-                await put("/network/diagnostics/policy", {
-                  maxRuns: Number(runs),
-                  maxAgeHours: Number(hours),
-                })
-              },
-              onDone: onChanged,
-            })
-          }
-        >
-          Save retention
-        </Button>
+        <FieldRow>
+          <Field label="Finished runs to retain" htmlFor="retain-runs">
+            <Input
+              id="retain-runs"
+              inputMode="numeric"
+              value={runs}
+              onChange={(event) => setRuns(event.target.value)}
+            />
+          </Field>
+          <Field label="Retention hours" htmlFor="retain-hours">
+            <Input
+              id="retain-hours"
+              inputMode="numeric"
+              value={hours}
+              onChange={(event) => setHours(event.target.value)}
+            />
+          </Field>
+        </FieldRow>
+        {problem && (
+          <p role="alert" className="text-hint text-destructive">
+            {problem}
+          </p>
+        )}
+        {dialog}
       </div>
-      {dialog}
-    </div>
+    </Modal>
   )
 }

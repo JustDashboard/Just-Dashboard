@@ -116,9 +116,10 @@ export function TakeDump({
   const [typed, setTyped] = useState("")
   const [filter, setFilter] = useState("")
   const [compression, setCompression] = useState<Compression>("default")
-  // The numbered database this connection is on: the one a dump is of unless told otherwise.
-  const own = Number(conn.database || "0")
-  const [numbered, setNumbered] = useState<number[]>([own])
+  // Only a numbered database has a selection to compare. Coercing a SQL
+  // name to NaN made even an untouched dump compare unequal to itself.
+  const own = options.databases ? Number(conn.database || "0") : conn.database
+  const [numbered, setNumbered] = useState<number[]>(typeof own === "number" ? [own] : [])
   const [every, setEvery] = useState(false)
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
@@ -163,9 +164,7 @@ export function TakeDump({
     scope !== "all" ||
     mode !== "all" ||
     compression !== "default" ||
-    every ||
-    numbered.length !== 1 ||
-    numbered[0] !== own ||
+    (options.databases && (every || numbered.length !== 1 || numbered[0] !== own)) ||
     note.trim() !== ""
 
   const start = async () => {
@@ -213,7 +212,7 @@ export function TakeDump({
           </FormFact>
           {(conn.database || options.databases) && (
             <FormFact label={engine.databaseField} mono>
-              {options.databases ? own : conn.database}
+              {own}
             </FormFact>
           )}
         </>,
@@ -287,7 +286,7 @@ export function TakeDump({
                 </div>
                 <ul
                   aria-label={`The ${nouns.objects} of ${conn.database || conn.name}`}
-                  className="max-h-48 overflow-y-auto rounded-lg border border-hairline"
+                  className="max-h-48 overflow-y-auto rounded-lg bg-surface-sunken py-1"
                 >
                   {shown.length === 0 ? (
                     <li className="px-3 py-2 text-body text-muted-foreground">
@@ -303,7 +302,7 @@ export function TakeDump({
                             checked={picked.includes(name)}
                             onCheckedChange={() => toggle(name)}
                           />
-                          <span className="min-w-0 truncate font-mono text-xs">{name}</span>
+                          <span className="min-w-0 truncate font-id text-body">{name}</span>
                         </label>
                       </li>
                     ))
@@ -361,7 +360,7 @@ export function TakeDump({
                     key={one.name}
                     selected={on}
                     disabled={every}
-                    className={cn("font-mono", every && "opacity-60")}
+                    className={cn("font-id", every && "opacity-60")}
                     onClick={() =>
                       setNumbered((held) =>
                         on ? held.filter((n) => n !== number) : [...held, number],

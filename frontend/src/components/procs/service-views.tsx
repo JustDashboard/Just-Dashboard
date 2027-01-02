@@ -29,24 +29,26 @@ import type {
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, PanelHeader, Well } from "@/components/panel"
 import { ProductLogo, processProduct, unitProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { SIGNALS, signalEffect, type SignalSpec } from "@/components/procs/process-facts"
+import { SignalRow } from "@/components/procs/signal-row"
 import { UnitMark, relatedState, relatedTone } from "@/components/procs/service-overview"
 import {
   RELATIONS,
@@ -66,6 +68,7 @@ import { authUnit, cpuTone, processStateTone } from "@/components/procs/shared"
 import { useUnitVerbs, type ConfirmFn } from "@/components/procs/unit-actions"
 import { unitRunsView } from "@/components/procs/unit-runs"
 import { unitBucket, unitShortName } from "@/components/procs/units"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Act = Parameters<typeof useUnitVerbs>[0]["act"]
 
@@ -95,7 +98,7 @@ export function ServiceProcesses({
       <EmptyState
         icon={Cpu}
         title="It is not running"
-        description="A unit's processes are the ones in its cgroup while it runs. Start it from Control to see them here."
+        description="The processes in this unit’s cgroup appear here while it runs."
       />
     )
   }
@@ -124,16 +127,18 @@ export function ServiceProcesses({
         {bytes(rss)} resident, busiest first
         {list?.truncated ? ` · showing ${rows.length}` : ""}
       </p>
-      <RowList aria-label={`Processes of ${unit.name}`}>
-        {rows.map((row) => (
-          <UnitProcessRow
-            key={row.pid}
-            process={row}
-            main={row.pid === unit.mainPid}
-            ratesReady={list?.ratesReady ?? false}
-          />
-        ))}
-      </RowList>
+      <Panel>
+        <RowList aria-label={`Processes of ${unit.name}`}>
+          {rows.map((row) => (
+            <UnitProcessRow
+              key={row.pid}
+              process={row}
+              main={row.pid === unit.mainPid}
+              ratesReady={list?.ratesReady ?? false}
+            />
+          ))}
+        </RowList>
+      </Panel>
     </div>
   )
 }
@@ -155,12 +160,12 @@ function UnitProcessRow({
       title={
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{process.name}</span>
-          <span className="numeric font-mono text-hint font-normal text-muted-foreground">
+          <span className="numeric font-id text-hint font-normal text-muted-foreground">
             {process.pid}
           </span>
           {main && <Tag>main</Tag>}
           {process.username && (
-            <span className="truncate text-hint font-normal text-muted-foreground">
+            <span className="truncate text-hint font-normal text-muted-foreground max-sm:hidden">
               {process.username}
             </span>
           )}
@@ -171,21 +176,29 @@ function UnitProcessRow({
         <>
           <span
             className={cn(
-              "numeric font-mono text-hint",
+              "numeric font-id text-hint",
               cpuTone(process.cpuPercent) === "default" ? "text-muted-foreground" : "text-warning",
             )}
           >
             {!ratesReady || process.cpuReady === false ? "—" : percent(process.cpuPercent)}
           </span>
-          <span className="numeric font-mono text-hint text-muted-foreground">
+          <span className="numeric font-id text-hint text-muted-foreground">
             {bytes(process.rss)}
           </span>
-          <Status state={processStateTone(process.state)} label={process.state} />
+          {/* Beside a name on a phone, only a state that is not the usual one. */}
+          <Status
+            state={processStateTone(process.state)}
+            label={process.state}
+            className={cn(QUIET_STATES.has(process.state) && "max-sm:hidden")}
+          />
         </>
       }
     />
   )
 }
+
+/** The states a process is in while nothing is wrong with it. */
+const QUIET_STATES = new Set(["running", "sleeping", "idle"])
 
 // ---------------------------------------------------------------------------
 // Journal
@@ -265,46 +278,50 @@ export function ServiceDependencies({
           <div className="flex min-w-0 flex-col gap-5">
             {group.relations.map((relation) => (
               <div key={relation.key} className="min-w-0">
-                <p className="mb-1 flex min-w-0 items-baseline gap-2">
-                  <span className="text-body font-medium">{relation.label}</span>
+                <p className="mb-1 flex min-w-0 items-baseline gap-x-2 max-sm:flex-wrap">
+                  <span className="shrink-0 text-body font-medium">{relation.label}</span>
                   <span className="numeric text-hint text-muted-foreground">
                     {relation.names.length}
                   </span>
-                  <span className="truncate text-hint text-muted-foreground">{relation.hint}</span>
+                  <span className="text-hint text-pretty text-muted-foreground max-sm:w-full sm:truncate">
+                    {relation.hint}
+                  </span>
                 </p>
-                <RowList aria-label={relation.label}>
-                  {relation.names.map((name) => {
-                    const state = states.get(name)
-                    const down =
-                      (relation.group === "needs" &&
-                        relation.key !== "Wants" &&
-                        state &&
-                        state.activeState !== "active" &&
-                        state.activeState !== "activating") ||
-                      state?.activeState === "failed"
-                    return (
-                      <Row
-                        key={name}
-                        href={relatedHref(name)}
-                        leading={<UnitMark name={name} state={state} size="sm" />}
-                        title={<span className="font-mono">{name}</span>}
-                        subtitle={state?.description !== name ? state?.description : undefined}
-                        trailing={
-                          state ? (
-                            <Status
-                              tone={down ? "danger" : relatedTone(state)}
-                              label={relatedState(state, true)}
-                            />
-                          ) : (
-                            <span className="text-hint text-muted-foreground">
-                              {related ? "not read" : "reading…"}
-                            </span>
-                          )
-                        }
-                      />
-                    )
-                  })}
-                </RowList>
+                <Panel>
+                  <RowList aria-label={relation.label}>
+                    {relation.names.map((name) => {
+                      const state = states.get(name)
+                      const down =
+                        (relation.group === "needs" &&
+                          relation.key !== "Wants" &&
+                          state &&
+                          state.activeState !== "active" &&
+                          state.activeState !== "activating") ||
+                        state?.activeState === "failed"
+                      return (
+                        <Row
+                          key={name}
+                          href={relatedHref(name)}
+                          leading={<UnitMark name={name} state={state} size="sm" />}
+                          title={<span className="font-id">{name}</span>}
+                          subtitle={state?.description !== name ? state?.description : undefined}
+                          trailing={
+                            state ? (
+                              <Status
+                                tone={down ? "danger" : relatedTone(state)}
+                                label={relatedState(state, true)}
+                              />
+                            ) : (
+                              <span className="text-hint text-muted-foreground">
+                                {related ? "not read" : "reading…"}
+                              </span>
+                            )
+                          }
+                        />
+                      )
+                    })}
+                  </RowList>
+                </Panel>
               </div>
             ))}
           </div>
@@ -325,19 +342,30 @@ export function ServiceDependencies({
  */
 export function ServiceFile({
   unit,
+  files,
   onDaemonReload,
 }: {
   unit: SystemdUnit
+  files: PollState<SystemdUnitFiles>
   onDaemonReload?: () => void
 }) {
-  const files = usePoll(
-    (signal) =>
-      get<SystemdUnitFiles>(`/systemd/${encodeURIComponent(unit.name)}/files`, undefined, signal),
-    30_000,
-    [unit.name],
-  )
-  if (!unit.fragmentPath && !files.data?.files.length) {
-    return (
+  if (files.error)
+    return <ErrorState error={files.error} what="the unit files" onRetry={files.refresh} />
+  if (!files.data) return <LoadingRows rows={6} />
+  const list = files.data.files ?? []
+  if (!list.length) {
+    return unit.fragmentPath ? (
+      <EmptyState
+        icon={FileText}
+        title="The unit file is unavailable"
+        description={<MonoValue value={unit.fragmentPath} />}
+        action={
+          <Button size="sm" variant="outline" onClick={files.refresh}>
+            Try again
+          </Button>
+        }
+      />
+    ) : (
       <EmptyState
         icon={FileText}
         title="It has no unit file"
@@ -345,9 +373,6 @@ export function ServiceFile({
       />
     )
   }
-  if (files.loading && !files.data) return <LoadingRows rows={6} />
-  if (files.error && !files.data) return <ErrorState error={files.error} />
-  const list = files.data?.files ?? []
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
       {files.data?.needDaemonReload && (
@@ -364,37 +389,52 @@ export function ServiceFile({
         </Notice>
       )}
       {list.map((file) => (
-        <Section
-          key={file.path}
-          title={
-            <span className="inline-flex min-w-0 items-center gap-2">
-              <span className="truncate font-mono text-body">{file.path}</span>
-              {file.dropIn && <Tag>override</Tag>}
-            </span>
-          }
-          actions={
-            <span className="flex items-center gap-1">
-              <span className="numeric mr-1 text-hint text-muted-foreground">
-                {bytes(file.size)}
+        <section key={file.path} className="flex min-w-0 flex-col gap-3">
+          {/* The files of one unit are parts of one view, so their paths are
+              set as its parts are, every one at the same size. */}
+          <PanelHeader
+            plain
+            quiet
+            className="pb-0"
+            title={
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <MonoValue value={file.path} className="whitespace-normal" />
+                {file.dropIn && <Tag>override</Tag>}
               </span>
-              <IconAction
-                label={`Copy ${file.path}`}
-                onClick={() => void copyText(file.content, "Unit file copied")}
-              >
-                <Copy />
-              </IconAction>
-              <Link
-                href={`/files?path=${encodeURIComponent(file.path)}`}
-                aria-label={`Open ${file.path} in Files`}
-                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-row-hover hover:text-foreground"
-              >
-                <External className="size-3.5" />
-              </Link>
-            </span>
-          }
-        >
+            }
+            actions={
+              <span className="flex items-center gap-1">
+                {!file.error && (
+                  <>
+                    {" "}
+                    <span className="numeric mr-1 text-hint text-muted-foreground">
+                      {bytes(file.size)}
+                    </span>
+                    <IconAction
+                      label={`Copy ${file.path}`}
+                      onClick={() => void copyText(file.content, "Unit file copied")}
+                    >
+                      <Copy />
+                    </IconAction>
+                  </>
+                )}{" "}
+                <Link
+                  href={`/files?path=${encodeURIComponent(file.path)}`}
+                  aria-label={`Open ${file.path} in Files`}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-row-hover hover:text-foreground pointer-coarse:size-11"
+                >
+                  <External className="size-3.5" />
+                </Link>
+              </span>
+            }
+          />
           {file.error ? (
-            <EmptyNote>{file.error}</EmptyNote>
+            <div className="flex flex-wrap items-center gap-2">
+              <EmptyNote>{file.error}</EmptyNote>
+              <Button size="xs" variant="outline" onClick={files.refresh}>
+                Try again
+              </Button>
+            </div>
           ) : (
             <Well className="overflow-x-auto text-xs leading-relaxed">
               <UnitFileText content={file.content} />
@@ -405,7 +445,7 @@ export function ServiceFile({
               )}
             </Well>
           )}
-        </Section>
+        </section>
       ))}
     </div>
   )
@@ -415,14 +455,14 @@ export function ServiceFile({
 function UnitFileText({ content }: { content: string }) {
   const lines = content.replace(/\n$/, "").split("\n")
   return (
-    <pre className="font-mono break-all whitespace-pre-wrap" data-testid="unit-file-text">
+    <pre className="font-mono wrap-anywhere whitespace-pre-wrap" data-testid="unit-file-text">
       {lines.map((line, i) => {
         const trimmed = line.trimStart()
         let body: React.ReactNode = line
         if (/^[#;]/.test(trimmed)) {
           body = <span className="text-muted-foreground">{line}</span>
         } else if (/^\[.+\]$/.test(trimmed)) {
-          body = <span className="font-semibold text-brand">{line}</span>
+          body = <span className="font-semibold text-foreground">{line}</span>
         } else {
           const eq = line.indexOf("=")
           if (eq > 0) {
@@ -467,6 +507,8 @@ export function ServiceEnvironment({
   const files = environmentFiles(p.EnvironmentFiles)
   const pass = words(p.PassEnvironment)
   const unset = words(p.UnsetEnvironment)
+  const link =
+    "inline-flex min-h-6 max-w-full min-w-6 items-center rounded-sm wrap-anywhere focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-8 pb-6">
       <EnvironmentSection
@@ -476,14 +518,14 @@ export function ServiceEnvironment({
       />
       {(files.length > 0 || pass.length > 0 || unset.length > 0 || unit.mainPid) && (
         <Section title="Also read">
-          <DetailList>
+          <DetailList className="items-baseline">
             {files.length > 0 && (
               <Detail label={files.length > 1 ? "Files" : "File"}>
                 {files.map((file) => (
                   <span key={file.path} className="block">
                     <Link
                       href={`/files?path=${encodeURIComponent(file.path)}`}
-                      className="font-mono hover:underline"
+                      className={cn(link, "font-id")}
                     >
                       {file.path}
                     </Link>
@@ -495,12 +537,12 @@ export function ServiceEnvironment({
               </Detail>
             )}
             {pass.length > 0 && (
-              <Detail label="Passed through" className="font-mono">
+              <Detail label="Passed through" className="font-id">
                 {pass.join(" ")}
               </Detail>
             )}
             {unset.length > 0 && (
-              <Detail label="Removed" className="font-mono">
+              <Detail label="Removed" className="font-id">
                 {unset.join(" ")}
               </Detail>
             )}
@@ -508,7 +550,7 @@ export function ServiceEnvironment({
               <Detail label="As it runs">
                 <Link
                   href={`/processes/${unit.mainPid}?tab=environment`}
-                  className="text-foreground hover:underline"
+                  className={cn(link, "text-foreground")}
                 >
                   Its main process&apos;s environment, PID {unit.mainPid}
                 </Link>
@@ -541,7 +583,7 @@ function LimitRow({
 }) {
   return (
     <Detail label={label}>
-      <span className="font-mono">{value}</span>
+      <span className="font-id">{value}</span>
       {used && <span className="text-muted-foreground"> · {used}</span>}
       {hint && <span className="block text-hint text-muted-foreground">{hint}</span>}
     </Detail>
@@ -598,8 +640,8 @@ export function ServiceSecurity({
           <LoadingRows rows={3} />
         ) : !security?.available ? (
           <EmptyNote>
-            {security?.reason ?? "systemd could not assess this unit."} The settings below are read
-            from the unit itself.
+            {(security?.reason ?? "systemd could not assess this unit").replace(/\.$/, "")}. The
+            settings below are read from the unit itself.
           </EmptyNote>
         ) : (
           <>
@@ -630,7 +672,7 @@ export function ServiceSecurity({
               </p>
               <p className="text-body">
                 Runs as{" "}
-                <span className="font-mono">
+                <span className="font-id">
                   {p.User || (p.DynamicUser === "yes" ? "dynamic" : "root")}
                 </span>
                 , and{" "}
@@ -641,7 +683,7 @@ export function ServiceSecurity({
               {shown.map((check) => (
                 <li
                   key={check.field}
-                  className="flex h-12 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover"
+                  className="flex min-h-12 min-w-0 items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-row-hover"
                 >
                   <span
                     aria-hidden
@@ -657,15 +699,15 @@ export function ServiceSecurity({
                     {check.set ? <Check className="size-3" /> : <Cross className="size-3" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-xs">{check.name}</span>
+                    <span className="block truncate font-id text-body">{check.name}</span>
                     <span
-                      className="block truncate text-hint text-muted-foreground"
+                      className="block text-hint text-pretty text-muted-foreground sm:truncate"
                       title={check.description}
                     >
                       {check.description}
                     </span>
                   </span>
-                  <span className="numeric w-10 shrink-0 text-right font-mono text-hint text-muted-foreground">
+                  <span className="numeric w-10 shrink-0 text-right font-id text-hint text-muted-foreground">
                     {check.set || check.exposure === null ? (
                       <Minus aria-label="counts for nothing" className="ml-auto size-3" />
                     ) : (
@@ -817,26 +859,22 @@ const BOOT_VERBS = ["enable", "disable", "mask", "unmask", "daemon-reload"]
 function VerbRow({ verb, pending }: { verb: Verb; pending?: string }) {
   const Icon = verb.icon
   return (
-    <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover">
+    <li className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-row-hover">
       {Icon && (
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <Icon className="size-3.5" />
-        </span>
+        <Tile size="sm">
+          <Icon />
+        </Tile>
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>
-        <p className="truncate text-hint text-muted-foreground" title={VERB_WORDS[verb.key]}>
-          {VERB_WORDS[verb.key]}
-        </p>
+        <p className="text-hint text-pretty text-muted-foreground">{VERB_WORDS[verb.key]}</p>
       </div>
       <Button
         size="xs"
-        variant="outline"
+        variant={
+          verb.key === "stop" || verb.key === "mask" || verb.key === "freeze" ? "danger" : "outline"
+        }
         disabled={Boolean(pending)}
-        className={cn(
-          (verb.key === "stop" || verb.key === "mask" || verb.key === "freeze") &&
-            "text-destructive",
-        )}
         onClick={verb.run}
       >
         {verb.label.split(" ")[0]}
@@ -1018,49 +1056,18 @@ function UnitSignals({
           Sending signals needs destructive actions.
         </p>
       )}
-      <ul aria-label="Signals" className="-mx-2 flex min-w-0 flex-col">
-        {SIGNALS.map((spec) => {
-          const effect = signalEffect(spec, name, inspect.data?.signals)
-          return (
-            <li
-              key={spec.signal}
-              className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate text-body font-medium">{spec.label}</span>
-                  <span className="shrink-0 font-mono text-hint text-muted-foreground">
-                    {spec.signal}
-                  </span>
-                  <span
-                    className={cn(
-                      "shrink-0 text-hint font-medium",
-                      effect.tone === "success" && "text-success",
-                      effect.tone === "warning" && "text-warning",
-                      effect.tone === "danger" && "text-destructive",
-                      effect.tone === "muted" && "text-muted-foreground",
-                    )}
-                  >
-                    {effect.word}
-                  </span>
-                </p>
-                <p className="truncate text-hint text-muted-foreground" title={effect.sentence}>
-                  {effect.tone === "success" ? spec.usual : effect.sentence}
-                </p>
-              </div>
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!signalling || Boolean(pending) || sending !== undefined}
-                className={cn(spec.danger && "text-destructive")}
-                aria-label={`Send ${spec.signal} to ${unit.name}`}
-                onClick={() => send(spec)}
-              >
-                {sending === spec.signal ? "Sending…" : "Send"}
-              </Button>
-            </li>
-          )
-        })}
+      <ul aria-label="Signals" className="@container/signals -mx-2 flex min-w-0 flex-col">
+        {SIGNALS.map((spec) => (
+          <SignalRow
+            key={spec.signal}
+            spec={spec}
+            effect={signalEffect(spec, name, inspect.data?.signals)}
+            target={unit.name}
+            disabled={!signalling || Boolean(pending) || sending !== undefined}
+            sending={sending === spec.signal}
+            onSend={() => send(spec)}
+          />
+        ))}
       </ul>
     </Section>
   )
@@ -1128,7 +1135,9 @@ function UnitLimits({
       )}
       <form
         aria-label="Resource limits"
-        className="grid min-w-0 gap-4 sm:grid-cols-3"
+        // The switch's hidden field is placed against the nearest positioned
+        // box: outside the pane it gave the page a second scroll.
+        className="relative grid min-w-0 gap-4 sm:grid-cols-3"
         onSubmit={(event) => {
           event.preventDefault()
           if (changed && !invalid) void save()
@@ -1226,7 +1235,7 @@ function LimitField({
         disabled={disabled}
         aria-invalid={invalid || undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="font-mono"
+        className="font-id"
       />
       <p
         className={cn("truncate text-hint", invalid ? "text-destructive" : "text-muted-foreground")}

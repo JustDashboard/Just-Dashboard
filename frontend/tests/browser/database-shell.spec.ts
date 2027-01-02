@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { hold, mockDatabases } from "./database-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -182,6 +183,15 @@ test("an address under a database that is none of its pages stays inside it", as
   }
 })
 
+test("recovery from an unknown nested page keeps a second database selected", async ({ page }) => {
+  await mockDatabases(page)
+  await page.goto("/databases/2/not-a-database-view")
+  await expect(page.getByText("blog has no page at this address.", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Open the database's Home" }).click()
+  await expect(page).toHaveURL(/\/databases\/2$/)
+  await expect(page.getByRole("button", { name: /Database: blog. Switch database/ })).toBeVisible()
+})
+
 test("addresses from before the connection moved into the path land on the page that took their work", async ({
   page,
 }) => {
@@ -281,12 +291,40 @@ test("two changes to the address made by one press both land", async ({ page }) 
   await expect(page.getByRole("combobox", { name: "Server log" })).toContainText(
     "postgresql-17-main.log",
   )
+
+  await page.getByRole("button", { name: "Back to Queries" }).click()
+  await expect(page).toHaveURL(/view=queries/)
+  await expect(page.getByRole("combobox", { name: "Server log" })).toContainText(
+    "postgresql@17-main.service",
+  )
+  await expect(page.getByRole("button", { name: "Server log around this" })).toBeFocused()
+
+  // Opening the statement creates a draft. No intermediate history entry
+  // or request URL may carry the SQL, even if the editor rewrites the URL.
+  const visited: string[] = []
+  page.on("framenavigated", (frame) => visited.push(frame.url()))
+  page.on("request", (request) => visited.push(request.url()))
+  await page.getByRole("button", { name: "Open in Query" }).click()
+  await expect(page).toHaveURL(/\/databases\/1\/query/)
+  await expect(page.locator("[data-slot=sql-editor] .view-lines")).toContainText(
+    "SELECT o.id, o.total FROM orders",
+    { timeout: 45_000 },
+  )
+  expect(visited.filter((url) => /[?&]sql=|customer_id/.test(url))).toEqual([])
 })
 
 test("empty query logs say which window is empty once and keep the server log's availability", async ({
   page,
 }) => {
-  await mockDatabases(page)
+  await mockDatabases(page, {
+    logSources: {
+      sources: [],
+      reason: "This server runs on another machine, so its log is not here.",
+    },
+  })
+  await page.route(/\/databases\/1\/statements\?/, (route) =>
+    route.fulfill({ json: { supported: true, statements: [], totalMs: 0 } }),
+  )
   await page.goto("/databases/1/logs")
   const ranges = page.getByRole("group", { name: "Window" })
   const empty = page.locator("[data-slot=page] [data-slot=empty-state]")
@@ -300,10 +338,15 @@ test("empty query logs say which window is empty once and keep the server log's 
       await chip.click()
       await expect(empty).toHaveText(`No slow statements in the last ${range}`)
     }
+    await page.getByRole("button", { name: "Top statements", exact: true }).click()
+    await expect(page.getByText(/Nothing has been counted yet/)).toBeVisible()
+    await expect(ranges).toHaveCount(0)
+    await page.getByRole("button", { name: "Latest", exact: true }).click()
+    await expect(ranges.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true")
   }
 })
 
-test("on a phone a server's log is the screen's width, its views on a bar at the foot", async ({
+test("on a phone a server's log is the screen's width, under a bar of its views", async ({
   page,
 }) => {
   const journal = "journal:postgresql@17-main.service"
@@ -318,6 +361,13 @@ test("on a phone a server's log is the screen's width, its views on a bar at the
           rotated: false,
           primary: true,
         },
+        {
+          id: "file:/var/log/postgresql/postgresql-17-main.log",
+          label: "postgresql-17-main.log",
+          kind: "app",
+          lens: "postgres",
+          rotated: false,
+        },
       ],
     },
   })
@@ -331,8 +381,9 @@ test("on a phone a server's log is the screen's width, its views on a bar at the
     "Queries",
     "Runs",
   ])
-  const foot = (await bar.boundingBox())!
-  expect([foot.x, foot.width, Math.round(foot.y + foot.height)]).toEqual([0, 390, 844])
+  const over = (await bar.boundingBox())!
+  expect([over.x, over.width]).toEqual([0, 390])
+  expect(over.y).toBeLessThan(844 / 4)
   // The strip's own views give way to the bar, and the pane draws no frame.
   await expect(page.getByRole("navigation", { name: "Log mode" })).toBeHidden()
   await bar.getByRole("button", { name: "History" }).click()
@@ -341,6 +392,16 @@ test("on a phone a server's log is the screen's width, its views on a bar at the
   await bar.getByRole("button", { name: "Queries" }).click()
   await expect(page).toHaveURL(/view=queries/)
   await expect(bar.getByRole("button", { name: "Queries" })).toHaveAttribute("aria-current", "page")
+
+  const source = page.getByRole("combobox", { name: "Server log" })
+  await source.click()
+  const sources = page.getByRole("dialog", { name: "Server log" })
+  await expect(sources).toHaveAttribute("data-phone-screen", "destinations")
+  await sources.getByRole("option", { name: "postgresql-17-main.log", exact: true }).click()
+  await expect(source).toContainText("postgresql-17-main.log")
+  await expect(page).toHaveURL(/source=file%3A%2Fvar%2Flog%2Fpostgresql/)
+  await expect(page).toHaveURL(/view=queries/)
+  await expect(bar.getByRole("button", { name: "Runs" })).toHaveCount(0)
 })
 
 test("the switcher groups by engine, reads a stopped server as stopped and keeps the place on the one already open", async ({
@@ -411,6 +472,7 @@ test("a password asked for is not shown once the popover it was asked in has clo
   await expect.poll(reads).toBe(1)
   await page.keyboard.press("Escape")
   await expect(string).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeFocused()
   const answered = page.waitForResponse((response) => response.url().includes("/databases/1/url"))
   read.release()
   await answered
@@ -431,6 +493,52 @@ test("a password asked for is not shown once the popover it was asked in has clo
   await expect(string).toHaveText(
     "psql 'postgres://app:s3cret@127.0.0.1:5432/shop_main?sslmode=disable'",
   )
+})
+
+test.describe("a phone connection string", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+  test("touch dismissal forgets the target and any revealed password", async ({ page }) => {
+    const { asked } = await mockDatabases(page)
+    await page.goto("/databases/1/performance")
+    const button = page.getByRole("button", { name: "Connect", exact: true })
+    await button.tap()
+    const popover = page.locator("[data-slot=connect-popover]")
+    await popover.getByRole("radio", { name: "Inside Docker" }).tap()
+    await popover.getByRole("button", { name: "Show the password" }).tap()
+    await expect(popover).toContainText("s3cret")
+    expect(
+      await popover.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,
+      ),
+    ).toBe(true)
+    const screen = page.getByRole("dialog", { name: "Connect", exact: true })
+    await expectPhoneScreen(screen, "task", 320, 640)
+    await (await expectPhoneBack(screen, "Close")).tap()
+    await expect(popover).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await button.tap()
+    await expect(popover.getByRole("radio", { name: "This server" })).toBeChecked()
+    await expect(popover).not.toContainText("s3cret")
+    expect(asked.filter((x) => x === "GET /databases/1/url")).toHaveLength(1)
+  })
+})
+
+test("a reader can copy a password-free path without reading a credential", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  const { asked } = await mockDatabases(page, { viewer: true })
+  await page.goto("/databases/7/access")
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  const popover = page.locator("[data-slot=connect-popover]")
+  await expect(popover.getByRole("button", { name: "Show the password" })).toHaveCount(0)
+  await popover.getByRole("button", { name: "Copy", exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("/srv/notes/notes.db")
+  expect(asked).not.toContain("GET /databases/7/url")
 })
 
 test("a role that may not read the password is not offered it", async ({ page }) => {
@@ -614,6 +722,9 @@ const UNDER_THE_HEADER = [
   "/databases/1/no-such-page",
 ]
 
+/** The pages with a blue command of their own: the header's steps back to grey, so one is blue. */
+const OWN_COMMAND = ["/databases/1/assistant", "/databases/1/search", "/databases/1/generate"]
+
 const LABELLED = { rows: { 1: { environment: "production", readOnly: true } } }
 
 for (const [width, height] of [
@@ -640,7 +751,7 @@ for (const [width, height] of [
       await expect(open).toHaveAttribute("href", "/databases/1/data")
       await expect(open).toHaveAttribute(
         "data-variant",
-        path === "/databases/1/assistant" || path === "/databases/1/search" ? "outline" : "default",
+        OWN_COMMAND.includes(path) ? "outline" : "default",
       )
       await expect(line(page).getByRole("button", { name: "Connect" })).toBeVisible()
       await expect(line(page).getByRole("button", { name: "Actions for shop" })).toBeVisible()
@@ -651,7 +762,13 @@ for (const [width, height] of [
       await risen(page)
       const box = (await line(page).boundingBox())!
       first ??= box
-      expect(box, `${path} at ${width}`).toEqual(first)
+      // A phone gives the assistant the whole screen (`shell/phone-tabs.ts`), so
+      // the shell's way back stands over the line, as tall as it is.
+      const back =
+        width < 768 && path === "/databases/1/assistant"
+          ? (await page.getByRole("banner").boundingBox())!.height
+          : 0
+      expect({ ...box, y: box.y - back }, `${path} at ${width}`).toEqual(first)
       // Nothing of it is wider than the window.
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
@@ -816,7 +933,7 @@ test("the pages held to the window under the header end at its foot", async ({ p
       ).toBeLessThanOrEqual(1)
       // Its frame's edges are the header's: the page's own gutters, not a
       // workbench's. Below `lg` Logs is the screen's width, as a project's
-      // Logs is, with its views on a bar at the foot.
+      // Logs is, under a bar of its views.
       const gutter = await surface.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))
       const lead = await header(page).evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))
       expect(gutter, `${path} at ${width}`).toBe(path.endsWith("/logs") && width < 1024 ? 0 : lead)
@@ -863,10 +980,13 @@ test("on a narrow line the commands stand under the facts, on a phone beside the
       const state = line(page).locator("[data-slot=identity-state]")
       await expect(state).toContainText("production")
       await expect(state).toContainText("protected")
-      await expect(line(page).getByText("PostgreSQL 16.4")).toBeVisible()
-      const row = (await line(page).locator("[data-slot=fact-line]").boundingBox())!
-      expect(facts.x).toBeGreaterThanOrEqual(row.x)
-      expect(facts.x + facts.width).toBeLessThanOrEqual(row.x + row.width)
+      // The three words of the state leave no room for the version, which is
+      // left off whole rather than cut.
+      await expect(line(page).getByText("PostgreSQL 16.4")).toBeHidden()
+      const row = (await line(page).locator("[data-slot=identity-facts]").boundingBox())!
+      const said = (await state.boundingBox())!
+      expect(said.x).toBeGreaterThanOrEqual(row.x)
+      expect(said.x + said.width).toBeLessThanOrEqual(row.x + row.width)
       const middle = (box: { y: number; height: number }) => box.y + box.height / 2
       expect(
         Math.abs(middle(open) - middle(named)),
@@ -875,7 +995,7 @@ test("on a narrow line the commands stand under the facts, on a phone beside the
       expect(
         open.y + open.height,
         `the command is above the facts at ${width}`,
-      ).toBeLessThanOrEqual(facts.y + 1)
+      ).toBeLessThanOrEqual(row.y + 1)
     }
     expect(await stripOverlaps(page)).toEqual([])
   }

@@ -9,7 +9,7 @@ to save, and route segments. One helper per value, so the same figure reads the 
 `asSentence`, `dateFormatter`), `Ago` (`components/ago.tsx`), `lib/certificates.ts`
 (`certificateWords`, `certificateTone`, `timeLeftWords`, `certState`), `InOut`, `RX`, `TX`,
 `formatRate`, `axisRate`, `inOutSeries` (`components/in-out.tsx`), `CopyButton`, `CopyAction`,
-`CopyValue` (`components/copy.tsx`), `useCopy`, `copyText`, `saveText`, `saveBlob`
+`CopyValue`, `CopyIdentifier` (`components/copy.tsx`), `useCopy`, `copyText`, `saveText`, `saveBlob`
 (`lib/download.ts`), `decodeSegment` (`lib/route-params.ts`), `useNow` (`hooks/use-now.ts`, the one
 clock: `useNow(intervalMs = 1000, enabled = true)`), `useElapsed`, `useDebounced`, `ProductLogo`,
 `ProductGlyph`, `DockerGlyph`, `Pm2Glyph`, `ProductGlyphs`, `ProductLogos`, `Logo`, `LogoGlyph`, `icons.tsx`.
@@ -24,6 +24,13 @@ read "1.9k" on the proxy's Overview and "1.9K" on Sites, a certificate with ten 
 left" on one page and "10 hours left" on another, and "how long ago" was phrased eight ways in one
 area. The rule now: if a value has a helper here, a page calls it; if a page needs a value that two
 areas say, the helper goes here, not in the area.
+
+## Keyboard shortcuts
+
+`Keycaps` in `components/keycaps.tsx` draws a written shortcut for the current platform.
+Use `<KeyHint keys="F">Fit</KeyHint>` for an entry in a wrapping legend, as on the maps
+and Diagram. Touch hides the whole entry, including its label. A list opened to read the
+shortcuts uses `ShortcutList` and shows the keys on every device.
 
 ## Figures
 
@@ -177,11 +184,33 @@ Use `formatRate` for the pointer and `axisRate` for the axis.
 
 Import `InOut`, `RX` and `TX` from `components/in-out`. Use the stacked rate layout for a device.
 
+## Keyboard shortcuts
+
+`Keycaps` in `components/keycaps.tsx` draws one small filled cap per key, with no edge. Write `Ctrl/⌘+F` once for
+both keyboards. Use ` · ` for alternatives and ` / ` for pairs of keys. Words such as
+“click” stay outside the caps. `useLauncherKeys` supplies Search's platform shortcut.
+Use `KEYCAP` for individual keys such as Enter and the remote session's keyboard legend.
+
+Hints hide on coarse pointers by default. Pass `touch="show"` for a shortcut the reader
+asked to see, including the command palette's results and preview on a tablet. Results
+still hide their caps below `sm`. Keep a launcher's shortcut beside its button and name
+it with `aria-keyshortcuts`. The key parser and palette behaviour are covered by
+`keycaps.test.js` and `command-search.spec.ts`.
+
 ## Copy
+
+`CredentialValue` puts a `CopyButton` beside the value's label and shows the complete,
+selectable text below. It uses a read-only text area for a multiline key. A feature may
+supply a local download action. The value stays available after a failed or successful copy.
+If the clipboard refuses the write, `CredentialValue` places the manual selection advice
+in a live `Notice` below the value. A floating message can cover the buttons that guard
+the only copy on a small phone. A successful retry clears the notice.
+The owning dialog clears it on deliberate dismissal. See
+[protecting one-time results](overlays-confirm.md#protecting-one-time-results).
 
 Two kinds of feedback, because they answer different questions. A tick where the control stands
 says *that* it worked without moving the reader's eye: a value about to be pasted into a terminal,
-or a set of recovery codes a toast would sit on. That is `useCopy` and the three components below.
+or a set of recovery codes a toast would sit on. That is `useCopy` and the controls below.
 A toast says *what* was copied, after a bulk copy ("340 rows as SQL"): that is `copyText`
 (`lib/clipboard.ts`), called directly.
 
@@ -189,17 +218,31 @@ Use `copyPending` for text that a request will supply. It starts the clipboard w
 within the user gesture. Pass a function that returns the promise when fetching a secret
 so a browser without clipboard support skips the read. Pass an existing promise when the
 page also needs the result if the write fails, as when showing SQL for manual copying.
+For the usual tick or toast, `useCopy().copy` and `copyText` also accept a function. They use
+`copyPending` when the browser supports it and fall back to a plain text write when that is
+all it offers. Return `null` from the function to cancel a stale copy silently.
 
-- `CopyButton({ text, label, size })`: an outline button, the word Copy turning into Copied with a
+- `CopyButton({ text, label, size, onRefusalChange })`: a grey button, the word Copy turning into Copied with a
   tick. For a command, a code or a URL a dialog hands the reader, where the button is the next
-  thing to press.
+  thing to press. Supply `onRefusalChange` when the owner shows the clipboard advice inline.
+  Only the latest attempt updates it, with the message on refusal or null on success.
 - `CopyAction({ text, label, reveal })`: the copy icon as an `IconAction`, whose icon becomes a tick.
   For a row's or a value's action.
-- `CopyValue({ value, label, framed, wrap })`: a mono value with its `CopyAction`. `framed` draws the
-  hairline card box for a value that is the block's subject. Inline values keep the action beside
+- `CopyValue({ value, label, framed, wrap })`: a value with its `CopyAction`. `framed` puts it on the
+  sunken ground, for a value that is the block's subject. Inline values keep the action beside
   the text. Each action has 44px of height on touch screens, including adjacent certificate
-  fingerprints. `wrap="all"` breaks a hash anywhere. `"anywhere"` breaks a path or a URL at a
-  break opportunity first.
+  fingerprints. `wrap="all"` is for code: a command or a hash in the code face, which breaks at a
+  space and, where one word is longer than the line, inside it.
+  `"anywhere"` is for a name, a path or a URL: the interface face at the size of the words around it
+  (the detail list's, or body), broken after a separator (`MonoValue`).
+- `CopyIdentifier` makes the value itself the button. Give it the full `value` and an optional
+  shorter `display` such as the unit suffix. The full value stays in the accessible name.
+  A string gets a copy icon that turns into a tick. With `reveal` the icon waits for hover
+  or keyboard focus on a desktop and is always present on touch. A display function gets
+  `copied` for an existing mark such as the commit SHA. Use `framed` when the whole block
+  copies, as with the file checksum. `announce` keeps a toast naming what was copied.
+  The button stops the row click and leaves a dragged selection alone. A refusal clears
+  the tick and gives the same manual-copy instruction as other clipboard actions.
 
 A label is "Copy" and the thing, with no article: "Copy command", "Copy fingerprint".
 
@@ -226,6 +269,9 @@ column. Use `compactCount` for the trailing figure when a grouped count would be
 - `Ago` renders a `<time>` with `dateTime` and the exact time as its `title`.
 - `CopyButton` keeps its `aria-label` ("Copy command") while its visible word changes; `CopyAction`
   says "Copied" in its label once it has.
+- `CopyIdentifier` keeps the visible words and appends "copied" to its accessible name for
+  1.6 seconds. Enter and Space copy the full value, including from a shortened reading.
+  See `copy-identifier.spec.ts`, `files-ui.spec.ts` and `processes-ui.spec.ts`.
 - `InOut`'s arrows are text and come before their figures, so the colour is never the only sign of
   the direction.
 

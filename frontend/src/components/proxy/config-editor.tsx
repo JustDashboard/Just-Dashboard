@@ -1,19 +1,22 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { CheckCircle, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post, put } from "@/lib/api"
 import { createEditorDraftStore } from "@/lib/editor-drafts"
 import { plural } from "@/lib/format"
+import { eventNames, isComposingKey, OWNER_SELECTOR } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import type { ProxyValidation, VHost } from "@/lib/types"
 import { CodeEditor } from "@/components/code-editor"
-import { DiffView } from "@/components/diff-view"
+import { ConfigDiff } from "@/components/proxy/config-diff"
 import { unifiedDiff } from "@/lib/diff"
 import { Disclosure } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { DiscardDialog } from "@/components/discard-guard"
+import { CopyButton, CopyValue } from "@/components/copy"
+import { OutputReading } from "@/components/proxy/nginx-output"
 import { Pane, Well } from "@/components/panel"
 import { SidePanel } from "@/components/side-panel"
 import { ErrorState, Notice } from "@/components/state"
@@ -31,6 +34,8 @@ import { warningCount } from "@/components/proxy/config-test"
 type ConfigEditorProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** A remedy may hand off its sheet to this one before the reader returns to the report. */
+  onCloseAutoFocus?: (event: Event) => void
   /** The file on the host, read and written through /proxy/config. */
   path: string
   kind: VHost["kind"]
@@ -68,8 +73,41 @@ export function ConfigEditor(props: ConfigEditorProps) {
   return <ConfigEditorBody key={props.open ? `${props.kind}:${props.path}` : ""} {...props} />
 }
 
+/** On a phone the four commands stand two by two, each half the foot wide. */
+const COMMANDS = "contents phone-screen:[&>button]:grow phone-screen:[&>button]:basis-2/5"
+
 /** A test's result as the editor shows it: Test config's, or the one that refused a save. */
 type Shown = { from: "test" | "save"; validation: ProxyValidation }
+
+function useConfigReview() {
+  const [review, setReview] = useState<{ reload: boolean } | null>(null)
+  const editorFocusRef = useRef<HTMLElement | null>(null)
+  const returning = useRef(false)
+  // Browser Back can arrive outside React's input events. Wait for the
+  // editor to be visible again before restoring its focus and caret.
+  useLayoutEffect(() => {
+    if (review || !returning.current) return
+    returning.current = false
+    editorFocusRef.current?.focus({ preventScroll: true })
+  }, [review])
+  function resume() {
+    returning.current = true
+    setReview(null)
+  }
+  return { review, setReview, editorFocusRef, resume }
+}
+
+/** The file being edited, with its copy. A long path scrolls rather than push the editor down. */
+function FilePath({ path }: { path: string }) {
+  return (
+    <CopyValue
+      className="max-h-[15dvh] overflow-y-auto text-muted-foreground [&_code]:text-hint"
+      wrap="anywhere"
+      value={path}
+      label="Copy file path"
+    />
+  )
+}
 
 /**
  * Saving is two steps. Save only and Save and reload show what the save
@@ -82,6 +120,7 @@ type Shown = { from: "test" | "save"; validation: ProxyValidation }
 function ConfigEditorBody({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   path,
   kind,
   title,
@@ -129,7 +168,7 @@ function ConfigEditorBody({
   const [read, setRead] = useState<{ ok: true } | { ok: false; error: Error }>()
   const [attempt, setAttempt] = useState(0)
   // The save waiting on its diff, by the command that asked for it.
-  const [review, setReview] = useState<{ reload: boolean } | null>(null)
+  const { review, setReview, editorFocusRef, resume } = useConfigReview()
   // A way out that would throw the changes away, waiting on the reader.
   const [leaving, setLeaving] = useState<"close" | "discard" | null>(null)
   // A line of this file a refusal or a test named, and how often it was asked for.
@@ -293,20 +332,6 @@ function ConfigEditorBody({
     }
   }
 
-  // The second Ctrl+S, with the diff on screen, writes it. Monaco is not
-  // mounted there to take the keystroke from the browser's own save.
-  useEffect(() => {
-    if (!review) return
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault()
-        if (!busy && !leaving) void save(review.reload)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  })
-
   const requestClose = (next: boolean) => {
     if (busy || (!loaded && dirty)) return
     if (next || !dirty) onOpenChange(next)
@@ -314,12 +339,16 @@ function ConfigEditorBody({
   }
 
   const editable = !readOnly && open && !failed
+  const reviewingFile = editable && view === "file" && review
   const unread = siteDisabled && !shown?.validation.note && !failed
   const diff = review ? unifiedDiff(original, content, name) : undefined
-  const stat = diff ? diffStat(diff) : undefined
   const saving = busy === "save"
   const currentDiff =
     stale && typeof stale === "object" ? unifiedDiff(stale.content, content, name) : undefined
+
+  const backToEditing = () => {
+    if (!busy && !leaving) resume()
+  }
 
   const fileView = (
     <>
@@ -335,7 +364,7 @@ function ConfigEditorBody({
             <>
               <Disclosure quiet summary="Compare current file with your draft">
                 {currentDiff ? (
-                  <DiffView body={currentDiff} singleFile lineNumbers />
+                  <ConfigDiff body={currentDiff} />
                 ) : (
                   <Well>
                     {currentDiff === null
@@ -380,40 +409,24 @@ function ConfigEditorBody({
       ) : (
         <>
           {review && (
-            <div className="flex min-h-0 flex-1 flex-col gap-3">
-              <p className="text-hint text-muted-foreground">
-                {stat && (stat.added > 0 || stat.removed > 0) && (
-                  <>
-                    <span className="numeric font-medium text-success">+{stat.added}</span>{" "}
-                    <span className="numeric font-medium text-destructive">−{stat.removed}</span> in{" "}
-                    <span className="font-mono">{name}</span>.{" "}
-                  </>
-                )}
-                {kind === "caddy" ? "Caddy" : "nginx"} tests the file before it is written, and a
-                file it refuses is not saved. Ctrl+S again saves.
-              </p>
-              {diff === null ? (
-                <Notice title="Too many changes to show">
-                  The buffer differs from the file in more places than can be lined up here. Saving
-                  writes the whole buffer; Back to editing returns to it.
-                </Notice>
-              ) : diff === "" ? (
-                <Notice title="Only the end of the file changes">
-                  The last line gains or loses its line feed; every line reads as it did.
-                </Notice>
-              ) : (
-                <Pane className="min-h-0 flex-1 overflow-hidden">
-                  <DiffView body={diff ?? ""} singleFile lineNumbers className="h-full" />
-                </Pane>
-              )}
-            </div>
+            <ConfigReview
+              name={name}
+              engine={kind === "caddy" ? "Caddy" : "nginx"}
+              reload={review.reload}
+              shown={shown}
+              diff={diff}
+              active={Boolean(reviewingFile)}
+              onSave={!busy && !leaving ? () => void save(review.reload) : undefined}
+            />
           )}
-          {/* Hidden rather than unmounted while the diff is up, so Back to
-              editing returns to the same editor: its undo history, its
-              cursor and where it was scrolled. */}
+          {/* Keep the editor mounted under the diff so Back to editing
+              preserves its undo history, caret and scroll position. */}
           <Pane
-            className={cn("min-h-0 flex-1", review && "hidden")}
+            className={cn("min-h-0 flex-1 rounded-lg", review && "hidden")}
             aria-busy={!loaded || undefined}
+            onFocusCapture={(event) => {
+              editorFocusRef.current = event.target
+            }}
           >
             {loaded ? (
               <CodeEditor
@@ -455,6 +468,10 @@ function ConfigEditorBody({
       <SidePanel
         open={open}
         onOpenChange={requestClose}
+        onBack={reviewingFile ? backToEditing : undefined}
+        backLabel={reviewingFile ? "Back to editing" : undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
+        initialFocus="body"
         size="xl"
         title={
           <>
@@ -466,7 +483,7 @@ function ConfigEditorBody({
         actions={
           open && (
             <>
-              <span className="truncate font-mono text-hint text-muted-foreground">{path}</span>
+              <FilePath path={path} />
               {actions?.(busy !== undefined)}
             </>
           )
@@ -475,22 +492,22 @@ function ConfigEditorBody({
         footer={
           !editable || view !== "file" ? undefined : review ? (
             <>
-              <Button size="sm" variant="outline" onClick={() => setReview(null)} disabled={saving}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="phone-screen:hidden"
+                onClick={backToEditing}
+                disabled={saving}
+              >
                 Back to editing
               </Button>
-              <span className="flex-1" />
+              <span className="flex-1 phone-screen:hidden" />
               <Button size="sm" onClick={() => void save(review.reload)} pending={saving}>
-                {saving
-                  ? review.reload
-                    ? "Saving and reloading…"
-                    : "Saving…"
-                  : review.reload
-                    ? "Save and reload"
-                    : "Save only"}
+                {saveLabel(review.reload, saving)}
               </Button>
             </>
           ) : (
-            <>
+            <div className={COMMANDS}>
               <Button
                 size="sm"
                 variant="outline"
@@ -500,7 +517,7 @@ function ConfigEditorBody({
               >
                 {busy === "test" ? "Testing…" : "Test config"}
               </Button>
-              <span className="flex-1" />
+              <span className="flex-1 phone-screen:hidden" />
               <Button
                 size="sm"
                 variant="outline"
@@ -524,7 +541,7 @@ function ConfigEditorBody({
               >
                 Save and reload
               </Button>
-            </>
+            </div>
           )
         }
       >
@@ -536,7 +553,7 @@ function ConfigEditorBody({
           >
             <ViewTabs
               size="sm"
-              className="-mt-1"
+              className="-mt-1 border-b-0"
               label={`Views of ${name}`}
               views={[
                 { key: "file", label: "File" },
@@ -572,49 +589,139 @@ function ConfigEditorBody({
         )}
       </SidePanel>
 
-      <Modal
+      <DiscardDialog
         open={leaving !== null}
-        onOpenChange={(next) => !next && setLeaving(null)}
-        size="sm"
+        onStay={() => setLeaving(null)}
         title={leaving === "discard" ? "Discard changes?" : "Close without saving?"}
         description={`What was typed in ${name} is thrown away.`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLeaving(null)}>
-              Keep editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                const was = leaving
-                setLeaving(null)
-                configDrafts.forget(key, owner)
-                if (was === "close") {
-                  onOpenChange(false)
-                } else if (stale) {
-                  setStale(null)
-                  contentRef.current = originalRef.current
-                  setContent(originalRef.current)
-                  readAgain()
-                } else {
-                  contentRef.current = original
-                  setContent(original)
-                  setShown(null)
-                }
-              }}
-            >
-              {leaving === "discard" ? "Discard" : "Close and discard"}
-            </Button>
-          </>
-        }
+        discard={leaving === "discard" ? "Discard" : "Close and discard"}
+        onDiscard={() => {
+          const was = leaving
+          setLeaving(null)
+          configDrafts.forget(key, owner)
+          if (was === "close") {
+            onOpenChange(false)
+          } else if (stale) {
+            setStale(null)
+            contentRef.current = originalRef.current
+            setContent(originalRef.current)
+            readAgain()
+          } else {
+            contentRef.current = original
+            setContent(original)
+            setShown(null)
+          }
+        }}
       >
-        <p className="text-body leading-relaxed">
-          What you typed in <span className="font-mono">{name}</span> is thrown away, and the file
-          stays as it is on disk.
-        </p>
-      </Modal>
+        What you typed in <span className="font-id">{name}</span> is thrown away, and the file stays
+        as it is on disk.
+      </DiscardDialog>
     </>
   )
+}
+
+function saveLabel(reload: boolean, saving: boolean) {
+  if (saving) return reload ? "Saving and reloading…" : "Saving…"
+  return reload ? "Save and reload" : "Save only"
+}
+
+function ConfigReview({
+  name,
+  engine,
+  reload,
+  shown,
+  diff,
+  active,
+  onSave,
+}: {
+  name: string
+  engine: string
+  reload: boolean
+  shown: Shown | null
+  diff: string | null | undefined
+  active: boolean
+  onSave?: () => void
+}) {
+  const review = useRef<HTMLDivElement>(null)
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    // History can cover a review that is still mounted.
+    if (!active || event.defaultPrevented || isComposingKey(event)) return
+    if (!eventNames(event).includes("Mod+s")) return
+    if (
+      !(event.target instanceof Element) ||
+      event.target.closest(OWNER_SELECTOR) !== event.currentTarget
+    )
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) onSave?.()
+  })
+  useLayoutEffect(() => {
+    // Take focus from the hidden editor. Listen on this sheet, including
+    // its footer, so Search and other dialogs keep their own keys.
+    const node = review.current
+    const sheet = node?.closest<HTMLElement>('[role="dialog"]')
+    if (!node || !sheet) return
+    node.focus({ preventScroll: true })
+    const listener = (event: KeyboardEvent) => press(event)
+    sheet.addEventListener("keydown", listener, true)
+    return () => sheet.removeEventListener("keydown", listener, true)
+  }, [])
+  const stat = diff ? diffStat(diff) : undefined
+  return (
+    <div
+      ref={review}
+      role="group"
+      aria-label={`Review changes to ${name}`}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col gap-3 focus-ring-inset"
+    >
+      <div className="shrink-0 space-y-1 text-hint wrap-anywhere">
+        <p>
+          <span className="font-id font-medium">{name}</span>{" "}
+          {stat && (stat.added > 0 || stat.removed > 0) && (
+            <>
+              <span className="numeric font-medium text-success">+{stat.added}</span>{" "}
+              <span className="numeric font-medium text-destructive">−{stat.removed}</span>{" "}
+            </>
+          )}
+          <span className={shown && !shown.validation.valid ? "text-destructive" : undefined}>
+            {shown ? verdict(shown) : "Draft not yet tested"}
+          </span>
+        </p>
+        <p>
+          {reload
+            ? `Reloading ${engine} applies all pending changes.`
+            : `${engine} keeps running its current configuration.`}
+        </p>
+        <p className="text-muted-foreground">
+          {engine} tests the file before it is written. A failed test leaves it unchanged. Ctrl+S
+          again saves.
+        </p>
+      </div>
+      {diff === null ? (
+        <Notice title="Too many changes to show">
+          The buffer differs from the file in more places than can be lined up here. Saving writes
+          the whole buffer. Back to editing returns to it.
+        </Notice>
+      ) : diff === "" ? (
+        <Notice title="Only the end of the file changes">
+          The last line gains or loses its line feed. Every line reads as it did.
+        </Notice>
+      ) : (
+        <Pane className="min-h-[min(12rem,34dvh)] flex-1 overflow-hidden rounded-lg">
+          <ConfigDiff body={diff ?? ""} />
+        </Pane>
+      )}
+    </div>
+  )
+}
+
+function verdict({ validation, from }: Shown) {
+  if (!validation.valid)
+    return from === "save" ? "Not saved: the config test refuses it" : "Config is refused"
+  const warnings = warningCount(validation)
+  return warnings > 0 ? `Valid with ${plural(warnings, "warning")}` : "Config is valid"
 }
 
 /**
@@ -631,19 +738,28 @@ function TestShown({
   path: string
   onGoTo: (line: number) => void
 }) {
-  const { validation, from } = shown
+  const { validation } = shown
   const warnings = warningCount(validation)
   const diagnostics = validation.diagnostics ?? []
-  const title = !validation.valid
-    ? from === "save"
-      ? "Not saved: the config test refuses it"
-      : "Config is refused"
-    : warnings > 0
-      ? `Valid with ${plural(warnings, "warning")}`
-      : "Config is valid"
+  const title = verdict(shown)
+  const output = validation.output && (
+    <>
+      <Well
+        tabIndex={0}
+        className="mb-2 max-h-40 wrap-anywhere whitespace-pre-wrap focus-ring-inset select-text"
+      >
+        {validation.output}
+      </Well>
+      <CopyButton label="Copy output" text={validation.output} />
+    </>
+  )
   const tone = !validation.valid ? "danger" : warnings > 0 ? "warning" : "success"
   return (
-    <div className="max-h-[45%] shrink-0 space-y-3 overflow-y-auto">
+    <OutputReading
+      result={shown}
+      label={title}
+      className="max-h-[45%] shrink-0 space-y-3 overflow-y-auto"
+    >
       <Notice tone={tone} icon={tone === "success" ? CheckCircle : Warning} title={title}>
         {validation.note && <p>{validation.note}</p>}
       </Notice>
@@ -655,14 +771,13 @@ function TestShown({
           onOpen={(place) => place.line && onGoTo(place.line)}
         />
       )}
-      {validation.output &&
-        (diagnostics.length > 0 ? (
-          <Disclosure quiet summary={`${validation.command || "Test"} output`}>
-            <Well className="max-h-40 break-words whitespace-pre-wrap">{validation.output}</Well>
-          </Disclosure>
-        ) : (
-          <Well className="max-h-40 break-words whitespace-pre-wrap">{validation.output}</Well>
-        ))}
-    </div>
+      {output && diagnostics.length > 0 ? (
+        <Disclosure quiet summary={`${validation.command || "Test"} output`}>
+          {output}
+        </Disclosure>
+      ) : (
+        output
+      )}
+    </OutputReading>
   )
 }

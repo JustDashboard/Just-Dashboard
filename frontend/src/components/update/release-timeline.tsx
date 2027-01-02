@@ -18,27 +18,22 @@ import { ChangeLabel, KIND_STYLE, releaseDay } from "@/components/update/release
  * changes and their details were one wall and the version it belonged to had
  * scrolled away by the third. The shape here is the changelog timeline most
  * products converged on — the version held in a column of its own that stays
- * beside its release while that release is read, a rail down the page with a
- * mark where each release sits on it, and the notes to the right at a measure
- * a line can be read at.
+ * beside its release while that release is read, and the notes to the right at
+ * a measure a line can be read at. Space parts one release from the next.
  *
- * - **The version is the landmark.** It is set at the headline figure's 24px
- *   (§8), because in a history the number is the thing found without reading,
- *   and it is `sticky` at `lg` so a long release keeps its name in view.
- * - **The mark says where you are, not what happened.** Filled brand is the
- *   version this dashboard is running (§3's location); an outlined brand ring
- *   is a release published after it, waiting; the rest are the past, muted.
- *   None carries a character — that is §4's pill.
+ * - **The version is the landmark.** It is set as a section's title, because in
+ *   a history the number is the thing found without reading, and it is `sticky`
+ *   at `lg` so a long release keeps its name in view.
+ * - **A tag says where you are.** "Installed" is the version this dashboard is
+ *   running and "Latest" the newest one waiting; the past is muted.
  * - **A release is scanned before it is read.** Under the title, what it holds
  *   by kind — "6 new · 3 fixed · 1 security" — in the kinds' own colours, then
  *   the lines. Past the newest two releases the list folds after its first
  *   three changes; a search opens every one, because a hit behind a fold is a
  *   hit nobody sees.
  *
- * Aceternity's and Magic UI's timelines were the references, and neither was
- * imported: both draw the rail as a scroll-driven gradient beam, which is a
- * motion §11 does not have and a gradient §15 does not allow. What they are
- * right about — the sticky label and the rail — is layout, and is here.
+ * There was a rail down the page with a dot where each release sat on it, which
+ * said a second time what the tags say.
  */
 export function ReleaseTimeline({
   releases,
@@ -105,7 +100,7 @@ function Entry({
       <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-3 lg:sticky lg:top-6 lg:flex-col lg:items-start lg:self-start lg:pb-0">
         <h3
           className={cn(
-            "numeric text-2xl leading-tight font-semibold tracking-tight",
+            "numeric text-title font-semibold",
             !installed && !newer && "text-muted-foreground",
           )}
         >
@@ -127,15 +122,10 @@ function Entry({
 
       <section
         aria-label={`Release ${release.version}`}
-        className={cn(
-          "relative min-w-0 border-l border-hairline pl-6 sm:pl-8",
-          last ? "pb-2" : "pb-14",
-        )}
+        className={cn("min-w-0", last ? "pb-2" : "pb-12")}
       >
-        <Mark installed={installed} newer={newer} />
-
         <div className="max-w-2xl space-y-2">
-          <p className="text-base leading-snug font-semibold tracking-tight">{release.title}</p>
+          <p className="text-title font-semibold">{release.title}</p>
           {release.summary && (
             <p className="text-body leading-relaxed text-muted-foreground">{release.summary}</p>
           )}
@@ -197,23 +187,5 @@ function Entry({
         )}
       </section>
     </article>
-  )
-}
-
-/** Where a release sits on the rail: running, waiting, or past. */
-function Mark({ installed, newer }: { installed: boolean; newer: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        // Centred on the one-pixel rule, on the line of the release's title.
-        "absolute top-1.5 -left-[5.5px] size-2.5 rounded-full ring-4 ring-background",
-        installed
-          ? "bg-brand"
-          : newer
-            ? "border-2 border-brand bg-background"
-            : "bg-muted-foreground/50",
-      )}
-    />
   )
 }

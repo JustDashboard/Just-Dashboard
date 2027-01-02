@@ -207,6 +207,26 @@ func TestStaleIdentitiesAreRefused(t *testing.T) {
 	}
 }
 
+func TestRuleByIDFollowsRenumberingAndRefusesAVanishedRule(t *testing.T) {
+	h := newFakeHost(t, "ufw")
+	h.ufwActive = true
+	h.listing = ufwAdmitsSSHAndWeb
+	s := New()
+	st, err := s.Status(t.Context())
+	if err != nil || len(st.Rules) < 3 {
+		t.Fatalf("initial rules: %+v, %v", st, err)
+	}
+	web := st.Rules[1].ID
+	h.listing = deleteNumberedLine(h.listing, 1)
+	if moved, err := s.RuleByID(t.Context(), web); err != nil || moved.Number != 1 || moved.ID != web {
+		t.Fatalf("moved rule: %+v, %v", moved, err)
+	}
+	h.listing = deleteNumberedLine(h.listing, 1)
+	if _, err := s.RuleByID(t.Context(), web); !errors.Is(err, ErrRuleChanged) {
+		t.Fatalf("a neighbour inherited the number: %v", err)
+	}
+}
+
 func TestAccessChecksFollowFirstMatchDefaultsAndInterfaces(t *testing.T) {
 	h := newFakeHost(t, "ufw")
 	h.ufwActive = true

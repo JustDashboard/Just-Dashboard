@@ -18,7 +18,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
-import { EmptyNote, Notice } from "@/components/state"
+import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import {
   Table,
   TableBody,
@@ -45,6 +45,7 @@ import { Input } from "@/components/ui/input"
 import { Field, FieldRow, FormSection } from "@/components/form"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** A jail's own page. */
 export const jailHref = (name: string) => `/security/intrusion/jails/${encodeURIComponent(name)}`
@@ -106,6 +107,20 @@ export function useJailRelease(onChanged: () => void) {
 /** Watches, Failing and Total as columns of their own only where the table has the width. */
 const OWN_COLUMN = "hidden @4xl/jails:table-cell"
 const SECOND_LINE = "@4xl/jails:hidden"
+/** On a phone the policy goes under the name: as a column it cut the jail's name to a letter. */
+const POLICY_COLUMN = "hidden @lg/jails:table-cell"
+const POLICY_LINE = "@lg/jails:hidden"
+/**
+ * At large text a phone has no room for the count and the menu beside the name:
+ * the jail takes the row's width, and they stand under it, the count with its
+ * column's word.
+ */
+const LARGE_TABLE =
+  "@max-3xs/jails:block @max-3xs/jails:[&_tbody]:block @max-3xs/jails:[&_thead]:sr-only"
+const LARGE_ROW =
+  "@max-3xs/jails:grid @max-3xs/jails:grid-cols-main-end @max-3xs/jails:items-center @max-3xs/jails:px-5 @max-3xs/jails:py-2.5 @max-3xs/jails:[&>td]:p-0"
+const LARGE_JAIL =
+  "@max-3xs/jails:col-span-full @max-3xs/jails:max-w-full @max-3xs/jails:[&_.truncate]:wrap-anywhere @max-3xs/jails:[&_.truncate]:whitespace-normal"
 
 /**
  * The jails, as a table read down its columns (D7): the jail, what it reads
@@ -140,15 +155,17 @@ export function JailsTable({
       ) : (
         <div className="@container/jails min-w-0">
           <Panel framed>
-            <Table aria-label="Jails">
+            <Table aria-label="Jails" className={LARGE_TABLE}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-5">Jail</TableHead>
                   <TableHead className={OWN_COLUMN}>Watches</TableHead>
                   <TableHead className={cn("text-right", OWN_COLUMN)}>Failing</TableHead>
-                  <TableHead className="text-right">Banned</TableHead>
+                  <TableHead className={cn("text-right", !canManage && "@max-lg/jails:pr-5")}>
+                    Banned
+                  </TableHead>
                   <TableHead className={cn("text-right", OWN_COLUMN)}>Total</TableHead>
-                  <TableHead className={cn(!canManage && "pr-5")}>Policy</TableHead>
+                  <TableHead className={cn(POLICY_COLUMN, !canManage && "pr-5")}>Policy</TableHead>
                   {canManage && (
                     <TableHead className="pr-5">
                       <span className="sr-only">Actions</span>
@@ -209,7 +226,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
   const watches = (
     <span
       className={cn(
-        "block truncate font-mono text-hint",
+        "block truncate font-id text-hint",
         blind || jail.error ? "text-warning" : "text-muted-foreground",
       )}
       title={watch.text}
@@ -224,21 +241,32 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
     </span>
   )
   return (
-    <TableRow data-slot="jail-row" data-jail={jail.name}>
-      <TableCell className="w-[40%] max-w-0 py-2.5 pl-5 @4xl/jails:w-[22%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
+    <TableRow data-slot="jail-row" data-jail={jail.name} className={LARGE_ROW}>
+      <TableCell
+        className={cn(
+          "w-full max-w-0 py-2.5 pl-5 @lg/jails:w-[40%] @4xl/jails:w-[22%]",
+          LARGE_JAIL,
+        )}
+      >
+        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden @max-3xs/jails:h-auto">
           <JailMark
             name={jail.name}
-            className="size-5 rounded-sm [&_img]:size-3.5 [&>svg]:size-3"
+            className="size-5 rounded-check [&_img]:size-3.5 [&>svg]:size-3"
           />
           <Link
             href={jailHref(jail.name)}
-            className="truncate rounded-sm font-mono font-medium focus-ring hover:underline"
+            className="truncate rounded-sm font-id font-medium focus-ring hover:underline"
           >
             {jail.name}
           </Link>
         </span>
         <span className={SECOND_LINE}>{watches}</span>
+        <span
+          className={cn("block truncate text-hint text-muted-foreground", POLICY_LINE)}
+          title={policy}
+        >
+          {policy ?? "—"}
+        </span>
       </TableCell>
       <TableCell className={cn("max-w-0 py-2.5 @4xl/jails:w-[30%]", OWN_COLUMN)}>
         {watches}
@@ -250,7 +278,8 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       </TableCell>
       <TableCell
         className={cn(
-          "numeric py-2.5 text-right",
+          "numeric py-2.5 text-right @max-3xs/jails:text-left @max-3xs/jails:after:content-['_banned']",
+          !verbs && "@max-lg/jails:pr-5",
           jail.currentlyBanned > 0 ? "text-warning" : "text-muted-foreground",
         )}
       >
@@ -261,7 +290,13 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       >
         {jail.totalBanned.toLocaleString()}
       </TableCell>
-      <TableCell className={cn("w-full max-w-0 py-2.5 text-muted-foreground", !verbs && "pr-5")}>
+      <TableCell
+        className={cn(
+          "w-full max-w-0 py-2.5 text-muted-foreground",
+          POLICY_COLUMN,
+          !verbs && "pr-5",
+        )}
+      >
         <span className="block truncate" title={policy}>
           {policy ?? "—"}
         </span>
@@ -296,7 +331,7 @@ function valueWords(key: string, raw: string): string {
 // When a definition has its own line, put the explanation beneath
 // the live value so it cannot squeeze the value out.
 const JAIL_DETAILS =
-  "@max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
+  "px-5 py-2 @max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
 
 /**
  * A jail's policy as definitions: the rule in a sentence, then each number
@@ -311,32 +346,39 @@ export function JailPolicyList({ policy }: { policy: PollState<JailPolicy> }) {
     return <EmptyNote>{data?.error ?? "The policy could not be read."}</EmptyNote>
   if (!data) return null
   return (
-    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-      <Detail label="Rule">{data.rule}</Detail>
-      {data.values.map((value) => (
-        <Detail
-          key={value.key}
-          label={VALUE_NAMES[value.key] ?? value.key}
-          after={
-            value.dropIn ? (
-              <span
-                className={cn("text-hint", value.drift ? "text-warning" : "text-muted-foreground")}
-              >
-                {value.drift
-                  ? `a restart loads ${valueWords(value.key, value.dropIn)}`
-                  : "kept in the drop-in"}
-              </span>
-            ) : undefined
-          }
-        >
-          <span className="numeric">{valueWords(value.key, value.running)}</span>
+    <Panel framed>
+      <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
+        <Detail label="Rule">{data.rule}</Detail>
+        {data.values.map((value) => (
+          <Detail
+            key={value.key}
+            label={VALUE_NAMES[value.key] ?? value.key}
+            after={
+              value.dropIn ? (
+                <span
+                  className={cn(
+                    "text-hint",
+                    value.drift ? "text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {value.drift
+                    ? `a restart loads ${valueWords(value.key, value.dropIn)}`
+                    : "kept in the drop-in"}
+                </span>
+              ) : undefined
+            }
+          >
+            <span className="numeric">{valueWords(value.key, value.running)}</span>
+          </Detail>
+        ))}
+        <Detail label="Never banned" mono>
+          {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
+          {data.ignoreSelf && (
+            <span className="font-sans text-muted-foreground"> and this host</span>
+          )}
         </Detail>
-      ))}
-      <Detail label="Never banned" mono>
-        {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
-        {data.ignoreSelf && <span className="font-sans text-muted-foreground"> and this host</span>}
-      </Detail>
-    </DetailList>
+      </DetailList>
+    </Panel>
   )
 }
 
@@ -350,48 +392,63 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   if (loading && !data) return <LoadingRows rows={3} hold />
   if (!data || !Array.isArray(data.actions)) return null
   return (
-    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-      <Detail label="Reads" mono>
-        {data.watches.kind === "files"
-          ? (data.watches.files ?? []).join(", ")
-          : data.watches.kind === "journal"
-            ? `journal ${data.watches.match ?? ""}`
-            : "nothing"}
-      </Detail>
-      {data.actions.map((action) => (
-        <Detail
-          key={action.name}
-          // The label column is the Policy list's, so the two line up where
-          // they stand one above the other (below `2xl`); an action's name
-          // longer than it wraps (iptables-multiport at its hyphen) rather
-          // than losing the part that tells actions apart.
-          label={<span className="block font-mono break-words">{action.name}</span>}
-          after={<span className="text-hint text-muted-foreground">{action.words}</span>}
-        >
-          <Status
-            verdict={action.enforces ? "ok" : "warning"}
-            label={action.enforces ? action.kind : "blocks nothing"}
-          />
+    <Panel framed>
+      <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
+        <Detail label="Reads" mono className="wrap-anywhere">
+          {data.watches.kind === "files"
+            ? (data.watches.files ?? []).join(", ")
+            : data.watches.kind === "journal"
+              ? `journal ${data.watches.match ?? ""}`
+              : "nothing"}
         </Detail>
-      ))}
-      {data.coverage && (
-        <Detail label="sshd ports">
-          <span className="flex flex-wrap gap-2">
-            {data.coverage.listening.map((port) => (
-              <Tag
-                key={port}
-                mono
-                tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
-              >
-                {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
-              </Tag>
-            ))}
-          </span>
-        </Detail>
-      )}
-    </DetailList>
+        {data.actions.map((action) => (
+          <Detail
+            key={action.name}
+            // The label column is the Policy list's, so the two line up where
+            // they stand one above the other (below `2xl`); an action's name
+            // longer than it wraps (iptables-multiport at its hyphen) rather
+            // than losing the part that tells actions apart.
+            label={<MonoValue value={action.name} className="block" />}
+          >
+            {/* The verdict is never cut: where the words do not fit beside it
+              they take a line of their own under it. */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+              <Status
+                className="flex"
+                verdict={action.enforces ? "ok" : "warning"}
+                label={action.enforces ? action.kind : "blocks nothing"}
+              />
+              <span className="min-w-0 text-hint text-muted-foreground">{action.words}</span>
+            </span>
+          </Detail>
+        ))}
+        {data.coverage && (
+          <Detail label="sshd ports">
+            <span className="flex flex-wrap gap-2">
+              {data.coverage.listening.map((port) => (
+                <Tag
+                  key={port}
+                  mono
+                  tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
+                >
+                  {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
+                </Tag>
+              ))}
+            </span>
+          </Detail>
+        )}
+      </DetailList>
+    </Panel>
   )
 }
+
+// The write bounds are netsec.jailParams. An untouched value can be outside
+// them, e.g. a permanent ban (-1). Only validate what we would send.
+const JAIL_FIELDS = [
+  { key: "maxRetry", label: "Failures", hint: "before a ban", min: 1, max: 100 },
+  { key: "findTime", label: "Window", hint: "seconds", min: 30, max: 604800 },
+  { key: "banTime", label: "Ban for", hint: "seconds", min: 60, max: 31536000 },
+] as const
 
 /**
  * One jail's policy: the three numbers that decide whether it is doing
@@ -417,7 +474,7 @@ export function JailTuning({
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
-  const { data, refresh } = usePoll<JailConfig>(
+  const { data, error, refresh } = usePoll<JailConfig>(
     (signal) => get(`/fail2ban/${encodeURIComponent(jail)}/config`, undefined, signal),
     0,
     [jail],
@@ -428,20 +485,26 @@ export function JailTuning({
   const addressInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
 
-  const value = (key: keyof JailConfig, fallback: number) =>
-    pending[key.toLowerCase()] ?? String((data?.[key] as number | undefined) ?? fallback)
+  const failed = error ?? (data?.error ? new Error(data.error) : undefined)
+  const fields = JAIL_FIELDS.map(({ key, label, hint, min, max }) => {
+    const current = String(data?.[key] ?? "")
+    const value = pending[key] ?? current
+    const changed = value !== current
+    const invalid = changed && (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max)
+    const error = invalid ? `Enter a whole number from ${min} to ${max}.` : undefined
+    return { key, label, hint, value, changed, error }
+  })
+  const changes = fields.filter((field) => field.changed)
+  const canSave = data && !failed && changes.length > 0 && !changes.some((field) => field.error)
 
   const save = async () => {
+    if (!canSave || busy) return
     setBusy(true)
     try {
-      // One request for the whole policy: the three numbers are one setting —
-      // this many failures inside this window earns this long a ban — and
-      // sending them separately leaves a jail half-tuned if the tab closes.
-      const params: Record<string, number> = {}
-      for (const [param, raw] of Object.entries(pending)) {
-        const parsed = Number(raw)
-        if (Number.isFinite(parsed)) params[param] = parsed
-      }
+      // One request for all changed numbers keeps the policy together.
+      const params = Object.fromEntries(
+        changes.map(({ key, value }) => [key.toLowerCase(), Number(value)]),
+      )
       const res = await post<JailParamResult>(`/fail2ban/${encodeURIComponent(jail)}/config`, {
         params,
       })
@@ -479,163 +542,137 @@ export function JailTuning({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       size="md"
       title={<>Tune {jail}</>}
       description="This many failures inside this window earns a ban of this length."
       footer={
         <>
-          <span className="flex-1" />
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            onClick={save}
-            pending={busy}
-            disabled={busy || Object.keys(pending).length === 0}
-          >
+          <Button onClick={save} pending={busy} disabled={busy || !canSave}>
             Apply
           </Button>
         </>
       }
     >
-      <div className="grid gap-4">
-        <div className="flex items-center gap-3">
-          <ProductLogo
-            id={jailProduct(jail)}
-            fallback={jail === "sshd" ? SecureConnection : Slash}
-          />
-          <div>
-            <span className="text-title font-medium">{jail}</span>
-            <p className="text-hint text-muted-foreground">fail2ban jail</p>
+      {failed ? (
+        <ErrorState error={failed} what={`${jail} settings`} onRetry={refresh} />
+      ) : !data ? (
+        <LoadingRows rows={4} hold />
+      ) : (
+        <div className="grid min-w-0 gap-7">
+          <div className="flex items-center gap-3">
+            <ProductLogo
+              id={jailProduct(jail)}
+              fallback={jail === "sshd" ? SecureConnection : Slash}
+            />
+            <div className="min-w-0 wrap-anywhere">
+              <span className="text-title font-semibold">{jail}</span>
+              <p className="text-hint text-muted-foreground">fail2ban jail</p>
+            </div>
           </div>
-        </div>
-        <FormSection title="Ban policy">
-          <FieldRow columns={3}>
-            <NumberField
-              label="Failures"
-              hint="before a ban"
-              value={value("maxRetry", 5)}
-              onChange={(v) => setPending((p) => ({ ...p, maxretry: v }))}
-            />
-            <NumberField
-              label="Window"
-              hint="seconds"
-              value={value("findTime", 600)}
-              onChange={(v) => setPending((p) => ({ ...p, findtime: v }))}
-            />
-            <NumberField
-              label="Ban for"
-              hint="seconds"
-              value={value("banTime", 600)}
-              onChange={(v) => setPending((p) => ({ ...p, bantime: v }))}
-            />
-          </FieldRow>
-        </FormSection>
+          <FormSection title="Ban policy">
+            <FieldRow columns={3}>
+              {fields.map(({ key, label, value, hint, error }) => (
+                <Field key={key} label={label} hint={hint} error={error}>
+                  <Input
+                    value={value}
+                    inputMode="numeric"
+                    aria-label={label}
+                    disabled={busy}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setPending((draft) => ({ ...draft, [key]: value }))
+                    }}
+                  />
+                </Field>
+              ))}
+            </FieldRow>
+          </FormSection>
 
-        <FormSection title="Never ban">
-          <div className="flex items-center justify-between gap-2">
-            {/* The address this browser arrived from, by name. Banning
+          <FormSection title="Never ban">
+            <div className="flex items-center justify-between gap-2">
+              {/* The address this browser arrived from, by name. Banning
                 yourself is the commonest way to lose a server you were in the
                 middle of hardening, and the allowlist is the control that
                 stops it — so the one address it most needs is one press. */}
-            {clientIp && !clientListed && (
-              <Button size="xs" variant="outline" onClick={() => allowlist(clientIp)}>
-                <Shield className="size-3" />
-                Never ban my address
-              </Button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {data?.ignoreIp.map((ip) => (
-              <Tag key={ip} mono className="max-w-full whitespace-normal">
-                <span className="min-w-0 wrap-anywhere">
-                  {ip}
-                  {ip === clientIp && <span className="text-faint"> (you)</span>}
-                </span>
-                <IconAction
-                  type="button"
-                  size="icon-xs"
-                  label={`Stop allowlisting ${ip}`}
-                  tooltip="Stop allowlisting"
-                  className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
-                  onClick={async (event) => {
-                    const trigger = event.currentTarget
-                    const byKeyboard = event.detail === 0
-                    try {
-                      await post(`/fail2ban/${encodeURIComponent(jail)}/ignore`, {
-                        ip,
-                        add: false,
-                      })
-                      // The refresh removes this button. Keep keyboard focus here
-                      // unless the user moved on while the request was in flight.
-                      if (byKeyboard && document.activeElement === trigger) {
-                        addressInput.current?.focus()
+              {clientIp && !clientListed && (
+                <Button size="xs" variant="outline" onClick={() => allowlist(clientIp)}>
+                  <Shield className="size-3" />
+                  Never ban my address
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {data?.ignoreIp.map((ip) => (
+                <Tag key={ip} mono className="max-w-full whitespace-normal">
+                  <span className="min-w-0 wrap-anywhere">
+                    {ip}
+                    {ip === clientIp && <span className="text-faint"> (you)</span>}
+                  </span>
+                  <IconAction
+                    type="button"
+                    size="icon-xs"
+                    label={`Stop allowlisting ${ip}`}
+                    tooltip="Stop allowlisting"
+                    className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
+                    onClick={async (event) => {
+                      const trigger = event.currentTarget
+                      const byKeyboard = event.detail === 0
+                      try {
+                        await post(`/fail2ban/${encodeURIComponent(jail)}/ignore`, {
+                          ip,
+                          add: false,
+                        })
+                        // The refresh removes this button. Keep keyboard focus here
+                        // unless the user moved on while the request was in flight.
+                        if (byKeyboard && document.activeElement === trigger) {
+                          addressInput.current?.focus()
+                        }
+                        refresh()
+                      } catch (err) {
+                        notify.error("Could not remove", err)
                       }
-                      refresh()
-                    } catch (err) {
-                      notify.error("Could not remove", err)
-                    }
-                  }}
-                >
-                  <Cross />
-                </IconAction>
-              </Tag>
-            ))}
-            {data?.ignoreIp.length === 0 && (
-              <EmptyNote className="py-2">Nothing allowlisted.</EmptyNote>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Input
-              ref={addressInput}
-              value={ignore}
-              onChange={(e) => setIgnore(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}
-              placeholder="203.0.113.9 or 10.0.0.0/8"
-              aria-label="Address or range to never ban"
-              className="font-mono text-xs"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => allowlist(ignore)}
-              disabled={!ignore}
-            >
-              Add
-            </Button>
-          </div>
-        </FormSection>
+                    }}
+                  >
+                    <Cross />
+                  </IconAction>
+                </Tag>
+              ))}
+              {data?.ignoreIp.length === 0 && (
+                <EmptyNote className="py-2">Nothing allowlisted.</EmptyNote>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                ref={addressInput}
+                value={ignore}
+                onChange={(e) => setIgnore(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}
+                placeholder="203.0.113.9 or 10.0.0.0/8"
+                aria-label="Address or range to never ban"
+                className="font-id text-xs"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => allowlist(ignore)}
+                disabled={!ignore}
+              >
+                Add
+              </Button>
+            </div>
+          </FormSection>
 
-        <Notice title="Applied now, and kept">
-          The change goes to the running fail2ban at once and is written to a drop-in under{" "}
-          <code className="font-mono">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so it
-          survives a restart and the distribution&rsquo;s own jail.conf is left alone.
-        </Notice>
-      </div>
+          <Notice title="Applied now, and kept">
+            The change goes to the running fail2ban at once and is written to a drop-in under{" "}
+            <code className="font-id">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so it
+            survives a restart and the distribution&rsquo;s own jail.conf is left alone.
+          </Notice>
+        </div>
+      )}
     </Modal>
-  )
-}
-
-function NumberField({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string
-  hint: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <Field label={label} hint={hint}>
-      <Input
-        value={value}
-        inputMode="numeric"
-        aria-label={label}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </Field>
   )
 }

@@ -102,7 +102,7 @@ export function FindingRow({
         {finding.owner && <Tag className="mt-0.5">{finding.owner}</Tag>}
       </div>
       {finding.measured && (
-        <Tag mono className="max-w-full break-all whitespace-normal">
+        <Tag mono className="max-w-full wrap-anywhere whitespace-normal">
           {finding.measured}
         </Tag>
       )}

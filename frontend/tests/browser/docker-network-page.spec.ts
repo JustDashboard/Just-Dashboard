@@ -195,7 +195,7 @@ test("Members and Configuration fill the panel and expand in Focus", async ({ pa
     await page.goto(`/docker/networks/shop_backend?tab=${tab}`)
     const panel = page.getByRole("tabpanel", { name })
     await expect(panel).toBeVisible()
-    await expectToolFrame(page, panel)
+    await expectToolFrame(page, panel, { group: tab === "members" })
   }
 })
 

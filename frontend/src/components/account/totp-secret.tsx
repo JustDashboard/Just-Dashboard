@@ -2,6 +2,7 @@
 
 import { Check, Copy, External } from "@/components/icons"
 import { useCopy } from "@/hooks/use-copy"
+import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 
@@ -20,19 +21,19 @@ export function TotpSecret({ secret, otpauthUrl }: { secret: string; otpauthUrl:
   return (
     <div className="space-y-2">
       <Label>Secret</Label>
-      <div className="flex flex-wrap gap-1 rounded-lg border border-hairline bg-surface-sunken p-2.5">
+      <Well className="flex flex-wrap gap-x-2 gap-y-1">
         {grouped.map((chunk, i) => (
-          <code key={i} className="font-mono text-body tracking-widest">
+          <code key={i} className="font-mono text-body">
             {chunk}
           </code>
         ))}
-      </div>
+      </Well>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => void copy(secret)}>
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy secret"}
         </Button>
-        <Button type="button" variant="ghost" size="sm" asChild>
+        <Button type="button" variant="outline" size="sm" asChild>
           <a href={otpauthUrl}>
             <External className="size-3.5" />
             Open in authenticator

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { risen } from "./risen"
+import { choosePageView } from "./page-views"
 import {
   alarmingHistory,
   alarmingSessions,
@@ -820,3 +821,36 @@ function loginRecordsOf(user: string) {
 
 // The Security overview's own tests are in security-overview.spec.ts, which
 // reads the same fixtures.
+
+test("compact Sessions separates failed attempts from addresses and keeps the command with End", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  const running = "journalctl --follow --unit=a-very-long-unbroken-service-name.service"
+  await mock(page, mutations, {
+    overrides: { "/ssh-sessions": [{ ...loginSessions[1], running }] },
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(LOGINS)
+  const failures = page.getByRole("button", { name: "2,330 failed attempts in 7 days" })
+  await expect(failures).toBeInViewport({ ratio: 1 })
+  const item = page.locator("li[data-workspace-name=deploy]")
+  await expect(item).toContainText(running)
+  await failures.click()
+  await expect(page).toHaveURL(/\?tab=failed$/)
+  await choosePageView(page, "Sessions")
+  await expect(item).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await expect(table(page, "Signed in now")).toBeVisible()
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  await expect(item).toContainText(running)
+  await expect(item).toContainText("198.51.100.77")
+  await expect(item).toContainText("pts/1")
+  expect(await item.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  await item.getByRole("button", { name: "End deploy's session on pts/1" }).click()
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+  for (const value of ["deploy", "198.51.100.77", "pts/1"])
+    await expect(dialog).toContainText(value)
+  await page.keyboard.press("Escape")
+  expect(mutations).toEqual([])
+})

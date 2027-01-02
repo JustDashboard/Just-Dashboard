@@ -149,6 +149,7 @@ const COLOUR_VAR =
 const INK_FADE = /^text-(?:foreground|muted-foreground|primary|faint)\/(?:\[[^\]]+\]|\d+)$/
 // Where the glyphs come from: a fade on one of these is a glyph's, not a word's.
 const ICON_MODULE = /(?:^|\/)icons$|lucide|heroicons|@mdi\//
+const BACKDROP = /^-?backdrop-/
 const Z_RAW = /^-?z-(?:\d+|\[[^\]]+\])$/
 const RADIUS_ARBITRARY =
   /^rounded(?:-(?:[trblse]|tl|tr|bl|br|ss|se|es|ee))?-\[[\d.]+(?:px|rem|em)?\]$/
@@ -178,7 +179,27 @@ const BANNED = [
     id: "type-scale",
     re: /\btext-\[[0-9.]+(px|rem)\]/,
     message:
-      "Off the type scale. Use text-micro (10px), text-hint (11px), text-xs (12px), text-body (13px), text-sm (14px) or text-title (15px), each with its own line height. Thirteen sizes is what typing them by hand produced.",
+      "Off the type scale. Use text-micro (12px), text-hint or text-xs (13px), text-body (14px), text-sm (15px), text-title (17px) or text-page (26px), each with its own line height and its own size on a phone (foundations/type.md).",
+  },
+  {
+    // Tailwind's own names above the scale are off in the theme, so a class
+    // written with one sets nothing at all and the text keeps its parent's
+    // size, which is easy to miss. `text-base` is 16px, kept for one thing: a
+    // field under a finger, where iOS zooms the page into anything smaller. The
+    // letters' spacing comes with the size, and `tracking-tight` is off too.
+    id: "type-step",
+    exempt:
+      /src[\\/]components[\\/](?:ui[\\/](?:input|textarea)|assistant[\\/]elements[\\/]prompt)\.tsx$/,
+    find: (text) =>
+      classes(text).some(
+        (c) =>
+          /^text-(?:lg|[2-9]?xl)(?:\/|$)/.test(c.utility) ||
+          /^tracking-tight(?:er)?$/.test(c.utility) ||
+          (/^text-base(?:\/|$)/.test(c.utility) &&
+            !c.variants.some((v) => v === "max-sm" || v === "pointer-coarse")),
+      ),
+    message:
+      "Not a step of the type scale. Use text-sm (15px), text-title (17px), text-name (22px) or text-page (26px); text-base is only a field's 16px under a finger (max-sm:text-base pointer-coarse:text-base), and a size brings its own letter spacing, so tracking-tight does nothing (foundations/type.md).",
   },
   {
     id: "tone-tint",
@@ -196,7 +217,7 @@ const BANNED = [
     id: "radius-scale",
     re: /\brounded-(?:2xl|3xl|4xl)\b/,
     message:
-      "Off the radius ladder. Use rounded-xs (swatch), rounded-sm (mark), rounded-md (control), rounded-lg (well, floating surface), rounded-xl (block) or rounded-tile-md/lg (logo tile).",
+      "Off the radius ladder. Use rounded-xs (swatch), rounded-sm (small control, chip), rounded-md (tight row), rounded-lg (field, well, row), rounded-choice (row or card you pick), rounded-group or rounded-xl (group), rounded-full (what you press) or rounded-tile-md/lg (logo tile).",
   },
   {
     // A typed radius is how 53 of them filled the gaps the ladder had. The
@@ -205,7 +226,7 @@ const BANNED = [
     id: "radius-arbitrary",
     find: (text) => classes(text).some((c) => RADIUS_ARBITRARY.test(c.utility)),
     message:
-      "A radius typed by hand. Use the ladder: rounded-xs (2px, swatch), rounded-sm (4px, mark), rounded-md (6px, control), rounded-lg (8px, well, floating surface), rounded-xl (12px, block), rounded-tile-md (10px) or rounded-tile-lg (14px) for a logo tile (foundations/surfaces.md).",
+      "A radius typed by hand. Use the ladder: rounded-xs (2px, swatch), rounded-check (6px), rounded-sm (8px, small control, chip), rounded-md (10px, tight row), rounded-lg (12px, field, well, row), rounded-choice (16px, a row or card you pick), rounded-group (20px, a group; 26px on a phone), rounded-full (what you press), rounded-tile-md (12px) or rounded-tile-lg (14px) for a logo tile. Inside a rounded surface use concentric-* and rounded-concentric (foundations/surfaces.md).",
   },
   {
     // The ring was opt-in and typed three ways. It is the base layer's now
@@ -273,10 +294,43 @@ const BANNED = [
       "A registered colour reached through `var()`. Every colour in globals.css's @theme has a utility: text-tag-pink, bg-git-modified, border-chart-2, not text-[var(--tag-pink)] or text-(--tag-pink) (foundations/colour.md).",
   },
   {
+    // Glass has a fallback for a reader who cannot use it, a rim, inks measured
+    // over white and over black, and a place in the layers. A blur typed onto an
+    // element has none of them, and a page can only afford three.
+    id: "glass-hand",
+    find: (text) => classes(text).some((c) => BACKDROP.test(c.utility)),
+    message:
+      "A blur typed by hand. What floats is glass-bar, glass-menu, glass-sheet or glass-panel, which carry the solid fallback and the measured inks; everything in the page is opaque (foundations/surfaces.md).",
+  },
+  {
+    // White on the brand ink is 2.9:1.
+    id: "brand-face",
+    find(text) {
+      const list = classes(text).map((c) => c.utility)
+      return (
+        list.includes("bg-brand") && list.some((c) => /^text-(?:brand-foreground|white)$/.test(c))
+      )
+    },
+    message:
+      "Text on the brand ink reads at 2.9:1. A face you press is `command-face` (Button does it) or bg-command, which carry white at 4.5:1; bg-brand is for a mark (foundations/colour.md).",
+  },
+  {
+    // Labels are sentence case, as written. Capitals spaced apart were the
+    // dated part of every page, and are slower to read. An acronym the data
+    // holds in small letters (`tcp`, a log's `info`) may still be raised.
+    id: "caps-hand",
+    find(text) {
+      const list = classes(text).map((c) => c.utility)
+      return list.includes("uppercase") && list.some((c) => /^tracking-(?!tight|normal)/.test(c))
+    },
+    message:
+      "Labels are sentence case. Write the word as it should read, in `eyebrow` over a section or `caps` for a quiet kind (foundations/type.md).",
+  },
+  {
     id: "z-layer",
     find: (text) => classes(text).some((c) => Z_RAW.test(c.utility)),
     message:
-      "A z-index typed as a number. Use the named layer: z-raised (10), z-sticky (20), z-pane (30), z-float (40), z-immersive (45), z-overlay (50) or z-tooltip (55); `isolate` starts a stacking context without one (foundations/surfaces.md).",
+      "A z-index typed as a number. Use the named layer: z-raised (10), z-sticky (20), z-pane (30), z-float (40), z-immersive (45), z-overlay (50) or z-tooltip (55); `isolate` starts a stacking context without one (foundations/layout-phone.md).",
   },
   {
     // A width typed into a viewport variant or a media query is a sixth

@@ -1,13 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Copy } from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { CredentialValue } from "@/components/credential-value"
 import { cn } from "@/lib/utils"
 import { InitialsMark } from "@/components/user-avatar"
 import { FormNote } from "@/components/form"
 import { Notice } from "@/components/state"
-import { Button } from "@/components/ui/button"
 import { nameHue } from "@/components/database/home/kinds"
 import { ConnectionString } from "@/components/database/kit/connection-string"
 import { connectFormats, connectSnippet } from "@/components/database/shell/connection-string"
@@ -29,20 +27,39 @@ export function AccountName({
   className?: string
 }) {
   return (
-    <span className={cn("font-mono text-xs", className)}>
-      <span style={{ color: nameHue(name) }}>{name}</span>
-      {host && <span className="text-muted-foreground">@{host}</span>}
+    <span className={cn("font-id", className)}>
+      <NameAt name={name} host={host} />
     </span>
   )
 }
 
 /**
- * The name as an account's own page titles it. A block that truncates on a phone, as
- * it already is in the header's flex title from `sm` up: left inline there, a 16px mono
- * name rides the baseline of the header's 18px line, which sets it a pixel and a half
- * under the row's centre and makes the line a pixel taller than its 24.
+ * The name as an account's own page titles it: at the size its identity line sets, which
+ * is the page's name, and in ink like every page's name: the mark beside it has the hue. A
+ * block that truncates on a phone, as it already is in the header's flex title from `sm` up.
  */
-export const ACCOUNT_TITLE = "text-title max-sm:block max-sm:truncate"
+export function AccountTitle({ name, host }: { name: string; host?: string }) {
+  return (
+    <span className="font-id max-sm:block max-sm:truncate">
+      {name}
+      <AtHost host={host} />
+    </span>
+  )
+}
+
+/** The name in its own hue, and the host it signs in from in the quiet ink. */
+function NameAt({ name, host }: { name: string; host?: string }) {
+  return (
+    <>
+      <span style={{ color: nameHue(name) }}>{name}</span>
+      <AtHost host={host} />
+    </>
+  )
+}
+
+function AtHost({ host }: { host?: string }) {
+  return host ? <span className="text-muted-foreground">@{host}</span> : null
+}
 
 /**
  * How a program connects as one account: the string in the shapes the
@@ -99,22 +116,9 @@ export function SecretShown({
   return (
     <div className="space-y-4" data-slot="secret-shown">
       <Notice tone="success" title={title}>
-        The password is shown here once. The server keeps only a hash of it, and so does nobody
-        else: copy it, or the string below, before closing.
+        Copy the password or connection string now. You cannot see this password again.
       </Notice>
-      <div className="flex min-w-0 items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-md bg-surface-sunken px-3 py-2 font-mono text-xs">
-          {password}
-        </code>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void copyText(password, "Password copied")}
-        >
-          <Copy />
-          Copy password
-        </Button>
-      </div>
+      <CredentialValue label="Password" value={password} />
       <div className="space-y-1.5">
         <p className="text-body font-medium">Connect as {user}</p>
         <AccountSnippet dsn={dsn} user={user} database={database} />

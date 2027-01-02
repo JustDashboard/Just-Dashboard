@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { RefreshClockwise } from "@/components/icons"
 import { relativeTime } from "@/lib/format"
@@ -8,7 +8,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { sectionHref } from "@/components/database/engine"
 import { FoundList } from "@/components/database/connect/found-list"
-import { connectsItself, foundShelves } from "@/components/database/connect/inventory"
+import { connectsItself, foundShelves, instanceName } from "@/components/database/connect/inventory"
 import { useFound } from "@/components/database/connect/use-found"
 import { useInventory } from "@/components/database/fleet/use-fleet"
 
@@ -40,7 +40,8 @@ export function FoundHere({
     },
   })
   const shelves = foundShelves(inventory.data)
-  const ready = shelves.servers.filter(connectsItself).length
+  const ready = shelves.servers.filter(connectsItself)
+  const eligible = useId()
 
   // The server the link came for is asked for its password as the page
   // opens, once: closing the form does not bring it back.
@@ -52,7 +53,7 @@ export function FoundHere({
   }
 
   return (
-    <Panel plain className="min-w-0 xl:flex xl:h-full xl:min-h-0 xl:flex-col">
+    <Panel className="min-w-0 xl:flex xl:h-full xl:min-h-0 xl:flex-col">
       <PanelHeader
         title="On this server"
         actions={
@@ -65,14 +66,15 @@ export function FoundHere({
             {inventory.scanError && (
               <span className="text-hint text-destructive">{inventory.scanError.message}</span>
             )}
-            {ready > 1 && (
+            {ready.length > 1 && (
               <Button
                 size="sm"
                 variant="outline"
+                aria-describedby={eligible}
                 pending={found.syncing}
                 onClick={() => void found.connectAll()}
               >
-                Connect all {ready}
+                Connect all {ready.length}
               </Button>
             )}
             <Button
@@ -90,6 +92,16 @@ export function FoundHere({
       {/* A hair of padding, pulled back out: a scroll box clips the focus
           ring a row draws outside its own edge. */}
       <PanelBody className="-mx-1 group-data-[plain]/panel:px-1 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+        {ready.length > 1 && (
+          <p id={eligible} className="mb-5 text-hint wrap-anywhere text-muted-foreground">
+            Connect all includes{" "}
+            <span className="font-medium text-foreground">
+              {ready.map(instanceName).join(", ")}
+            </span>
+            . Only running, recognized servers with a supported driver and a known way to sign in
+            qualify. Files, port-only matches and servers that need a password stay separate.
+          </p>
+        )}
         <FoundList inventory={inventory} found={found} fresh first={first} />
       </PanelBody>
       {found.dialog}

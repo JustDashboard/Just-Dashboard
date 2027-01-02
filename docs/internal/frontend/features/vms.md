@@ -17,13 +17,23 @@ and the [registers](../patterns/registers.md).
 
 - Fleet, provider and machine pages use the reading register. The provider directory and per-provider
   setup share the same reported readiness. Keep an unavailable source visible alongside healthy
-  results. A readable Incus or LXD service can lack a VM driver. Show the provider warning and
+  results. Guest Overview and Snapshots use `READING_SCROLL` on their tab panels so rows stay
+  inside the scrolling area on rotation and at 200% text.
+  A readable Incus or LXD service can lack a VM driver. Show the provider warning and
   use the reported creation mode to decide whether to offer **New VM**. The process observer
   has its own view, separate from the managed count. Machine rows
   expose the state and identity before secondary facts and keep actions in the row menu on phones.
   Both search fields commit their pending filters on blur. A later history write can cancel navigation
   when a reader opens a machine or provider while the search is still settling.
 - Creation uses the flow register. The provider, current step and optional clone source can be linked.
+  On the local image path, put the commands after the fields on both Source and Settings. A
+  pinned bar can intercept a tap on **Image alias** or **Name** on a landscape phone. Check both
+  edges of each field before the first swipe and after going back. Long source lists keep their
+  sticky commands.
+  Review uses a ruled `DetailList` so long values can wrap or stack below their labels.
+  Back from Review keeps the draft and brings the restored field fully into view.
+  Check the full height of Name in landscape, including its lower edge.
+  The shared file `Input` in `SecretDocument` gives account and SSH key files a 44px touch target.
   Keep credentials, login material and configuration drafts out of URLs. `src/lib/vms-create.ts` owns
   validation and the shape sent to the server. Bind choices to the account that returned them. A
   change of source or account invalidates dependent selections. A linked Libvirt or VirtualBox
@@ -35,7 +45,9 @@ and the [registers](../patterns/registers.md).
   before showing a confirmation and preserve that review token on submit. Never silently retry a
   refused destructive action with the next poll's token. Distinguish snapshots sharing a name by
   ID and creation time and respect each snapshot's restore and deletion flags.
-- `Console` is an explicit-connection workbench. The text client uses `xterm-pane.tsx`. The SSH
+- `Console` is an explicit-connection workbench. In **Connection method** and **SSH authentication**,
+  the arrow keys move focus without clearing a draft. A click, Space or Enter selects the method.
+  Switching away from key authentication clears the key fields. The text client uses `xterm-pane.tsx`. The SSH
   key challenge consumes a one-use message before enabling terminal input. Recheck each open
   text session against the guest identity, running state and permitted access methods on refresh,
   even while hidden. A changed SSH address, withdrawn login method or identity conflict closes

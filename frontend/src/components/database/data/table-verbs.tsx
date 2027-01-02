@@ -114,7 +114,7 @@ export function useTableVerbs({
         confirmLabel: title,
         subject: {
           mark: <EngineMark engine={engine} size="sm" />,
-          name: <span className="font-mono">{name}</span>,
+          name: <span className="font-id">{name}</span>,
           facts: (
             <>
               {object.estimatedRows !== undefined && object.estimatedRows >= 0 && (

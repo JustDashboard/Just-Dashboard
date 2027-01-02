@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
@@ -31,14 +32,17 @@ type deploymentDatabaseNetworks struct {
 	// poolerFaults is why a pooler could not be joined to an environment's
 	// network, by environment and connection, while it cannot.
 	poolerFaults map[[2]int64]string
-	// confirmed is when the loop last wrote that the bindings were looked at.
-	// Only the loop reads or writes it.
-	confirmed time.Time
+	// A join can fail outside the loop, during deployment, or for the
+	// pooler alone. Neither necessarily changes Docker or bindingState.
+	retryBinding atomic.Bool
 }
 
 type deploymentDatabaseNetwork struct {
 	EnvironmentID  int64
 	Name, OwnerKey string
+	// Only the read-only look reuses the ownership check's endpoints.
+	// A repair reads them afresh before changing an alias.
+	endpoints map[string]string
 }
 type deploymentDatabaseBinding struct {
 	ConnectionID                                      int64
@@ -138,12 +142,8 @@ func (o *deploymentDatabaseNetworks) NetworksForRuntime(ctx context.Context, env
 	}
 	pooled := pooledDatabaseIDs(variables)
 	for _, id := range ids {
-		if err := o.bind(ctx, network, id); err != nil {
+		if err := o.bind(ctx, network, id, pooled[id]); err != nil {
 			return nil, err
-		}
-		// A variable that reads the pooler has nothing to connect to without it.
-		if fault := o.poolerFaults[[2]int64{environmentID, id}]; pooled[id] && fault != "" {
-			return nil, errors.New("the connection pooler could not be joined to the environment's network: " + fault)
 		}
 	}
 	return []string{network.Name}, nil
@@ -189,11 +189,17 @@ func (o *deploymentDatabaseNetworks) network(ctx context.Context, environmentID 
 	if observed.Name != n.Name || observed.Driver != "bridge" || observed.Internal || observed.Labels["io.just-dashboard.database-network"] != n.OwnerKey || observed.Labels["io.just-dashboard.environment-id"] != strconv.FormatInt(environmentID, 10) || observed.Labels["io.just-dashboard.managed"] != "true" {
 		return n, errors.New("database network ownership does not match")
 	}
+	if lookOf(ctx) != nil {
+		n.endpoints = make(map[string]string, len(observed.Containers))
+		for id, endpoint := range observed.Containers {
+			n.endpoints[id] = endpoint.Name
+		}
+	}
 	_, err = o.server.Store.DB.ExecContext(ctx, `UPDATE deploy_database_networks SET network_id=? WHERE environment_id=? AND network_id<>?`, observed.ID, environmentID, observed.ID)
 	return n, err
 }
 
-func (o *deploymentDatabaseNetworks) bind(ctx context.Context, network deploymentDatabaseNetwork, connectionID int64) error {
+func (o *deploymentDatabaseNetworks) bind(ctx context.Context, network deploymentDatabaseNetwork, connectionID int64, pooled bool) error {
 	s := o.server
 	conn, dsn, err := s.dbConnRow(ctx, connectionID)
 	if err != nil {
@@ -253,12 +259,24 @@ func (o *deploymentDatabaseNetworks) bind(ctx context.Context, network deploymen
 	}
 	// The pooler is the database's extra, not its binding: one that cannot be
 	// joined is recorded on its own, and ${{database.N}} keeps working.
-	poolerErr := o.attachPooler(ctx, network, connectionID)
+	rec, poolerErr := s.poolerRecord(ctx, connectionID)
+	if poolerErr == nil && rec != nil {
+		poolerErr = o.attachPooler(ctx, network, rec)
+	}
 	if poolerErr != nil && lookOf(ctx) != nil {
 		return poolerErr
 	}
 	o.notePooler(ctx, network.EnvironmentID, connectionID, poolerErr)
 	_, err = s.Store.DB.ExecContext(ctx, `UPDATE deploy_database_bindings SET container_id=?,container_name=?,status='connected',detail='',checked_at=? WHERE environment_id=? AND connection_id=?`, detail.ID, strings.TrimPrefix(detail.Name, "/"), time.Now().UTC().Unix(), network.EnvironmentID, connectionID)
+	// A saved runtime URL can outlive the pooler it names.
+	if err == nil && pooled {
+		if poolerErr != nil {
+			return fmt.Errorf("the connection pooler could not be joined to the environment's network: %w", poolerErr)
+		}
+		if rec == nil {
+			return errors.New("this database has no connection pooler")
+		}
+	}
 	return err
 }
 
@@ -429,22 +447,29 @@ var pooledReferenceRE = regexp.MustCompile(`^([0-9]+)\.pooled((?:\.[A-Za-z0-9_-]
 // environment's network under its own name, beside the database. It is part of
 // binding the database, so a pooler that is replaced or whose attachment is
 // lost is put back by the same pass that repairs the database's.
-func (o *deploymentDatabaseNetworks) attachPooler(ctx context.Context, network deploymentDatabaseNetwork, connectionID int64) error {
-	rec, err := o.server.poolerRecord(ctx, connectionID)
-	if err != nil || rec == nil {
-		return err
-	}
+func (o *deploymentDatabaseNetworks) attachPooler(ctx context.Context, network deploymentDatabaseNetwork, rec *poolerRecord) error {
+	connectionID := rec.ConnectionID
 	docker := o.server.modules.docker
 	detail, err := docker.Inspect(ctx, rec.Container)
 	if cerrdefs.IsNotFound(err) {
-		// Nothing to join; the pooler's own page says its container is gone.
-		return nil
+		return errors.New("the configured pooler container is missing")
 	}
 	if err != nil {
 		return err
 	}
+	if detail.Labels[poolerLabel] != strconv.FormatInt(connectionID, 10) {
+		return errors.New("the pooler container's ownership does not match this database")
+	}
 	alias := poolerDNSName(connectionID)
+	taken, err := o.aliasTaken(ctx, network, alias, detail.ID)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return errors.New("the pooler alias is already used by another container")
+	}
 	aliases := []string{alias}
+	joined := false
 	for _, endpoint := range detail.NetworkList {
 		if endpoint.Name != network.Name {
 			continue
@@ -452,23 +477,17 @@ func (o *deploymentDatabaseNetworks) attachPooler(ctx context.Context, network d
 		if slices.Contains(endpoint.Aliases, alias) {
 			return nil
 		}
-		if lookOf(ctx) != nil {
-			return errOutOfPlace
-		}
+		joined = true
 		aliases = append(aliases, endpoint.Aliases...)
-		if err := docker.DisconnectNetwork(ctx, network.Name, detail.ID, false); err != nil {
-			return err
-		}
+		break
 	}
 	if lookOf(ctx) != nil {
 		return errOutOfPlace
 	}
-	taken, err := o.aliasTaken(ctx, network, alias, detail.ID)
-	if err != nil {
-		return err
-	}
-	if taken {
-		return errors.New("the pooler alias is already used by another container")
+	if joined {
+		if err := docker.DisconnectNetwork(ctx, network.Name, detail.ID, false); err != nil {
+			return err
+		}
 	}
 	if err := docker.ConnectNetwork(ctx, network.Name, detail.ID, aliases); err != nil {
 		return err
@@ -487,6 +506,8 @@ func (o *deploymentDatabaseNetworks) notePooler(ctx context.Context, environment
 		delete(o.poolerFaults, key)
 		return
 	}
+	// Repeated faults need another attempt even when the audit is unchanged.
+	o.retryBinding.Store(true)
 	if o.poolerFaults == nil {
 		o.poolerFaults = map[[2]int64]string{}
 	}
@@ -528,6 +549,7 @@ func pooledDatabaseIDs(variables map[string]string) map[int64]bool {
 // should hold, and it is a refusal rather than a credential: the same sentence
 // the API already returns from the routes that perform these operations.
 func (o *deploymentDatabaseNetworks) markUnavailable(ctx context.Context, environmentID, connectionID int64, cause error) {
+	o.retryBinding.Store(true)
 	detail := ""
 	if cause != nil {
 		detail = cause.Error()
@@ -585,7 +607,7 @@ func (o *deploymentDatabaseNetworks) Reconcile(ctx context.Context) error {
 		opCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		n, err := o.network(opCtx, v.environmentID, true)
 		if err == nil {
-			err = o.bind(opCtx, n, v.connectionID)
+			err = o.bind(opCtx, n, v.connectionID, false)
 		}
 		if err == nil {
 			err = o.attachApplications(opCtx, n)
@@ -649,7 +671,9 @@ func (o *deploymentDatabaseNetworks) attachApplications(ctx context.Context, net
 // again at the next tick, as it was when every tick made one: an application
 // may be waiting for its database.
 func (o *deploymentDatabaseNetworks) quiet() *dockerQuiet {
-	return o.server.dockerQuiet(5*time.Minute, 0)
+	// A stopped container can join or leave without an event. Leave room
+	// for a five-second tick and a real check before links go stale at 30s.
+	return o.server.dockerQuiet(20*time.Second, 0)
 }
 
 func (o *deploymentDatabaseNetworks) Start(ctx context.Context) {

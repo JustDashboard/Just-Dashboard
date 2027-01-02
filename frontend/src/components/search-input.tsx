@@ -22,12 +22,13 @@ import { useDeferredSearch } from "@/hooks/use-deferred-search"
 const BOX = "w-full min-w-0 sm:w-72"
 const BOX_PAGE = "max-sm:basis-full"
 const FIELD_PAGE = "h-11 sm:h-8 pointer-coarse:h-11"
-const FIELD_DENSE = "h-7 pointer-coarse:h-11"
+const FIELD_DENSE = "h-7 sm:h-7 pointer-coarse:h-11"
 
 /**
  * The filter box, which appeared in six pages as the same three elements
  * assembled slightly differently each time — a different width, a different
- * icon offset, sometimes no icon at all.
+ * icon offset, sometimes no icon at all. It is a capsule, which is how a box
+ * that searches is told from a field that is filled in.
  *
  * A box that runs a scan per value takes `onApply`: its `value` is then the
  * value in force, the box keeps what is being typed, and applies it after a
@@ -62,8 +63,8 @@ export function SearchInput({
   /** Applies the typed value after a pause; `value` is then the value in force. */
   onApply?: (value: string) => void
   debounceMs?: number
-  /** A clear button inside the box while it holds text. */
-  clearable?: boolean
+  /** Show a clear button. Use "button" when the page owns Escape. */
+  clearable?: boolean | "button"
   /** Also clear the applied query on the button or Escape, independently of ordinary editing. */
   onClear?: () => void
   /**
@@ -109,7 +110,7 @@ export function SearchInput({
 type BoxProps = Omit<React.ComponentProps<typeof Input>, "onApply"> & {
   dense?: boolean
   trailing?: React.ReactNode
-  clearable?: boolean
+  clearable?: boolean | "button"
   stopEscape?: boolean
   clearLabel: string
   containerClassName?: string
@@ -193,13 +194,14 @@ function SearchBox({
   }
   const editable = !props.disabled && !props.readOnly
   const showClear = clearable && filled && editable
-  const holdEscape = stopEscape && editable && (clearable || !!clearDraft)
+  const clearOnEscape = clearable !== "button" && (clearable || !!clearDraft)
+  const holdEscape = stopEscape && editable && clearOnEscape
   return (
     <div className={cn("relative flex items-center", BOX, !dense && BOX_PAGE, containerClassName)}>
       <MagnifyingGlass
         className={cn(
           "pointer-events-none absolute top-1/2 size-3.5 -translate-y-1/2 text-faint",
-          dense ? "left-2 pointer-coarse:left-2.5" : "left-2.5",
+          dense ? "left-2.5 pointer-coarse:left-3" : "left-3",
         )}
       />
       <Input
@@ -208,7 +210,8 @@ function SearchBox({
         data-page-search={dense ? undefined : ""}
         data-search-escape={holdEscape ? "" : undefined}
         className={cn(
-          dense ? `${FIELD_DENSE} pl-7 text-xs pointer-coarse:pl-8` : `${FIELD_PAGE} pl-8`,
+          "rounded-full",
+          dense ? `${FIELD_DENSE} pl-7.5 text-xs pointer-coarse:pl-8.5` : `${FIELD_PAGE} pl-8.5`,
           showClear && "pr-8 pointer-coarse:pr-11",
           showClear && !dense && "max-sm:pr-11",
           className,
@@ -219,7 +222,7 @@ function SearchBox({
           if (event.defaultPrevented && !heldForSearch(event.nativeEvent)) return
           // Escape while composing dismisses the input method's candidates.
           if (isComposingKey(event.nativeEvent)) return
-          if (editable && (clearable || clearDraft) && filled) {
+          if (editable && clearOnEscape && filled) {
             if (stopEscape) {
               event.preventDefault()
               event.stopPropagation()
@@ -243,7 +246,7 @@ function SearchBox({
               aria-label={clearLabel}
               onClick={clear}
               className={cn(
-                "hit-area flex size-6 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:size-11",
+                "hit-area flex size-6 items-center justify-center rounded-full text-muted-foreground focus-ring hover:text-foreground pointer-coarse:size-11",
                 !dense && "max-sm:size-11",
               )}
             >
@@ -273,7 +276,7 @@ export function SearchInputSkeleton({ dense, className }: { dense?: boolean; cla
   return (
     <Skeleton
       aria-hidden
-      className={cn("rounded-lg", BOX, dense ? FIELD_DENSE : [BOX_PAGE, FIELD_PAGE], className)}
+      className={cn("rounded-full", BOX, dense ? FIELD_DENSE : [BOX_PAGE, FIELD_PAGE], className)}
     />
   )
 }

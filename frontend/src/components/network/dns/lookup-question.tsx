@@ -70,7 +70,7 @@ export function Question({
             onChange={(event) => onName(event.target.value)}
             spellCheck={false}
             autoComplete="off"
-            className="font-mono"
+            className="font-id"
             placeholder={type === "PTR" ? "192.0.2.10" : "example.com"}
           />
           <InputGroupAddon align="inline-end" className="gap-0 p-0">

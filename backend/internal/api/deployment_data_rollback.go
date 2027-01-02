@@ -321,7 +321,6 @@ func (o *dataCopyOwner) sweepOrphans(ctx context.Context, quiet *dockerQuiet) {
 	ids, err := o.server.labelledRows(ctx, dataCopyLabel)
 	if err != nil {
 		quiet.failedPass()
-		return
 	}
 	for id := range ids {
 		copy, err := o.server.modules.deployRuns.DataCopy(ctx, id)
@@ -329,6 +328,7 @@ func (o *dataCopyOwner) sweepOrphans(ctx context.Context, quiet *dockerQuiet) {
 			continue
 		}
 		if err != nil && !errors.Is(err, deploy.ErrDataCopyNotFound) {
+			quiet.failedPass()
 			continue
 		}
 		if err := o.rehearser.removeRehearsals(ctx, map[string]string{rehearsalLabel: dataCopyRehearsal(id)}, nil); err != nil {

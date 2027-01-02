@@ -608,21 +608,29 @@ func (s *Service) ProfileMap(ctx context.Context) map[string][]string {
 		return s.profiles
 	}
 	out := map[string][]string{}
-	b := s.backend(ctx)
-	if b == nil {
-		return out
-	}
-	// Kept for longer than a run other pages share may be old.
+	// Both the choice of firewall and its profiles outlive shared page reads.
+	ctx = hostexec.WithoutSharedReads(ctx)
 	began := time.Now()
-	profiles, err := b.Profiles(hostexec.WithoutSharedReads(ctx))
-	if err != nil {
+	b := s.backend(ctx)
+	if b == nil || ctx.Err() != nil {
 		return out
 	}
+	profiles, err := b.Profiles(ctx)
+	if err != nil || ctx.Err() != nil {
+		return out
+	}
+	complete := true
 	for _, p := range profiles {
 		if len(p.Ports) > 0 {
 			out[p.Name] = p.Ports
+		} else if b.Kind() == BackendUFW {
+			// The profile picker can still show a name when app info
+			// failed. The next access check needs to try its ports again.
+			complete = false
 		}
 	}
-	s.profiles, s.profilesAt = out, began
+	if complete && ctx.Err() == nil {
+		s.profiles, s.profilesAt = out, began
+	}
 	return out
 }

@@ -104,7 +104,7 @@ export function RepoSettings({
 }) {
   const { repo } = useRepo()
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <SettingsColumn>
         {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
         <SettingsForm
@@ -186,6 +186,7 @@ function SettingsForm({
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(repo))
   const [topicsText, setTopicsText] = useState((repo.topics ?? []).join(", "))
   const [saving, setSaving] = useState(false)
+  const [renamedRepo, setRenamedRepo] = useState<GitHubRepositoryDetail>()
   // What a refused save sent, so an edit made after it is not marked refused.
   const [refused, setRefused] = useState<{ message: string; field?: string; sent: string[] }>()
   const branches = usePoll(
@@ -195,7 +196,7 @@ function SettingsForm({
     { enabled: canEdit },
   )
   const set = (patchDraft: Partial<SettingsDraft>) => setDraft((d) => ({ ...d, ...patchDraft }))
-  const changes = settingsChanges(repo, draft)
+  const changes = settingsChanges(renamedRepo ?? repo, draft)
   const count = changeCount(changes)
   const dirty = count > 0
   // Once another view is open the bar still says an edit waits, but not
@@ -229,6 +230,9 @@ function SettingsForm({
     try {
       const saved = await patch<GitHubRepositoryDetail>(path(), changes)
       const renamed = Boolean(changes.name) && saved.name !== repo.name
+      // The rename is already on GitHub. While the checkouts catch up, only
+      // edits made since that save should stop the reader leaving the page.
+      if (renamed) setRenamedRepo(saved)
       // Before the page moves, so the new address reads the checkouts there.
       const description = renamed
         ? await moveCheckouts(checkouts, repo.fullName, saved.fullName, can("service.control"))
@@ -299,7 +303,7 @@ function SettingsForm({
           >
             <Input
               id="repo-name"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
               value={draft.name}
@@ -313,10 +317,10 @@ function SettingsForm({
               onValueChange={(defaultBranch) => set({ defaultBranch })}
               disabled={!canEdit}
               id="repo-default-branch"
-              className="w-full font-mono"
+              className="w-full font-id"
             >
               {branchNames.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono">
+                <SelectItem key={name} value={name} className="font-id">
                   {name}
                 </SelectItem>
               ))}
@@ -335,7 +339,7 @@ function SettingsForm({
           <Field label="Homepage" htmlFor="repo-homepage">
             <Input
               id="repo-homepage"
-              className="font-mono"
+              className="font-id"
               inputMode="url"
               value={draft.homepage}
               disabled={!canEdit}
@@ -471,7 +475,7 @@ function DangerZone() {
           }
           action={
             !remove && (
-              <Button variant="destructive" size="sm" onClick={acts.remove}>
+              <Button variant="danger" size="sm" onClick={acts.remove}>
                 Delete
               </Button>
             )

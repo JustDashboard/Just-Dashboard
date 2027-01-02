@@ -191,7 +191,6 @@ func (o *previewBranchOwner) sweepOrphans(ctx context.Context, quiet *dockerQuie
 	ids, err := o.server.labelledRows(ctx, previewBranchLabel)
 	if err != nil {
 		quiet.failedPass()
-		return
 	}
 	for id := range ids {
 		branch, err := o.server.modules.deployRuns.PreviewBranch(ctx, id)
@@ -199,6 +198,7 @@ func (o *previewBranchOwner) sweepOrphans(ctx context.Context, quiet *dockerQuie
 			continue
 		}
 		if err != nil && !errors.Is(err, deploy.ErrPreviewBranchNotFound) {
+			quiet.failedPass()
 			continue
 		}
 		if err := o.rehearser.removeRehearsals(ctx, map[string]string{rehearsalLabel: previewBranchRehearsal(id)}, nil); err != nil {

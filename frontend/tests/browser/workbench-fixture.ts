@@ -50,6 +50,34 @@ export const run = (id: number, jobId: number, ago: number, status: string, size
   trigger: "schedule",
   duration: "48s",
 })
+
+type Runs = { runs: { id: number; log?: string }[]; running: boolean }
+
+/** The runs as the list answers them: without their logs for a page that asks for none. */
+const listedRuns = (url: string, { runs, running }: Runs) => ({
+  running,
+  runs:
+    new URL(url).searchParams.get("log") === "false"
+      ? runs.map((run) => ({ ...run, log: undefined }))
+      : runs,
+})
+
+/** One job's runs, and each run's log as the read of its own it is. */
+export async function serveRuns(page: Page, jobId: number, answer: () => Runs) {
+  await page.route(
+    (url) => url.pathname === `/api/v1/backups/${jobId}/runs`,
+    (route) => json(route, listedRuns(route.request().url(), answer())),
+  )
+  await page.route(
+    (url) => /^\/api\/v1\/backups\/runs\/\d+\/log$/.test(url.pathname),
+    (route) => {
+      const id = Number(new URL(route.request().url()).pathname.split("/").at(-2))
+      const run = answer().runs.find((run) => run.id === id)
+      return run ? json(route, { log: run.log }) : route.fallback()
+    },
+  )
+}
+
 export const jobs = [
   {
     id: 1,
@@ -333,6 +361,7 @@ const status = {
     name: "Just-Dashboard",
     path: "/home/ubuntu/Just-Dashboard",
     branch: "patch/0.7.0",
+    head: "aaaaaaa",
     ahead: 2,
     behind: 0,
     dirty: true,
@@ -435,7 +464,12 @@ const branch = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 const branches = [
-  branch("patch/0.7.0", { current: true, ahead: 2, upstream: "origin/patch/0.7.0" }),
+  branch("patch/0.7.0", {
+    current: true,
+    head: status.repo.head,
+    ahead: 2,
+    upstream: "origin/patch/0.7.0",
+  }),
   branch("main", { upstream: "origin/main", behind: 3 }),
   branch("feat/backup-cards", { worktree: "/home/ubuntu/Just-Dashboard-backups" }),
   branch("origin/main", { remote: true, remoteName: "origin", local: "main" }),
@@ -454,6 +488,7 @@ const pull = (
   number,
   title,
   head,
+  headSha: "a".repeat(40),
   base: "patch/0.7.0",
   url: `https://github.com/JustDashboard/Just-Dashboard/pull/${number}`,
   state: "open",
@@ -464,7 +499,10 @@ const pull = (
   ...extra,
 })
 const pulls = [
-  pull(146, "Redesign the backups page around job cards", "patch/0.7.0", { checks: "success" }),
+  pull(146, "Redesign the backups page around job cards", "patch/0.7.0", {
+    checks: "success",
+    base: "main",
+  }),
   pull(144, "Fix pasting images into split panes", "fix/terminal-paste", { checks: "pending" }),
   pull(141, "Draft: stream deploy logs over one socket", "feat/deploy-stream", {
     draft: true,
@@ -489,6 +527,8 @@ async function json(route: Route, body: unknown) {
 export async function mockWorkbench(page: Page, tab = "git") {
   const mutations: WorkbenchMutation[] = []
   const created: Record<string, unknown>[] = []
+  // Every job here has a run 100, so a log is one of the job last listed.
+  let listedJob = 0
   await page.addInitScript((tab) => {
     localStorage.setItem(
       "jd.view.state",
@@ -551,7 +591,18 @@ export async function mockWorkbench(page: Page, tab = "git") {
       )
     if (path === "/backups/resources") return json(route, resources)
     const m = path.match(/^\/backups\/(\d+)\/runs$/)
-    if (m) return json(route, { runs: runsFor(Number(m[1])), running: false })
+    if (m) {
+      listedJob = Number(m[1])
+      return json(
+        route,
+        listedRuns(route.request().url(), { runs: runsFor(listedJob), running: false }),
+      )
+    }
+    const log = path.match(/^\/backups\/runs\/(\d+)\/log$/)
+    if (log)
+      return json(route, {
+        log: runsFor(listedJob).find((run) => run.id === Number(log[1]))?.log ?? "",
+      })
     const one = path.match(/^\/backups\/(\d+)$/)
     if (one)
       return json(
@@ -591,6 +642,12 @@ export async function mockWorkbench(page: Page, tab = "git") {
       })
     }
     if (path === "/git/branches") return json(route, branches)
+    if (path === "/git/remotes")
+      return json(route, [
+        { name: "origin", fetchUrl: "https://github.com/JustDashboard/Just-Dashboard.git" },
+        { name: "personal", fetchUrl: "git@github.com:operator/Just-Dashboard.git" },
+      ])
+    if (path === "/git/log") return json(route, [{ sha: "a".repeat(40) }])
     if (path === "/git/checkout")
       return json(route, { command: "git checkout", output: "Switched", ok: true })
     if (path === "/git/github/")
@@ -623,12 +680,13 @@ export async function mockWorkbench(page: Page, tab = "git") {
       return json(route, {
         path: `${repoPath}/README.md`,
         content: readme,
+        revision: "opened",
         size: readme.length,
         language: "markdown",
         binary: false,
         modeOctal: "0644",
       })
-    if (path === "/files/write") return json(route, { ok: true })
+    if (path === "/files/write") return json(route, { revision: "saved" })
     if (path === "/dashboard/update")
       return json(route, {
         version: "0.7.0",

@@ -149,12 +149,12 @@ export function DockerLogsWorkbench({
       className={cn("min-h-0 min-w-0 flex-1 gap-0 bg-card", className)}
     >
       {/* Chosen once by width, so the views are in the document once: the
-          strip at a desk, the bar at the pane's foot on a phone. */}
+          strip at a desk, the switcher above the panes on a phone. */}
       {!phone && (
         <ViewTabList
           label="Log view"
           value={shown}
-          className="bg-surface-header px-2"
+          className="px-(--tool-inset) pt-2"
           views={(["output", "events"] as const).map((id) => ({
             key: id,
             // The count is beside the name rather than in it, so the tab is

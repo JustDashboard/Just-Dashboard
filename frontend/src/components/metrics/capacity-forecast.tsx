@@ -45,8 +45,8 @@ export function CapacityForecastSection() {
       actions={<Explain label="How the forecast is worked out">{FORECAST_RULE}</Explain>}
     >
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
-          <PanelHeader title="Days until full" />
+        <Panel>
+          <PanelHeader title="Days until full" level={3} />
           <PanelBody>
             {forecast.mounts.length === 0 ? (
               <EmptyNote className="px-0 py-2 text-left">
@@ -61,8 +61,8 @@ export function CapacityForecastSection() {
             )}
           </PanelBody>
         </Panel>
-        <Panel plain>
-          <PanelHeader title="Fastest-growing apps" />
+        <Panel>
+          <PanelHeader title="Fastest-growing apps" level={3} />
           <PanelBody>
             <AppList apps={forecast.apps} intervalSeconds={forecast.volumeIntervalSeconds} />
           </PanelBody>
@@ -88,7 +88,7 @@ function MountRow({ mount }: { mount: MountForecast }) {
         <span className="truncate text-body font-medium">{mount.mountpoint}</span>
         <span
           className={cn(
-            "numeric shrink-0 text-title font-semibold tracking-tight",
+            "numeric shrink-0 text-title font-semibold",
             tone === "warning" && "text-warning",
             tone === "danger" && "text-destructive",
             tone === "default" && mount.status !== "filling" && "text-muted-foreground",

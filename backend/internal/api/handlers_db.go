@@ -653,7 +653,7 @@ func (s *Server) handleDBPing(w http.ResponseWriter, r *http.Request) error {
 			// Dropped rather than left to expire with the pool's lifetime, so
 			// the next request dials again instead of failing the same way for
 			// half an hour.
-			s.dropPoolAfter(id, err)
+			s.dropPoolAfter(id, pool, err)
 			httpx.JSON(w, http.StatusOK, map[string]any{"ok": false, "error": connectError(dsn, err)})
 			return nil
 		}
@@ -1261,8 +1261,7 @@ func (s *Server) handleDBConnUpdate(w http.ResponseWriter, r *http.Request) erro
 	if req.DSN != "" {
 		// The pool was opened against the old DSN; drop it so the next request
 		// dials the new one, and with it what the old server said it was.
-		s.modules.dbs.Close(id)
-		s.dbConns.forget(id)
+		s.forgetDBTarget(id)
 	}
 	updated, err := s.storedConnection(r.Context(), id)
 	if err != nil {

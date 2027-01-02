@@ -31,7 +31,7 @@ func Revalidate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			if sw := loggedWriter(w); sw != nil {
-				sw.tagged, sw.held = true, r.Header.Get("If-None-Match")
+				sw.tagged, sw.held = true, strings.Trim(strings.Join(r.Header.Values("If-None-Match"), ","), " \t")
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -70,20 +70,36 @@ func bodyTag(body []byte) string {
 // not every one undoes that on the way back in, so both spellings are read as
 // the tag they came from.
 func TagHeld(header, tag string) bool {
-	for candidate := range strings.SplitSeq(header, ",") {
-		candidate = strings.TrimSpace(candidate)
-		if candidate == "*" {
-			return true
+	header = strings.Trim(header, " \t")
+	if header == "*" {
+		return true
+	}
+	// Commas and backslashes are ordinary bytes inside an opaque tag.
+	// Read through its closing quote before looking for a separator.
+	matched := false
+	for header != "" {
+		header = strings.TrimLeft(header, " \t,")
+		if header == "" {
+			break
 		}
-		candidate = strings.Trim(strings.TrimPrefix(candidate, "W/"), `"`)
-		for _, encoding := range []string{"-gzip", "-zstd", "-br"} {
-			candidate = strings.TrimSuffix(candidate, encoding)
+		quoted, ok := strings.CutPrefix(strings.TrimPrefix(header, "W/"), `"`)
+		if !ok {
+			return false
 		}
-		if candidate != "" && candidate == tag {
-			return true
+		candidate, rest, ok := strings.Cut(quoted, `"`)
+		if !ok {
+			return false
+		}
+		header = strings.TrimLeft(rest, " \t")
+		if header != "" && header[0] != ',' {
+			return false
+		}
+		if candidate == tag || strings.TrimSuffix(candidate, "-gzip") == tag ||
+			strings.TrimSuffix(candidate, "-zstd") == tag || strings.TrimSuffix(candidate, "-br") == tag {
+			matched = true
 		}
 	}
-	return false
+	return matched && tag != ""
 }
 
 // bodies holds the buffers answers are encoded into. One that grew past what

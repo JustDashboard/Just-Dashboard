@@ -33,7 +33,8 @@ import {
   DRAIN_PRODUCT,
   drainFigure,
   drainStateWord,
-  drainsCount,
+  drainState,
+  drainsState,
   uncopiedProjects,
 } from "@/components/deploy/log-drain-state"
 import {
@@ -43,7 +44,7 @@ import {
   traceLinkProblem,
   type DrainHeaderDraft,
 } from "@/components/deploy/log-drains"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 const KINDS: {
   kind: LogDrainKind
@@ -164,7 +165,8 @@ export function LogDrainsPage() {
   const projects = fleet.projects
   // Beside the name where a row has the room, under it on a phone, as a
   // channel's card does.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 40
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
@@ -292,12 +294,14 @@ export function LogDrainsPage() {
   // so with a way to try again.
   const failed = Boolean(drains.error && !list)
   const uncopied = list && list.length > 0 ? uncopiedProjects(list, projects) : []
+  const state = list?.length ? drainsState(list) : undefined
+  const paused = list?.filter((drain) => drainState(drain) === "paused").length ?? 0
   const queued = list?.reduce((count, drain) => count + drain.status.queued, 0) ?? 0
 
   return (
     <Page>
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Log drains" />
-      <Panel plain aria-busy={drains.loading}>
+      <PageContext title="Log drains" />
+      <Panel aria-busy={drains.loading}>
         <IdentityHeader
           slot="panel-header"
           label="About log drains"
@@ -305,14 +309,16 @@ export function LogDrainsPage() {
           fallback={Logs}
           loading={drains.loading}
           oneLine
+          state={state ? <Status tone={state.tone} label={state.label} /> : drains.loading}
           facts={
             list ? (
               <>
-                <Fact>{drainsCount(list)}</Fact>
+                <Fact>{plural(list.length, "drain")}</Fact>
+                {paused > 0 && paused < list.length && <Fact>{paused} paused</Fact>}
                 {queued > 0 && <Fact>{plural(queued, "record")} waiting</Fact>}
               </>
             ) : failed ? (
-              "Unavailable"
+              <Fact className="text-warning">Log drains unavailable</Fact>
             ) : undefined
           }
           command={
@@ -325,7 +331,7 @@ export function LogDrainsPage() {
             )
           }
         />
-        <PanelBody>
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-5">
           {list && drains.error && (
             <Stale
               form="strip"
@@ -420,7 +426,7 @@ export function LogDrainsPage() {
                 id="drain-save-issue"
                 role={formError ? "alert" : "status"}
                 tone={formError ? "danger" : "default"}
-                className="mr-auto max-h-24 min-w-0 flex-1 overflow-y-auto wrap-anywhere"
+                className="mr-auto max-h-24 min-w-0 overflow-y-auto wrap-anywhere max-sm:w-full sm:flex-1"
               >
                 {formError || issue}
               </FormNote>
@@ -520,7 +526,7 @@ function DrainRow({
       description={
         <>
           {drain.hubManaged && "Managed by Hub · "}
-          <span className="font-mono">{host}</span>
+          <span className="font-id">{host}</span>
           {wide && ` · ${reach}`}
         </>
       }
@@ -563,7 +569,7 @@ function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; w
   ]
   if (drain.headerNames.length > 0) facts.push(["Sends", `${drain.headerNames.join(", ")}, sealed`])
   return (
-    <Popover>
+    <Popover phoneTitle={`Delivery to ${drain.name}`}>
       <PopoverTrigger className="hit-area flex min-w-0 flex-col gap-2 rounded-sm text-left text-hint text-muted-foreground underline-offset-4 focus-ring hover:underline data-[state=open]:underline">
         <span className="flex w-full items-center justify-between gap-3 sm:w-60">
           <Status tone={word.tone} label={word.label} />
@@ -599,7 +605,7 @@ function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; w
               </div>
             ))}
           </dl>
-          <p className="font-mono wrap-anywhere text-muted-foreground">
+          <p className="font-id wrap-anywhere text-muted-foreground">
             {KIND_TITLE[drain.kind]} · {drain.endpoint}
           </p>
         </div>
@@ -682,7 +688,7 @@ function DrainForm({
               onChange={(event) => patch({ endpoint: event.target.value })}
               placeholder={kind.placeholder}
               spellCheck={false}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -729,7 +735,7 @@ function DrainForm({
                   spellCheck={false}
                   value={draft.traceUrl}
                   placeholder="https://grafana.example.com/explore?traceId={traceId}"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => patch({ traceUrl: event.target.value })}
                 />
               </Field>
@@ -776,7 +782,7 @@ function DrainForm({
           </OptionList>
         )}
       </FormSection>
-      <OptionList className="border-t border-hairline pt-2">
+      <OptionList>
         <OptionRow
           title="Enabled"
           hint={
@@ -856,7 +862,7 @@ function DrainHeaders({
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field label={`Header ${index + 1} value`}>

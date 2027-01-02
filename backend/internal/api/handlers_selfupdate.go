@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
@@ -200,7 +201,7 @@ func (s *Server) handleSelfUpdateHistory(w http.ResponseWriter, r *http.Request)
 	h := w.Header()
 	h.Set("ETag", `"`+tag+`"`)
 	h.Set("Cache-Control", "private, no-cache")
-	if httpx.TagHeld(r.Header.Get("If-None-Match"), tag) {
+	if httpx.TagHeld(strings.Join(r.Header.Values("If-None-Match"), ","), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return nil
 	}

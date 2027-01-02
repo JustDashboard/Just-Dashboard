@@ -9,6 +9,7 @@ import {
   type DatabaseMock,
 } from "./database-fixture"
 import { risen, stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * A database's home: this engine's control panel, and the verbs that start,
@@ -1008,6 +1009,89 @@ test("the busiest statements are shapes on one line, and the largest tables are 
   await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=orders")
 })
 
+for (const [id, verb, first, second, example] of [
+  [1, "Open data", "Busiest statements", "Largest tables", "analytics.events"],
+  [4, "Browse keys", "Busiest commands", "Largest namespaces", "session"],
+  [5, "Open documents", "Slowest operations", "Largest collections", "orders"],
+  [7, "Open data", "The file", "Largest tables", "notes"],
+] as const) {
+  test(`a phone keeps ${first} and ${second} in order when a reader count fails`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 780 })
+    await holdTime(page)
+    const home = await mockHome(page, {
+      viewer: true,
+      answers: {
+        [`GET ${id}/consumers`]: (call: number) =>
+          call === 0
+            ? failing("permission denied for readers")
+            : call === 1
+              ? { ...CONSUMERS, nodes: [], edges: [] }
+              : failing("connection reset"),
+      },
+    })
+    await visit(page, `/databases/${id}`)
+    const header = page.locator("[data-slot=host-identity]")
+    await expect(header.getByRole("link", { name: verb })).toHaveAttribute(
+      "href",
+      `/databases/${id}/data`,
+    )
+    await expect(header.getByRole("button", { name: "Connect" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Record slow operations" })).toHaveCount(0)
+    const readers = block(page, "Read by")
+    await expect(
+      readers.getByRole("alert").getByText("Permission denied for readers.", { exact: true }),
+    ).toBeVisible()
+    await expect(block(page, second)).toContainText(example)
+    await readers.getByRole("button", { name: "Try again" }).click()
+    await expect(readers).toContainText("Nothing reads it yet")
+    await tick(page, 46_000)
+    await expect(readers).toContainText("Not updating")
+    await expect(readers).toContainText("Nothing reads it yet")
+    await expect(block(page, second)).toContainText(example)
+    // Every pair follows its engine's readings in one column, even with stale data.
+    const order = ["Read by", ...(id === 7 ? [] : ["Activity"]), "Server log", first, second]
+    let bottom = -Infinity
+    for (const title of order) {
+      const section = block(page, title)
+      await expect(section).toBeVisible()
+      const box = (await section.boundingBox())!
+      expect(box.y).toBeGreaterThanOrEqual(bottom - 1)
+      expect(box.x + box.width).toBeLessThanOrEqual(391)
+      bottom = box.y + box.height
+    }
+    if (id === 4) expect(home.calls.get("GET 4/keys/tree")).toBe(1)
+    expect(home.sent).toEqual([])
+  })
+}
+
+test("a reader keeps its association and session count below its name on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await mockHome(page)
+  await visit(page, "/databases/1")
+  const readers = block(page, "Read by")
+  const hint = readers.getByText(/linked by its deployment · 8 open sessions/)
+  await expect(hint).toBeVisible()
+  await expect(readers.getByRole("link", { name: "Open shop-api" })).toHaveAttribute(
+    "href",
+    "/deploy/7",
+  )
+  expect(
+    await hint.evaluate((element) => {
+      const row = element.closest("[data-slot=rank-row]")!.getBoundingClientRect()
+      const text = element.getBoundingClientRect()
+      return (
+        element.scrollWidth <= element.clientWidth &&
+        text.right <= row.right &&
+        text.bottom <= row.bottom
+      )
+    }),
+  ).toBe(true)
+})
+
 test("a deployment that reads it is drawn by its website's own icon", async ({ page }) => {
   await mockHome(page)
   await page.route(
@@ -1090,12 +1174,26 @@ test("the server's own log is followed live on its home, its failures counted an
 test("a server whose log is not on this machine says why, where the log would be", async ({
   page,
 }) => {
-  await mockHome(page)
+  const reason = "This server runs on another machine, so its log is not here."
+  await mockHome(page, {
+    rows: { 1: { host: "shop.remote.example" } },
+    summaries: {
+      1: {
+        source: "remote",
+        managed: false,
+        exposure: "unknown",
+        power: { via: "", start: false, stop: false, restart: false, reason },
+      },
+    },
+    logSources: { sources: [], reason },
+  })
   await visit(page, "/databases/1")
-  await expect(block(page, "Server log")).toContainText(
-    "This server runs on another machine, so its log is not here.",
-  )
-  await expect(block(page, "Server log").getByRole("log")).toHaveCount(0)
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("shop.remote.example")
+  const log = block(page, "Server log")
+  await expect(log).toContainText(reason)
+  await expect(log.getByRole("link")).toHaveCount(1)
+  await expect(log.getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/databases/1/logs")
+  await expect(log.getByRole("log")).toHaveCount(0)
 })
 
 test("statement statistics that are off say how to turn them on, to the role that may", async ({
@@ -1368,7 +1466,12 @@ test("a stopped database keeps its home, is asked nothing, and Start brings it b
   await menu(page).click()
   await expect(page.getByRole("menuitem", { name: "Starting…" })).toBeDisabled()
   await page.keyboard.press("Escape")
-  expect(home.sent).toEqual([{ request: "POST 1/power", body: { action: "start" } }])
+  expect(home.sent).toEqual([
+    {
+      request: "POST 1/power",
+      body: { action: "start", expectedTarget: { containerId: "abc123" } },
+    },
+  ])
 
   starting.release()
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
@@ -1436,7 +1539,12 @@ test("Stop is confirmed with the server named, and the home follows it down", as
   stopping.release()
   await expect(page.getByText("shop is stopped")).toBeVisible()
   await expect(state).toContainText("2 deployment environments are bound to it")
-  expect(home.sent).toEqual([{ request: "POST 1/power", body: { action: "stop" } }])
+  expect(home.sent).toEqual([
+    {
+      request: "POST 1/power",
+      body: { action: "stop", expectedTarget: { containerId: "abc123" } },
+    },
+  ])
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible()
 })
 
@@ -1504,7 +1612,7 @@ test("a change in flight is still said after a reload, and Start is not offered 
   await menu(page).click()
   await expect(page.getByRole("menuitem", { name: "Starting…" })).toBeDisabled()
   await page.keyboard.press("Escape")
-  expect(posts).toEqual([{ action: "start" }])
+  expect(posts).toEqual([{ action: "start", expectedTarget: { containerId: "abc123" } }])
 
   // Nobody here is waiting on the request any more: the change ends when the
   // server reads the state a start settles in.
@@ -1822,7 +1930,7 @@ test("another database of the same server is opened, connected, or made", async 
       await cards.evaluateAll((rows) =>
         rows.map((row) =>
           Math.round(
-            row.querySelector("span.font-mono")!.getBoundingClientRect().x -
+            row.querySelector("span.font-id")!.getBoundingClientRect().x -
               row.getBoundingClientRect().x,
           ),
         ),
@@ -1913,24 +2021,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -1973,7 +2063,7 @@ function offCentreText(page: Page) {
 async function keepsTheRules(page: Page, what: string, overlay = false) {
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",

@@ -16,7 +16,7 @@ import { copyText } from "@/lib/clipboard"
 import { bytes, grouped } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -194,41 +194,46 @@ export function RowInspector({
 
   return (
     <aside aria-label="Row" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-3">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-hairline pr-1.5 pl-3">
         <span className="min-w-0 truncate text-body font-medium">
           {row ? (rowNumber !== null ? `Row ${grouped(rowNumber)}` : "New row") : "Row"}
         </span>
         {/* "New row" already says what the word would. */}
         {row && row.state !== "clean" && !(row.state === "inserted" && rowNumber === null) && (
-          <span className={cn("shrink-0 font-mono text-hint", CHANGE_STATE[row.state].hue)}>
+          <span className={cn("shrink-0 font-id text-hint", CHANGE_STATE[row.state].hue)}>
             {CHANGE_STATE[row.state].short}
           </span>
         )}
-        <span className="flex-1" />
-        <IconAction
-          label="Previous row"
-          className="size-7 max-sm:size-8"
-          disabled={!row || row.index <= 0}
-          onClick={() => row && onMove(row.index - 1)}
-        >
-          <ChevronUp />
-        </IconAction>
-        <IconAction
-          label="Next row"
-          className="size-7 max-sm:size-8"
-          disabled={!row || row.index >= rows - 1}
-          onClick={() => row && onMove(row.index + 1)}
-        >
-          <ChevronDown />
-        </IconAction>
-        <IconAction label="Hide the row" className="size-7 max-sm:size-8" onClick={onClose}>
-          <SidebarRightClose />
-        </IconAction>
+        <PlainActions className="ml-auto">
+          <IconAction
+            label="Previous row"
+            className="size-7 pointer-coarse:size-11"
+            disabled={!row || row.index <= 0}
+            onClick={() => row && onMove(row.index - 1)}
+          >
+            <ChevronUp />
+          </IconAction>
+          <IconAction
+            label="Next row"
+            className="size-7 pointer-coarse:size-11"
+            disabled={!row || row.index >= rows - 1}
+            onClick={() => row && onMove(row.index + 1)}
+          >
+            <ChevronDown />
+          </IconAction>
+          <IconAction
+            label="Hide the row"
+            className="size-7 pointer-coarse:size-11"
+            onClick={onClose}
+          >
+            <SidebarRightClose />
+          </IconAction>
+        </PlainActions>
       </div>
 
       {!row ? (
         <EmptyState
-          className="m-3 border-0"
+          className="m-3"
           title="No row selected"
           description="Press a cell in the grid, or Space on one, to read its row here."
         />
@@ -331,7 +336,7 @@ export function RowInspector({
             )}
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-hairline bg-surface-header px-2 py-1.5">
+          <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-hairline px-2 py-1.5">
             <Button
               type="button"
               size="xs"
@@ -388,8 +393,7 @@ export function RowInspector({
                 <Button
                   type="button"
                   size="xs"
-                  variant="ghost"
-                  className="text-destructive"
+                  variant="danger"
                   onClick={() => changeSet.deleteRows([{ rowId: row.id, origin: row.origin }])}
                 >
                   <Trash />
@@ -500,11 +504,11 @@ function References({
                   table: reference.table,
                   filters,
                 })}
-                className="group -mx-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover"
+                className="group -mx-1.5 flex h-7 items-center gap-1.5 rounded-lg px-1.5 focus-ring transition-colors hover:bg-row-hover"
               >
                 <KindGlyph kind="table" />
-                <span className="min-w-0 truncate font-mono text-xs">{reference.table}</span>
-                <span className="min-w-0 truncate font-mono text-hint text-muted-foreground">
+                <span className="min-w-0 truncate font-id text-xs">{reference.table}</span>
+                <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
                   {reference.columns.join(", ")}
                 </span>
                 <span className="numeric ml-auto shrink-0 text-xs">

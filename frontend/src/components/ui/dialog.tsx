@@ -1,12 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { Cross } from "@/components/icons"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { OVERLAY_CLOSE, OVERLAY_GROUND } from "@/components/ui/overlay-styles"
+import { OverlayClose } from "@/components/ui/overlay-close"
+import { OVERLAY_GROUND, overlaySurface } from "@/components/ui/overlay-styles"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePortalContainer } from "@/lib/portal-container"
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -53,27 +54,41 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  screen,
+  solid = false,
+  onBack,
+  backLabel,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  screen?: "task" | "search"
+  /** It covers the whole window, so there is nothing for glass to show. */
+  solid?: boolean
+  onBack?: () => void
+  backLabel?: string
 }) {
+  const phone = usePhoneScreen()
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-phone-screen={screen}
         className={cn(
-          "fixed top-[50%] left-[50%] z-overlay grid max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg focus-ring duration-base data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          overlaySurface(solid || (phone && Boolean(screen))),
+          "fixed top-[50%] left-[50%] z-overlay grid max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto p-6 focus-ring duration-slow ease-snappy data-[state=closed]:animate-out data-[state=closed]:duration-fast data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className,
         )}
         {...props}
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close data-slot="dialog-close" className={OVERLAY_CLOSE}>
-            <Cross />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
+          <OverlayClose
+            slot="dialog-close"
+            task={Boolean(screen)}
+            onBack={onBack}
+            backLabel={backLabel}
+          />
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
@@ -137,7 +152,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg leading-none font-semibold", className)}
+      className={cn("text-title leading-tight font-semibold", className)}
       {...props}
     />
   )

@@ -16,16 +16,17 @@ import { useContainerControl, useContainerVerbs } from "@/components/docker/cont
 import type { ConfirmFn } from "@/components/docker/shared"
 import { containerVerdict, killedForMemory, type Verdict } from "@/components/docker/container"
 import { oomKilledIds, recentEntries } from "@/components/docker/containers"
-import { ContainerIdentity, ContainerIdentityWaiting } from "@/components/docker/container-identity"
+import { DockerIdentityWaiting } from "@/components/docker/docker-identity"
+import { ContainerIdentity } from "@/components/docker/container-identity"
 import { ContainerOverview } from "@/components/docker/container-overview"
 import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
-import { Workspace } from "@/components/workspace/workspace"
+import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 import { ViewTabList } from "@/components/tabs"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { IdentityVerbs } from "@/components/identity-header"
@@ -33,7 +34,10 @@ import { usePrompt } from "@/components/prompt-dialog"
 import { cn } from "@/lib/utils"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 
-const loading = () => <LoadingRows rows={4} />
+// In a tool the rows stand off its corner by the tool's own inset; a view made of groups has none.
+const loading = () => (
+  <LoadingRows rows={4} className="px-[var(--tool-inset,0px)] pt-[var(--tool-inset,0px)]" />
+)
 const ContainerUsageTab = dynamic(
   () => import("@/components/docker/container-usage-tab").then((m) => m.ContainerUsageTab),
   { ssr: false, loading },
@@ -93,33 +97,14 @@ type View = (typeof VIEWS)[number]
  */
 export function ContainerPage() {
   const { id } = useParams<{ id: string }>()
-  const refresh = useRef<() => void>(() => {})
-  const onRefresh = useCallback((run: () => void) => {
-    refresh.current = run
-  }, [])
   return (
-    <Workspace
-      name="Container"
-      stateKey={`container.${id}`}
-      refresh={() => refresh.current()}
-      search={false}
-      rows={false}
-    >
-      <DetailFrame>
-        <ContainerBody key={id} containerId={id} onRefresh={onRefresh} />
-      </DetailFrame>
-    </Workspace>
+    <DetailWorkspace name="Container" stateKey={`container.${id}`}>
+      <ContainerBody key={id} containerId={id} />
+    </DetailWorkspace>
   )
 }
 
-function ContainerBody({
-  containerId,
-  onRefresh,
-}: {
-  containerId: string
-  /** Hands the page what its refresh key reads again. */
-  onRefresh: (run: () => void) => void
-}) {
+function ContainerBody({ containerId }: { containerId: string }) {
   const { can } = useAuth()
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -210,7 +195,7 @@ function ContainerBody({
     refreshDetail()
     refreshRoutes()
   }, [refreshDetail, refreshRoutes])
-  useEffect(() => onRefresh(changed), [onRefresh, changed])
+  useDetailRefresh(changed)
 
   const views = detail
     ? [
@@ -229,12 +214,7 @@ function ContainerBody({
         ...(shell ? [{ key: "shell", label: "Shell" }] : []),
       ]
     : []
-  const reading = (view: View) =>
-    // Let the scroller own the gutter used by edge-to-edge panels and row hover.
-    cn(
-      "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
-      tab === view && "animate-rise",
-    )
+  const reading = (view: View) => cn(READING_SCROLL, tab === view && "animate-rise")
 
   return (
     <>
@@ -251,7 +231,7 @@ function ContainerBody({
             onChanged={changed}
           />
         ) : error ? null : (
-          <ContainerIdentityWaiting />
+          <DockerIdentityWaiting />
         )}
         {detail && (
           <Stale form="strip" subject="container details" error={error} onRetry={refreshDetail} />
@@ -337,7 +317,7 @@ function ContainerBody({
             {tab === "mounts" && <ContainerStorageTab detail={detail} />}
           </TabsContent>
 
-          <TabsContent value="configure" className={DOCKER_TOOL}>
+          <TabsContent value="configure" className={DOCKER_SECTIONS}>
             {tab === "configure" && (
               <ContainerConfiguration
                 key={asked}
@@ -423,6 +403,7 @@ function ContainerHead({
           title: "Rename container",
           label: "Name",
           initial: detail.name,
+          requireChange: true,
           verb: "Rename",
           mono: true,
           hint: stack ? (
@@ -431,12 +412,7 @@ function ContainerHead({
               old name back. Edit the compose file to keep a new one.
             </span>
           ) : undefined,
-          validate: (name) =>
-            !name.trim()
-              ? "A container needs a name."
-              : name === detail.name
-                ? "That is its name now."
-                : undefined,
+          validate: (name) => (!name.trim() ? "A container needs a name." : undefined),
           onSubmit: async (name) => {
             await post(`/docker/containers/${detail.id}/rename`, { name })
             notify.success(`Renamed to ${name}`)

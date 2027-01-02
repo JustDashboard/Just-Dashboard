@@ -1,13 +1,11 @@
 "use client"
 
-import { ChevronDown, Cross } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChevronDown } from "@/components/icons"
+import { ProjectDot } from "@/components/docker/shared"
+import { ChipCount, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
-import { StreamState } from "@/components/live-figure"
-import { Status } from "@/components/status-dot"
-import { SearchInput } from "@/components/search-input"
 import { Segments } from "@/components/segments"
-import { ListToolbar } from "@/components/toolbar"
+import { InventoryCount, InventoryToolbar, InventoryStream } from "./inventory-toolbar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { SocketState } from "@/hooks/use-socket"
-import { hueFor, LANES } from "@/lib/hue"
 import { cn } from "@/lib/utils"
 import type { ContainerBucket, ContainerOwner, OwnerKind } from "@/components/docker/containers"
 
@@ -59,6 +56,7 @@ const KIND_HEADS: { kind: OwnerKind; label: string }[] = [
  */
 export function ContainerToolbar({
   query,
+  sort,
   onQuery,
   counts,
   state,
@@ -78,6 +76,7 @@ export function ContainerToolbar({
   onClear,
 }: {
   query: string
+  sort: React.ReactNode
   onQuery: (query: string) => void
   counts: Record<ContainerBucket, number>
   state: ContainerBucket | ""
@@ -86,7 +85,7 @@ export function ContainerToolbar({
   /** The chosen owner's key, or "" for every one. */
   owner: string
   onOwner: (key: string) => void
-  view: ListView
+  view?: ListView
   onView: (view: ListView) => void
   connection: SocketState
   /**
@@ -108,37 +107,22 @@ export function ContainerToolbar({
   const said = loaded && narrowed
   const chosen = owners.find((each) => each.owner.key === owner)?.owner
   return (
-    <ListToolbar
-      search={
-        <SearchInput
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          aria-label="Search containers"
-          placeholder="Name, image or project"
-        />
-      }
+    <InventoryToolbar
+      inventory="containers"
+      query={query}
+      onQuery={onQuery}
+      sort={sort}
+      onClear={narrowed ? onClear : undefined}
+      stream={<InventoryStream connection={connection} stale={stale} />}
       actions={
-        <div className="flex shrink-0 items-center gap-4">
-          {/* Said only while narrowed: the identity line already says how
-              many there are, and a bare figure beside it was the same count
-              again, with no noun for a screen reader. Its room is held from
-              `sm` whether it is said or not, and the toggle's from the first
-              paint where the list last had owners to cut it into, so the
-              first line does not wrap under the list when the list lands or
-              a key narrows it (a tablet's width, the sidebar open). On a
-              phone it comes after Live, so Live stays where it was. */}
-          <span
-            aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-32 sm:text-right"
-          >
-            {said ? `${shown} of ${total} shown` : ""}
-          </span>
+        <>
+          <InventoryCount inventory="containers" shown={shown} total={total} visible={said} />
           {/* Cut into projects only where there is more than one: one group
               round everything is the list with a heading over it. Before the
               list it stands unpressable where the list had owners last time,
               so its room is there already; not beside a list that could not
               be read. */}
-          {((!loaded && !failed && manyOwners) || owners.length > 1) && (
+          {view && ((!loaded && !failed && manyOwners) || owners.length > 1) && (
             <Segments
               label="Show"
               value={view}
@@ -148,64 +132,36 @@ export function ContainerToolbar({
                 { value: "list", label: "List" },
                 { value: "projects", label: "By project" },
               ]}
-              className="max-md:hidden"
             />
           )}
-          {stale ? (
-            <Status
-              tone="warning"
-              label="Not updating"
-              title="The containers' live feed has stopped: its connection dropped, or Docker stopped answering. The list is the last it sent."
-            />
-          ) : (
-            <StreamState connection={connection} />
-          )}
-        </div>
+        </>
       }
-      chips={
-        <ChipStrip
-          role="group"
-          aria-label="Filters"
-          bleed={false}
-          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
-        >
-          <FilterChoices<ContainerBucket | "">
-            all={{ value: "", label: "All containers", count: loaded ? total : undefined }}
-            value={state}
-            onChange={onState}
-            options={STATES.filter(
-              ({ value }) => value === "running" || counts[value] > 0 || state === value,
-            ).map(({ value, label, tone }) => ({
-              value,
-              label,
-              count: loaded ? counts[value] : undefined,
-              danger: tone === "danger",
-              warning: tone === "warning",
-              mark: (
-                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[value])} />
-              ),
-            }))}
-          />
-          {owners.length > 1 && (
-            <ProjectMenu
-              owners={owners}
-              owner={owner}
-              chosen={chosen}
-              total={total}
-              onOwner={onOwner}
-            />
-          )}
-          {narrowed && (
-            // An action, not a filter that is on: the outline every chip has
-            // at rest, and no pressed state for a reader to hear.
-            <FilterChip aria-label="Clear every filter" onClick={onClear}>
-              Clear
-              <Cross aria-hidden className="size-3" />
-            </FilterChip>
-          )}
-        </ChipStrip>
-      }
-    />
+    >
+      <FilterChoices<ContainerBucket | "">
+        all={{ value: "", label: "All containers", count: loaded ? total : undefined }}
+        value={state}
+        onChange={onState}
+        options={STATES.filter(
+          ({ value }) => value === "running" || counts[value] > 0 || state === value,
+        ).map(({ value, label, tone }) => ({
+          value,
+          label,
+          count: loaded ? counts[value] : undefined,
+          danger: tone === "danger",
+          warning: tone === "warning",
+          mark: <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[value])} />,
+        }))}
+      />
+      {owners.length > 1 && (
+        <ProjectMenu
+          owners={owners}
+          owner={owner}
+          chosen={chosen}
+          total={total}
+          onOwner={onOwner}
+        />
+      )}
+    </InventoryToolbar>
   )
 }
 
@@ -236,7 +192,7 @@ function ProjectMenu({
           aria-pressed={undefined}
           aria-label={chosen ? `Project: ${chosen.name}` : "Project: every project"}
         >
-          {chosen?.kind === "stack" && <Hue name={chosen.name} />}
+          {chosen?.kind === "stack" && <ProjectDot name={chosen.name} />}
           <span className="max-w-40 truncate">{chosen ? chosen.name : "Every project"}</span>
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
@@ -258,7 +214,7 @@ function ProjectMenu({
                 </DropdownMenuLabel>
                 {ofKind.map((each) => (
                   <DropdownMenuRadioItem key={each.owner.key} value={each.owner.key}>
-                    {each.owner.kind === "stack" && <Hue name={each.owner.name} />}
+                    {each.owner.kind === "stack" && <ProjectDot name={each.owner.name} />}
                     <span className="min-w-0">{each.owner.name}</span>
                     <ChipCount menu>{each.count}</ChipCount>
                   </DropdownMenuRadioItem>
@@ -269,16 +225,5 @@ function ProjectMenu({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** A compose project's lane hue, the swatch its rows and chips carry. */
-function Hue({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className="size-1.5 shrink-0 rounded-full"
-      style={{ background: hueFor(name, LANES) }}
-    />
   )
 }
