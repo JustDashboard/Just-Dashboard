@@ -1,9 +1,10 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ChevronDown, RefreshClockwise, Stopwatch, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { get } from "@/lib/api"
+import { PHONE_SCREEN } from "@/lib/breakpoints"
 import { bytes, clock, dayMinuteAt, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { journalSource } from "@/lib/log/sources"
 import { latency } from "@/lib/requests"
@@ -24,6 +25,8 @@ import {
 } from "@/lib/unit-runs"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
+import { RowPopover } from "@/components/row-popover"
+import { useLogBookmark } from "@/components/logs/use-log-bookmark"
 import { IconAction } from "@/components/icon-action"
 import type { ServiceLogsContext, ServiceLogsView } from "@/components/logs/service-logs"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -40,6 +43,9 @@ const RUNS_LIMIT = 2000
 
 /** How many of a folded row's runs it lists when opened. */
 const FOLD_SHOWN = 50
+
+type RunPlace = { id: string; offset: number; sample?: number }
+const runId = (run: UnitRun) => run.invocation || run.first || ""
 
 /**
  * How often the runs are read again on their own. A week of a crash-looping
@@ -131,9 +137,28 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
       ? `${plural(runs.length, "run")} since ${when(oldest)}`
       : `${plural(runs.length, "run")} in ${RUNS_DAYS} days`
 
-  const open = (run: UnitRun) => {
+  const [place, remember] = useLogBookmark<RunPlace>(`runs.${ctx.sourceId}`)
+  const list = useRef<HTMLDivElement>(null)
+  const returned = useRef(false)
+  useLayoutEffect(() => {
+    if (!place || !result || returned.current || !list.current) return
+    returned.current = true
+    const pane = list.current.closest("[data-log-view]")
+    if (pane) pane.scrollTop = place.offset
+    if (place.sample === undefined) {
+      list.current.querySelector<HTMLElement>("[data-return-run]")?.focus({ preventScroll: true })
+    }
+  }, [place, result])
+
+  const open = (run: UnitRun, sample?: number) => {
     const window = runWindow(run, Date.now(), read.data?.since)
-    if (window) ctx.openHistory({ ...window, levels: [], q: "" })
+    if (!window) return
+    remember({
+      id: runId(run),
+      offset: list.current?.closest("[data-log-view]")?.scrollTop ?? 0,
+      sample,
+    })
+    ctx.openHistory({ ...window, levels: [], q: "" })
   }
 
   if (read.error && !read.data) {
@@ -145,8 +170,8 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
   }
 
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1.5 pl-3 text-hint">
+    <div ref={list} className="@container flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1.5 pl-3 text-hint pointer-coarse:py-2 pointer-coarse:pr-2">
         {result ? (
           <span className="numeric min-w-0 truncate text-muted-foreground">
             {count}
@@ -157,6 +182,7 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
         )}
         <IconAction
           label="Read the runs again"
+          data-runs-refresh=""
           className="ml-auto size-7"
           pending={pending}
           disabled={!read.data && !read.error}
@@ -194,6 +220,7 @@ export function UnitRuns({ unit, ctx }: { unit: string; ctx: ServiceLogsContext 
             <RunGroup
               key={`${group.at(-1)!.invocation}|${group.at(-1)!.first}`}
               runs={group}
+              place={place}
               now={now}
               onOpen={open}
             />
@@ -266,6 +293,14 @@ function minutesBetween(from: string, to: string) {
   return Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60_000))
 }
 
+// The desktop sample has its own scroll. A phone uses the task body, or
+// the whole task when the keyboard leaves too little space for the body.
+function sampleScroller(row: HTMLElement) {
+  const screen = row.closest<HTMLElement>("[data-screen-content]")
+  if (!screen) return row.closest("ul")?.parentElement
+  return screen.closest<HTMLElement>("[data-scroll-form]") ?? screen.parentElement
+}
+
 /**
  * A row of one run, or of several that ended the same way, which open to
  * list each. A folded row keeps its length in the same column as every other
@@ -273,14 +308,26 @@ function minutesBetween(from: string, to: string) {
  */
 function RunGroup({
   runs,
+  place,
   now,
   onOpen,
 }: {
   runs: UnitRun[]
+  place: RunPlace | null
   now: number
-  onOpen: (run: UnitRun) => void
+  onOpen: (run: UnitRun, sample?: number) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const restore = useRef(place?.sample === undefined ? null : place)
+  const [open, setOpen] = useState(
+    () =>
+      place?.sample !== undefined &&
+      runs.slice(0, FOLD_SHOWN).some((run) => runId(run) === place.id),
+  )
+  // Back from History opens the sample without a tap. Give the phone
+  // screen the same opener to focus when it closes.
+  const [returning] = useState(
+    () => open && typeof window !== "undefined" && window.matchMedia(PHONE_SCREEN).matches,
+  )
   const [head] = runs
   const oldest = runs[runs.length - 1]
   const folded = runs.length > 1
@@ -291,47 +338,80 @@ function RunGroup({
           run={head}
           now={now}
           onOpen={onOpen}
+          returning={runId(head) === place?.id}
           since={folded ? (oldest.start ?? oldest.first) : undefined}
           length={!folded}
         />
         {folded && (
-          <div className="flex shrink-0 flex-col items-end gap-0.5 py-2 pr-3">
-            <RunLength run={head} now={now} />
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-label={
-                open
-                  ? `Fold the ${runs.length} identical runs`
-                  : `List the ${runs.length} identical runs`
-              }
-              onClick={() => setOpen(!open)}
-              className="-mr-1 flex items-center gap-1 rounded-sm px-1 text-hint font-medium whitespace-nowrap text-muted-foreground focus-ring transition-colors hover:text-foreground"
-            >
-              <span className="numeric">×{runs.length.toLocaleString()}</span>
-              <span className="@max-md:hidden">identical runs</span>
-              <ChevronDown className={cn("size-3 transition-transform", open && "rotate-180")} />
-            </button>
-          </div>
+          <RowPopover
+            title={`${runs.length.toLocaleString()} identical runs`}
+            back="Back to runs"
+            open={open}
+            onOpenChange={setOpen}
+            onInteractOutside={(event) => {
+              if (event.target instanceof Element && event.target.closest("[data-runs-refresh]"))
+                event.preventDefault()
+            }}
+            onOpenAutoFocus={(event) => {
+              const saved = restore.current
+              restore.current = null
+              if (!saved || !(event.target instanceof HTMLElement)) return
+              const row = event.target.querySelector<HTMLElement>("[data-return-run]")
+              if (!row) return
+              event.preventDefault()
+              row.focus({ preventScroll: true })
+              // Both the anchor and the screen settle their height after autofocus.
+              requestAnimationFrame(() => {
+                if (!row.isConnected) return
+                const scroll = sampleScroller(row)
+                if (scroll) scroll.scrollTop = saved.sample ?? 0
+              })
+            }}
+            trigger={
+              <button
+                type="button"
+                autoFocus={returning}
+                aria-label={`List the ${runs.length} identical runs`}
+                className="flex min-h-[44px] min-w-[44px] shrink-0 flex-col items-end justify-center gap-0.5 px-3 py-2 text-hint font-medium text-muted-foreground focus-ring-inset transition-colors hover:text-foreground"
+              >
+                <RunLength run={head} now={now} />
+                <span className="flex items-center gap-1 whitespace-nowrap">
+                  <span className="numeric">×{runs.length.toLocaleString()}</span>
+                  <span className="@max-md:hidden">identical runs</span>
+                  <ChevronDown
+                    aria-hidden
+                    className={cn("size-3 transition-transform", open && "rotate-180")}
+                  />
+                </span>
+              </button>
+            }
+          >
+            <ul aria-label="Identical runs" className="@container divide-y divide-hairline">
+              {open &&
+                runs.slice(0, FOLD_SHOWN).map((run) => (
+                  <li
+                    key={`${run.invocation}|${run.first}`}
+                    className="flex min-w-0 transition-colors hover:bg-row-hover"
+                  >
+                    <RunLine
+                      run={run}
+                      now={now}
+                      onOpen={onOpen}
+                      returning={runId(run) === place?.id}
+                      length
+                      sample
+                    />
+                  </li>
+                ))}
+              {runs.length > FOLD_SHOWN && (
+                <li className="px-3 py-2 text-hint text-muted-foreground">
+                  And {(runs.length - FOLD_SHOWN).toLocaleString()} earlier, the same.
+                </li>
+              )}
+            </ul>
+          </RowPopover>
         )}
       </div>
-      {open && (
-        <ul className="divide-y divide-hairline border-t border-hairline bg-surface-sunken">
-          {runs.slice(0, FOLD_SHOWN).map((run) => (
-            <li
-              key={`${run.invocation}|${run.first}`}
-              className="flex min-w-0 pl-4 transition-colors hover:bg-row-hover"
-            >
-              <RunLine run={run} now={now} onOpen={onOpen} length />
-            </li>
-          ))}
-          {runs.length > FOLD_SHOWN && (
-            <li className="py-2 pr-3 pl-7 text-hint text-muted-foreground">
-              And {(runs.length - FOLD_SHOWN).toLocaleString()} earlier, the same.
-            </li>
-          )}
-        </ul>
-      )}
     </li>
   )
 }
@@ -348,10 +428,14 @@ function RunLine({
   onOpen,
   since,
   length,
+  sample,
+  returning,
 }: {
   run: UnitRun
   now: number
-  onOpen: (run: UnitRun) => void
+  onOpen: (run: UnitRun, sample?: number) => void
+  sample?: boolean
+  returning?: boolean
   /** The oldest start of the identical runs this one heads. */
   since?: string
   /** Its length at the end of the first line; a folded row draws it beside the count. */
@@ -370,22 +454,28 @@ function RunLine({
   return (
     <button
       type="button"
-      onClick={() => onOpen(run)}
+      data-return-run={returning || undefined}
+      onClick={(event) =>
+        onOpen(run, sample ? sampleScroller(event.currentTarget)?.scrollTop : undefined)
+      }
       disabled={!run.first}
       title={run.first ? "Open this run's lines in History" : undefined}
       className={cn(
-        "grid min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 py-2 pl-3 text-left focus-ring-inset",
+        "grid min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 py-2 pl-3 text-left focus-ring-inset @max-xs:grid-cols-[minmax(0,1fr)_auto] @max-xs:gap-x-1 @max-xs:pl-2 pointer-coarse:min-h-[44px]",
         length ? "grid-cols-[5rem_minmax(0,1fr)_auto] pr-3" : "grid-cols-[5rem_minmax(0,1fr)]",
       )}
     >
       <Status tone={outcome.tone} label={outcome.label} />
       {run.start ? (
-        <span className="numeric min-w-0 truncate text-body" title={timestamp(run.start)}>
+        <span
+          className="numeric min-w-0 truncate text-body @max-xs:col-span-2 @max-xs:row-start-2 @max-xs:whitespace-normal"
+          title={timestamp(run.start)}
+        >
           {when(run.start)}
         </span>
       ) : (
         <span
-          className="numeric min-w-0 truncate text-body text-muted-foreground"
+          className="numeric min-w-0 truncate text-body text-muted-foreground @max-xs:col-span-2 @max-xs:row-start-2 @max-xs:whitespace-normal"
           title="It started before the lines read here"
         >
           {run.first ? `until ${when(run.end ?? run.last ?? run.first)}` : "—"}
@@ -395,7 +485,7 @@ function RunLine({
       {facts.length > 0 && (
         <span
           className={cn(
-            "col-start-2 truncate text-hint text-muted-foreground",
+            "col-start-2 truncate text-hint text-muted-foreground @max-xs:col-span-2 @max-xs:col-start-1",
             length && "col-span-2",
           )}
         >

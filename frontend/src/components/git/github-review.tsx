@@ -11,6 +11,7 @@ import {
   RefreshClockwise,
 } from "@/components/icons"
 import { get, post, errorMessage } from "@/lib/api"
+import { pullTarget, repositoryLabel } from "@/lib/git-pull-target"
 import { usePoll } from "@/hooks/use-poll"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -19,7 +20,7 @@ import { Segments } from "@/components/segments"
 import { DiffView } from "@/components/diff-view"
 import { FileIcon } from "@/components/file-icon"
 import { ErrorState, Notice } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
+import { Hold, LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { ViewTabList } from "@/components/tabs"
@@ -75,6 +76,7 @@ const REVIEW_STATE: Record<string, { action: string; Glyph?: typeof CheckCircle;
  * from the top of the request down.
  */
 export function CommentCard({
+  provider = "github",
   author,
   action,
   at,
@@ -84,6 +86,7 @@ export function CommentCard({
   mark,
   location,
 }: {
+  provider?: string
   author?: string
   action: string
   at?: string
@@ -99,9 +102,11 @@ export function CommentCard({
   const text = body?.trim()
   return (
     <article className="overflow-hidden rounded-lg border border-hairline">
-      <header className="flex min-w-0 items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5 text-hint text-muted-foreground">
-        <ForgeFace login={author} provider="github" size="xs" />
-        <span className="shrink-0 font-medium text-foreground">{author ?? "unknown"}</span>
+      <header className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5 text-hint text-muted-foreground">
+        <ForgeFace login={author} provider={provider} size="xs" />
+        <span className="min-w-0 font-medium wrap-anywhere text-foreground">
+          {author || "unknown"}
+        </span>
         {mark}
         <span className="truncate">{action}</span>
         {at && <span className="ml-auto shrink-0">{relativeTime(at)}</span>}
@@ -112,7 +117,11 @@ export function CommentCard({
         </p>
       )}
       {text ? (
-        <Markdown source={text} repoUrl={repoUrl} className="px-3 py-2.5" />
+        provider === "github" ? (
+          <Markdown source={text} repoUrl={repoUrl} className="px-3 py-2.5" />
+        ) : (
+          <p className="px-3 py-2.5 text-xs wrap-anywhere whitespace-pre-wrap">{body}</p>
+        )
       ) : empty ? (
         <p className="px-3 py-2.5 text-hint text-muted-foreground italic">{empty}</p>
       ) : null}
@@ -130,6 +139,7 @@ const FILE_STATUS: Record<string, { letter: string; colour: string }> = {
 }
 
 type Verdict = "comment" | "APPROVE" | "REQUEST_CHANGES"
+const emptyReview: { body: string; verdict: Verdict } = { body: "", verdict: "comment" }
 
 /**
  * The conversation on a request and the files it changes, with the box to
@@ -152,17 +162,18 @@ export function PullReview({
 }: {
   pull: GitPullRequest
   ctx: PreviewContext
-  repoUrl?: string
+  repoUrl: string
   onChanged: () => void
 }) {
   const [tab, setTab] = useState<"conversation" | "files">("conversation")
-  const [page, setPage] = useState(1)
+  const [filePage, setFilePage] = useState(1)
+  const [commentPage, setCommentPage] = useState(1)
   const [file, setFile] = useState<string | null>(null)
-  // Keep the reviewed revision stable while composing. Polling the summary
-  // must not silently retarget an approval to a newer push.
-  const [head, setHead] = useState(pull.headSha)
-  const [body, setBody] = useState("")
-  const [verdict, setVerdict] = useState<Verdict>("comment")
+  // A different base changes the diff even when nobody pushed a commit.
+  const [target, setTarget] = useState(() => pullTarget(pull))
+  const { base, headSha: head, repository } = target
+  const [draft, setDraft] = useState(emptyReview)
+  const { body, verdict } = draft
   const [writing, setWriting] = useState<"write" | "preview">("write")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<Error>()
@@ -170,26 +181,26 @@ export function PullReview({
     (signal) =>
       get<{ files: PullFile[]; hasMore: boolean; limited: boolean }>(
         `/git/github/pulls/${pull.number}/files`,
-        { path: ctx.repoPath, head, page },
+        { path: ctx.repoPath, repository, base, head, page: filePage },
         signal,
       ),
     0,
-    [ctx.repoPath, pull.number, head, page],
+    [ctx.repoPath, repository, pull.number, base, head, filePage],
     { enabled: tab === "files" && !!head },
   )
   const conversation = usePoll(
     (signal) =>
       get<Conversation>(
         `/git/github/pulls/${pull.number}/conversation`,
-        { path: ctx.repoPath, page },
+        { path: ctx.repoPath, repository, page: commentPage },
         signal,
       ),
     0,
-    [ctx.repoPath, pull.number, page],
+    [ctx.repoPath, repository, pull.number, commentPage],
     { enabled: tab === "conversation" },
   )
   const selected = files.data?.files.find((f) => f.filename === file)
-  const changed = !!head && pull.headSha !== head
+  const changed = pull.headSha !== head || pull.base !== base || repoUrl !== repository
   const open = pull.state === "open"
   // A review with no words is the wrapper GitHub records around a batch of
   // inline comments; the comments themselves are their own entries.
@@ -198,18 +209,20 @@ export function PullReview({
   )
 
   const reload = () => {
-    setHead(pull.headSha)
-    setPage(1)
-    setFile(null)
+    setTarget(pullTarget(pull))
+    if (changed) {
+      setFilePage(1)
+      setFile(null)
+    }
     files.refresh()
     conversation.refresh()
     onChanged()
   }
 
   const posted = () => {
-    setBody("")
+    // Typing or choosing a verdict while the comment travels starts another draft.
+    setDraft((current) => (current === draft ? emptyReview : current))
     setWriting("write")
-    setVerdict("comment")
     setTab("conversation")
     conversation.refresh()
     onChanged()
@@ -225,13 +238,13 @@ export function PullReview({
       ctx.confirm({
         title:
           event === "APPROVE" ? `Approve #${pull.number}?` : `Request changes on #${pull.number}?`,
-        description: `Publish this review on GitHub for commit ${head?.slice(0, 7)}.`,
+        description: `Publish this review on ${repositoryLabel(repository)} for commit ${head?.slice(0, 7)} into ${base}.`,
         confirmLabel: "Publish review",
         action: async () => {
           try {
             await post(
               `/git/github/pulls/${pull.number}/review`,
-              { body, event, headSha: head },
+              { body, event, ...target },
               { query: { path: ctx.repoPath } },
             )
             posted()
@@ -247,7 +260,7 @@ export function PullReview({
     try {
       await post(
         `/git/github/pulls/${pull.number}/comment`,
-        { body: body.trim() },
+        { repository, body: body.trim() },
         { query: { path: ctx.repoPath } },
       )
       notify.success(`Commented on #${pull.number}`)
@@ -264,7 +277,7 @@ export function PullReview({
     !!ctx.busy ||
     (verdict === "comment" && !body.trim()) ||
     (verdict === "REQUEST_CHANGES" && !body.trim()) ||
-    (verdict !== "comment" && (!head || changed))
+    (verdict !== "comment" && (!head || changed || !open))
 
   return (
     // The two views as real tabs: arrow keys move between them and the
@@ -274,7 +287,6 @@ export function PullReview({
       value={tab}
       onValueChange={(next) => {
         setTab(next as "conversation" | "files")
-        setPage(1)
       }}
       className="border-t border-hairline"
     >
@@ -293,6 +305,7 @@ export function PullReview({
               </>
             ),
             count: pull.comments,
+            countRoom: 2,
           },
           {
             key: "files",
@@ -303,6 +316,7 @@ export function PullReview({
               </>
             ),
             count: pull.files ?? undefined,
+            countRoom: 3,
           },
         ]}
         trailing={
@@ -313,9 +327,8 @@ export function PullReview({
         }
       />
       {changed && (
-        <Notice tone="warning" title="New commits were pushed" className="m-3">
-          Reload and read them before approving or requesting changes — a review is pinned to the
-          commit it was read at.
+        <Notice tone="warning" title="The pull request changed" className="m-3">
+          Reload and review the new comparison before approving or requesting changes.
         </Notice>
       )}
 
@@ -329,6 +342,13 @@ export function PullReview({
                 Reload the request to read its commit revision.
               </p>
             )}
+            {files.data && !files.error && !files.loading && !files.data.files.length && (
+              <p className="p-3 text-hint text-muted-foreground">
+                {filePage === 1
+                  ? "No changed files on this revision."
+                  : "No more changed files on this page."}
+              </p>
+            )}
             {files.data && (
               <>
                 {files.data.limited && (
@@ -337,7 +357,7 @@ export function PullReview({
                     remaining changes.
                   </p>
                 )}
-                <ul className="divide-y divide-hairline">
+                <ul className="divide-y divide-hairline pointer-coarse:pt-2">
                   {files.data.files.map((f) => {
                     const status = FILE_STATUS[f.status] ?? FILE_STATUS.modified
                     return (
@@ -346,7 +366,7 @@ export function PullReview({
                           type="button"
                           aria-pressed={file === f.filename}
                           className={cn(
-                            "flex w-full items-center gap-2 px-3 py-1.5 text-left focus-ring-inset hover:bg-row-hover",
+                            "flex w-full items-center gap-2 px-3 py-1.5 text-left focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11",
                             file === f.filename && "bg-accent",
                           )}
                           onClick={() => setFile(file === f.filename ? null : f.filename)}
@@ -366,7 +386,7 @@ export function PullReview({
                             }}
                             className="size-4 shrink-0"
                           />
-                          <span className="min-w-0 flex-1 truncate font-mono text-hint">
+                          <span className="min-w-0 flex-1 font-mono text-hint wrap-anywhere">
                             {f.previous_filename ? `${f.previous_filename} → ` : ""}
                             {f.filename}
                           </span>
@@ -381,12 +401,12 @@ export function PullReview({
                 </ul>
                 <HistoryPaging
                   busy={files.loading}
-                  start={(page - 1) * 100}
+                  start={(filePage - 1) * 100}
                   unit="items"
                   count={files.data.files.length}
                   hasMore={files.data.hasMore}
-                  onPrevious={() => setPage(page - 1)}
-                  onNext={() => setPage(page + 1)}
+                  onPrevious={() => setFilePage(filePage - 1)}
+                  onNext={() => setFilePage(filePage + 1)}
                 />
               </>
             )}
@@ -403,7 +423,7 @@ export function PullReview({
         ) : (
           <div className="space-y-2.5 px-4 py-3">
             {conversation.error && <ErrorState error={conversation.error} />}
-            {conversation.loading && <LoadingRows rows={3} />}
+            {conversation.loading && <LoadingRows rows={3} label="Reading comments" />}
             {conversation.data && entries.length === 0 && (
               <p className="text-hint text-muted-foreground">
                 No comments yet — be the first to say something below.
@@ -434,21 +454,22 @@ export function PullReview({
                 />
               )
             })}
-            {conversation.data && (conversation.data.hasMore || page > 1) && (
+            {conversation.data && (conversation.data.hasMore || commentPage > 1) && (
               <HistoryPaging
                 busy={conversation.loading}
-                start={(page - 1) * 100}
+                start={(commentPage - 1) * 100}
                 unit="items"
                 count={conversation.data.entries.length}
                 hasMore={conversation.data.hasMore}
-                onPrevious={() => setPage(page - 1)}
-                onNext={() => setPage(page + 1)}
+                onPrevious={() => setCommentPage(commentPage - 1)}
+                onNext={() => setCommentPage(commentPage + 1)}
               />
             )}
           </div>
         )}
       </TabsPrimitive.Content>
 
+      {ctx.canControl && <Hold until={!conversation.loading} />}
       {ctx.canControl && (
         <form
           aria-label={`Comment on #${pull.number}`}
@@ -483,21 +504,30 @@ export function PullReview({
                     { key: "preview", label: "Preview" },
                   ]}
                   trailing={
-                    <span className="pr-2 text-micro text-muted-foreground">
+                    <span className="min-w-0 truncate pr-2 text-micro text-muted-foreground">
                       {ctx.githubLogin ? `as ${ctx.githubLogin}` : "as the checkout's owner"}
                     </span>
                   }
                 />
                 <TabsPrimitive.Content value={writing} className="outline-none">
+                  {writing === "preview" && (
+                    <p className="px-3 pt-2 text-hint text-muted-foreground">
+                      Draft preview · unpublished
+                    </p>
+                  )}
                   {writing === "write" ? (
                     <Textarea
                       aria-label="Comment"
                       value={body}
-                      onChange={(e) => setBody(e.target.value)}
+                      onChange={(e) => setDraft({ body: e.target.value, verdict })}
                       onKeyDown={(e) => {
-                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !blocked) {
+                        if (
+                          (e.metaKey || e.ctrlKey) &&
+                          e.key === "Enter" &&
+                          !e.nativeEvent.isComposing
+                        ) {
                           e.preventDefault()
-                          void send()
+                          if (!e.repeat && !blocked) void send()
                         }
                       }}
                       maxLength={60000}
@@ -518,21 +548,26 @@ export function PullReview({
               </TabsPrimitive.Root>
               <p className="flex items-center gap-1.5 border-t border-hairline px-2.5 py-1 text-micro text-muted-foreground">
                 <AcronymMarkdown aria-hidden className="size-3.5" />
-                Markdown works · ⌘↵ to send
+                Markdown works · Ctrl/⌘+Enter to send
               </p>
             </div>
           </div>
           {error != null && <ErrorState error={error} />}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {open && (
+          {!open && verdict !== "comment" && (
+            <Notice tone="warning" title="This pull request is no longer open">
+              Choose Comment to post your draft without a review.
+            </Notice>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2 pointer-coarse:gap-y-4">
+            {(open || verdict !== "comment") && (
               <Segments<Verdict>
                 label="What to post"
                 value={verdict}
-                onChange={setVerdict}
+                onChange={(verdict) => setDraft({ body, verdict })}
                 options={[
                   { value: "comment", label: "Comment" },
-                  { value: "APPROVE", label: "Approve" },
-                  { value: "REQUEST_CHANGES", label: "Request changes" },
+                  { value: "APPROVE", label: "Approve", disabled: !open },
+                  { value: "REQUEST_CHANGES", label: "Request changes", disabled: !open },
                 ]}
               />
             )}
@@ -625,7 +660,7 @@ export function WorkflowPreview({
                   <button
                     type="button"
                     aria-pressed={j.databaseId === jobID}
-                    className="flex w-full gap-2 px-3 py-2 text-left text-xs focus-ring-inset hover:bg-row-hover"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
                     onClick={() => {
                       setJobID(j.databaseId)
                       setStep("")
@@ -647,12 +682,13 @@ export function WorkflowPreview({
         )}
         {job && (
           <>
-            <div className="flex flex-wrap items-center gap-2 border-y border-hairline p-3">
+            <div className="flex flex-wrap items-center gap-2 border-y border-hairline p-3 pointer-coarse:gap-y-4">
+              <p className="basis-full text-body font-medium wrap-anywhere">{job.name}</p>
               <Select
                 value={step || "all"}
                 onValueChange={(v) => setStep(v === "all" ? "" : v)}
                 aria-label="Workflow step"
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 basis-40"
               >
                 <SelectItem value="all">All steps</SelectItem>
                 {job.steps.map((s) => (

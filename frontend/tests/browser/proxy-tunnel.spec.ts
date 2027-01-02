@@ -352,6 +352,7 @@ for (const width of [390, 1440]) {
     const target = page.getByText(disconnectedTunnel.origin.service, { exact: true })
     await expect(target).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole("form", { name: "Create a tunnel" })).toBeVisible()
+    await page.getByLabel("Tunnel name").fill("isolated-preview")
     // One form at a time: the choice swaps it.
     await expect(page.getByRole("form")).toHaveCount(1)
     await page.getByRole("radio", { name: "Paste a token" }).click()
@@ -361,6 +362,13 @@ for (const width of [390, 1440]) {
     await expectSettingsColumn(form, page.locator("[data-slot=page]"))
     await expect(page.getByLabel("Tunnel name")).toHaveCount(0)
     await expect(page.getByRole("form")).toHaveCount(1)
+    const field = page.getByLabel("Tunnel token")
+    await expect(field).toHaveValue("")
+    await field.fill("invalid-fixture")
+    await page.getByRole("radio", { name: "Create with the API" }).click()
+    await expect(page.getByLabel("Tunnel name")).toHaveValue("")
+    await page.getByRole("radio", { name: "Paste a token" }).click()
+    await expect(field).toHaveValue("")
   })
 }
 

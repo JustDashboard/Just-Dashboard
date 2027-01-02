@@ -525,6 +525,64 @@ test("the Trash is a place, and lists what was deleted with the way back", async
   expect(calls.some((c) => c.path === "/files/trash" && c.method === "DELETE")).toBe(true)
 })
 
+test("Trash keeps the last folder visible and yields both rails as text grows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const folder = "/srv/projects/weekly-snapshots/tenant-assets/deployments/archive/west"
+  const path = folder + "/report.csv"
+  await mockServer(page, { trash: [trashItem("a1", "report.csv", { originalPath: path })] })
+  await page.goto("/files/trash")
+  const from = page.getByTitle(folder, { exact: true })
+  await expect(from).toBeVisible()
+  expect(
+    await from.evaluate((node) => {
+      const text = node.querySelector("bdi")!.firstChild!
+      const tail = document.createRange()
+      tail.setStart(text, text.textContent!.length - 4)
+      tail.setEnd(text, text.textContent!.length)
+      const end = tail.getBoundingClientRect()
+      const cell = node.getBoundingClientRect()
+      return (
+        node.scrollWidth > node.clientWidth && end.left >= cell.left && end.right <= cell.right + 1
+      )
+    }),
+  ).toBe(true)
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "32px"
+  })
+  const choice = trashList(page).getByRole("button", { name: "report.csv", exact: true })
+  await expect(choice).toBeInViewport({ ratio: 1 })
+  await choice.click()
+  await expect(details(page).getByText(path, { exact: true })).toBeVisible()
+  await details(page).getByRole("button", { name: "Done", exact: true }).click()
+  await expect(choice).toBeFocused()
+})
+
+for (const width of [1440, 390]) {
+  test(`canceling a restore conflict returns to its file at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const { calls } = await mockServer(page, {
+      trash: [trashItem("b2", "report.csv")],
+      restoreConflict: true,
+    })
+    await page.goto("/files/trash")
+    const restore = page.getByRole("button", { name: "Restore report.csv", exact: true })
+    await restore.click()
+    if (width < 1024) {
+      await page
+        .getByRole("dialog", { name: "Restore to original location?" })
+        .getByRole("button", { name: "Restore", exact: true })
+        .click()
+    }
+    const conflict = page.getByRole("dialog", { name: /already exists/ })
+    await conflict.getByRole("button", { name: "Cancel" }).click()
+    await expect(restore).toBeEnabled()
+    await expect(restore).toBeFocused()
+    expect(calls.filter((c) => c.path === "/files/trash/restore")).toHaveLength(1)
+  })
+}
+
 for (const width of [1280, 1100, 390]) {
   test(`a trashed row is one height with or without its extras at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 })

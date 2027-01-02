@@ -182,7 +182,6 @@ export function GraphicsSection({
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0" data-testid="graphics">
         {measures.utilization && (
           <ChartPanel
-            plain
             title="GPU utilisation"
             actions={
               <HeadReading
@@ -206,7 +205,6 @@ export function GraphicsSection({
         )}
         {measures.memory && (
           <ChartPanel
-            plain
             title="GPU memory"
             actions={
               <HeadReading
@@ -233,7 +231,6 @@ export function GraphicsSection({
         )}
         {measures.temperature && (
           <ChartPanel
-            plain
             title="GPU temperature"
             actions={
               <HeadReading
@@ -276,7 +273,7 @@ function GraphicsCards({
 }) {
   const meta = new Map(series.map((s) => [s.id, s]))
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Cards" />
       <PanelBody>
         <RankList
@@ -312,7 +309,7 @@ function GraphicsProcesses({ graphics }: { graphics: Graphics }) {
   const ranked = gpuProcessRanking(graphics.processes, graphics.cards)
   if (ranked.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="On the GPU" />
       <PanelBody>
         <RankList

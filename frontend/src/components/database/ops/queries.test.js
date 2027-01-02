@@ -133,6 +133,16 @@ test("the same statement recorded twice at one moment is still two rows", () => 
   expect(new Set(keys).size).toBe(2)
 })
 
+test("equal timestamps, durations and long SQL prefixes retain their identity across reordering", () => {
+  const prefix = "select " + "order_id, ".repeat(25)
+  const first = { at: "2026-09-27T10:00:00Z", durationMs: 12, query: prefix + "1", user: "app" }
+  const second = { ...first, query: prefix + "2" }
+  const other = { ...first, user: "report" }
+  const keys = entryKeys([first, second, other])
+  expect(new Set(keys).size).toBe(3)
+  expect(entryKeys([other, second, first])).toEqual([...keys].reverse())
+})
+
 test("a longer window is read again less often", () => {
   expect(refreshEvery("1h")).toBe(30_000)
   expect(refreshEvery("24h")).toBeGreaterThan(refreshEvery("1h"))

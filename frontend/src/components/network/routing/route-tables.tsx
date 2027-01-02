@@ -4,14 +4,14 @@ import { Explain } from "@/components/explain"
 import { Detail, DetailList } from "@/components/detail-list"
 import { useMemo, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useNetworkColumns } from "@/components/network/use-network-columns"
 import { IconAction } from "@/components/icon-action"
 import { Pencil, Plus, Trash } from "@/components/icons"
 import { del } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { NetworkRoute, NetworkRouting, NetworkRule } from "@/lib/types"
-import { BREAKPOINTS } from "@/lib/breakpoints"
+import { Select, SelectItem } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -62,18 +62,17 @@ const OWNER_WORD: Record<NetworkRoute["owner"], string> = {
 // Measure inside the frame so the loading rows and their replacements
 // agree even when the view list takes a column of its own.
 const TABLES = {
-  routes: { title: "Routes", minimum: BREAKPOINTS.md },
-  rules: { title: "Policy rules", minimum: BREAKPOINTS.sm },
-}
+  routes: { title: "Routes", minimum: "md" },
+  rules: { title: "Policy rules", minimum: "sm" },
+} as const
 
-// On a line of its own, the help button reaches 15px into the gap and
-// the table chips reach 8px. Keep the same gap while the routes load.
+// The table selector and help have independent touch targets, also while loading.
 const ROUTES_HEADER_GAP = "pointer-coarse:gap-y-6"
 
 function useTableLayout(kind: keyof typeof TABLES) {
-  const [body, width] = useColumnWidth()
   const { title, minimum } = TABLES[kind]
-  return { body, title, wide: width >= minimum }
+  const { ref: body, wide } = useNetworkColumns(minimum)
+  return { body, title, wide }
 }
 
 export type RouteTarget = {
@@ -115,7 +114,8 @@ export function RoutesTable({
   const { body, title, wide } = useTableLayout("routes")
   const changeable = can("system.admin") && can("destructive")
   const [chosen, setChosen] = useState<number>()
-  const scope = tables.some((table) => table.id === chosen) ? chosen : undefined
+  const chosenTable = tables.find((table) => table.id === chosen)
+  const scope = chosenTable?.id
   const { confirm, dialog } = useConfirm()
 
   const all = routeRows(tables)
@@ -174,9 +174,21 @@ export function RoutesTable({
   return (
     <Panel framed aria-label={title} data-routing="routes">
       <PanelHeader
-        title={title}
+        title={
+          target ? (
+            title
+          ) : (
+            <>
+              {title}{" "}
+              <span className="text-hint font-normal text-muted-foreground">Both families</span>
+            </>
+          )
+        }
         className={ROUTES_HEADER_GAP}
-        count={target && `${covering.length} of ${all.length} cover ${target.text}`}
+        count={
+          target &&
+          `${rows.length} of ${chosenTable?.routes.length ?? all.length} cover ${target.text}`
+        }
         actions={
           hiddenLocal > 0 && (
             <Explain label="What is not listed">
@@ -186,31 +198,39 @@ export function RoutesTable({
           )
         }
       >
-        {/* On a phone the chips take the head's second row of their own, as
-            their place does while the routes are read, and the note stays
-            beside the title: a framed panel is the screen's width there, and
-            with the count out of the title the chips fitted beside it, so the
-            head grew shorter when the routes landed. */}
-        <ChipStrip
-          aria-label="Routing table"
-          className="mr-auto max-sm:order-last max-sm:basis-full"
-        >
-          <FilterChip selected={scope === undefined} onClick={() => setChosen(undefined)}>
-            All <ChipCount>{covering.length}</ChipCount>
-          </FilterChip>
-          {tables.map((table) => (
-            <FilterChip
-              key={table.id}
-              selected={scope === table.id}
-              title={`table ${table.id}`}
-              onClick={() => setChosen(scope === table.id ? undefined : table.id)}
-            >
-              {table.id === 52 && <ProductGlyph id="tailscale" className="size-3.5" />}
-              {table.name}
-              <ChipCount>{counts.get(table.id) ?? 0}</ChipCount>
+        {wide ? (
+          <ChipStrip aria-label="Routing table" className="mr-auto">
+            <FilterChip selected={scope === undefined} onClick={() => setChosen(undefined)}>
+              All <ChipCount>{covering.length}</ChipCount>
             </FilterChip>
-          ))}
-        </ChipStrip>
+            {tables.map((table) => (
+              <FilterChip
+                key={table.id}
+                selected={scope === table.id}
+                title={`table ${table.id}`}
+                onClick={() => setChosen(scope === table.id ? undefined : table.id)}
+              >
+                {table.id === 52 && <ProductGlyph id="tailscale" className="size-3.5" />}
+                {table.name}
+                <ChipCount>{counts.get(table.id) ?? 0}</ChipCount>
+              </FilterChip>
+            ))}
+          </ChipStrip>
+        ) : (
+          <Select
+            aria-label="Routing table"
+            value={scope?.toString() ?? "all"}
+            onValueChange={(value) => setChosen(value === "all" ? undefined : Number(value))}
+            className="order-last h-11 w-full basis-full"
+          >
+            <SelectItem value="all">All tables · {plural(covering.length, "route")}</SelectItem>
+            {tables.map((table) => (
+              <SelectItem key={table.id} value={String(table.id)}>
+                {table.name} · {plural(counts.get(table.id) ?? 0, "route")}
+              </SelectItem>
+            ))}
+          </Select>
+        )}
       </PanelHeader>
       <PanelBody ref={body} flush>
         {rows.length === 0 ? (
@@ -234,7 +254,7 @@ export function RoutesTable({
                 <TableHead className="w-[14%]">Via</TableHead>
                 <TableHead>Device</TableHead>
                 <TableHead className="w-[10%]">Table</TableHead>
-                <TableHead className="w-[16%]">From</TableHead>
+                <TableHead className="w-[13%]">From</TableHead>
                 <TableHead className="w-16 text-right">Metric</TableHead>
                 <TableHead className="w-[4.5rem] pointer-coarse:w-28">
                   <span className="sr-only">Actions</span>
@@ -280,7 +300,7 @@ export function RoutesTable({
                 data-routing-row="route"
                 data-selected={answers(row) ? "" : undefined}
                 className={cn(
-                  "flex h-14 min-w-0 items-center gap-x-3 px-4 text-xs",
+                  "flex h-16 min-w-0 items-center gap-x-3 px-4 text-xs",
                   "@max-3xs/routing:grid @max-3xs/routing:h-auto @max-3xs/routing:grid-cols-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
                   answers(row) && "bg-wash-brand",
                 )}
@@ -313,7 +333,7 @@ function RouteReading(props: DestinationProps) {
       face="term"
       className={cn(
         "flex min-w-0 flex-col justify-center gap-1 text-left no-underline",
-        props.compact ? "h-11 flex-1 @max-3xs/routing:col-span-full" : "h-6 w-full",
+        props.compact ? "h-14 flex-1 @max-3xs/routing:col-span-full" : "h-6 w-full",
       )}
       label={`Route to ${route.destination}`}
       entry={{
@@ -354,9 +374,9 @@ function RouteReading(props: DestinationProps) {
     >
       <Destination {...props} />
       {props.compact && (
-        <span className="flex min-w-0 items-center gap-x-2 overflow-hidden font-mono">
-          {via && <span className="max-w-1/2 shrink-0 truncate">{via}</span>}
-          <Device route={route} />
+        <span className="flex w-full min-w-0 items-center gap-x-2 overflow-hidden font-mono">
+          {via && <span className="max-w-[42%] shrink-0 truncate">{via}</span>}
+          <Device route={route} compact />
         </span>
       )}
     </Explain>
@@ -409,16 +429,22 @@ function Via({ route }: { route: NetworkRoute }) {
   )
 }
 
-/** The device and the source a packet leaves it with, on one mono line. */
-function Device({ route }: { route: NetworkRoute }) {
+/** Keep the source off the end of the device when the two cannot share one line. */
+function Device({ route, compact }: { route: NetworkRoute; compact?: boolean }) {
   return (
     <span
-      className="flex min-w-0 items-baseline gap-x-2 font-mono whitespace-nowrap"
+      className={cn(
+        "flex min-w-0 flex-1 items-baseline gap-x-2 font-mono whitespace-nowrap",
+        compact ? "@max-lg/routing:flex-col" : "@max-5xl/routes:flex-col",
+      )}
       title={[route.device, route.source && `source ${route.source}`].filter(Boolean).join(" · ")}
     >
       <span className="max-w-full shrink-0 truncate">{route.device ?? "—"}</span>
       {route.source && (
-        <span className="min-w-0 truncate text-muted-foreground">source {route.source}</span>
+        <span className="max-w-full min-w-0 truncate text-muted-foreground">
+          <span className={compact ? "sr-only" : undefined}>source </span>
+          {route.source}
+        </span>
       )}
     </span>
   )
@@ -734,14 +760,19 @@ export function TableWaiting({ kind, rows }: { kind: keyof typeof TABLES; rows: 
   return (
     <Panel framed aria-label={title} aria-busy>
       <PanelHeader title={title} className={kind === "routes" ? ROUTES_HEADER_GAP : undefined}>
-        {/* The line's own height: the chips or the verb that will stand on it. */}
-        <span aria-hidden className={cn("h-7", kind === "routes" && "max-sm:basis-full")} />
+        <span aria-hidden className={kind === "routes" && !wide ? "h-11 basis-full" : "h-7"} />
       </PanelHeader>
       <PanelBody ref={body} flush>
         {wide && <div className="h-10 border-b" />}
         <ul className="divide-y divide-hairline">
           {Array.from({ length: rows }, (_, i) => (
-            <li key={i} className={cn("flex items-center gap-4 px-4", wide ? "h-11" : "h-14")}>
+            <li
+              key={i}
+              className={cn(
+                "flex items-center gap-4 px-4",
+                wide ? "h-11" : kind === "routes" ? "h-16" : "h-14",
+              )}
+            >
               <Skeleton className="h-3 w-40 max-w-[40%]" />
               <Skeleton className="h-3 w-24 max-sm:hidden" />
               <Skeleton className="ml-auto h-3 w-20" />

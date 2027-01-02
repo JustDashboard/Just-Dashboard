@@ -397,7 +397,9 @@ export function LensBar({
       className={
         inSheet
           ? "flex min-w-0 flex-col items-start gap-2"
-          : "flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2"
+          : // Under a finger a chip's press box is 44px. The bar holds all of
+            // it, or its last pixel lies over the row below.
+            "flex min-h-[calc(2.5rem+1px)] shrink-0 items-center gap-1 border-b border-hairline pr-2 pointer-coarse:min-h-[max(45px,calc(2.5rem+1px))]"
       }
     >
       {inSheet ? (
@@ -498,7 +500,7 @@ function FieldsPopover({
   }, [open, lens, lines, facets])
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Filter by field" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <FilterChip selected={active > 0} aria-expanded={open}>
           Fields

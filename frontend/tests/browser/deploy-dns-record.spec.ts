@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject } from "./deploy-fixture"
+import { expectTextFits } from "./text-fit"
 
 /**
  * Domains → a domain's DNS record: the page a row's menu opens, which a
@@ -190,6 +191,37 @@ test("a record not written here is replaced only by saying so, and a finding's o
   await sheet.getByRole("button", { name: "Replace the record" }).click()
   await expect(sheet.getByText("Points here", { exact: true })).toBeVisible()
   expect(posts).toEqual([{ replace: true }])
+})
+
+test("a phone shows both IPv6 addresses and the ownership warning before replacing a record", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await mockProject(page)
+  const posts: unknown[] = []
+  const current = "2001:db8:1234:5678:9abc:def0:1234:5678"
+  const target = "2001:db8:1234:5678:9abc:def0:1234:5679"
+  const detail = `Change AAAA api.example.test from ${current} to ${target}.`
+  await mockRecord(
+    page,
+    plan({
+      foreign: true,
+      summary: detail,
+      want: [{ ...plan().want[1], values: [target] }],
+      changes: [
+        { ...plan().changes[1], action: "update", current: [current], want: [target], detail },
+      ],
+    }),
+    posts,
+  )
+  await page.goto("/deploy/7/settings/domains/record/api.example.test")
+  const sheet = page.getByRole("region", { name: "DNS record for api.example.test" })
+  await expectTextFits(sheet.getByText(`AAAA  api.example.test  →  ${target}`))
+  await expectTextFits(sheet.getByText(`Now ${current}`))
+  await expectTextFits(sheet.getByText("This replaces a record the dashboard did not write."))
+  await expect(sheet.getByRole("button", { name: "Replace the record" })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  expect(posts).toEqual([])
 })
 
 test("a record no saved credential reaches says so and leads to Certificates", async ({ page }) => {

@@ -131,13 +131,7 @@ export function StatementHistoryView() {
   const listed = data?.supported && data.intervals > 0 ? data : undefined
 
   return (
-    <Panel
-      plain
-      aria-label="Statement history"
-      ref={frame}
-      className="focus-ring"
-      {...RETURNS_FOCUS}
-    >
+    <Panel aria-label="Statement history" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       <PanelHeader
         title="Statement history"
         actions={
@@ -506,7 +500,6 @@ function Charts({
     <div className="@container">
       <div className="grid gap-x-8 gap-y-6 @3xl:grid-cols-2 [&>*]:min-w-0">
         <ChartPanel
-          plain
           title="Time spent"
           rows={rows}
           series={TIME}
@@ -521,7 +514,6 @@ function Charts({
           note={note}
         />
         <ChartPanel
-          plain
           title="Calls"
           rows={rows}
           series={CALLS}
@@ -535,7 +527,6 @@ function Charts({
           note={note}
         />
         <ChartPanel
-          plain
           title="Time per call"
           rows={rows}
           series={spread}
@@ -550,7 +541,6 @@ function Charts({
           note={note}
         />
         <ChartPanel
-          plain
           title="Rows"
           rows={rows}
           series={ROWS}

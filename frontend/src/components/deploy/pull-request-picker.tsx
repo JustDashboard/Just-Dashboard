@@ -1,8 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { errorMessage, get } from "@/lib/api"
+import { get } from "@/lib/api"
 import { unavailableReason } from "@/lib/pull-requests"
 import { usePoll } from "@/hooks/use-poll"
 import type { GitPullRequest, ProjectPullRequests } from "@/lib/types"
@@ -10,7 +10,7 @@ import { ChoiceList } from "@/components/choice-row"
 import { PullRequestRow } from "@/components/git/pull-request-row"
 import { TestPullDialog } from "@/components/git/test-pull-dialog"
 import { Modal } from "@/components/modal"
-import { EmptyNote, Notice } from "@/components/state"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 
 /**
@@ -36,6 +36,8 @@ export function PullRequestPicker({
 }) {
   const router = useRouter()
   const [picked, setPicked] = useState<GitPullRequest>()
+  const [returnTo, setReturnTo] = useState<number>()
+  const returnTarget = useRef<HTMLButtonElement>(null)
   // Read when opened, and kept live while the dialog behind it is up: a head
   // that moves under that dialog is answered by re-reading this listing,
   // which a poll switched off for the dialog's sake could not do.
@@ -49,7 +51,10 @@ export function PullRequestPicker({
   const pulls = (info?.pulls ?? []).filter((pull) => pull.state === "open")
 
   const close = (next: boolean) => {
-    if (!next) setPicked(undefined)
+    if (!next) {
+      setPicked(undefined)
+      setReturnTo(undefined)
+    }
     onOpenChange(next)
   }
 
@@ -61,11 +66,15 @@ export function PullRequestPicker({
         title="Test a pull request"
         description={`Pick one of ${projectName}'s open pull requests to build as a preview.`}
         size="md"
+        initialFocus={returnTarget}
       >
         {listing.error && !info ? (
-          <Notice title="Could not read this project's pull requests" tone="danger">
-            {errorMessage(listing.error)}
-          </Notice>
+          <ErrorState
+            what="this project's pull requests"
+            error={listing.error}
+            onRetry={listing.refresh}
+            retryable
+          />
         ) : !info ? (
           <LoadingRows rows={3} />
         ) : !info.available ? (
@@ -73,13 +82,25 @@ export function PullRequestPicker({
         ) : pulls.length === 0 ? (
           <EmptyNote>No open pull requests on {info.repository}.</EmptyNote>
         ) : (
-          <ChoiceList aria-label="Open pull requests">
+          <ChoiceList
+            aria-label="Open pull requests"
+            ref={(list) => {
+              // The test replaces this dialog. A refresh can reorder requests
+              // or close one while it is up, so find the number again on return.
+              const index = pulls.findIndex((pull) => pull.number === returnTo)
+              returnTarget.current =
+                list?.children[index]?.querySelector<HTMLButtonElement>(
+                  '[data-slot="choice-press"]',
+                ) ?? null
+            }}
+          >
             {pulls.map((pull) => (
               <PullRequestRow
                 key={pull.number}
+                stacked
                 pull={pull}
                 preview={info.previews.find((preview) => preview.number === pull.number)}
-                verb={`Test pull request #${pull.number}`}
+                verb={`Test pull request #${pull.number} ${pull.title}`}
                 onOpen={() => setPicked(pull)}
               />
             ))}
@@ -89,7 +110,12 @@ export function PullRequestPicker({
       {picked && (
         <TestPullDialog
           open
-          onOpenChange={(next) => !next && setPicked(undefined)}
+          onOpenChange={(next) => {
+            if (!next) {
+              setReturnTo(picked.number)
+              setPicked(undefined)
+            }
+          }}
           projectId={projectId}
           projectName={projectName}
           pull={picked}

@@ -16,7 +16,6 @@ import {
   holdsWords,
   nameParts,
   originWord,
-  scheduledDump,
   summaryWords,
   tookWords,
   transferKind,
@@ -73,7 +72,7 @@ import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
 
 /** Allow for the filename's suffix beside a safety tag and two touch controls. */
-const TABLE_FROM = 700
+const TABLE_FROM = 44
 
 // Each missing line of height is repeated four times above recovery. Keep
 // the loading cards on the same two rows as a dump with actions and a tag.
@@ -142,7 +141,7 @@ export function Backups() {
   const [asking, setAsking] = useState<Asking | null>(null)
   const [busy, setBusy] = useState(false)
   const [connecting, setConnecting] = useState(false)
-  const [frame, width] = useColumnWidth<HTMLDivElement>()
+  const [frame, width] = useColumnWidth<HTMLDivElement>("rem")
   const step = useAddressStep("backups", JOB_KEY)
   const command = useRef<HTMLButtonElement>(null)
   // The dialogs of this page are opened by state: this hands the keyboard
@@ -370,15 +369,9 @@ export function Backups() {
     ask: setAsking,
   })
 
-  const schedule = scheduledDump(scheduled.data ?? [], id)
   return (
     <SectionFrame section="backups">
-      <DumpsLines
-        data={data}
-        schedule={schedule}
-        scheduleRead={Boolean(scheduled.data)}
-        scheduleFailed={Boolean(scheduled.error && !scheduled.data)}
-      />
+      <DumpsLines data={data} scheduled={scheduled} />
 
       {transfer.current && (
         <TransferProgress
@@ -399,14 +392,7 @@ export function Backups() {
         </FormNote>
       )}
 
-      <Panel
-        plain
-        aria-label="Dumps"
-        ref={frame}
-        data-dumps=""
-        tabIndex={-1}
-        className="outline-none"
-      >
+      <Panel aria-label="Dumps" ref={frame} data-dumps="" tabIndex={-1} className="outline-none">
         <PanelHeader
           title="Dumps"
           count={data ? files.length : undefined}
@@ -746,7 +732,7 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
   const holds = holdsLine(file, engine)
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <Popover>
+      <Popover phoneTitle="Backup details">
         <PopoverTrigger
           aria-label={`About ${file.file}`}
           title={file.file}

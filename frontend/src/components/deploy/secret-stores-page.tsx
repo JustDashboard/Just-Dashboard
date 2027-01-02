@@ -1,5 +1,6 @@
 "use client"
 
+import { readersByProject } from "@/components/deploy/readers-by-project"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
@@ -48,7 +49,6 @@ import {
   storeLatest,
   storeReaders,
   storeStateWord,
-  storeUsesByProject,
   storesCount,
 } from "@/components/deploy/secret-store-state"
 import {
@@ -62,7 +62,7 @@ import {
   storeSettingsProblem,
   validStoreName,
 } from "@/components/deploy/secret-stores"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 type Draft = {
   id?: number
@@ -167,7 +167,8 @@ export function SecretStoresPage() {
     [],
   )
   // Beside the name where a row has the room, under it on a phone.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 40
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
@@ -276,7 +277,7 @@ export function SecretStoresPage() {
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
-      <Panel plain aria-busy={stores.loading}>
+      <Panel aria-busy={stores.loading}>
         <header data-slot="panel-header" className="space-y-1">
           <IdentityHeader
             slot="stores-identity"
@@ -328,7 +329,7 @@ export function SecretStoresPage() {
             </p>
           )}
         </header>
-        <PanelBody>
+        <PanelBody ref={column}>
           {list && (
             <Stale
               form="strip"
@@ -554,7 +555,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
   const latest = storeLatest(store)
   const previous = latest === store.test ? store.lastRead : store.test
   return (
-    <Popover>
+    <Popover phoneTitle={`Connection status for ${store.name}`}>
       <PopoverTrigger
         aria-label={`${word.label}: how ${store.name} last answered`}
         className="hit-area flex rounded-sm underline-offset-4 focus-ring hover:underline data-[state=open]:underline"
@@ -609,7 +610,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
   if (store.usedBy.length === 0) return <span className={shape}>Not read</span>
   const count = `Read by ${store.usedBy.length}`
   return (
-    <Popover>
+    <Popover phoneTitle={`Readers of ${store.name}`}>
       <PopoverTrigger
         aria-label={`${count} ${store.usedBy.length === 1 ? "variable" : "variables"} · ${store.name}`}
         className={cn(
@@ -630,7 +631,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
           aria-label={`Variables reading ${store.name}`}
           className="divide-y divide-hairline text-hint"
         >
-          {storeUsesByProject(store.usedBy).map((project) => (
+          {readersByProject(store.usedBy).map((project) => (
             <li
               key={project.projectId}
               className="min-w-0 space-y-1 py-2 wrap-anywhere text-muted-foreground first:pt-0 last:pb-0"
@@ -953,6 +954,7 @@ function StoreForm({
       <FormSection title="Sign-in">
         {vaultLike && (
           <Segments
+            activation="manual"
             label="Sign in with"
             size="field"
             value={draft.settings.auth ?? "token"}

@@ -103,6 +103,28 @@ async function assertDraft(page: Page) {
   await expect(sheet(page).getByLabel("IPv4 route 1 metric", { exact: true })).toHaveValue("45")
 }
 
+test("the native profile guards real edits across views without joining the device Save", async ({
+  page,
+}) => {
+  const mutations = await setup(page)
+  await sheet(page).getByRole("button", { name: "Edit native profile" }).click()
+  const dns = sheet(page).getByLabel("IPv4 DNS servers", { exact: true })
+  await dns.fill("192.0.2.54")
+  await expect(page.getByRole("region", { name: "Save changes" })).toHaveCount(0)
+  await choosePageView(page, "Traffic")
+  const back = page.getByRole("link", { name: "Interfaces", exact: true }).first()
+  await back.click()
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(leave).toContainText("Native persistent profile")
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await choosePageView(page, "Settings")
+  await expect(dns).toHaveValue("192.0.2.54")
+  await dns.fill("192.0.2.53")
+  await back.click()
+  await expect(page).toHaveURL(/\/network\/interfaces$/)
+  expect(mutations).toEqual([])
+})
+
 test("a verified standalone veth profile exposes the supported native editor", async ({ page }) => {
   const value = profile()
   value.kind = "veth"

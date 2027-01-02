@@ -1,3 +1,4 @@
+import { expectPhoneScreen } from "./phone-screen"
 import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test"
@@ -296,6 +297,8 @@ test("a budget's menu changes that budget, the device fixed", async ({ page }) =
   const sheet = page.getByRole("dialog")
   await expect(sheet.getByRole("combobox")).toHaveCount(0)
   await expect(sheet.getByLabel("Budget", { exact: true })).toHaveValue("1.0 TB")
+  await expect(sheet).toContainText("830.0 GB of 1.0 TB")
+  await expect(sheet).toContainText("40.0 GB estimated")
   await expect(sheet.getByRole("radio", { name: "month" })).toBeChecked()
   await sheet.getByLabel("Budget", { exact: true }).fill("2 TB")
   await sheet.getByRole("button", { name: "Set budget" }).click()
@@ -374,6 +377,26 @@ test("the eBPF figures are one line, the type is in the address, and a program i
   await page.getByRole("link", { name: "eBPF programs" }).click()
   await expect(page).toHaveURL(/\/network\/traffic\?tab=ebpf&type=cgroup_skb$/)
   await expect(table.getByRole("row")).toHaveCount(3)
+})
+
+test("a long cgroup path wraps above the attachment type and can be copied on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openTraffic(page)
+  const path = "/sys/fs/cgroup/system.slice/docker-" + "a".repeat(64) + ".scope"
+  await page.route("**/api/v1/network/ebpf/9101", (route) =>
+    json(route, { ...ebpfDetail, cgroups: [{ ...ebpfDetail.cgroups[0], cgroup: path }] }),
+  )
+  await page.goto("/network/traffic/ebpf/9101")
+  const row = page.getByRole("listitem").filter({ hasText: path })
+  const value = row.getByText(path, { exact: true })
+  await expect(value).toBeVisible()
+  expect(await value.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  const code = await value.boundingBox()
+  const tag = await row.getByText("cgroup_inet_egress", { exact: true }).boundingBox()
+  expect(tag!.y).toBeGreaterThan(code!.y + code!.height)
+  await expect(row.getByRole("button", { name: "Copy cgroup path " + path })).toBeVisible()
 })
 
 test("a program search narrows the selected type and Back returns to its row", async ({ page }) => {
@@ -651,7 +674,13 @@ test.describe("at a phone's width", () => {
     await expect(row).toBeFocused()
     await expect(row).toBeInViewport()
     await band.getByRole("button", { name: "Clear the search" }).click()
-    await expect(band.getByRole("button", { name: "Show all 8" })).toBeVisible()
+    await band.getByRole("button", { name: "Show all 8" }).click()
+    const menu = page.getByRole("menu", { name: "Show all 8" })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    await expect(menu.getByRole("menuitem")).toHaveCount(9)
+    await expect(menu.getByRole("menuitem", { name: /^quiet/ })).toBeVisible()
+    await menu.getByRole("menuitem", { name: /^registry/ }).click()
+    await expect(page).toHaveURL(`/network/traffic/containers/registry?${span}&window=6h`)
   })
 
   test("a container and a program each have one pane and never scroll sideways", async ({

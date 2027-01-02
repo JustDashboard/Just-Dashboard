@@ -3,7 +3,6 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { motion } from "motion/react"
 import { useReducedMotion } from "@/components/shell/motion-pause"
-import { Cross } from "@/components/icons"
 import { get } from "@/lib/api"
 import { grouped, plural, relativeTime, timestamp } from "@/lib/format"
 import {
@@ -25,10 +24,9 @@ import { SearchInput } from "@/components/search-input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { PaneHeader } from "@/components/panel"
+import { PreviewHeader } from "@/components/git/preview-header"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 /**
  * The branch topology a hosted forge draws and a working copy hides: every
@@ -223,28 +221,12 @@ export function GraphPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PaneHeader className="gap-2 px-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-body font-medium">Branch graph</p>
-          <p className="truncate text-hint text-muted-foreground">
-            {noun(total)} · {ref === "all" ? "all branches and tags" : ref}
-          </p>
-        </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-              aria-label="Close"
-              onClick={onClose}
-            >
-              <Cross className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Close the graph</TooltipContent>
-        </Tooltip>
-      </PaneHeader>
+      <PreviewHeader
+        title="Branch graph"
+        mono={false}
+        subtitle={`${noun(total)} · ${ref === "all" ? "all branches and tags" : ref}`}
+        onClose={onClose}
+      />
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
         <SearchInput
@@ -333,7 +315,11 @@ export function GraphPanel({
                 onPoint={pointAt}
               />
             ))}
-            <div ref={sentinel} className="absolute inset-x-0 bottom-0 h-px" aria-hidden />
+            <div
+              ref={sentinel}
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-px"
+              aria-hidden
+            />
           </div>
         </div>
       )}
@@ -546,9 +532,15 @@ const GraphRow = memo(function GraphRow({
   onOpen: (c: GitGraphCommit) => void
   onPoint: (row: number) => void
 }) {
+  // Finishing the graph's reveal must not replace the button that opened
+  // a revision. A row mounted later by scrolling arrives without a delay.
+  const [delay] = useState(arrive)
   const button = (
     <button
-      onClick={() => onOpen(commit)}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true })
+        onOpen(commit)
+      }}
       onPointerEnter={() => onPoint(row)}
       onFocus={() => onPoint(row)}
       className="flex w-full items-center gap-3 pr-3 text-left focus-ring-inset transition-colors hover:bg-row-hover"
@@ -574,7 +566,7 @@ const GraphRow = memo(function GraphRow({
   )
   return (
     <div className="absolute inset-x-0" style={{ top: row * GRAPH_ROW }}>
-      {arrive === undefined ? button : <BlurFade delay={arrive}>{button}</BlurFade>}
+      {delay === undefined ? button : <BlurFade delay={delay}>{button}</BlurFade>}
     </div>
   )
 })

@@ -28,8 +28,10 @@ import type { DockerNetwork, DockerNetworkingInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { membersKnown } from "@/lib/docker-networks"
 import { useSessionState } from "@/lib/view-state"
-import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { NetworkRows, type NetworkRate } from "@/components/docker/network-table"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { ContainerNetworkRows, type Placement } from "@/components/docker/network-members"
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
 import { AttachDialog, PruneDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
@@ -107,6 +109,7 @@ const LENSES: { value: Exclude<Lens, "">; label: string; title: string; tone?: "
  * the network's own.
  */
 export function Networks() {
+  const { ref: inventoryRef, wide } = useInventoryLayout()
   const router = useRouter()
   const { can } = useAuth()
   const host = useHost()
@@ -385,6 +388,7 @@ export function Networks() {
           <ErrorState error={list.error} />
         ) : (
           <section
+            ref={inventoryRef}
             aria-label="Every network"
             className="min-w-0 space-y-4"
             inert={waiting}
@@ -402,7 +406,7 @@ export function Networks() {
             <Panel framed>
               <PanelBody flush>
                 {waiting ? (
-                  <NetworkRows loading />
+                  <NetworkRows wide={wide} loading />
                 ) : networks.length === 0 ? (
                   <EmptyState
                     icon={NetworkDevice}
@@ -431,6 +435,7 @@ export function Networks() {
                   />
                 ) : (
                   <NetworkRows
+                    wide={wide}
                     key={`${shelf}\u0000${query}`}
                     rows={visibleNetworks}
                     rates={rates}
@@ -524,6 +529,7 @@ export function Networks() {
                   />
                 ) : (
                   <ContainerNetworkRows
+                    wide={wide}
                     key={`${onNetwork}\u0000${lens}\u0000${query}`}
                     rows={visibleContainers}
                     focused={onNetwork || undefined}

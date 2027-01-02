@@ -120,6 +120,7 @@ function Explain({
       actions={
         canRun && (
           <Segments
+            activation="manual"
             label="What to explain with"
             value={verbosity === "queryPlanner" ? "queryPlanner" : "executionStats"}
             options={[

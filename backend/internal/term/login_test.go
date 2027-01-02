@@ -342,6 +342,12 @@ func TestAChosenAccountMustExistAndAllowALogin(t *testing.T) {
 	if _, err := resolveLoginAccount(me.Username); !errors.Is(err, ErrAccountCannotLogin) {
 		t.Fatalf("nologin: %v", err)
 	}
+	for _, name := range []string{"false", "nologin", "sync"} {
+		withPasswd(t, me.Username+":x:"+me.Uid+":"+me.Gid+"::"+me.HomeDir+":/missing/"+name+"\n")
+		if _, err := resolveAccount(me.Username); !errors.Is(err, ErrAccountCannotLogin) {
+			t.Errorf("configured account with %s: %v", name, err)
+		}
+	}
 	if _, err := resolveLoginAccount("no-such-account-here"); !errors.Is(err, ErrNoSuchAccount) {
 		t.Fatalf("unknown: %v", err)
 	}

@@ -251,10 +251,13 @@ never into `docs/audits/`.
   Supported distributions table is the result, with the date and commit of the run it states. A full
   run takes about two hours three at a time, 10 GB of disk per machine running at once and 3 GB of
   memory per build.
-- A change to `docker-compose.yml` runs `python3 scripts/test_compose_binds.py` (`scripts/test-changed.sh`
-  picks it), which holds the stack's half of invariant 7: the backend's `JD_ADDR` pinned to loopback,
-  every published port on `127.0.0.1`, and nothing on the host's network but the backend and Caddy. A
-  new service there that needs the host's network is a decision to write into invariant 7 first.
+- A change to `docker-compose.yml` or `deploy/Caddyfile` runs `python3 scripts/test_compose_binds.py`
+  through `scripts/test-changed.sh`. It checks that the backend's `JD_ADDR` and all published ports
+  stay on loopback, only the backend and Caddy use the host network, and Caddy waits for a verified
+  client address on HTTP/3. It also checks that the proxy keeps its dashboard role and a positive
+  configuration revision. A new service that needs the host network belongs in invariant 7 first.
+  When changing `deploy/Caddyfile` or `deploy/proxy-entrypoint.sh`, bump the proxy's
+  `io.just-dashboard.proxy-config` label so Compose loads the change on upgrade.
 - **`bun run build` is the final frontend type-check gate.** `frontend/Dockerfile`
   sets `JD_IMAGE_BUILD=1`, which tells `next.config.ts` to skip the type-check pass and the
   prerender source maps. Release builds the images after Verify. A custom checkout or a failed
@@ -1048,6 +1051,13 @@ and watch which engines report rather than skip. Publish the containers on
 other ports and set the variables instead wherever 5432, 3306 or 6379 is
 already somebody's server.
 
+For the restart review, point `JD_TEST_POSTGRES_DSN` at a disposable PostgreSQL
+fixture and run `go test ./internal/api -run '^TestLiveAPIOpsPostgres$/only_the_administrator_sees_the_pending_startup_value' -count=1 -v`.
+It needs a superuser and the unmodified default of 64 for `max_locks_per_transaction`.
+The test stores 65, reloads the configuration and checks who can see each value
+without restarting the server. Cleanup reloads 64 to clear the pending flag
+before removing the temporary override.
+
 On a server shared between runs, point `JD_TEST_MSSQL_DSN` at a database of the
 run's own: the workbench tests name every table they make `jdwb_…`, the
 operations suite works in a database called `jd_b3`, and the dump tests make a
@@ -1100,6 +1110,7 @@ security, the role test, and function and column grants), `database-redis.spec.t
 `database-pitr.spec.ts`, `database-pooling.spec.ts`, `database-provisioning-catalogue.spec.ts`,
 `database-reach.spec.ts`, `database-resources.spec.ts`, `database-seed.spec.ts`,
 `database-statements-setup.spec.ts`, `database-tls.spec.ts` and `database-upgrade.spec.ts`.
+`fleet-card-surface.spec.ts` checks the shared card interactions on Databases, Deployments and Overview.
 `scripts/test-changed.sh` picks the ones a change can reach: it follows a
 changed file through its imports to the pages that use it and runs the specs
 that name those pages' addresses. A generator's file reaches the Generate page

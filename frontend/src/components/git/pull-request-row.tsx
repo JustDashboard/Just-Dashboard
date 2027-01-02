@@ -44,6 +44,7 @@ export function PullRequestRow({
   onOpen,
   verb,
   compact,
+  stacked,
   index,
   className,
   children,
@@ -62,6 +63,8 @@ export function PullRequestRow({
    * must not outrank.
    */
   compact?: boolean
+  /** In a dialog or narrow list, keep the actions below the request they belong to. */
+  stacked?: boolean
   index?: number
   className?: string
   /** What the row carries under its line: a Compose preview's services. */
@@ -70,7 +73,7 @@ export function PullRequestRow({
   const built = preview ?? pull.preview
   const status = previewStatus(built)
   const promoted = previewPromotionStatus(built)
-  const reachable = Boolean(built && built.state === "open" && built.address?.published)
+  const reachable = built?.state === "open" && built.address?.published && built.address.url
   const when = pull.updatedAt ?? pull.createdAt
 
   const trailing = (
@@ -78,7 +81,7 @@ export function PullRequestRow({
       {pull.draft && <Tag>draft</Tag>}
       {pull.fork && <Tag tone="warning">fork</Tag>}
       {!compact && (
-        <span className="max-md:hidden">
+        <span className={stacked ? undefined : "max-md:hidden"}>
           <ReviewMark review={pull.review} />
         </span>
       )}
@@ -103,7 +106,12 @@ export function PullRequestRow({
             <External />
           </IconAction>
         ) : (
-          <Button size="xs" variant="ghost" onClick={() => openPreview(built)}>
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-label={`Open preview of #${pull.number}`}
+            onClick={() => openPreview(built)}
+          >
             <External />
             Open preview
           </Button>
@@ -111,6 +119,9 @@ export function PullRequestRow({
     </>
   )
 
+  const actions = verbs && verbs.length > 0 && (
+    <VerbActions verbs={verbs} dim menuLabel={`More actions for #${pull.number}`} />
+  )
   return (
     <ChoiceRow
       index={index}
@@ -129,16 +140,24 @@ export function PullRequestRow({
           </span>
         )
       }
+      wrapTitle={stacked}
       title={
-        <>
-          <span className="numeric text-muted-foreground">#{pull.number}</span> {pull.title}
-        </>
+        <span className={cn(stacked && "grid items-center pointer-coarse:min-h-[44px]")}>
+          <span title={pull.title}>
+            <span className="numeric text-muted-foreground">#{pull.number}</span> {pull.title}
+          </span>
+        </span>
       }
       // The name holds the words the title shows, the number and the title
       // (label in name, A11Y-05): a voice user says what they see.
       verb={verb ?? `Open pull request #${pull.number} ${pull.title}`}
       description={
-        compact ? undefined : (
+        compact ? undefined : stacked ? (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 wrap-anywhere whitespace-normal">
+            {pull.author && <span>{pull.author}</span>}
+            {when && <span>· {relativeTime(when)}</span>}
+          </span>
+        ) : (
           <span className="inline-flex max-w-full items-center gap-1.5">
             <BranchChip branch={pull.head} className="max-w-[12rem]" />
             <span aria-hidden>→</span>
@@ -148,15 +167,26 @@ export function PullRequestRow({
           </span>
         )
       }
-      trailing={trailing}
-      actions={
-        verbs && verbs.length > 0 ? (
-          <VerbActions verbs={verbs} dim menuLabel={`More actions for #${pull.number}`} />
-        ) : undefined
-      }
+      trailing={!stacked && trailing}
+      actions={!stacked && actions}
       onSelect={onOpen ?? (() => window.open(pull.url, "_blank", "noopener"))}
     >
-      {children}
+      {stacked ? (
+        <>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+              <BranchChip branch={pull.head} title={pull.head} />
+              <span aria-hidden>→</span>
+              <BranchChip branch={pull.base} title={pull.base} />
+            </span>
+            {trailing}
+            {actions && <span className="ml-auto">{actions}</span>}
+          </div>
+          {children}
+        </>
+      ) : (
+        children
+      )}
     </ChoiceRow>
   )
 }

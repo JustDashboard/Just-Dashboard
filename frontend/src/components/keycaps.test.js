@@ -22,6 +22,8 @@ describe("keyWays", () => {
   test("a key that is the same on both keyboards is not changed", () => {
     expect(caps("Ctrl+C", true)).toEqual([["[Ctrl][C]"]])
     expect(caps("F5", true)).toEqual([["[F5]"]])
+    expect(caps("Ctrl/⌘++ · +", true)).toEqual([["[⌘][+]"], ["[+]"]])
+    expect(caps("Enter / ↵", false)).toEqual([["[Enter]", "[↵]"]])
   })
 
   test("` · ` is another way, ` / ` the other half, and words stay words", () => {

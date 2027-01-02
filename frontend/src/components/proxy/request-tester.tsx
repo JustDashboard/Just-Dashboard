@@ -245,7 +245,7 @@ export function RequestTester() {
           }}
           className="flex min-w-0 flex-col gap-4"
         >
-          <FieldRow columns={3}>
+          <FieldRow columns={3} className="pointer-coarse:gap-y-6">
             <Field label="Method" htmlFor="request-method">
               <Select
                 value={fields.method}
@@ -262,6 +262,7 @@ export function RequestTester() {
             </Field>
             <Field label="Scheme">
               <Segments
+                className="pointer-coarse:min-h-11"
                 label="Scheme"
                 value={fields.scheme}
                 onChange={(scheme) => edit({ scheme })}
@@ -382,7 +383,7 @@ export function RequestTester() {
       {result && hop && (
         <div className="flex min-w-0 animate-rise flex-col gap-6 md:gap-8">
           {result.hops.length > 1 || result.stopped ? (
-            <Panel plain>
+            <Panel>
               <PanelHeader
                 title="Redirect chain"
                 actions={
@@ -507,7 +508,7 @@ function HopDetail({
           </Notice>
         )}
         {hop.status !== undefined && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="Response headers"
               actions={
@@ -526,7 +527,7 @@ function HopDetail({
           </Panel>
         )}
         {hop.status !== undefined && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="Body"
               actions={
@@ -550,7 +551,7 @@ function HopDetail({
         )}
       </div>
       <div className="min-w-0 space-y-8">
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Request" />
           <PanelBody>
             <DetailList>

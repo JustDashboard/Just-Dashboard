@@ -62,7 +62,7 @@ export function CongestionPanel({
   )
   const last = view.data?.snapshots[0]
   return (
-    <Panel plain aria-label="Congestion control on live sockets">
+    <Panel aria-label="Congestion control on live sockets">
       <PanelHeader
         title="Congestion control"
         actions={

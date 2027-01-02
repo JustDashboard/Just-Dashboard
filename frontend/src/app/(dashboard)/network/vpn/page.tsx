@@ -14,7 +14,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { IdentityHeader } from "@/components/identity-header"
-import { Modal } from "@/components/modal"
 import { Page, PageContext } from "@/components/page"
 import { ProductGlyph } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -29,7 +28,7 @@ import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
 import { ArchivedTunnels } from "@/components/network/vpn/archive"
 import { usePeers } from "@/components/network/vpn/peers"
 import { WireGuardSetup } from "@/components/network/vpn/setup"
-import { Headscale, TailscaleBlock, TailscaleMissing } from "@/components/network/vpn/tailscale"
+import { Headscale, TailscaleBlock } from "@/components/network/vpn/tailscale"
 import { TunnelExit } from "@/components/network/vpn/tunnel-exit"
 import {
   IdentitySkeleton,
@@ -158,7 +157,7 @@ function NetworkVPNContent() {
   const failed = !data && Boolean(vpn.error)
 
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page" onReveal={() => show("tailscale")}>
       <Page rise>
         <PageContext eyebrow="Network" title="VPN" />
         <div className="flex min-w-0 flex-col gap-6">
@@ -220,14 +219,9 @@ function NetworkVPNContent() {
                   hidden={view !== "tailscale"}
                   className={PANEL}
                 >
-                  {opened.includes("tailscale") &&
-                    (data.tailscale.error ? (
-                      <Notice title="Tailscale could not be read">{data.tailscale.error}</Notice>
-                    ) : !data.tailscale.installed ? (
-                      <TailscaleMissing onInstalled={vpn.refresh} />
-                    ) : (
-                      <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
-                    ))}
+                  {opened.includes("tailscale") && (
+                    <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
+                  )}
                 </TabsContent>
 
                 {headscale && (
@@ -404,7 +398,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
               </>
             }
           />
-          <Panel plain className="settings-column">
+          <Panel className="settings-column">
             <PanelHeader title="Set up a tunnel" />
             <PanelBody>
               <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
@@ -423,17 +417,15 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
           />
         ))
       )}
-      {wireguard.installed && wireguard.interfaces.length > 0 && (
-        <Modal
-          open={creating || Boolean(initialReservationId)}
-          onOpenChange={(open) => (open ? setCreating(true) : closeCreation())}
-          title="Create WireGuard tunnel"
-          description="WireGuard validates and creates its native tunnel. Selected shared plans recheck current ownership and overlap."
-          size="lg"
-        >
-          <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
-        </Modal>
-      )}
+      {wireguard.installed &&
+        wireguard.interfaces.length > 0 &&
+        (creating || initialReservationId) && (
+          <WireGuardSetup
+            initialReservationId={initialReservationId}
+            onCreated={created}
+            onCancel={closeCreation}
+          />
+        )}
       {peers.sheets}
     </section>
   )

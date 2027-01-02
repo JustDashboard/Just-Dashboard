@@ -4,7 +4,14 @@ import { useState } from "react"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Fact } from "@/components/fact-line"
-import { Archive, ChartActivity, Logs, Rocket, SettingsGear } from "@/components/icons"
+import {
+  Archive,
+  ChartActivity,
+  Logs,
+  Rocket,
+  RotateClockwise,
+  SettingsGear,
+} from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Modal } from "@/components/modal"
@@ -129,6 +136,7 @@ export default function OperationsPage() {
             variant="outline"
             onClick={() => reads.forEach((read) => read.refresh())}
           >
+            <RotateClockwise aria-hidden />
             Refresh
           </Button>
         }
@@ -262,6 +270,7 @@ export default function OperationsPage() {
           if (!open) monitor.dismiss()
         }}
         title="Job output"
+        initialFocus="body"
         size="lg"
       >
         <JobConsole job={monitor.job} lines={monitor.lines} />

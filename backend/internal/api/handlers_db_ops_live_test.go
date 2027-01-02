@@ -152,6 +152,73 @@ func TestLiveAPIOpsPostgres(t *testing.T) {
 		}
 	})
 
+	readSetting := func(t *testing.T, h http.Handler, name string) settingView {
+		t.Helper()
+		var list struct{ Settings []settingView }
+		body := mustStatus(t, h, http.MethodGet, base+"/settings?all=1", "", http.StatusOK)
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, setting := range list.Settings {
+			if setting.Name == name {
+				return setting
+			}
+		}
+		t.Fatalf("%s is absent", name)
+		return settingView{}
+	}
+
+	t.Run("only_the_administrator_sees_the_pending_startup_value", func(t *testing.T) {
+		// Only use a default with no file override. Cleanup must never replace
+		// a value set by the fixture owner or depend on a server restart.
+		const name = "max_locks_per_transaction"
+		var available bool
+		if err := direct.QueryRow(`
+			SELECT source = 'default' AND setting = '64' AND NOT pending_restart
+			  AND NOT EXISTS (SELECT 1 FROM pg_file_settings WHERE lower(name) = $1)
+			FROM pg_settings WHERE name = $1`, name).Scan(&available); err != nil {
+			t.Fatal(err)
+		}
+		if !available {
+			t.Skip("the fixture overrides max_locks_per_transaction")
+		}
+		t.Cleanup(func() {
+			if _, err := direct.Exec(`ALTER SYSTEM RESET max_locks_per_transaction`); err != nil {
+				t.Error(err)
+			}
+			if _, err := direct.Exec(`SELECT pg_reload_conf()`); err != nil {
+				t.Error(err)
+			}
+		})
+		// Cleanups run in reverse order. Removing the only file entry leaves
+		// pending_restart set, so let PostgreSQL read the original value first.
+		t.Cleanup(func() {
+			if _, err := direct.Exec(`ALTER SYSTEM SET max_locks_per_transaction = 64`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := direct.Exec(`SELECT pg_reload_conf()`); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, "the startup change to clear", func() bool {
+				var pending bool
+				if err := direct.QueryRow(`SELECT pending_restart FROM pg_settings WHERE name = $1`, name).Scan(&pending); err != nil {
+					t.Fatal(err)
+				}
+				return !pending
+			})
+		})
+		admin := asRole(s, auth.RoleAdmin)
+		mustStatus(t, admin, http.MethodPut, base+"/settings",
+			`{"name":"max_locks_per_transaction","value":"65"}`, http.StatusOK)
+		waitFor(t, "64 running and 65 pending for the administrator", func() bool {
+			got := readSetting(t, admin, name)
+			return got.PendingRestart && got.Value == "64" && got.Configured == "65"
+		})
+		if got := readSetting(t, asRole(s, auth.RoleReadOnly), name); !got.PendingRestart || got.Value != "64" || got.Configured != "" {
+			t.Errorf("expected only the running value and restart flag for a viewer, got %+v", got)
+		}
+	})
+
 	t.Run("maintenance", func(t *testing.T) {
 		body := mustStatus(t, r, http.MethodPost, base+"/maintenance", `{"action":"vacuum_analyze","table":"jd_b3_api_t"}`, http.StatusOK)
 		if !strings.Contains(body, `VACUUM (VERBOSE, ANALYZE) \"public\".\"jd_b3_api_t\"`) || !strings.Contains(body, "INFO: ") {
@@ -190,42 +257,26 @@ func TestLiveAPIOpsPostgres(t *testing.T) {
 		if !strings.Contains(body, `"persisted":true`) {
 			t.Fatalf("set: %s", body)
 		}
-		setting := func(h http.Handler, name string) dbx.Setting {
-			t.Helper()
-			var list struct {
-				Settings []dbx.Setting `json:"settings"`
-			}
-			if err := json.Unmarshal([]byte(mustStatus(t, h, http.MethodGet, base+"/settings?all=1", "", http.StatusOK)), &list); err != nil {
-				t.Fatal(err)
-			}
-			for _, s := range list.Settings {
-				if s.Name == name {
-					return s
-				}
-			}
-			t.Fatalf("%s is not in the list", name)
-			return dbx.Setting{}
-		}
 		// The reload is a signal; the running value follows a moment later.
 		deadline := time.Now().Add(10 * time.Second)
-		for setting(r, parameter).Value != secret {
+		for readSetting(t, r, parameter).Value != secret {
 			if time.Now().After(deadline) {
-				t.Fatalf("the administrator never saw the new value: %+v", setting(r, parameter))
+				t.Fatalf("the administrator never saw the new value: %+v", readSetting(t, r, parameter))
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
 		viewer := asRole(s, auth.RoleReadOnly)
-		if got := setting(viewer, parameter); got.Value != "" || got.Default != "" || !got.Redacted {
+		if got := readSetting(t, viewer, parameter); got.Value != "" || got.Default != "" || !got.Redacted {
 			t.Errorf("a viewer was shown %+v", got)
 		}
 		if body := mustStatus(t, viewer, http.MethodGet, base+"/settings?all=1", "", http.StatusOK); strings.Contains(body, "jd-b3-archive-token") {
 			t.Error("the value reached a viewer somewhere in the list")
 		}
 		// What is policy and no secret is shown to both.
-		if got := setting(viewer, "password_encryption"); got.Value == "" || got.Redacted {
+		if got := readSetting(t, viewer, "password_encryption"); got.Value == "" || got.Redacted {
 			t.Errorf("password_encryption was withheld from a viewer: %+v", got)
 		}
-		if got := setting(r, parameter); got.Redacted {
+		if got := readSetting(t, r, parameter); got.Redacted {
 			t.Errorf("an administrator's value is marked withheld: %+v", got)
 		}
 		_, detail, status := auditEntry(t, s, "database.setting.set")
@@ -246,7 +297,7 @@ func TestLiveAPIOpsPostgres(t *testing.T) {
 		}
 		mustStatus(t, admin, http.MethodPut, base+"/settings", `{"name":"deadlock_timeout","reset":true}`, http.StatusOK)
 		// The value the list prints for a file mode is one the form accepts.
-		mode := setting(r, "log_file_mode")
+		mode := readSetting(t, r, "log_file_mode")
 		t.Cleanup(func() { direct.Exec(`ALTER SYSTEM RESET log_file_mode`) })
 		if body := mustStatus(t, r, http.MethodPut, base+"/settings", `{"name":"log_file_mode","value":"`+mode.Value+`"}`, http.StatusOK); !strings.Contains(body, `'`+mode.Value+`'`) {
 			t.Errorf("log_file_mode = %s: %s", mode.Value, body)

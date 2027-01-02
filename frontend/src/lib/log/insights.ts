@@ -15,6 +15,22 @@ import { STACK_LENS, type LensGroup, type LensReading, type LogLens } from "@/li
 export const MAX_FACETS = 12
 const MAX_SERIES = 12
 
+/** A column can cover hours. Round only after distinguishing a sparse minute
+ * from a confirmed empty window and a window with no usable timestamps. */
+export function busiestMinute(
+  overview: Pick<LogSearchResult, "histogram" | "bucketSeconds" | "matched" | "complete">,
+): { start?: string; rate: number | "<1/min" } | undefined {
+  let peak: LogBucket | undefined
+  for (const bucket of overview.histogram) {
+    if (bucket.total > (peak?.total ?? 0)) peak = bucket
+  }
+  if (!peak) return overview.complete && overview.matched === 0 ? { rate: 0 } : undefined
+  const seconds = overview.bucketSeconds
+  if (!seconds || seconds < 0 || !Number.isFinite(seconds)) return undefined
+  const rate = (peak.total * 60) / seconds
+  return { start: peak.start, rate: rate < 1 ? "<1/min" : Math.round(rate) }
+}
+
 /**
  * The lines both questions keep, as one set of predicates — or null when
  * no line could pass both, and there is nothing to ask.

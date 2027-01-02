@@ -300,6 +300,22 @@ test("a save whose reload failed says the sites keep the previous rules", async 
   )
   await expect(warning).toContainText("invalid PID number")
   await expect(toast(page, "admins saved")).toHaveCount(1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await warning.getByRole("button", { name: "Show nginx output" }).press("Enter")
+  const output = page.getByRole("dialog", { name: "nginx output — admins" })
+  await expect(warning).toHaveCount(0)
+  await expect(output.locator(":focus")).toHaveCount(1)
+  for (const key of ["Tab", "Shift+Tab", "Shift+Tab", "Tab"]) {
+    await page.keyboard.press(key)
+    await expect(output.locator(":focus")).toHaveCount(1)
+  }
+  await output.getByRole("button", { name: "Copy output" }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('nginx: [error] invalid PID number "" in "/run/nginx.pid"')
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "Open admins", exact: true })).toBeFocused()
 })
 
 test("each list is one line, and its sheet says what it allows, who includes it and when it refuses the reader", async ({
@@ -744,6 +760,10 @@ test("a password file is one line, and its logins are in the sheet it opens", as
   await sheet.getByRole("button", { name: "Change the password of reviewer" }).click()
   const change = page.getByRole("dialog", { name: "Change the password of reviewer" })
   await expect(change.getByLabel("New password")).toBeVisible()
+  await expect(change.getByRole("button", { name: "Save", exact: true })).toBeDisabled()
+  await change.getByRole("button", { name: "Cancel" }).click()
+  await expect(change).toBeHidden()
+  await sheet.getByRole("button", { name: "Change the password of reviewer" }).click()
   await page.keyboard.press("Escape")
   await expect(change).toBeHidden()
   await sheet.getByRole("button", { name: "Remove reviewer" }).click()

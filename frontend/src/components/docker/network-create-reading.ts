@@ -17,6 +17,24 @@ export type NetworkDraft = {
   options: string
 }
 
+/** Keep the first failing value with its control, even when both address families are open. */
+export class NetworkFieldError extends Error {
+  constructor(
+    readonly field: keyof NetworkDraft,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+function readField<T>(field: keyof NetworkDraft, read: () => T): T {
+  try {
+    return read()
+  } catch (error) {
+    throw new NetworkFieldError(field, (error as Error).message)
+  }
+}
+
 export const EMPTY_NETWORK: NetworkDraft = {
   name: "",
   driver: "bridge",
@@ -104,27 +122,35 @@ function canonicalSubnet(input: string, family: number): string {
 }
 
 function pool(subnet: string, gateway: string, range: string, family: number): Pool | undefined {
+  const network = family === 4 ? "subnet" : "ipv6Subnet"
+  const allocationField = family === 4 ? "ipRange" : "ipv6Range"
   if (!subnet.trim()) {
     if (gateway.trim() || range.trim())
-      throw new Error("Set a subnet before its gateway or allocation range.")
+      throw new NetworkFieldError(network, "Set a subnet before its gateway or allocation range.")
     return
   }
-  const cidr = canonicalSubnet(subnet, family)
+  const cidr = readField(network, () => canonicalSubnet(subnet, family))
   const result: Pool = { subnet: cidr }
   if (gateway.trim()) {
     const address = parseAddress(gateway.trim())
     if (!address || address.length !== family || !covers(cidr, gateway.trim())) {
-      throw new Error("The gateway must be an address inside its subnet.")
+      throw new NetworkFieldError(
+        family === 4 ? "gateway" : "ipv6Gateway",
+        "The gateway must be an address inside its subnet.",
+      )
     }
     result.gateway = calcSubnet(`${gateway.trim()}/${family * 8}`).network
   }
   if (range.trim()) {
-    const allocation = canonicalSubnet(range, family)
+    const allocation = readField(allocationField, () => canonicalSubnet(range, family))
     if (
       !covers(cidr, allocation.split("/")[0]) ||
       Number(allocation.split("/")[1]) < Number(cidr.split("/")[1])
     ) {
-      throw new Error("The allocation range must fit inside its subnet.")
+      throw new NetworkFieldError(
+        allocationField,
+        "The allocation range must fit inside its subnet.",
+      )
     }
     result.ipRange = allocation
   }
@@ -137,7 +163,10 @@ export function networkCreation(
 ): NetworkCreation {
   const name = draft.name.trim()
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(name))
-    throw new Error("Give the network a name using letters, digits, dots, dashes or underscores.")
+    throw new NetworkFieldError(
+      "name",
+      "Give the network a name using letters, digits, dots, dashes or underscores.",
+    )
   const driver = draft.driver.trim()
   if (
     !driver ||
@@ -145,7 +174,10 @@ export function networkCreation(
     new TextEncoder().encode(driver).length > 256 ||
     ["host", "none", "null"].includes(driver)
   ) {
-    throw new Error("Choose a network driver; host and none are existing system networks.")
+    throw new NetworkFieldError(
+      "driver",
+      "Choose a network driver. Host and none are existing system networks.",
+    )
   }
   const v4 = pool(draft.subnet, draft.gateway, draft.ipRange, 4)
   const v6 = draft.ipv6 ? pool(draft.ipv6Subnet, draft.ipv6Gateway, draft.ipv6Range, 16) : undefined
@@ -159,7 +191,10 @@ export function networkCreation(
             covers(candidate.subnet, subnet.split("/")[0]),
         )
       ) {
-        throw new Error(`${candidate.subnet} overlaps ${existing.name}. Choose an unused range.`)
+        throw new NetworkFieldError(
+          candidate === v4 ? "subnet" : "ipv6Subnet",
+          `${candidate.subnet} overlaps ${existing.name}. Choose an unused range.`,
+        )
       }
     }
   }
@@ -169,7 +204,7 @@ export function networkCreation(
   if (draft.ipv6) spec.ipv6 = true
   if (v6) spec.ipam = pools
   else if (v4) Object.assign(spec, v4)
-  spec.labels = metadata(draft.labels, "Labels")
-  spec.options = metadata(draft.options, "Driver options")
+  spec.labels = readField("labels", () => metadata(draft.labels, "Labels"))
+  spec.options = readField("options", () => metadata(draft.options, "Driver options"))
   return spec
 }

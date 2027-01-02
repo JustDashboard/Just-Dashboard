@@ -55,6 +55,9 @@ func TestCloneBranchDepthAndSparseAgainstGitDaemon(t *testing.T) {
 // and a lost port is tried again with another.
 func startGitDaemon(t *testing.T, base string) string {
 	t.Helper()
+	// The git dispatcher starts a separate daemon. Own the listening process
+	// directly so cleanup waits for it to leave before removing the fixture.
+	daemon := filepath.Join(gitExecPath(t), "git-daemon")
 	for attempt := 0; attempt < 5; attempt++ {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -62,7 +65,7 @@ func startGitDaemon(t *testing.T, base string) string {
 		}
 		port := listener.Addr().(*net.TCPAddr).Port
 		listener.Close()
-		cmd := exec.Command("git", "daemon", "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port),
+		cmd := exec.Command(daemon, "--listen=127.0.0.1", fmt.Sprintf("--port=%d", port),
 			"--export-all", "--base-path="+base, "--reuseaddr")
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)

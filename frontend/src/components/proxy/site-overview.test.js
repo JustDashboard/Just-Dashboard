@@ -6,6 +6,7 @@ import {
   siteVerdict,
   upstreamAddress,
   upstreamOwner,
+  upstreamProblem,
   upstreamUnheard,
   visitorShares,
 } from "./site-overview"
@@ -29,6 +30,27 @@ const node = {
   process: "MainThread",
   displayName: "node",
 }
+
+test("a running proxy can have a failed, unverified or working backend", () => {
+  const site = { enabled: true, upstreams: ["http://127.0.0.1:3000"] }
+  const down = { state: "refused" }
+  const up = { state: "up" }
+  expect(upstreamProblem(site, [down], [node])).toEqual({ tone: "danger", label: "Upstream down" })
+  expect(upstreamProblem(site, [up, down])).toEqual({
+    tone: "danger",
+    label: "1 of 2 upstreams down",
+  })
+  expect(upstreamProblem(site, [], [])).toEqual({
+    tone: "unknown",
+    label: "Upstream status unknown",
+  })
+  expect(upstreamProblem(site, [{ state: "dynamic" }], [node])?.tone).toBe("unknown")
+  expect(upstreamProblem(site, [up], [])).toBeUndefined()
+  expect(upstreamProblem(site, [], [node])).toBeUndefined()
+  for (const override of [{ enabled: false }, { maintenance: true }, { broken: true }]) {
+    expect(upstreamProblem({ ...site, ...override }, [down])).toBeUndefined()
+  }
+})
 
 describe("site verdict", () => {
   test("failed requests come first, and narrow Requests to them", () => {

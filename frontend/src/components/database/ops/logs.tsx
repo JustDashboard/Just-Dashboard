@@ -79,7 +79,7 @@ export function Logs() {
   // A statement from the log opens in the SQL editor, on an engine whose log
   // holds SQL. Every engine has a console of its own kind; what is handed
   // over here is a statement.
-  const onQuery = engine.can("sql") ? (sql: string) => goto("query", { sql }) : undefined
+  const onQuery = engine.can("sql") ? () => goto("query") : undefined
 
   return (
     // Below `lg` the log is the screen under the header, edge to edge, with
@@ -136,7 +136,7 @@ function ServerLogs({
   conn: DbConnection
   engine: Engine
   found: DbLogSources
-  onQuery?: (sql: string) => void
+  onQuery?: () => void
 }) {
   const { select, param } = useDatabase()
   const noun = queryNoun(engine)
@@ -251,7 +251,7 @@ function QueriesAlone({
   engine: Engine
   reason?: string
   refused?: DbLogSources["refused"]
-  onQuery?: (sql: string) => void
+  onQuery?: () => void
 }) {
   const why = reason ?? (refused?.length ? `${refused[0].path} is ${refused[0].reason}.` : "")
   return (

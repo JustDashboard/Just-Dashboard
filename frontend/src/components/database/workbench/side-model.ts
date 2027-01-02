@@ -24,13 +24,13 @@ export function clamp(value: number, min: number, max: number) {
  * wide: while the work keeps its floor. Before the frame is measured (one
  * render, never painted) the window answers.
  */
-export function sideBeside(frame: number, width: number, windowWide: boolean): boolean {
+export function sideBeside(frame: number, width: number, windowWide: boolean, scale = 1): boolean {
   if (frame <= 0) return windowWide
-  return frame - width >= WORK_BESIDE_SIDE
+  return frame - width >= WORK_BESIDE_SIDE * scale
 }
 
 /** The widest the column can be dragged to here: as far as leaves the work its floor. */
-export function sideMax(frame: number, size: { min: number; max: number }): number {
+export function sideMax(frame: number, size: { min: number; max: number }, scale = 1): number {
   if (frame <= 0) return size.max
-  return clamp(frame - WORK_BESIDE_SIDE, size.min, size.max)
+  return clamp(frame - WORK_BESIDE_SIDE * scale, size.min, size.max)
 }

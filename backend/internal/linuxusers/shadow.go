@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"math"
 	"math/big"
 	"os"
 	"strconv"
@@ -114,11 +115,16 @@ type PasswordAging struct {
 // passwordDead is an account closed by its password's age: past the last change,
 // the maximum and the grace after it, PAM refuses it outright, keys included.
 func (e shadowEntry) passwordDead(today int) bool {
-	return e.LastChange > 0 && e.Max >= 0 && e.Max < 10000 && e.Inactive >= 0 &&
-		e.LastChange+e.Max+e.Inactive < today
+	if e.LastChange <= 0 || today < e.LastChange || e.Max < 0 || e.Inactive < 0 {
+		return false
+	}
+	// Recent pam_unix refuses on the first day without grace. Compare elapsed
+	// days so a very large maximum or grace cannot overflow their sum.
+	elapsed := today - e.LastChange
+	return elapsed >= e.Max && elapsed-e.Max >= e.Inactive
 }
 
-// ClosedAccounts is who PAM turns away at now, su from root included: the
+// ClosedAccounts is who PAM can turn away at now, su from root included: the
 // expired, which is also how the Users page disables an account, and those
 // whose password is past its grace. A file this process cannot read names nobody.
 func ClosedAccounts(path string, now time.Time) map[string]bool {
@@ -141,11 +147,11 @@ func (e shadowEntry) aging() PasswordAging {
 	if e.Min > 0 {
 		a.MinDays = intPtr(e.Min)
 	}
-	// 99999 is how the shadow suite writes "never"; anything near it is a date
-	// centuries away, which is the same thing and reads worse.
-	if e.Max >= 0 && e.Max < 10000 {
+	// Only the documented sentinel means "never". A finite rule has to
+	// round-trip even when the operator edits just the warning period.
+	if e.Max >= 0 && e.Max != 99999 {
 		a.MaxDays = intPtr(e.Max)
-		if e.LastChange > 0 {
+		if e.LastChange > 0 && int64(e.Max) <= math.MaxInt64/86400-int64(e.LastChange) {
 			a.ExpiresOn = dayString(e.LastChange + e.Max)
 		}
 	}
@@ -161,7 +167,7 @@ func (e shadowEntry) aging() PasswordAging {
 func intPtr(v int) *int { return &v }
 
 func dayString(days int) string {
-	if days < 0 {
+	if days < 0 || int64(days) > math.MaxInt64/86400 {
 		return ""
 	}
 	return time.Unix(int64(days)*86400, 0).UTC().Format("2006-01-02")
@@ -370,24 +376,43 @@ func (s *Service) SetAging(ctx context.Context, username string, change AgingCha
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A maximum and a grace that have already run out close the account, keys and
-	// all. Judged a day ahead: a password changed today is not dead until tomorrow,
-	// and tomorrow is too late to find out.
-	if entry, known := s.shadowEntry(username); known {
-		next := entry
-		if change.MaxDays != nil {
-			next.Max = *change.MaxDays
-		}
-		if change.InactiveDays != nil {
-			next.Inactive = *change.InactiveDays
-		}
-		if next.passwordDead(s.today()+1) && !entry.passwordDead(s.today()+1) {
-			if err := s.guard(ctx, Change{Username: username, Disabled: boolPtr(true)}); err != nil {
-				return err
-			}
+	// all. Judge both today and tomorrow: a change can bring tomorrow's
+	// lockout forward to today, or introduce a new one overnight.
+	if change.MaxDays != nil || change.InactiveDays != nil {
+		if err := s.guardAging(ctx, username, change); err != nil {
+			return err
 		}
 	}
 	_, err := s.run(ctx, "", "chage", append(args, username)...)
 	return err
+}
+
+func (s *Service) guardAging(ctx context.Context, username string, change AgingChange) error {
+	st, err := s.read(ctx)
+	if err != nil {
+		return err
+	}
+	entry, known := st.shadow[username]
+	if !known {
+		return nil
+	}
+	next := entry
+	if change.MaxDays != nil {
+		next.Max = *change.MaxDays
+	}
+	if change.InactiveDays != nil {
+		next.Inactive = *change.InactiveDays
+	}
+	for _, day := range []int{st.today, st.today + 1} {
+		for _, grace := range []int{0, 1} {
+			if next.passwordDead(day-grace) && !entry.passwordDead(day-grace) {
+				if err := judgeRoutes(st.onDay(day, grace), Change{Username: username, Disabled: boolPtr(true)}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // FailedAttempts is pam_faillock's count of refused attempts for an account.

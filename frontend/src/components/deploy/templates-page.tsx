@@ -518,7 +518,6 @@ function TemplateFacts({
   const services = summary.services ?? []
   return (
     <Panel
-      plain
       // Keyed by the template, so choosing another one rises in rather than
       // swapping words under the reader.
       key={template.id}

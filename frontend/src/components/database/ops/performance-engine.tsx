@@ -72,7 +72,7 @@ export function PartsView() {
   }, [partitions])
 
   return (
-    <Panel plain aria-label="Parts">
+    <Panel aria-label="Parts">
       <PanelHeader title="Partitions and parts" actions={<Stale poll={parts} />}>
         {parts.data?.truncated && (
           <TitleAside>
@@ -242,7 +242,7 @@ export function MergesView() {
   const mutations = usePoll((signal) => readChMutations(id, signal), 15_000, [id])
   return (
     <div className="space-y-8">
-      <Panel plain aria-label="Merges">
+      <Panel aria-label="Merges">
         <PanelHeader title="Merges running" actions={<Stale poll={merges} />} />
         <Read patience poll={merges} what="the merges" skeleton={<LoadingPanel plain rows={3} />}>
           {(data) => (
@@ -312,7 +312,7 @@ export function MergesView() {
         </Read>
       </Panel>
 
-      <Panel plain aria-label="Mutations">
+      <Panel aria-label="Mutations">
         <PanelHeader title="Mutations" actions={<Stale poll={mutations} />} />
         <Read
           patience
@@ -413,7 +413,7 @@ export function FileView() {
   return (
     <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
       {maintenance.dialogs}
-      <Panel plain aria-label="The file">
+      <Panel aria-label="The file">
         <PanelHeader title="The file" actions={<Stale poll={file} />} />
         <Read patience poll={file} what="the file" skeleton={<LoadingPanel plain rows={8} />}>
           {(data) => (
@@ -500,7 +500,7 @@ export function FileView() {
         </Read>
       </Panel>
 
-      <Panel plain aria-label="Maintenance">
+      <Panel aria-label="Maintenance">
         <PanelHeader title="Check and maintain" />
         <PanelBody>
           <Read

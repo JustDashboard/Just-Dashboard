@@ -139,7 +139,7 @@ export function ArchivedProjects() {
   return (
     <Page rise>
       <PageContext back={BACK} title="Archived" />
-      <Panel plain>
+      <Panel>
         {result.data && (
           <Stale
             form="strip"
@@ -263,7 +263,7 @@ export function ArchivedSkeleton() {
   return (
     <Page>
       <PageContext back={BACK} title="Archived" />
-      <Panel plain>
+      <Panel>
         <PanelToolbar>
           <SearchInputSkeleton />
         </PanelToolbar>

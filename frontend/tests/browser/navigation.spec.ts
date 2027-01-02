@@ -174,7 +174,7 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
   const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
   await expect(drawer).toBeVisible()
-  await drawer.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+  await drawer.getByRole("button", { name: "Back to page", exact: true }).click()
   await expect(drawer).toHaveCount(0)
 })
 
@@ -228,11 +228,12 @@ test.describe("the narrow dashboard strip", () => {
     await open.tap()
     const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
     const home = drawer.getByRole("link", { name: /Just Dashboard/ })
-    const close = drawer.getByRole("button", { name: "Toggle the sidebar" })
+    const close = drawer.getByRole("button", { name: "Back to page" })
     await expect(home).toHaveAccessibleName(/Just Dashboard.*\d+\.\d+\.\d+/)
     await expectPressBoxes(home.or(close))
     const mark = (await home.getByRole("img", { name: "Just Dashboard" }).boundingBox())!
-    expect(mark.x + mark.width).toBeLessThanOrEqual((await close.boundingBox())!.x)
+    const back = (await close.boundingBox())!
+    expect(back.x + back.width).toBeLessThanOrEqual(mark.x)
   })
 })
 
@@ -274,10 +275,14 @@ for (const layout of ["expanded", "mobile"] as const) {
     }
     const box = await menu.boundingBox()
     const viewport = page.viewportSize()!
-    // Above the card the menu is the card's own width, edge to edge.
-    const card = (await trigger.boundingBox())!
-    expect(Math.abs(box!.x - card.x)).toBeLessThan(1)
-    expect(Math.abs(box!.width - card.width)).toBeLessThan(1)
+    if (layout === "mobile") {
+      expect(box).toEqual({ x: 0, y: 0, ...viewport })
+      await expectPressBoxes(menu.getByRole("menuitem", { name: "Back", exact: true }))
+    } else {
+      const card = (await trigger.boundingBox())!
+      expect(Math.abs(box!.x - card.x)).toBeLessThan(1)
+      expect(Math.abs(box!.width - card.width)).toBeLessThan(1)
+    }
     // No chevron: the silhouette is the only glyph in the card.
     await expect(trigger.locator("svg")).toHaveCount(1)
     expect(box!.x).toBeGreaterThanOrEqual(0)

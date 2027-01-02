@@ -8,6 +8,8 @@ phone's bar between panes. Five controls that look alike in a screenshot and do 
 `Segments` (`components/segments.tsx`); `WindowPicker` (`components/window-picker.tsx`); `PaneBar`
 (`components/phone-panes.tsx`, whose frame is in [`workbench.md`](workbench.md)).
 
+`DetailWorkspace` and `useDetailRefresh` live in `components/detail-workspace.tsx`.
+
 ## Which one
 
 | The reader is choosing | Use | Role a screen reader hears | Not |
@@ -100,7 +102,8 @@ The prefix stays in the accessible name. A workbench keeps its own compact contr
 Keep a workbench's full width. When page-level choices belong in an existing 40px header,
 use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and
 Aggregations and the Redis console. Its 36px button uses `hit-area` for a 44px touch
-target without growing the toolbar. Inside a pane, keep document strips, log modes and
+target. The Redis console reserves the whole 44px above the 1px divider on touch and
+keeps the 40px header with a fine pointer. Inside a pane, keep document strips, log modes and
 field choices with the content they affect. The local switch inventory in
 `src/page-navigation.test.js` checks the labels and call sites, including custom switches.
 
@@ -109,7 +112,12 @@ share it as a 176px vertical list, a 24px gap and at least 824px for the view. T
 page can grow to 1640px including gutters, the same as a page without views. Waiting for
 the global sidebar at `xl` prevents a wider window from losing the list. Below either
 threshold one View button opens
-the same named list with all permitted views. The active name, count and attention dot stay
+the same named list with all permitted views. It fills the visible screen on a phone,
+including in landscape. Back returns to the current view without selecting another one.
+In a picker, a pointer activates on click. If leaving requires a decision, the picker
+closes as the question opens so **Keep editing** returns to the form. Keyboard and
+assistive activation go through the same page checks.
+The active name, count and attention dot stay
 visible when closed. `PageViewContext` carries this decision only as far as the next tabs
 root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
 
@@ -120,7 +128,7 @@ the panel keeps focus. Only the selected page tab sets `aria-controls`, since a 
 mount its panels one at a time. Keep disabled choices, counts and unsaved changes accessible.
 The existing page handler still owns the URL, draft checks and lifetime of each panel.
 
-The compact picker scales into place independently of the page. Before comparing loading
+The compact picker animates independently of the page. Before comparing loading
 and loaded positions, wait for `stillFrame(page)` in `tests/browser/risen.ts`, as the Docker
 network and Intrusion specs do. This keeps the exact bounds checks meaningful throughout
 the transition between waiting and loaded content.
@@ -130,12 +138,29 @@ Use `pageViews="focus"` for Docker, VM and GitHub details with full-height tools
 screen the back arrow sits beside the identity and retains the parent link's accessible name.
 Keep 16px after the identity. A link in its last line of facts reaches 14px below that line
 on touch and needs to clear the view picker.
-The frame can scroll when a warning or the keyboard takes room from the active panel. `READING`
-and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
+The frame can scroll when a warning or the keyboard takes room from the active panel.
+Use `DETAIL_SCROLL` on the scrolling panel to keep the page inset available to its rows.
+For Docker and VM readings, `READING_SCROLL` limits that space to 0.75rem from `sm` up
+so rows in a plain panel can extend into the gutter without adding a horizontal scrollbar.
+`READING` and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
 gives the tool the whole width without changing the URL or unmounting the panel. When the
 controls have less than 18rem the Focus button keeps its icon and accessible name, giving
 the remaining room to the active view. Verify
 the geometry, keyboard behavior and panel lifetime in `page-views.spec.ts`.
+
+## DetailWorkspace
+
+Use `DetailWorkspace` for a keyed resource that owns its data reads beneath a stable workspace.
+The Docker container, image, network and volume pages and the GitHub repository use it.
+Pass the accessible workspace `name`, its existing `stateKey` and the keyed detail as children.
+It places that detail in `DetailFrame` on both phone and desktop. Keep a direct `Workspace` for
+screens that manage the refresh themselves or need extra row, search or command handling.
+
+The mounted detail calls `useDetailRefresh` with the function that reads its data again.
+On a change of resource the old registration is released. F5, the workspace refresh shortcut
+and the command palette all reach the current reading. The wrapper adds no focus stop and
+leaves loading, errors and panel selection to the caller. See `components/docker/image-page.tsx`
+and the address and refresh checks in `docker-image-page.spec.ts`.
 
 ## ViewTabs
 
@@ -260,8 +285,9 @@ with no matches and uses danger ink for a non-zero failed count. Use `<ChipCount
 menu to keep the count clear of the check mark as a long name wraps.
 
 [`DayCounts`](readings.md#daycounts-and-daycountswaiting) keeps all four log filters visible,
-including measured zeros. Each chip provides its own touch height. The group wraps according
-to its width so every count can be read without scrolling sideways.
+including measured zeros, and draws them without the chip's edge, as one group. Each count
+provides its own touch height. The group wraps according to its width so every count can be read
+without scrolling sideways.
 
 `ChipStrip` is the run the chips sit in. The links between a proxy site's settings use the same
 strip with their own routes and markers. On a phone it scrolls sideways and bleeds to the page's
@@ -352,6 +378,7 @@ the only single-choice `ToggleGroup`. Pressing the selected segment keeps it sel
 | `options` | `{ value, label, ariaLabel?, title?, icon?, mono?, disabled? }[]`. Use `ariaLabel` to spell out a short time range or name an icon. Use `title` for a longer preset description on hover. A disabled option stays visible. |
 | `onChange` | Hears a new choice only. |
 | `onReselect` | Hears the chosen segment pressed again, for one that opens something (a typed range). |
+| `activation` | Defaults to `automatic`. The arrow keys move and choose in one step, skip unavailable answers and wrap at the ends. Use `manual` when changing the choice immediately performs an operation, reveals a secret, replaces a draft or moves focus elsewhere. Arrows then move focus and Space or Enter confirms. |
 | `size` | `inline`, 24px (32 under a finger, pressing as 44), in a toolbar or a row; `sm`, 32/40, beside a section title or over a chart (the default); `field`, 36/44, on a form's line beside an input. |
 | `fill` | Shares the whole width equally. With `fill="auto"` on phones each label takes the space it needs first, then the choices share the remaining width. |
 | `scrollable` | Keeps the track on one line with edge fades and brings the active option back into view after rotation. Combined with `fill`, each option reserves its full label before the track shares the rest of the width. The track keeps the height set by `size`. |

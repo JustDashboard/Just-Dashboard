@@ -12,6 +12,7 @@ import {
   snippet,
   user,
 } from "./proxy-fixtures"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 
@@ -313,7 +314,7 @@ test.describe("Site warnings by touch", () => {
         row.getByText("api.example.com", { exact: true }),
         row.getByText("upstream refused", { exact: true }),
         row.locator("[data-slot=site-hour]:visible"),
-        row.getByText(/\d+d left/).locator("visible=true"),
+        row.getByText("TLS · 12 days left", { exact: true }).locator("visible=true"),
       ]) {
         await expectTextFits(reading)
       }
@@ -379,9 +380,10 @@ for (const { width, hourColumn, expiryColumn } of [
     else await expect(description.locator("[data-slot=site-hour]")).toBeVisible()
     // The certificate in its last month is said once too; a valid one is not
     // repeated under the name.
-    await expect(app.getByText(/\d+[dh] left/).locator("visible=true")).toHaveCount(1)
-    if (expiryColumn) await expect(description.getByText(/\d+[dh] left/)).toBeHidden()
-    else await expect(description.getByText(/\d+[dh] left/)).toBeVisible()
+    const expiry = /(?:TLS · 29 days|29d) left/
+    await expect(app.getByText(expiry).locator("visible=true")).toHaveCount(1)
+    if (expiryColumn) await expect(description.getByText(expiry)).toBeHidden()
+    else await expect(description.getByText("TLS · 29 days left", { exact: true })).toBeVisible()
     // The two take the place of a kind the tile already says ("node · nginx
     // site": its logo and engine); on a phone, where the line has room for
     // the two or for one and the route, the route gives way to both.
@@ -551,6 +553,9 @@ test("the certificates page offers to turn the renewal timer on", async ({ page 
   await page.goto("/proxy/certificates?tab=renewal")
 
   await expect(page.getByText("Nothing is scheduled to renew these")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Renewal schedule" })).toContainText(
+    "Last recorded run failed",
+  )
   await expect(page.getByRole("button", { name: "Turn it on" })).toBeVisible()
   await choosePageView(page, "Certificates")
   // The installed list says which site uses a certificate, and draws each
@@ -709,12 +714,12 @@ test("site routing choices keep each kind's fields and the save guard", async ({
   await flow.getByRole("button", { name: "Continue" }).click()
   await expect(flow.getByLabel("Send it to")).toBeVisible()
   await flow.getByRole("button", { name: "Back", exact: true }).click()
-  await flow.getByRole("button", { name: "Files", exact: true }).click()
+  await flow.getByRole("radio", { name: "Files", exact: true }).click()
   await flow.getByRole("button", { name: "Continue" }).click()
   await expect(flow.getByLabel("Directory", { exact: true })).toBeVisible()
   await expect(flow.getByLabel("Send it to")).toHaveCount(0)
   await flow.getByRole("button", { name: "Back", exact: true }).click()
-  await flow.getByRole("button", { name: "A redirect", exact: true }).click()
+  await flow.getByRole("radio", { name: "A redirect", exact: true }).click()
   await flow.getByRole("button", { name: "Continue" }).click()
   await expect(flow.getByLabel("Redirect to", { exact: true })).toBeVisible()
   await expect(flow.getByRole("button", { name: "Review" })).toBeDisabled()
@@ -1074,6 +1079,20 @@ async function mockLogs(page: Page): Promise<LogMocks> {
   return recorded
 }
 
+test("the request heading leaves the entire first row clickable", async ({ page }) => {
+  // The top of this log lands between pixels. The sticky heading and the
+  // next request used to leave only 23 of the first row's 24 pixels.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockProxy(page, { included: true })
+  await mockLogs(page)
+  await page.goto("/proxy/sites/app.example.com?tab=logs")
+  const rows = page.locator("[data-inspect-row]")
+  await expect(rows.first()).toContainText("/cart")
+  await rows.first().scrollIntoViewIfNeeded()
+  await expectPressBox(rows.first(), 24)
+  await expectPressBox(rows.nth(1), 24)
+})
+
 test("/proxy/sites/app.example.com reads the site's requests, and what nginx said about a failed one", async ({
   page,
 }) => {
@@ -1127,10 +1146,16 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
   await expect(page.getByText("Took", { exact: true })).toHaveCount(0)
 
   // A 502 opened says why, from the site's error log, in the second around it.
+  const rows = page.locator("[data-inspect-row]")
+  await rows.first().scrollIntoViewIfNeeded()
+  await risen(page)
+  const next = await rows.nth(1).boundingBox()
   await page.getByText("/cart", { exact: true }).click()
   const said = page.getByRole("region", { name: "Proxy said" })
   await expect(said.getByText("upstream refused")).toBeVisible()
   await expect(said.getByText(/Connection refused/)).toBeVisible()
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true")
+  expect((await rows.nth(1).boundingBox())!.y).toBe(next!.y)
   const around = logs.searches.find((q) => q.get("order") === "asc")!
   expect(around.get("source")).toBe(`file:${ERROR_LOG}`)
   expect(around.get("lens")).toBe("nginx-error")
@@ -1161,17 +1186,31 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
     .toBe(true)
   await views.getByRole("button", { name: "Requests" }).click()
   await expect(page.getByText(/^Around a failed request/)).toHaveCount(0)
+  await expect(said.getByRole("button", { name: "Open in the error log" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(rows.first()).toBeFocused()
 
   // The verdict narrows the rows to the failed ones, by asking the site's
   // record for them, as the 5xx figure it replaced did.
-  await identity.getByRole("button", { name: "Show the requests that failed" }).click()
+  const failed = identity.getByRole("button", {
+    name: /^1 failed in the last hour.*Show the requests that failed$/,
+  })
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+  await failed.press("Enter")
   await expect(
     page.getByRole("button", { name: /^5xx/ }).and(page.locator("[aria-pressed='true']")),
   ).toBeVisible()
   await expect.poll(() => logs.requests.some((q) => q.get("classes") === "5xx")).toBe(true)
   await expect(page.getByText("/cart", { exact: true })).toBeVisible()
   await expect(page.getByText("/.env", { exact: true })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Show every request again" })).toBeVisible()
+  const clear = identity.getByRole("button", {
+    name: /^1 failed in the last hour.*Show every request again$/,
+  })
+  await expect(clear).toBeVisible()
+  await expect(clear).toHaveAttribute("aria-pressed", "true")
+  await clear.press("Space")
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByText("/.env", { exact: true })).toBeVisible()
 })
 
 test("/proxy/sites/app.example.com reads its error log by what failed", async ({ page }) => {
@@ -1254,12 +1293,50 @@ test("/proxy reads the engine's own log files in its Logs pane", async ({ page }
   await expect(page.getByRole("menuitem", { name: "Service details" })).toBeVisible()
 })
 
+test("renewal history leaves room for matches on a phone in both orientations", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await mockLogs(page)
+  await page.route("**/api/v1/logs/search**", (route) =>
+    json(route, {
+      lines: [{ text: "Renewed certificate", timestamp: minuteAgo(10), level: "info" }],
+      matched: 1,
+      scanned: 1,
+      truncated: false,
+      complete: true,
+      files: [],
+      histogram: [{ start: minuteAgo(10), total: 1, counts: { info: 1 } }],
+      bucketSeconds: 60,
+      tookMillis: 3,
+    }),
+  )
+  await page.goto("/proxy/certificates?tab=renewal")
+  await page.getByLabel("Log mode").getByText("History", { exact: true }).click()
+  const lines = page.getByRole("group", { name: "Log lines" })
+  const timeline = page.getByRole("button", { name: "Timeline", exact: true })
+  for (const [width, height] of [
+    [390, 844],
+    [320, 700],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(lines.getByText("Renewed certificate")).toBeVisible()
+    await expect.poll(() => lines.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(44)
+    await timeline.click()
+    await expect(page.getByText("Matches over time", { exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(timeline).toBeFocused()
+  }
+})
+
 test("/proxy/certificates reads every renewal certbot ran", async ({ page }) => {
   await mockProxy(page, { included: true })
   const logs = await mockLogs(page)
   await page.goto("/proxy/certificates?tab=renewal")
 
-  await expect(page.getByRole("heading", { name: "Renewals" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Renewal diagnostics" })).toBeVisible()
   await expect(
     page.getByText("a line from file:/var/log/letsencrypt/letsencrypt.log"),
   ).toBeVisible()
@@ -1544,7 +1621,7 @@ test("/proxy/sites/legacy.example.com says why it has no requests to read, and r
   const note = page.locator("[data-slot='site-unrecorded']")
   await expect(note.getByText("This site has no access log of its own")).toBeVisible()
   await expect(note.getByText(/nginx's shared log, syslog or a stream/)).toBeVisible()
-  await expect(note.getByRole("link", { name: "Turn it on" })).toHaveAttribute(
+  await expect(note.getByRole("link", { name: "Turn on logging" })).toHaveAttribute(
     "href",
     "/proxy/sites/legacy.example.com?tab=settings&view=hardening",
   )
@@ -1569,7 +1646,7 @@ test("/proxy/sites/legacy.example.com says why it has no requests to read, and r
   await expect(page.getByText(/Connection refused/)).toBeVisible()
 
   // The setting that turns its log on is a press away, in the note itself.
-  await note.getByRole("link", { name: "Turn it on" }).click()
+  await note.getByRole("link", { name: "Turn on logging" }).click()
   await expect(page).toHaveURL(/\/proxy\/sites\/legacy\.example\.com\?tab=settings&view=hardening$/)
   await expect(page.getByRole("switch", { name: "Access log" })).toBeVisible()
 })

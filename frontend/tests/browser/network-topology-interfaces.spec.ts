@@ -1,5 +1,8 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectNetworkDetail } from "./network-detail"
+import { doubleNetworkText } from "./network-reflow"
+import { expectTextFits } from "./text-fit"
 import { expect, test, type Page } from "@playwright/test"
 import {
   firewall,
@@ -9,6 +12,7 @@ import {
   loaded,
   mockNetwork,
   namespaces,
+  namespaceDetail,
   overview,
   type Mutation,
 } from "./network-fixture"
@@ -115,6 +119,46 @@ test("Paths in use counts flows and the phone topology keeps both rates", async 
   expect(
     await rates.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
   ).toBe(true)
+  await doubleNetworkText(page)
+  for (const count of ["4 of 7 online", "2 of 4 peers online"]) {
+    const row = topology.getByRole("link").filter({ hasText: count })
+    await expectTextFits(row.getByText(count, { exact: true }), { scroll: true })
+    await expectTextFits(row.getByText(/↓ .*B\/s ↑ .*B\/s/), { scroll: true })
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+})
+
+test("an IPv6 uplink keeps both rates while a down tunnel reports its state", async ({ page }) => {
+  const address = "2001:0db8:aafe:998f:1203:abcd:12fa:9876"
+  const devices = links.map((link) =>
+    link.name === "wg0" ? { ...link, adminUp: false, state: "down" } : link,
+  )
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mockNetwork(page, [], {
+    overrides: {
+      "/network/overview": { ...overview, publicAddresses: [`${address}/64`], links: devices },
+      "/network/links": devices,
+    },
+  })
+  await page.goto("/network")
+  await loaded(page)
+  const topology = page.getByTestId("topology")
+  const uplink = topology.getByRole("link", { name: "Uplink · ens3 The internet" })
+  const tunnel = topology.getByRole("link", { name: "WireGuard wg0" })
+  for (const enlarged of [false, true]) {
+    if (enlarged) await doubleNetworkText(page)
+    for (const text of [
+      uplink.getByText(address, { exact: true }),
+      uplink.getByText(/↓ .*B\/s ↑ .*B\/s/),
+      tunnel.getByText("down", { exact: true }),
+    ]) {
+      await expectTextFits(text, { scroll: true })
+    }
+    await expect(tunnel).not.toContainText("B/s")
+    for (const row of [uplink, tunnel]) {
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    }
+  }
 })
 
 test("a failed connection-tracking read is said, not drawn as no traffic", async ({ page }) => {
@@ -551,10 +595,18 @@ test("a veth hands off to the namespace it leads into and a container's to the i
   )
 
   const container = await openDevice(page, "veth6e4f828")
-  await container.getByRole("button", { name: "More for veth6e4f828" }).click()
+  const more = container.getByRole("button", { name: "More for veth6e4f828" })
+  const menu = page.getByRole("menu", { name: "More for veth6e4f828" })
+  await more.click()
+  await expect(menu).not.toHaveAttribute("data-phone-screen")
   await expect(
     page.getByRole("menuitem", { name: "Investigate a connection from postgres" }),
   ).toHaveAttribute("href", "/network/investigate?container=postgres")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await more.click()
+  await expectPhoneScreen(menu, "destinations", 390, 844)
   await page.getByRole("menuitem", { name: "Open postgres’s namespace" }).click()
   await expect(page).toHaveURL(/\/network\/interfaces\/namespaces\/container\/postgres$/)
 })
@@ -861,3 +913,22 @@ for (const tunnel of [
     await expect(shown.getByLabel("Further ends", { exact: true })).toHaveCount(0)
   })
 }
+
+test("a failed namespace listener read stays distinct from an empty read", async ({ page }) => {
+  await mockNetwork(page)
+  const path = "/network/interfaces/namespaces/named/lab"
+  await page.goto(path)
+  await expect(page.getByText("Nothing listens inside it.")).toBeVisible()
+  await page.route("**/api/v1/network/namespaces/lab?*", (route) =>
+    json(route, {
+      ...namespaceDetail("lab", "named"),
+      listenersRead: { state: "failed", reason: "listener query timed out" },
+    }),
+  )
+  await page.reload()
+  await expect(page.getByText(/Could not be read: listener query timed out/)).toBeVisible()
+  await expect(page.getByText("Nothing listens inside it.")).toHaveCount(0)
+  await choosePageView(page, /^Routes/)
+  await expect(page).toHaveURL(/lab\?tab=routes$/)
+  await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
+})

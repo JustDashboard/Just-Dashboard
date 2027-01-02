@@ -110,6 +110,20 @@ describe("ErrorState", () => {
     expect(html).toContain("Failed to fetch.")
   })
 
+  test("only distinct evidence is folded, and it stays plain text", () => {
+    const failure = (raw) =>
+      draw(
+        new ApiError(502, "bad_gateway", "upstream failed", undefined, { reason: "offline", raw }),
+      )
+    for (const repeated of [undefined, "upstream failed", "offline"]) {
+      expect(failure(repeated)).not.toContain("<details")
+    }
+    const result = failure("line 1\n<mark>line 2</mark>")
+    expect(result).toContain('<details data-slot="server-evidence"')
+    expect(result).toContain("line 1\n&lt;mark&gt;line 2&lt;/mark&gt;")
+    expect(result).not.toContain("<mark>")
+  })
+
   test("a module this host does not have is the designed absence, whatever its status", () => {
     const html = draw(
       new ApiError(404, "not_installed", "nginx is not installed on this server.", undefined, {

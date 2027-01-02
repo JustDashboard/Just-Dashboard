@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { overrides, pressure, protection } from "./network-gateway-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -141,6 +142,29 @@ test("the page says when the table is not loaded and the reader is not trusted",
 
 test.describe("phone blocklists", () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
+  test("country checkboxes keep a full press at both ends of the list", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/network/protection", { mutations })
+    await page.getByRole("button", { name: "New blocklist" }).tap()
+    const dialog = page.getByRole("dialog", { name: "New blocklist" })
+    const first = dialog.getByRole("checkbox", { name: /Afghanistan/ })
+    const next = dialog.getByRole("checkbox", { name: /Åland Islands/ })
+    await expectPressBox(first)
+    await expectPressBox(next)
+    await first.tap()
+    await expect(first).toBeChecked()
+    await expect(next).not.toBeChecked()
+    await next.press("Space")
+    await expect(next).toBeChecked()
+    await expect(first).toBeChecked()
+    const last = dialog.getByRole("checkbox", { name: /Zimbabwe/ })
+    await last.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(last)
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).tap()
+    expect(mutations).toEqual([])
+  })
+
   test("a failed fetch keeps its size and separate controls, with dropped packets in detail", async ({
     page,
   }) => {
@@ -373,6 +397,30 @@ test("the views are in the address", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
 })
 
+test("leaving Protection from Overview asks once about staged kernel settings", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection?tab=kernel", { mutations })
+  const retries = page.getByLabel("SYN-ACK retries", { exact: true })
+  await retries.fill("3")
+  await page.getByRole("tab", { name: "Overview" }).click()
+  const link = page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", {
+    name: "Interfaces",
+    exact: true,
+  })
+  await link.click()
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(leave).toContainText("Kernel protections")
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await page.getByRole("tab", { name: "Kernel" }).click()
+  await expect(retries).toHaveValue("3")
+  await link.click()
+  await leave.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/network\/interfaces$/)
+  expect(mutations).toEqual([])
+})
+
 test("the kernel's settings are one column of rows at one height, saved by one bar", async ({
   page,
 }) => {
@@ -419,6 +467,7 @@ test("the kernel's settings are one column of rows at one height, saved by one b
   expect((await box(page, retries)).height).toBe(retriesAt.height)
   expect(await gap(retries, tableSize)).toBe(tableSizeAt)
   await expect(bar.getByRole("button", { name: "Save" })).toBeDisabled()
+  await expect(bar).toContainText("Fix “SYN-ACK retries” before saving")
   await page.getByLabel("SYN-ACK retries", { exact: true }).fill("3")
   await expect(bar).toContainText("2 unsaved changes")
   await expect(bar).toContainText("Applies immediately")
@@ -594,6 +643,47 @@ test("saving a kept address's note leaves the end it already has", async ({ page
     body: { address: "198.51.100.23", reason: "Branch office", expiresAt: until, confirm: true },
   })
 })
+
+for (const [editor, field] of [
+  ["New blocklist", "Name"],
+  ["New limit", "Ports"],
+  ["New exception", "Why"],
+  ["Edit why and until when", "Why"],
+] as const) {
+  test(`${editor} asks before losing what was typed`, async ({ page }) => {
+    const mutations: Mutation[] = []
+    await open(page, "/network/protection", { mutations })
+    const dialog = page.getByRole("dialog")
+    const question = dialog.getByText("Close and lose what you entered?")
+    const show = async () => {
+      if (editor !== "Edit why and until when")
+        return page.getByRole("button", { name: editor }).click()
+      await page.getByRole("button", { name: "198.51.100.23 actions" }).click()
+      await page.getByRole("menuitem", { name: editor }).click()
+    }
+
+    // Nothing typed, nothing to lose: it closes at once.
+    await show()
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+
+    await show()
+    const input = dialog.getByRole("textbox", { name: field, exact: true })
+    await input.fill("8443")
+    await page.keyboard.press("Escape")
+    await expect(question).toBeVisible()
+    // Return in the form behind the question sends nothing.
+    await input.press("Enter")
+    await expect(question).toBeVisible()
+    await dialog.getByRole("button", { name: "Keep editing" }).click()
+    await expect(input).toHaveValue("8443")
+    await page.keyboard.press("Escape")
+    await dialog.getByRole("button", { name: "Discard" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(mutations).toEqual([])
+  })
+}
 
 test("a reader is shown no control it cannot use", async ({ page }) => {
   const mutations: Mutation[] = []

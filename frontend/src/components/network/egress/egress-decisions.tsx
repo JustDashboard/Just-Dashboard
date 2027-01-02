@@ -1,6 +1,6 @@
 "use client"
 
-import { EmptyNote } from "@/components/state"
+import { EmptyState } from "@/components/state"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { egressEventReading, type EgressEvent, type EgressGroup } from "@/lib/network/egress"
@@ -15,7 +15,12 @@ import { TONE_TEXT } from "@/components/network/egress/marks"
  */
 export function EgressDecisions({ group }: { group: EgressGroup }) {
   if (group.events.length === 0 && !group.decidedAt) {
-    return <EmptyNote>Nothing has been decided yet.</EmptyNote>
+    return (
+      <EmptyState
+        title="No decisions yet"
+        description="This record shows route choices, holds and simulation results. Enable the group to carry traffic. Automation also requires a passing simulation of this configuration."
+      />
+    )
   }
   return (
     <div className="flex min-w-0 flex-col gap-2">

@@ -8,6 +8,7 @@ import {
   mockStacks,
   user,
 } from "./stacks-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
 
@@ -445,6 +446,17 @@ test("a failing stack on a phone keeps its port and groups its commands behind o
     await cause.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
   ).toBe(true)
   await expect(stack.getByText("5678 → 5678")).toBeVisible()
+  const shop = page.locator('li[data-workspace-item="stack:shop"]')
+  await expect(shop.getByText("80 → 80", { exact: true })).toBeVisible()
+  const extra = shop.getByRole("button", { name: "+3 more published ports" })
+  await expect(extra).toHaveText("+3")
+  await extra.click()
+  const ports = page.getByRole("dialog", { name: "+3 more published ports" })
+  await expectPhoneScreen(ports, "task", 390, 900)
+  await expectPhoneBack(ports, "Close")
+  await expect(ports).toContainText("443 → 443")
+  await page.keyboard.press("Escape")
+  await expect(extra).toBeFocused()
   await expect(stack.getByRole("button", { name: /^(Deploy|Restart|Stop)$/ })).toHaveCount(0)
   await stack.getByRole("button", { name: "More actions for n8n" }).click()
   for (const name of ["Deploy", "Restart", "Stop"]) {
@@ -651,7 +663,20 @@ test("Create stack is the line's one command and opens its form", async ({ page 
     .click()
   const dialog = page.getByRole("dialog", { name: "Create stack" })
   await expect(dialog.getByLabel("Name")).toBeVisible()
-  await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled()
+  const create = dialog.getByRole("button", { name: "Create" })
+  await expect(create).toBeDisabled()
+  await page.setViewportSize({ width: 320, height: 740 })
+  await expect(dialog).toContainText("compose.yaml")
+  await expect(dialog).toContainText("Nothing runs until you bring the stack up")
+  await expect(dialog.getByLabel("Directory")).toHaveAccessibleDescription(
+    /first configured Compose directory/,
+  )
+  await dialog.getByLabel("Name").fill("_invalid")
+  await expect(dialog.getByLabel("Name")).toHaveAttribute("aria-invalid", "true")
+  await expect(create).toBeDisabled()
+  await dialog.getByLabel("Name").fill("my-app")
+  await expect(create).toBeEnabled()
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test("the address that opened a stack's sheet lands on the stack's page", async ({ page }) => {
@@ -668,7 +693,7 @@ test("a server with no stacks offers to create one", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Stacks" })).toHaveCount(0)
 })
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`the line and the rows hold their place while the stacks are read at ${width}px`, async ({
     page,
   }) => {

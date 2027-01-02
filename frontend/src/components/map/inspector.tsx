@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { ArrowUpRight, Copy, Crosshair, Layers, Logs, Warning } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
-import { Keycaps } from "@/components/keycaps"
+import { KeyHint } from "@/components/keycaps"
 import { MoveBar } from "@/components/move-bar"
 import { ARROW_CAPS, type Direction } from "@/components/map/canvas-keys"
 import { Status } from "@/components/status-dot"
@@ -22,6 +22,7 @@ import { ItemMark, KIND_GLYPH, TONE_DOT } from "@/components/map/marks"
 import type { UnreadNotice } from "@/components/map/unread"
 import { MissingLine } from "@/components/missing-thing"
 import { Spinner } from "@/components/loading"
+import { ServerEvidence } from "@/components/server-evidence"
 import { nodeKindLabel } from "@/components/map/nodes"
 
 type Point = (id: string | null) => void
@@ -164,23 +165,14 @@ export function MapInspector({
             then move it, as on a database's diagram. Shift's longer step is
             said here, where a keyboard and a reader without a pointer see
             it; the legend wraps rather than hide it in a title. */}
-        <Key cap="F">Fit</Key>
-        <Key cap="I">Panel</Key>
-        <Key cap="↵">Pick, open</Key>
-        <Key cap="Esc">Let go</Key>
-        <Key cap={ARROW_CAPS}>Slide, move</Key>
-        <Key cap="Shift">Longer step</Key>
+        <KeyHint keys="F">Fit</KeyHint>
+        <KeyHint keys="I">Panel</KeyHint>
+        <KeyHint keys="↵">Pick, open</KeyHint>
+        <KeyHint keys="Esc">Let go</KeyHint>
+        <KeyHint keys={ARROW_CAPS}>Slide, move</KeyHint>
+        <KeyHint keys="Shift">Longer step</KeyHint>
       </div>
     </aside>
-  )
-}
-
-function Key({ cap, children }: { cap: string; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <Keycaps keys={cap} />
-      {children}
-    </span>
   )
 }
 
@@ -548,16 +540,8 @@ export function UnreadNotices({
               {notice.sentence}
             </span>
           </MissingLine>
-          {notice.raw && (
-            <details className="min-w-0 text-hint">
-              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {notice.raw}
-              </pre>
-            </details>
-          )}
+          {/* React Flow takes Space for panning, even outside the canvas. */}
+          {notice.raw && <ServerEvidence raw={notice.raw} className="nokey text-hint" />}
         </li>
       ))}
     </ul>

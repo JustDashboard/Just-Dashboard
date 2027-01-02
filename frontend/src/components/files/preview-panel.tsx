@@ -41,6 +41,7 @@ import {
   type FolderColour,
 } from "@/components/file-icon"
 import { FolderColourSwatches } from "@/components/files/folder-colour"
+import { CopyIdentifier } from "@/components/copy"
 import { copyText } from "@/lib/clipboard"
 import { baseOf, parentOf, rawUrl } from "@/components/files/media"
 import { accessRows, accessSummary, type Access } from "@/components/files/access"
@@ -438,14 +439,19 @@ function Verbs({
         </IconAction>
       </div>
       {sum && (
-        <button
-          className="w-full rounded-md border border-hairline bg-surface-sunken p-2 text-left font-mono text-micro break-all transition-colors hover:border-border-strong"
-          onClick={() => void copyText(sum.sum, "Checksum copied")}
+        <CopyIdentifier
+          framed
+          value={sum.sum}
+          label={`Copy ${sum.algo} ${sum.sum}`}
           title="Copy the checksum"
-        >
-          <span className="mr-1 text-muted-foreground uppercase">{sum.algo}</span>
-          {sum.sum}
-        </button>
+          announce="Checksum copied"
+          display={() => (
+            <>
+              <span className="mr-1 text-muted-foreground uppercase">{sum.algo}</span>
+              {sum.sum}
+            </>
+          )}
+        />
       )}
     </div>
   )

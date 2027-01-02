@@ -1,7 +1,8 @@
 "use client"
 
 import { diffCounts } from "@/lib/line-diff"
-import { useMemo, useState } from "react"
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import {
   ArrowCircleUp,
   ClockRewind,
@@ -104,6 +105,33 @@ export function StackHistoryView({
     [stack, epoch],
   )
   const records = useMemo(() => data ?? [], [data])
+  const panes = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const moveFocus = useRef(false)
+  const returnToList = useCallback(() => {
+    moveFocus.current = true
+    setShown("list")
+  }, [])
+  const visibleBack = usePhonePaneBack(returnToList)
+  const backRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      back.current = node
+      visibleBack(node)
+    },
+    [visibleBack],
+  )
+
+  // Only hand off focus when the control that opened the other pane
+  // disappears. The bar and a side-by-side rail keep their own focus.
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return
+    moveFocus.current = false
+    if (shown === "record") back.current?.focus({ preventScroll: true })
+    else
+      panes.current
+        ?.querySelector<HTMLButtonElement>('button[data-workspace-item][aria-current="true"]')
+        ?.focus()
+  }, [shown])
 
   if (error && !data)
     return (
@@ -125,6 +153,7 @@ export function StackHistoryView({
 
   const selected = records.find((r) => r.id === picked) ?? records[0]
   const open = (id: number) => {
+    moveFocus.current = shown === "list"
     setPicked(id)
     setShown("record")
   }
@@ -132,7 +161,7 @@ export function StackHistoryView({
   return (
     <>
       <Stale form="strip" subject="deployment history" error={error} onRetry={refresh} />
-      <div className="flex min-h-0 flex-1">
+      <div ref={panes} className="flex min-h-0 flex-1">
         <Pane
           flush
           aria-label="Deployments"
@@ -170,7 +199,8 @@ export function StackHistoryView({
               now={now}
               productOf={productOf}
               onRestore={onRestore}
-              onBack={() => setShown("list")}
+              backRef={backRef}
+              onBack={returnToList}
             />
           ) : (
             <div className="p-4">
@@ -276,6 +306,7 @@ function Detail({
   now,
   productOf,
   onRestore,
+  backRef,
   onBack,
 }: {
   stack: string
@@ -284,6 +315,7 @@ function Detail({
   now: number
   productOf: (service: string) => string | undefined
   onRestore?: (content: string, from: string) => void
+  backRef: React.Ref<HTMLButtonElement>
   onBack: () => void
 }) {
   const detail = usePoll<StackDeployment & { withheld?: boolean }>(
@@ -309,7 +341,7 @@ function Detail({
   return (
     <>
       <PaneHeader className="min-h-11 gap-2 px-3">
-        <PaneBack until="tool" label="Back to the deployments" onClick={onBack} />
+        <PaneBack ref={backRef} until="tool" label="Back to the deployments" onClick={onBack} />
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           {doneWord(record.action)} {when}
         </h2>

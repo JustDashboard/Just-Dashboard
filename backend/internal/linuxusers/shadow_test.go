@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,6 +75,18 @@ func TestAgingSaysNeverRatherThanTheDateTheFileSpellsItAs(t *testing.T) {
 	}
 	if c := (shadowEntry{LastChange: 0, Max: -1, Inactive: -1}).aging(); !c.MustChange {
 		t.Fatal("day zero is a password that must change")
+	}
+}
+
+func TestAgingKeepsFiniteLimitsWhenOnlyTheWarningChanges(t *testing.T) {
+	for _, maximum := range []int{9999, 10000, 99998, 100000} {
+		a := (shadowEntry{LastChange: 10001, Max: maximum, Warn: 7}).aging()
+		if a.MaxDays == nil || *a.MaxDays != maximum || a.ExpiresOn != dayString(10001+maximum) {
+			t.Errorf("maximum %d did not survive the settings read: %+v", maximum, a)
+		}
+	}
+	if a := (shadowEntry{LastChange: 20000, Max: math.MaxInt}).aging(); a.ExpiresOn != "" {
+		t.Errorf("a maximum outside the date range wrapped to %s", a.ExpiresOn)
 	}
 }
 
@@ -357,15 +370,85 @@ func TestClosedAccountsAreTheOnesPAMTurnsAway(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "shadow")
 	body := "open:$6$x:20000:0:99999:7:::\nlocked:!$6$x:20000:0:99999:7:::\n" +
 		"disabled:$6$x:20000:0:99999:7::1:\nlater:$6$x:20000:0:99999:7::20002:\n" +
-		"stale:$6$x:19000:0:90:7:14::\n"
+		"stale:$6$x:19000:0:90:7:14::\n" +
+		"boundary:!:19897:0:90:7:14::\nremaining:!:19898:0:90:7:14::\n" +
+		"long:!:10001:0:10000:7:0::\nchange:!:0:0:0:7:0::\n"
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Unix(20001*86400, 0)
-	if got := ClosedAccounts(path, now); !maps.Equal(got, map[string]bool{"disabled": true, "stale": true}) {
+	want := map[string]bool{"disabled": true, "stale": true, "boundary": true, "long": true}
+	if got := ClosedAccounts(path, now); !maps.Equal(got, want) {
 		t.Fatalf("closed = %v", got)
 	}
 	if got := ClosedAccounts(path+".absent", now); len(got) != 0 {
 		t.Fatalf("an unreadable file closed %v", got)
+	}
+}
+
+func TestPasswordInactivityDoesNotOverflow(t *testing.T) {
+	limit := int(^uint(0) >> 1)
+	for _, entry := range []shadowEntry{
+		{LastChange: 1, Max: limit, Inactive: 1},
+		{LastChange: 1, Max: 1, Inactive: limit},
+		{LastChange: 20_002, Max: 0, Inactive: 0},
+	} {
+		if entry.passwordDead(20_001) {
+			t.Errorf("closed too soon: %+v", entry)
+		}
+	}
+}
+
+func TestLastAdministratorOnThePasswordInactivityBoundary(t *testing.T) {
+	for _, another := range []bool{false, true} {
+		files := map[string]string{
+			"passwd":  "ion:x:1000:1000::/nonexistent:/bin/bash\n",
+			"group":   "ion:x:1000:\n",
+			"shadow":  "ion:$y$x:19911:0:90:7:0::\n",
+			"sudoers": "ion ALL=(ALL) ALL\n",
+		}
+		target := "ion"
+		if another {
+			// A newer PAM rejects ion already, leaving only mira.
+			files["passwd"] += "mira:x:1001:1001::/nonexistent:/bin/bash\n"
+			files["group"] += "mira:x:1001:\n"
+			files["shadow"] += "mira:$y$x:20000:0:90:7:0::\n"
+			files["sudoers"] += "mira ALL=(ALL) ALL\n"
+			target = "mira"
+		}
+		s, fake, _ := fixtureHost(t, files)
+		s.now = func() time.Time { return time.Unix(20001*86400, 0) }
+		if err := s.SetDisabled(t.Context(), target, true); !errors.Is(err, ErrLastWayIn) {
+			t.Errorf("disabling %s: %v", target, err)
+		}
+		if !another {
+			// On older PAM, shortening the maximum closes the only route now.
+			maximum := 89
+			if err := s.SetAging(t.Context(), "ion", AgingChange{MaxDays: &maximum}); !errors.Is(err, ErrLastWayIn) {
+				t.Errorf("shortening grace: %v", err)
+			}
+		}
+		if fake.ran("chage") {
+			t.Fatal("attempted to close the last sign-in")
+		}
+	}
+}
+
+func TestAgingDoesNotRelyOnAnAdministratorWhoExpiresOvernight(t *testing.T) {
+	for _, second := range []string{"19912:0:90:7:0::", "19912:0:120:7:0:20002:"} {
+		s, fake, _ := fixtureHost(t, map[string]string{
+			"passwd":  "ion:x:1000:1000::/nonexistent:/bin/bash\nmira:x:1001:1001::/nonexistent:/bin/bash\n",
+			"group":   "ion:x:1000:\nmira:x:1001:\n",
+			"shadow":  "ion:$y$x:19912:0:120:7:0::\nmira:$y$x:" + second + "\n",
+			"sudoers": "ion ALL=(ALL) ALL\nmira ALL=(ALL) ALL\n",
+		})
+		s.now = func() time.Time { return time.Unix(20001*86400, 0) }
+		maximum := 90
+		if err := s.SetAging(t.Context(), "ion", AgingChange{MaxDays: &maximum}); !errors.Is(err, ErrLastWayIn) {
+			t.Errorf("replacement %s: %v", second, err)
+		}
+		if fake.ran("chage") {
+			t.Fatal("attempted to close both routes overnight")
+		}
 	}
 }

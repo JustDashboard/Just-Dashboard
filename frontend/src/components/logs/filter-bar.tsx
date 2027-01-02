@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { Check, ChevronDown, Cross, MagnifyingGlass, SettingsSliders } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -41,6 +41,7 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { Select, SelectItem } from "@/components/ui/select"
+import { useFilterHint, useLogSize } from "@/components/logs/use-log-size"
 
 const CONTEXT_CHOICES = [0, 2, 5, 10].map((lines) => ({
   value: String(lines),
@@ -87,7 +88,6 @@ function ownsSlash(id: string) {
  */
 export function FilterBar({
   mode,
-  compact,
   short,
   phoneFilters,
   filter,
@@ -113,7 +113,6 @@ export function FilterBar({
   onLensChange,
 }: {
   mode: LogMode
-  compact: boolean
   /** Share one line with the mode and time window on a rotated phone. */
   short?: boolean
   /** On the full phone workbench the lens choices and Options share one sheet. */
@@ -155,9 +154,19 @@ export function FilterBar({
   // The exclusion as Options opened on it: closed with another, History and
   // Insights ask again, as Enter in the field does.
   const [excludeAtOpen, setExcludeAtOpen] = useState(filter.exclude)
-  const queryRef = useRef<HTMLInputElement>(null)
+  const { measure, width } = useLogSize()
   const narrow = useBelow("md")
-  const inlineMatch = !phoneFilters || (short && !narrow)
+  const inlineMatch = (!phoneFilters || (short && !narrow)) && width >= 19
+  const hint =
+    mode === "live"
+      ? "Filter the stream · Enter searches history"
+      : fieldKeys?.size
+        ? "Search words, or a field like user:postgres"
+        : "Search this log's history"
+  const [queryRef, placeholder] = useFilterHint(
+    hint,
+    mode === "live" ? "Filter entries" : "Search logs",
+  )
 
   // "/" is the search key everywhere a log is read; without it the operator's
   // hand leaves the keyboard for every narrowing.
@@ -180,7 +189,7 @@ export function FilterBar({
       panes.splice(panes.indexOf(id), 1)
       if (activePane === id) activePane = null
     }
-  }, [paneId])
+  }, [paneId, queryRef])
 
   const set = (patch: Partial<LogFilterState>) => onFilterChange({ ...filter, ...patch })
   const submit = () => {
@@ -201,20 +210,11 @@ export function FilterBar({
     (boot && isJournal ? 1 : 0) +
     (onLensChange && (lens ?? "") !== (pageLens ?? "") ? 1 : 0)
   const detected = lensFor(detectedLens)?.label
-  const hint =
-    mode === "live"
-      ? "Filter the stream · Enter searches history"
-      : fieldKeys?.size
-        ? "Search words, or a field like user:postgres"
-        : "Search this log's history"
-  const shortHint = mode === "live" ? "Filter entries" : "Search logs"
 
+  const matches = Number(filter.regex) + Number(!filter.ignoreCase)
+  const inOptions = optionCount + (inlineMatch ? 0 : matches)
   const filterCount =
-    optionCount +
-    filter.levels.length +
-    Object.keys(fieldsOf(filter)).length +
-    Number(filter.regex) +
-    Number(!filter.ignoreCase)
+    optionCount + filter.levels.length + Object.keys(fieldsOf(filter)).length + matches
   const changeOpen = (next: boolean) => {
     if (next) setExcludeAtOpen(filter.exclude)
     else if (windowed && filter.exclude !== excludeAtOpen) submit()
@@ -323,15 +323,16 @@ export function FilterBar({
           "flex flex-1",
           phoneFilters
             ? "min-w-0 @max-3xs/logs:min-w-60"
-            : "min-w-56 basis-80 @max-3xs/logs:min-w-[14rem]",
+            : "min-w-[min(100%,18rem)] basis-80 @max-3xs/logs:min-w-[14rem]",
         )}
         onSubmit={(e) => {
           e.preventDefault()
           submit()
         }}
       >
+        {measure}
         <InputGroup className={phoneFilters ? "sm:h-11" : "sm:h-8"}>
-          {!(phoneFilters && windowed) && (
+          {!((phoneFilters || width < 22) && windowed) && (
             <InputGroupAddon className="border-r-0 pr-0">
               <MagnifyingGlass />
             </InputGroupAddon>
@@ -342,7 +343,8 @@ export function FilterBar({
             value={filter.q}
             onChange={(e) => set({ q: e.target.value })}
             aria-label={mode === "live" ? "Filter the stream" : "Search this log's history"}
-            placeholder={compact ? shortHint : hint}
+            aria-description={hint}
+            placeholder={placeholder}
             className={phoneFilters ? undefined : "sm:text-body"}
           />
           {filter.q && (
@@ -389,7 +391,7 @@ export function FilterBar({
                   pending={searching}
                   className="gap-1.5 px-3 font-medium pointer-coarse:min-w-11"
                 >
-                  {phoneFilters ? (
+                  {phoneFilters || width < 22 ? (
                     <>
                       <MagnifyingGlass />
                       <span className="sr-only">Search</span>
@@ -438,7 +440,7 @@ export function FilterBar({
         <>
           {unitPicker}
           {timeWindow}
-          <Popover open={open} onOpenChange={changeOpen}>
+          <Popover phoneTitle="Log options" open={open} onOpenChange={changeOpen}>
             <PopoverTrigger asChild>
               <Button
                 size="sm"
@@ -450,8 +452,8 @@ export function FilterBar({
                 {/* On a phone the word goes and the glyph and count stay: the bar
                 is the field over the window and this. */}
                 <span className="text-body max-sm:sr-only">Options</span>
-                {optionCount > 0 && (
-                  <ChipCount className="text-signal opacity-100">{optionCount}</ChipCount>
+                {inOptions > 0 && (
+                  <ChipCount className="text-signal opacity-100">{inOptions}</ChipCount>
                 )}
                 <ChevronDown
                   aria-hidden
@@ -609,7 +611,7 @@ function UnitPicker({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Find a unit" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"

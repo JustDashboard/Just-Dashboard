@@ -550,7 +550,7 @@ const SAID: Record<string, string> = {
   die: "exited",
 }
 
-function eventsOf(id: string) {
+export function eventsOf(id: string) {
   const container = inventory.find((one) => one.id === id)!
   const ev = (minutes: number, action: string, extra: Record<string, unknown> = {}) => ({
     time: ago(minutes),

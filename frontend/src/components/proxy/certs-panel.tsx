@@ -62,7 +62,12 @@ import { LocalCAPanel } from "@/components/proxy/local-ca-panel"
 import { certificateProduct } from "@/components/proxy/marks"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { IssueCommand } from "@/components/proxy/private-cert-dialog"
-import { ReloadHookOption, RenewalRecord, RenewalRuns } from "@/components/proxy/renewal-health"
+import {
+  ReloadHookOption,
+  RenewalRecord,
+  RenewalRuns,
+  useRenewalRuns,
+} from "@/components/proxy/renewal-health"
 import { SigningRequests } from "@/components/proxy/signing-requests"
 import { WatchedDomains } from "@/components/proxy/watched-domains"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
@@ -181,7 +186,7 @@ export function CertificatesPage() {
         <ViewTabList label="Views of the certificates" views={views} value={shown} />
 
         <TabsContent value="certificates" className="space-y-8">
-          <Panel plain aria-label="Installed certificates">
+          <Panel aria-label="Installed certificates">
             {certs.loading && !certs.data ? (
               <InventoryLoading />
             ) : certs.error && !certs.data ? (
@@ -277,7 +282,7 @@ export function CertificatesPage() {
               {work.providers.loading && !work.providers.data ? (
                 <LoadingRows rows={4} />
               ) : work.providers.error ? (
-                <Panel plain>
+                <Panel>
                   <PanelHeader title="DNS challenge providers" />
                   <PanelBody flush>
                     <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
@@ -534,6 +539,8 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
   const work = useCertificateWork()
   const { admin, hasNginx, certbot, certbotGone, certbotBusy, lockJob, caddyOnly } = work
   const [starting, setStarting] = useState(false)
+  const runs = useRenewalRuns(admin && !certbotGone)
+  const latest = admin && !runs.error ? runs.data?.runs[0] : undefined
   // The timer's own service, started now: systemd records the run, so the
   // renewal reading changes with it.
   const runRenewal = async () => {
@@ -554,7 +561,7 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
           does not wait on whether certbot is here, so nothing moves when
           that read lands. */}
       {work.caddyRenews && <CaddyRenewals />}
-      <Panel plain aria-label="Renewal schedule" className={COLUMN}>
+      <Panel aria-label="Renewal schedule" className={COLUMN}>
         <PanelHeader
           title={caddyOnly ? "certbot" : "Schedule"}
           actions={
@@ -577,9 +584,14 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
           }
         />
         <PanelBody flush>
-          {admin && <RecentJobs kinds={["certbot."]} onOpen={work.openJob} className="pt-3" />}
           {certbot.data && (
-            <RenewalNotice state={certbot.data} admin={admin} onChanged={certbot.refresh} />
+            <RenewalNotice
+              state={certbot.data}
+              admin={admin}
+              onChanged={certbot.refresh}
+              lastFailure={latest?.result === "failed" ? latest.start : undefined}
+              onShowLog={onShowLog}
+            />
           )}
           {certbotGone ? (
             <CertbotMissing onInstall={admin ? work.attach : undefined} beside={caddyOnly} />
@@ -589,7 +601,14 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
             <ErrorState error={certbot.error} onRetry={certbot.refresh} />
           ) : certbot.data ? (
             <>
-              <CertbotRuntimeLine state={certbot.data} />
+              {certbot.data.autoRenew && certbot.data.renewSource && (
+                <p className="text-hint wrap-anywhere text-muted-foreground">
+                  Scheduled by <code>{certbot.data.renewSource}</code>.
+                  {admin &&
+                    lineages.length > 0 &&
+                    " Renew all due runs once without changing the schedule."}
+                </p>
+              )}
               <RenewalRecord
                 state={certbot.data}
                 admin={admin}
@@ -598,16 +617,18 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
                 onRun={runRenewal}
                 onShowLog={onShowLog}
               />
+              <CertbotRuntimeLine state={certbot.data} />
               {admin && hasNginx && (
                 <ReloadHookOption state={certbot.data} onChanged={certbot.refresh} />
               )}
             </>
           ) : null}
+          {admin && <RecentJobs kinds={["certbot."]} onOpen={work.openJob} className="pt-3" />}
         </PanelBody>
       </Panel>
 
       {certbot.data && !certbotGone && (
-        <Panel plain aria-label="certbot's certificates" className={COLUMN}>
+        <Panel aria-label="certbot's certificates" className={COLUMN}>
           <PanelHeader
             title="certbot's certificates"
             actions={
@@ -637,7 +658,7 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
         </Panel>
       )}
 
-      {admin && !certbotGone && <RenewalRuns id={RUNS_ID} />}
+      {admin && !certbotGone && <RenewalRuns id={RUNS_ID} log={runs} />}
 
       {/* Every renewal certbot ran, not only the ones started from this
           page: the timer's runs are the ones nobody was watching. */}
@@ -659,7 +680,7 @@ function CaddyRenewals() {
     .filter((cert) => cert.source === "caddy" && !cert.error)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
   return (
-    <Panel plain aria-label="Certificates Caddy renews" className={COLUMN}>
+    <Panel aria-label="Certificates Caddy renews" className={COLUMN}>
       <PanelHeader
         title="Renewed by Caddy"
         actions={

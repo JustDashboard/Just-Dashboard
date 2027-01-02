@@ -301,12 +301,30 @@ async function mock(page: Page, state: State) {
   }
 }
 
-async function settle(page: Page, waiting: boolean | undefined) {
+async function fitPage(page: Page) {
+  // The shell scrolls inside the window. Measure only the content beyond it.
+  const viewport = page.viewportSize()
+  const extra = await page.evaluate(() => {
+    const scroller = document.querySelector("[data-workspace-shell-scroll]")
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : 0
+  })
+  if (viewport && extra > 0) {
+    await page.setViewportSize({ ...viewport, height: Math.min(viewport.height + extra, 8000) })
+  }
+}
+
+async function settle(page: Page, state: State) {
   await page.waitForSelector("[data-slot=page]")
-  if (!waiting)
+  if (!state.waiting) {
+    // Overview starts the storage and services reads only near the viewport.
+    // Include both before waiting for the last placeholder to disappear.
+    const original = page.viewportSize()
+    if (state.path === "/") await fitPage(page)
     await page.waitForFunction(
       () => !document.querySelector("[data-slot=page] [data-slot=skeleton]"),
     )
+    if (original && state.path === "/") await page.setViewportSize(original)
+  }
   // The page's rise, a picture's first lines and the readings' count up.
   await stillFrame(page)
 }
@@ -322,17 +340,9 @@ test.describe("captures", () => {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
         await mock(page, state)
         await page.goto(state.path)
-        await settle(page, state.waiting)
-        // The shell scrolls inside itself, so the window is made as tall as
-        // the page for the frame to hold all of it.
-        const height = await page.evaluate(() => {
-          const scroller = document.querySelector("[data-workspace-shell-scroll]")
-          return scroller ? scroller.scrollHeight - scroller.clientHeight + window.innerHeight : 0
-        })
-        if (height > 0) {
-          await page.setViewportSize({ width, height: Math.min(height, 8000) })
-          await stillFrame(page)
-        }
+        await settle(page, state)
+        await fitPage(page)
+        await stillFrame(page)
         await page.screenshot({
           path: `${SHOTS}/${PREFIX}-${state.name}-${width}.png`,
           fullPage: true,

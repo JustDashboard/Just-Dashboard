@@ -18,6 +18,7 @@ folder, because that is when they existed.
 | `lib/docker-templates.ts` (removed), `create-container.tsx` (removed) | Docker's own create flow | 2026-09-12 and 2026-09-15; `/deploy/new` creates |
 | `AccountCard` (removed) | System users' account card | 0.8.2, when the list became a table again and an account a page |
 | `TopBar` (removed), `components/top-bar.tsx` (removed) | a top bar nothing rendered | 0.9.0, with the file moves |
+| `command-search/keycaps.tsx` (removed) | the palette's copy of the shortcut renderer and key class | The palette, its preview and Remote Desktop use `components/keycaps.tsx` so keyboard hints agree with the launcher and help. |
 | `StatLink` (removed) | a stat tile that was also a link | 0.9.0, when a `Link` around a `StatTile` took its place |
 | `StatTile` (removed in 0.10.4), `StatGrid` (removed in 0.10.4), `StatButton` (removed in 0.10.4), `TileBand` (removed in 0.10.4) | a figure, a grid of figures, a shortcut to the log and the space for a trend | 0.10.4, when SSH and fail2ban adopted counted filters |
 | `TileTrend` (removed in 0.10.4), `Sparkline` (removed in 0.10.4), `MinuteStrip` (removed in 0.10.4) | small plots embedded in readings and the unused deployment traffic strip | 0.10.4, when rows kept the figure and history stayed in full charts |
@@ -31,6 +32,84 @@ folder, because that is when they existed.
 | `SettingPicture` (removed), `LinkPicture` (removed), `ConnectPicture` (removed), `HubPicture` (removed), `AccessPicture` (removed), `SessionMap` (removed), `KeyMap` (removed), `SignInPath` (removed), `JobMap` (removed), `EnginePicture` (removed), `HomePicture` (removed), `ConsumerMark` (removed), `WiringLegend` (removed), `ReplicationPicture` (removed), `NowPicture` (removed), `DumpsPicture` (removed), `ArchivePathPicture` (removed), `GitHubAppPicture` (removed), `RuntimeMap` (removed), `AutomationWiring` (removed), `StrategyPicture` (removed), `ServerPicture` (removed), `WiringPicture` (removed), `NewAccountPicture` (removed), `RootPicture` (removed), `AccountWireMark` (removed), `GroupWireMark` (removed) | the wiring pictures pages opened on outside Network, Proxy and Alerts: a settings section's marks, the account's sessions and keys, a backup job, a database's readers and operations, the deploy section pages and settings, the first-run answer, a process's neighbours, the ways to root | 14 Dec 2026 (issue #721), when the operator took every diagram out but a project's Overview chain and the sign-in art; words, rows, facts and `Neighbours` say what they drew |
 | `WireFlow` (removed), `WireLane` (removed), `WireLaneTitle` (removed), `WireMarks` (removed), `MoreTile` (removed) | the parts every hub-shaped and hand-laid wiring picture was drawn with, and their phone form | 0.9.22, once the Network and Proxy pages lost their pictures (#749) and nothing drew one; the project Overview's chain is laid with `WireNode`, `WireMark` and `AnimatedBeam` alone |
 | `WireLink` (removed), `WireLabel` (removed), `UpdateWire` (removed) | a mark that was a link and a caption along a line, for the pictures that went; and the update notice's and dialog's line with a pulse between the installed and the newest version | 0.9.22 (#746): nothing called the first two, and the two versions are said in words, "0.9.21 to 0.9.22" |
+
+## Plain panels by default (28 Dec 2026)
+
+Every panel that needs an edge now asks for `framed`. The inventory included conditional
+frames around tables and responsive layouts, focus attributes spread onto database panels
+and pointer and focus handlers on Timers. These props stay with the same section. Chart
+panels always drew a plain section, including their empty state. Removing the forwarding
+prop leaves the plot's remount on first data intact. Header, well and loading options
+belong to their own components.
+
+## Which unused component exports to keep (28 Dec 2026)
+
+The route inventory at `f9c32b5d06cb` found 43 exports without a path from a known entry.
+That alone cannot settle a retirement. We checked named imports and aliases, re-exports,
+component values, namespace and dynamic imports, examples, tests and the [catalogue](../components/README.md).
+The frontend is a private app with no package export map. The catalogue is still a contract
+for the people who build its pages.
+
+### Feature exports removed
+
+These seven renderers had no consumer, catalogue entry or external contract. Names below
+are scoped to the module under `components/`. The `retired-name` rule checks that module,
+so a live name in another feature stays available.
+
+| Export | Module | What still does the work |
+| --- | --- | --- |
+| `DestinationGlyph` (removed) | `backups/marks.tsx` | The job card, editor and detail use the destination product on a fact. The destination type, grouping and job and resource marks stay. |
+| `PortLink` (removed) | `docker/shared.tsx` | The exposure controls own the port scope, link destination, title, local and remote loopback handling and sharing. The inventory press handler stays. |
+| `ListBody` (removed) | `github/repo/shared.tsx` | Repository views handle their loading, empty, retained and retry states beside their own rows. The Redis key rail has a different, local list body. |
+| `LineList` (removed) | `security/line-list.tsx` | Jail and block views use tables. Config keeps its own list of what uninstall keeps and removes. |
+| `LineRow` (removed) | `security/line-list.tsx` | The table row class still lays out the address and menu at large text sizes. No page uses the former list grid. |
+| `LineCell` (removed) | `security/line-list.tsx` | The table gutter and the single-address renderer still handle narrow rows. The grid's private width rules, including its unused exported class `WIDE_GONE`, went with the last cell. |
+| `ProcessList` (removed) | `security/marks.tsx` | The peer-program renderer had no caller. The process model, the backend tests for it and the live jail and address marks are separate. |
+
+### Shared and base exports kept
+
+All 36 names below remain available. The base families let a caller compose a trigger,
+content, a slot or an indicator without reaching into the underlying library. Retiring one
+requires a separate review and the [shared retirement steps](../contributing-a-component.md#how-it-is-retired).
+
+| Export | Module | Contract kept |
+| --- | --- | --- |
+| `AddressLine` | `address.tsx` | Show several device addresses, prefer global ones, fall back to local ones and count the rest. Security renders a single address or range separately. |
+| `Command` | `icons.tsx` | The Icons catalogue names this glyph explicitly. It shares art with Terminal but has its own public name. The command palette's root is a different component. |
+| `LandedFigures` | `live-figure.tsx` | The readings guide documents this provider for swapping figures without counting up from zero again. |
+| `AvatarBadge` | `ui/avatar.tsx` | Place a badge on a single avatar. |
+| `AvatarGroup` | `ui/avatar.tsx` | Arrange overlapping avatars as a group. |
+| `AvatarGroupCount` | `ui/avatar.tsx` | Size the remaining count with the group. |
+| `ChartTooltip` | `ui/chart.tsx` | Expose the chart library's tooltip root. |
+| `ChartTooltipContent` | `ui/chart.tsx` | Read the series configuration to format labels, values and indicators. |
+| `ChartLegend` | `ui/chart.tsx` | Expose the library's legend placement and payload. |
+| `ChartLegendContent` | `ui/chart.tsx` | Draw configured series labels and marks from that payload. |
+| `CommandDialog` | `ui/command.tsx` | Compose a command list with a dialog and its accessible title and description. |
+| `CommandShortcut` | `ui/command.tsx` | Reserve the trailing shortcut slot of a command item. The palette's shortcut parser lives in the shared keycaps module. |
+| `ContextMenuGroup` | `ui/context-menu.tsx` | Group related context actions. |
+| `ContextMenuPortal` | `ui/context-menu.tsx` | Choose a portal container for context content. |
+| `ContextMenuRadioGroup` | `ui/context-menu.tsx` | Own the selected value for mutually exclusive choices. |
+| `ContextMenuCheckboxItem` | `ui/context-menu.tsx` | Toggle an independent item with its indicator. The menu wording test recognises this slot. |
+| `ContextMenuRadioItem` | `ui/context-menu.tsx` | Render one choice and its selection indicator. The menu wording test recognises it too. |
+| `DialogTrigger` | `ui/dialog.tsx` | Give the primitive a focus-return target. State-opened dialogs handle focus separately. |
+| `DialogFooter` | `ui/dialog.tsx` | Stack actions on a phone and support the optional close action. |
+| `DropdownMenuPortal` | `ui/dropdown-menu.tsx` | Mount dropdown content in a chosen container. |
+| `DropdownMenuGroup` | `ui/dropdown-menu.tsx` | Keep a group of dropdown actions together. |
+| `Separator` | `ui/separator.tsx` | The sidebar separator calls this orientation-aware primitive. Its caller has no current route. |
+| `SheetTrigger` | `ui/sheet.tsx` | Open the sheet from a trigger that can receive focus again. |
+| `SheetClose` | `ui/sheet.tsx` | Let a sheet action close its own primitive. |
+| `SheetFooter` | `ui/sheet.tsx` | Place actions at the foot of the sheet. |
+| `SidebarInput` | `ui/sidebar.tsx` | Keep the sidebar's input styling and slot. |
+| `SidebarSeparator` | `ui/sidebar.tsx` | Apply the sidebar's inset to the shared separator. |
+| `SidebarGroupAction` | `ui/sidebar.tsx` | Accept a button or slotted child next to a group label. |
+| `SidebarMenuAction` | `ui/sidebar.tsx` | Place a secondary action beside a menu item, with hover and focus reveal. |
+| `SidebarMenuBadge` | `ui/sidebar.tsx` | Align a count with the item and its active state. |
+| `SidebarMenuSkeleton` | `ui/sidebar.tsx` | Reserve space for the loading label and optional icon. |
+| `SidebarMenuSub` | `ui/sidebar.tsx` | Indent the nested list and handle collapsed mode. |
+| `SidebarMenuSubItem` | `ui/sidebar.tsx` | Give a nested row its list-item semantics and group. |
+| `SidebarMenuSubButton` | `ui/sidebar.tsx` | Support a link or slotted navigation child with its own active state. |
+| `TableFooter` | `ui/table.tsx` | Keep semantic footer rows for totals. |
+| `TableCaption` | `ui/table.tsx` | Give the table a native caption. |
 
 ## Attention sections removed (0.7.5)
 
@@ -71,7 +150,8 @@ at the time.
 
 SSH and fail2ban were the last pages with a grid of figures. Each count opens the lines
 behind it, so it now sits on a `FilterChip` as a `ChipCount`. This retired the Security
-exception to the `stat-grid` lint check.
+exception to the `stat-grid` lint check. The chips lost their edges on 31 Dec 2026, since four
+boxed counts in a grid still read as tiles ([Security](proxy-security.md)).
 
 Log Insights and `LensReadingLine` now pass `pressed` to `ReadingLine`. One button names
 the filter and reports its state. Hover used to cover the selection, and forced colours

@@ -181,7 +181,7 @@ export function ActivityPicture({
           ]}
         />
         {reason ? (
-          <span className="min-w-0 truncate text-hint text-muted-foreground" title={reason}>
+          <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
             {spec.label}, {reason}
           </span>
         ) : (

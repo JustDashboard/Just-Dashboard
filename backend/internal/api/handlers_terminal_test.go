@@ -1119,8 +1119,19 @@ func TestTerminalListingSaysWhyAShellEndedAtOnce(t *testing.T) {
 		t.Fatalf("sessions %d, refused = %+v", len(listing.Sessions), listing.Refused)
 	}
 
-	// Another account's login output is for those who could have opened it.
-	s.modules.term.SetRefusedForTest(&term.Refusal{User: "somebody-else", Output: "theirs"})
+	for _, p := range []*httpx.Principal{
+		{User: &auth.User{ID: 2}, Role: auth.RoleAdmin, Kind: "session"},
+		{User: &auth.User{ID: 1}, Role: auth.RoleAdmin, Kind: "session", SessionID: "second"},
+		{User: &auth.User{ID: 1}, Role: auth.RoleAdmin, Token: &auth.APIToken{ID: 1}},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/terminal/", nil)
+		if s.terminalRefusal(r.WithContext(httpx.WithPrincipal(r.Context(), p))) != nil {
+			t.Fatal("a different credential received a login refusal")
+		}
+	}
+
+	// Choosing another account still requires a privileged browser session.
+	refusal := &term.Refusal{User: "somebody-else", Output: "theirs"}
 	for _, c := range []struct {
 		principal *httpx.Principal
 		told      bool
@@ -1128,9 +1139,7 @@ func TestTerminalListingSaysWhyAShellEndedAtOnce(t *testing.T) {
 		{&httpx.Principal{Role: auth.RoleAdmin, Kind: "session"}, true},
 		{&httpx.Principal{Role: auth.RoleAdmin, Token: &auth.APIToken{ID: 1}}, false},
 	} {
-		r := httptest.NewRequest(http.MethodGet, "/terminal/", nil)
-		r = r.WithContext(httpx.WithPrincipal(r.Context(), c.principal))
-		if got := s.terminalRefusal(r) != nil; got != c.told {
+		if got := s.visibleTerminalRefusal(c.principal, refusal) != nil; got != c.told {
 			t.Errorf("%+v told = %v, want %v", c.principal, got, c.told)
 		}
 	}

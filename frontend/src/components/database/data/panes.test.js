@@ -58,3 +58,13 @@ describe("how the rail, the rows and the row panel share the frame", () => {
     expect(panes.inspectorWidth).toBeLessThanOrEqual(INSPECTOR.max)
   })
 })
+
+test("a larger type size scales the space rows need without changing saved widths", () => {
+  const fit = (scale) => arrange(1200, RAIL.fallback, INSPECTOR.fallback, true, scale)
+  expect(fit(2).rail).toBe("over")
+  expect(fit(2).inspector).toBe("over")
+  expect(fit(2).inspectorWidth).toBe(INSPECTOR.fallback)
+  expect(fit(1).rail).toBe("beside")
+  expect(fit(1).inspector).toBe("beside")
+  expect(fit(1).inspectorWidth).toBe(INSPECTOR.fallback)
+})

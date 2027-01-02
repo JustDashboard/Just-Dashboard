@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import {
   Archive,
   Check,
@@ -28,6 +28,7 @@ import {
   uninstallHeadline,
   uninstallStages,
 } from "@/lib/uninstall"
+import { RunNote, RunDetail } from "./run-message"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
@@ -108,6 +109,7 @@ export function UninstallDialog({
   const [mode, setMode] = useState<UninstallMode>("keep")
   const [deleteBackups, setDeleteBackups] = useState(false)
   const [typed, setTyped] = useState("")
+  const cancel = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
 
   const wipe = mode === "wipe"
@@ -135,6 +137,7 @@ export function UninstallDialog({
       open
       size="lg"
       onOpenChange={(open) => !busy && onOpenChange(open)}
+      initialFocus={cancel}
       title="Uninstall Just Dashboard"
       description="Choose whether the deployments and data stay for a reinstall, then uninstall."
       footer={
@@ -142,7 +145,12 @@ export function UninstallDialog({
           <p className="mr-auto min-w-0 text-hint text-muted-foreground">
             This page loses the dashboard partway through.
           </p>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button
+            ref={cancel}
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button variant="destructive" onClick={run} disabled={!ready} pending={busy}>
@@ -169,7 +177,7 @@ export function UninstallDialog({
               <LogoGlyph small className="h-4 w-auto text-brand" />
             </span>
             <div className="min-w-0 space-y-0.5">
-              <p className="truncate text-body font-medium">Just Dashboard on {plan.phrase}</p>
+              <p className="text-body font-medium wrap-anywhere">Just Dashboard on {plan.phrase}</p>
               <FormFacts>
                 <FormFact label="Checkout" mono>
                   {plan.dir}
@@ -536,10 +544,10 @@ function Outcome({ run, live, gone }: { run: UninstallRun; live: boolean; gone: 
   if (gone) {
     return (
       <div className="space-y-3">
-        <Note>
+        <RunNote>
           The page lost the dashboard, which is what stopping it does. The rest finishes on the
           server within a minute, where nothing here can watch it.
-        </Note>
+        </RunNote>
         <Well className="space-y-1 text-hint break-all">
           <p className="font-sans text-muted-foreground"># follow it to the end</p>
           <p>sudo tail -f {DURABLE_LOG}</p>
@@ -564,45 +572,22 @@ function Outcome({ run, live, gone }: { run: UninstallRun; live: boolean; gone: 
   }
   if (live) {
     return (
-      <Note>
+      <RunNote>
         Keep this tab open: it follows the uninstall until the dashboard stops, then says what is
         left to do.
-      </Note>
+      </RunNote>
     )
   }
   return (
     <div className="space-y-2">
-      {run.status === "failed" && run.error && <Detail tone="danger">{run.error}</Detail>}
+      {run.status === "failed" && run.error && <RunDetail tone="danger">{run.error}</RunDetail>}
       {run.status === "failed" && (run.phase === "pausing" || run.phase === "deployments") && (
-        <Note>
+        <RunNote>
           Nothing past that step ran. The dashboard restarted to resume the deployments and
           schedules it had paused.
-        </Note>
+        </RunNote>
       )}
-      {warnings.length > 0 && <Detail tone="warning">{warnings.join("\n")}</Detail>}
+      {warnings.length > 0 && <RunDetail tone="warning">{warnings.join("\n")}</RunDetail>}
     </div>
-  )
-}
-
-function Note({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
-      <Information aria-hidden className="message-mark" />
-      {children}
-    </p>
-  )
-}
-
-/** The runner's own sentence about an outcome, coloured by it — text, not a box. */
-function Detail({ tone, children }: { tone: "warning" | "danger"; children: React.ReactNode }) {
-  return (
-    <p
-      className={cn(
-        "font-mono text-hint leading-relaxed break-words whitespace-pre-wrap",
-        tone === "danger" ? "text-destructive" : "text-warning",
-      )}
-    >
-      {children}
-    </p>
   )
 }

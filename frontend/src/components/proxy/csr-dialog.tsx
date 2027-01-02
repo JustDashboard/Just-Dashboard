@@ -340,14 +340,19 @@ function CompleteRequestBody({
         result ? (
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         ) : (
-          <Button
-            variant={replacing ? "destructive" : undefined}
-            onClick={submit}
-            disabled={busy || !certificate.trim()}
-            pending={busy}
-          >
-            {replacing ? "Replace it" : "Add certificate"}
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant={replacing ? "destructive" : undefined}
+              onClick={submit}
+              disabled={busy || !certificate.trim()}
+              pending={busy}
+            >
+              {replacing ? "Replace it" : "Add certificate"}
+            </Button>
+          </>
         )
       }
     >

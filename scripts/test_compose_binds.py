@@ -1,10 +1,8 @@
-"""That the shipped stack puts nothing but Caddy on a routable address (invariant 7).
+"""How the shipped stack enforces the network perimeter (invariants 1 and 7).
 
-The backend refuses a routable JD_ADDR only when no allowlist is set, so what keeps the
-stack itself to the rule is docker-compose.yml: the backend's JD_ADDR pinned to loopback,
-every published port on loopback, and nothing on the host's network but the backend and
-Caddy. Read with the standard library alone, as the other tests here are, which is enough
-for the parts of the file this checks.
+Compose pins the backend and published ports to loopback. Only the backend and Caddy use
+the host network. The allowlist relies on Caddy forwarding the client's address even on
+the first request after a reconnect.
 """
 import ipaddress
 import pathlib
@@ -13,6 +11,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMPOSE = ROOT / "docker-compose.yml"
+CADDYFILE = ROOT / "deploy" / "Caddyfile"
 
 # The two services allowed the host's network: the backend, which manages the host and
 # binds JD_ADDR, and the proxy, which is Caddy and the stack's one way in.
@@ -164,6 +163,23 @@ class ComposeBindsTest(unittest.TestCase):
 
     def test_the_shipped_stack_binds_nothing_but_caddy_on_a_routable_address(self):
         self.assertEqual(problems(COMPOSE.read_text()), [])
+
+    def test_the_proxy_waits_for_a_verified_client_address_on_http3(self):
+        # Caddy leaves remote_host empty for early data on a resumed connection.
+        config = re.sub(r"#.*", "", CADDYFILE.read_text())
+        self.assertRegex(config, r"(?m)^\s*servers\s+\{[^{}]*^\s*0rtt\s+off\s*$")
+        self.assertRegex(config, r"(?m)^\s*header_up\s+X-Forwarded-For\s+\{remote_host\}\s*$")
+
+    def test_the_proxy_keeps_its_dashboard_role_and_a_config_revision(self):
+        # A bind mount alone does not make Compose recreate Caddy on upgrade.
+        text = COMPOSE.read_text()
+        self.assertRegex(text, r"(?m)^x-dashboard: &dashboard\s*\n +io\.just-dashboard\.role: dashboard\s*$")
+        _, labels = section(services(text)["proxy"], "labels")
+        pairs = (line.strip().partition(":") for line in labels)
+        values = {key: unquote(value) for key, _, value in pairs}
+        self.assertEqual(values["<<"], "*dashboard")
+        self.assertNotIn("io.just-dashboard.role", values)
+        self.assertRegex(values["io.just-dashboard.proxy-config"], r"^[1-9][0-9]*$")
 
     def test_the_backend_is_pinned_to_loopback_and_the_frontend_is_published_there(self):
         stack = services(COMPOSE.read_text())

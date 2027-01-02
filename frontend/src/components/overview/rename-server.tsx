@@ -28,6 +28,7 @@ export function useRenameServer(host: HostInfo | undefined) {
       title: "Rename this server",
       label: "Name",
       initial: current,
+      requireChange: true,
       verb: "Rename",
       mono: true,
       refusal: "The server was not renamed",

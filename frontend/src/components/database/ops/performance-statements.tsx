@@ -180,7 +180,7 @@ export function StatementsView() {
   )
 
   return (
-    <Panel plain aria-label="Statements" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Statements" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {dialog}
       <PanelHeader
         title="Statements"

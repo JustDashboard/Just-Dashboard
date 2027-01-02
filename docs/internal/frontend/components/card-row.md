@@ -5,8 +5,8 @@ columns, and no arrow (D5).
 
 **Members:** `ChoiceList`, `ChoiceRow`, `ChoiceListSkeleton`, `GroupRule`, `useChoicePress`,
 `CHOICE_ROW_BOX` (`components/choice-row.tsx`), `surfacePress`, `choicePress`, `CONTROL`
-(`lib/choice-press.ts`) and `OpenCard`
-(`components/open-card.tsx`).
+(`lib/choice-press.ts`), `OpenCard`
+(`components/open-card.tsx`) and `FleetCardSurface` (`components/fleet-card-surface.tsx`).
 
 ## Purpose
 
@@ -45,7 +45,8 @@ title link and the separate menu remain usable at enlarged text sizes.
 - `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by
   `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). The menu comes last.
 - `children`: a second band at the card's full width. Use it for status, ownership or controls
-  that need their own line on narrow cards.
+  that need their own line on narrow cards. Moving readings between this band and `trailing`
+  keeps the title and action controls mounted so a dialog can return focus after rotation.
 
 `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) sits inside a 1px edge. At the default text
 size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text can wrap.
@@ -55,6 +56,16 @@ size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text 
 Use `wrapTitle` on a narrow account or key row so the name has a second line. Give the title
 and menu the first line of the card. Put status, owner and last activity below at full width.
 Place any inline role or sign-in control in a separate row inside the same card.
+When the trailing group would crowd out the name, it moves as a unit to the next line.
+At 16rem of card width the name reserves 4rem, at 24rem it reserves 6rem and at 32rem it
+reserves 8rem (14rem for two columns). Groups with their own fixed-width children still
+need a compact arrangement for those children. The action slot remains independent of
+the title press when it wraps.
+Between 16rem and 20rem, a list's width on a 320px phone, that reserve is a third of a name. There
+the mark and the name ask for the width of the name's own words: a trailing group that would cut
+them moves below, and a card whose name fits beside it keeps one line. A name longer than the card
+wraps. The description asks for no width and is cut as elsewhere. `wrapTitle` cards keep their own
+second line instead.
 Every card narrower than 16rem gives the name and description the full width below
 the mark and actions. There the name wraps onto as many lines as it needs.
 A trailing reading sits below the action on the right, as on a deployment's clock below Cancel.
@@ -70,8 +81,8 @@ A trailing reading sits below the action on the right, as on a deployment's cloc
 ## The press
 
 `useChoicePress({ href, onSelect, disabled })` is the one press of a card's surface, used by
-`ChoiceRow`, `ChoiceCard` and `OpenCard`. It returns `onClick` for the surface and `go` for the title
-control. A row with an existing callback, including `TableRow`, a setting switch and the phone
+`ChoiceRow`, `ChoiceCard`, `OpenCard` and `FleetCardSurface`. It returns `onClick` for the surface and
+`go` for the title control. A row with an existing callback, including `TableRow`, a setting switch and the phone
 lists, calls `surfacePress(event, onOpen, { disabled })` from `lib/choice-press.ts`.
 Both paths use the same rule. Ignore a press
 
@@ -81,8 +92,10 @@ Both paths use the same rule. Ignore a press
 - that ends a text selection, so selecting a path to copy it does not open it
 - on a disabled card.
 
-With Cmd, Ctrl or Shift held, a card with `href` opens it in a new tab. The surface is never a second
-tab stop: the title is the keyboard's way in.
+With Cmd, Ctrl or Shift held, a card with `href` opens it in a new tab. In the current tab,
+`useChoicePress` checks [the same draft guard](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+as the title link before following the destination. The title is the card's only Tab stop
+for opening it.
 
 Docker inventories handle a whole group through `pressInventoryRow` in
 `components/docker/shared.tsx`. The primary link supplies the destination for modified
@@ -107,8 +120,23 @@ press through `useChoicePress`. Use `index` for the arrival stagger, `mark` befo
 `RepoCard` (Local Git), GitHub's repository cards, `DrawingCard` (Excalidraw), the Overview's
 workspace card and Intrusion's engine
 cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing, is a plain
-card on the same ground instead) use it. The deploy
-and database fleet cards still carry the shell by hand.
+card on the same ground instead) use it.
+
+## Fleet cards
+
+Use `FleetCardSurface` inside the fleet's own `BlurFade` when the card has a live operation and
+a custom layout. It draws the lit edge, runs the beam while `busy` and takes the surface press
+through `useChoicePress`. Supply the name as a real link to the same `href` among its children.
+The link handles keyboard and middle clicks. A selected passage, menu, button or separate link
+keeps its own interaction. Use `className` for padding and gaps inside the edge.
+
+`OpenCard` has a shared header and arrival timing. The two fleets need different ones.
+`deploy/fleet-card.tsx` keeps the project's fixed height, separate touch targets for the name and
+address, traffic and run progress on both Overview and Deployments. `database/fleet/fleet-card.tsx`
+keeps the engine, protection, backup and recovery controls together, with a wrapping header on
+a narrow card. Each fleet owns the waiting shape, polling and arrival cadence. Check presses
+in `fleet-card-surface.spec.ts` and sizes in `deploy-projects.spec.ts` and
+`database-control-center.spec.ts`.
 
 ## States
 
@@ -146,7 +174,7 @@ pressing them never opens the card. A `ChoiceList` takes an `aria-label` when th
       key={rule.id}
       verb={`Edit ${label}, ${sentence}`}
       onSelect={() => edit(rule)}
-      leading={<KindTile kind={rule.kind} />}
+      leading={<KindTile kinds={kinds} kind={rule.kind} />}
       title={label}
       description={sentence}
       trailing={status}

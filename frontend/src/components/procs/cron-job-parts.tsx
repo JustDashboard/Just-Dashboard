@@ -6,14 +6,7 @@ import { Clock, Copy, RefreshClockwise } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { describeCron, nextCronRun, supportsCronTimeZone } from "@/lib/cron"
 import { exactValue } from "@/lib/log/filter"
-import {
-  countdown,
-  cronLineName,
-  cronProgram,
-  cronRunsBetween,
-  longClock,
-  LANE_CAP,
-} from "@/lib/schedule"
+import { cronLineName, cronProgram, cronRunsBetween, LANE_CAP } from "@/lib/schedule"
 import type { CronJob } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
@@ -30,6 +23,7 @@ import {
   ScheduleSummary,
   SheetSection,
   WeekStrip,
+  ScheduleInstant,
   WhenItRuns,
 } from "@/components/procs/schedule-sheet"
 
@@ -118,7 +112,7 @@ export function CronJobOverview({
         flush
         sentence={reboot ? "Every time the server starts" : describeCron(job.schedule)}
         expression={job.schedule}
-        facts={[job.user && `runs as ${job.user}`, clock && `${clock} time`]}
+        facts={[clock ? `${clock} time` : "Browser time (server time zone unknown)"]}
         notice={notice}
       />
 
@@ -132,7 +126,7 @@ export function CronJobOverview({
             name="Next run"
             hint={
               next !== undefined
-                ? longClock(next, clock)
+                ? undefined
                 : skipped
                   ? "systemd runs this work"
                   : job.disabled
@@ -143,7 +137,7 @@ export function CronJobOverview({
             }
           >
             {next !== undefined ? (
-              <span className="numeric">In {countdown(next - now)}</span>
+              <ScheduleInstant at={next} zone={clock} />
             ) : (
               <NoReading>Not scheduled</NoReading>
             )}
@@ -179,6 +173,7 @@ export function CronJobOverview({
         >
           <WhenItRuns
             times={week.times}
+            next={next}
             dense={week.dense}
             zone={clock}
             empty={
@@ -230,10 +225,6 @@ export function CronJobOverview({
               owner
             )}
             <span className="text-muted-foreground">, line {job.line}</span>
-          </Detail>
-          {job.user && <Detail label="Runs as">{job.user}</Detail>}
-          <Detail label="Clock">
-            {clock ?? "This browser's, since the server's zone is unknown"}
           </Detail>
           <Detail label="Program">
             <span className="font-mono">{cronProgram(job.command).name}</span>

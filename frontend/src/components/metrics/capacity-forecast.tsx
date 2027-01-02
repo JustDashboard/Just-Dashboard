@@ -45,7 +45,7 @@ export function CapacityForecastSection() {
       actions={<Explain label="How the forecast is worked out">{FORECAST_RULE}</Explain>}
     >
       <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Days until full" />
           <PanelBody>
             {forecast.mounts.length === 0 ? (
@@ -61,7 +61,7 @@ export function CapacityForecastSection() {
             )}
           </PanelBody>
         </Panel>
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Fastest-growing apps" />
           <PanelBody>
             <AppList apps={forecast.apps} intervalSeconds={forecast.volumeIntervalSeconds} />

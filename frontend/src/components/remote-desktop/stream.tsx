@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { Instructions, type Instruction } from "@/components/remote-desktop/instructions"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Download, Key, Play, TerminalWindow, Warning } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
@@ -114,12 +115,13 @@ export function StreamPane({
         attempt={attempt}
         pointer={pointer}
         onFrame={onFrame}
+        onControl={onControl}
       />
     )
   if (error && !stream)
     return (
       <Centered>
-        <ErrorState error={error} onRetry={onRefresh} />
+        <ErrorState error={error} onRetry={onRefresh} retryable />
       </Centered>
     )
   if (!stream)
@@ -131,7 +133,7 @@ export function StreamPane({
   const stage = streamStage(stream)
   return (
     <div className="absolute inset-0 overflow-y-auto">
-      <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center gap-5 p-6">
+      <div className="mx-auto flex min-h-full max-w-xl flex-col justify-center gap-5 p-4 wrap-anywhere sm:p-6">
         {stage === "bridge" ? (
           <BridgeSetup stream={stream} onReady={onRefresh} />
         ) : stage === "sunshine" ? (
@@ -153,8 +155,10 @@ export function StreamPane({
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
-      {children}
+    <div className="absolute inset-0 overflow-y-auto">
+      <div className="flex min-h-full flex-col items-center justify-center p-4 text-center wrap-anywhere">
+        {children}
+      </div>
     </div>
   )
 }
@@ -212,26 +216,6 @@ function BridgeSetup({ stream, onReady }: { stream: RdStream; onReady: () => voi
   )
 }
 
-type Step = { title: React.ReactNode; detail?: React.ReactNode }
-
-function Steps({ steps }: { steps: Step[] }) {
-  return (
-    <ol className="flex min-w-0 flex-col gap-4 text-body">
-      {steps.map((item, index) => (
-        <li key={index} className="flex min-w-0 gap-3">
-          <span className="numeric flex size-6 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-sunken text-hint font-medium">
-            {index + 1}
-          </span>
-          <div className="min-w-0 space-y-1 pt-0.5">
-            <p className="font-medium">{item.title}</p>
-            {item.detail && <p className="text-muted-foreground">{item.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 function Mono({ children }: { children: React.ReactNode }) {
   return <code className="font-mono text-foreground">{children}</code>
 }
@@ -243,8 +227,8 @@ function path(...parts: string[]) {
 const SUNSHINE_PAGE = "https://localhost:47990"
 
 /** Where Sunshine comes from and what it needs, on each system. */
-function sunshineSteps(os: RdOS): Step[] {
-  const page: Step = {
+function sunshineSteps(os: RdOS): Instruction[] {
+  const page: Instruction = {
     title: (
       <>
         Open <Mono>{SUNSHINE_PAGE}</Mono> on the computer
@@ -341,8 +325,8 @@ function sunshineSteps(os: RdOS): Step[] {
  * What usually holds it is a system prompt nobody at the computer has
  * answered, else a copy of it that hung.
  */
-function unstickSteps(os: RdOS): Step[] {
-  const restart: Step =
+function unstickSteps(os: RdOS): Instruction[] {
+  const restart: Instruction =
     os === "macos"
       ? {
           title: "Restart Sunshine",
@@ -416,18 +400,23 @@ function TurnOnSunshine({
           {stream.sunshine.error ? ` (${stream.sunshine.error})` : ""}.
         </Heading>
       )}
-      <div className="rounded-xl border border-hairline bg-card p-4">
-        <Steps steps={stuck ? unstickSteps(computer.os) : sunshineSteps(computer.os)} />
-      </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         <span className="flex items-center gap-2 text-hint text-muted-foreground">
           <StatusDot tone="notice" live className="size-1.5" />
           Watching port {SUNSHINE_PORT}
         </span>
-        <Button size="sm" variant="outline" onClick={onControl}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-(--control-h) whitespace-normal"
+          onClick={onControl}
+        >
           <TerminalWindow className="size-3.5" />
           Do it through Control
         </Button>
+      </div>
+      <div className="rounded-xl border border-hairline bg-card p-4">
+        <Instructions steps={stuck ? unstickSteps(computer.os) : sunshineSteps(computer.os)} />
       </div>
     </>
   )
@@ -483,7 +472,7 @@ function TypePin({
       </Heading>
       <PinDigits pin={pin} />
       <div className="rounded-xl border border-hairline bg-card p-4">
-        <Steps
+        <Instructions
           steps={[
             {
               title: (
@@ -504,7 +493,12 @@ function TypePin({
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         <TextShimmer className="text-hint font-medium">Waiting for Sunshine…</TextShimmer>
-        <Button size="sm" variant="outline" onClick={onControl}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-(--control-h) whitespace-normal"
+          onClick={onControl}
+        >
           <TerminalWindow className="size-3.5" />
           Type it through Control
         </Button>
@@ -596,6 +590,7 @@ function StreamFrame({
   attempt,
   pointer,
   onFrame,
+  onControl,
   onPlayback,
   onStats,
 }: {
@@ -607,6 +602,7 @@ function StreamFrame({
   attempt: number
   pointer: boolean
   onFrame: (frame: HTMLIFrameElement | null) => void
+  onControl: () => void
   onPlayback: (playing: boolean) => void
   onStats: (stats: StreamStats | undefined) => void
 }) {
@@ -615,6 +611,7 @@ function StreamFrame({
   const stopObserving = useRef<() => void>(() => {})
   const transport = stream.transport
   const screen = shape ?? WIDE_SCREEN
+  const [pictureKey, setPictureKey] = useState<string>()
   const key = `${stream.hostId}:${app?.id}:${quality}:${transport}:${attempt}`
   const src = app ? streamPageUrl(stream.hostId, app.id) : undefined
   useEffect(() => {
@@ -674,11 +671,13 @@ function StreamFrame({
         // it is a screen, so the margins round the picture go black.
         onLoad={(event) => {
           stopObserving.current()
+          setPictureKey(undefined)
           onPlayback(false)
           onStats(undefined)
           const doc = event.currentTarget.contentDocument
           if (!doc?.head) return
           let interrupted = false
+          let painted: HTMLCanvasElement | undefined
           // The frames are counted on the first video the page draws; the
           // page is this origin, so its element can be read.
           let metered: HTMLVideoElement | null = null
@@ -700,17 +699,18 @@ function StreamFrame({
             )
               interrupted = true
             else if (event?.type === "playing") interrupted = false
-            onPlayback(
+            const playing =
               !interrupted &&
-                [...doc.querySelectorAll("video")].some(
-                  (video) =>
-                    !video.paused &&
-                    !video.ended &&
-                    !video.error &&
-                    video.readyState >= 2 &&
-                    video.videoWidth > 0,
-                ),
-            )
+              [...doc.querySelectorAll("video")].some(
+                (video) =>
+                  !video.paused &&
+                  !video.ended &&
+                  !video.error &&
+                  video.readyState >= 2 &&
+                  video.videoWidth > 0,
+              )
+            onPlayback(playing)
+            setPictureKey(playing || painted?.isConnected ? key : undefined)
           }
           const events = [
             "playing",
@@ -736,7 +736,14 @@ function StreamFrame({
           let agreed = 0
           const shapeTimer = window.setInterval(() => {
             const picture = doc.querySelector<HTMLVideoElement | HTMLCanvasElement>(".video-stream")
-            const next = picture && context ? readShape(picture, sample, context) : undefined
+            const sampled = picture && context ? readPicture(picture, sample, context) : undefined
+            // A painted canvas is enough to clear the wait message. Only
+            // an observed video can tell us that playback is still live.
+            if (sampled?.canvas && sampled.canvas !== painted) {
+              painted = sampled.canvas
+              setPictureKey(key)
+            }
+            const next = sampled?.shape
             agreed =
               next && reading && Math.abs(next / reading - 1) < 0.01 ? agreed + 1 : next ? 1 : 0
             reading = next
@@ -760,12 +767,34 @@ function StreamFrame({
         style={{ width: `min(100cqw, 100cqh * ${screen})`, aspectRatio: `${screen}` }}
         className="max-h-full border-0 bg-black"
       />
+      {pictureKey !== key && <WaitingForPicture key={key} onControl={onControl} />}
+    </div>
+  )
+}
+
+/** Keep the bridge's own menu and input available throughout the wait. */
+function WaitingForPicture({ onControl }: { onControl: () => void }) {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), 30_000)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-2">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-2 rounded-md bg-card px-3 py-2 text-body shadow-sm">
+        <span role="status">{late ? "No picture yet" : "Waiting for a picture…"}</span>
+        {late && (
+          <Button className="pointer-events-auto" size="sm" variant="outline" onClick={onControl}>
+            Use Control
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
 
 /** The screen's shape in one frame of the bridge's picture, a video or its canvas. */
-function readShape(
+function readPicture(
   picture: HTMLVideoElement | HTMLCanvasElement,
   sample: HTMLCanvasElement,
   context: CanvasRenderingContext2D,
@@ -780,7 +809,13 @@ function readShape(
   sample.height = Math.round((SAMPLE_WIDTH * height) / width)
   context.drawImage(picture, 0, 0, sample.width, sample.height)
   const { data } = context.getImageData(0, 0, sample.width, sample.height)
-  return screenShape(data, sample.width, sample.height, width / height)
+  const shape = screenShape(data, sample.width, sample.height, width / height)
+  // A partly lit canvas can have an indeterminate aspect ratio.
+  const canvas =
+    !video && (shape || data.some((value, index) => index % 4 !== 3 && value > 0))
+      ? (picture as HTMLCanvasElement)
+      : undefined
+  return { shape, canvas }
 }
 
 const POINTER_STYLE = "jd-hide-pointer"

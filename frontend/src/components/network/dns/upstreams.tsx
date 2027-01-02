@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { del, post, ApiError } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -157,9 +157,12 @@ export function ResolverSettings({
   onOutcome: (outcome: ResolverOutcome | undefined) => void
 }) {
   const { can } = useAuth()
-  const base = baseline(view)
+  // A stopped resolver can report empty lists. Keep comparing a pending
+  // clear with its last running values until it recovers or we discard it.
+  const [lastRunning, setLastRunning] = useState<DNSView>()
+  const base = baseline(readOnly && lastRunning ? lastRunning : view)
   const [edits, setEdits] = useState<Partial<Draft>>({})
-  const [refused, setRefused] = useState<string>()
+  const [refused, setRefused] = useState<{ view: DNSView; message: string }>()
   const [planError, setPlanError] = useState<string>()
   const [planning, setPlanning] = useState(false)
   const [verificationNames, setVerificationNames] = useState("")
@@ -215,15 +218,25 @@ export function ResolverSettings({
   }
   const changes = Object.values(changed).filter(Boolean).length
   const dirty = changes > 0
+  const retain = dirty ? (readOnly ? lastRunning : view) : undefined
+  if (retain !== lastRunning) setLastRunning(retain)
   // Applying and resetting are destructive routes: an administrator's session
   // narrowed to less was offered both and refused by the server.
   const blocked = !can("system.admin")
     ? "Changing the host resolver requires an administrator."
     : !can("destructive")
       ? "An administrator with destructive permission can change the host resolver."
-      : (readOnly ?? refused)
+      : (readOnly ?? (refused?.view === view ? refused.message : undefined))
   const canEdit = !blocked
   const invalid = Boolean(serversError || fallbackError)
+  // A plan or its confirmation can outlive the permission to apply it.
+  const permission = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      permission.current++
+    },
+    [canEdit],
+  )
 
   const finish = (applied: DNSApplied) => {
     onOutcome({ kind: "applied", applied })
@@ -231,7 +244,10 @@ export function ResolverSettings({
     onChanged()
   }
   const refuse = (err: unknown) => {
-    if (err instanceof ApiError && err.code === "network_read_only") setRefused(err.message)
+    if (!(err instanceof ApiError) || err.code !== "network_read_only") return false
+    // The next successful reading can show that resolved has restarted.
+    setRefused({ view, message: err.message })
+    return true
   }
 
   const body = {
@@ -249,18 +265,19 @@ export function ResolverSettings({
   // dialog promises to check is exactly what the change will be held to.
   const save = async (): Promise<boolean> => {
     if (!dirty || invalid || !canEdit || planning) return false
+    const attempt = permission.current
     setPlanning(true)
     setPlanError(undefined)
     let plan: DNSVerification
     try {
       plan = await post<DNSVerification>("/network/dns/verification-plan", body)
     } catch (err) {
-      refuse(err)
-      setPlanError(err instanceof Error ? err.message : String(err))
+      if (!refuse(err)) setPlanError(err instanceof Error ? err.message : String(err))
       return false
     } finally {
       setPlanning(false)
     }
+    if (attempt !== permission.current) return false
     return new Promise<boolean>((resolve) => {
       const done = (saved: boolean) => {
         settle.current = undefined
@@ -301,11 +318,18 @@ export function ResolverSettings({
           </>
         ),
         action: async () => {
+          if (attempt !== permission.current) {
+            done(false)
+            return "reported"
+          }
           try {
             finish(await post<DNSApplied>("/network/dns/", body))
             done(true)
           } catch (err) {
-            refuse(err)
+            if (refuse(err)) {
+              done(false)
+              return "reported"
+            }
             const verification =
               err instanceof ApiError && err.code === "dns_upstream_unreachable"
                 ? refusedVerification(err.body)
@@ -360,8 +384,10 @@ export function ResolverSettings({
         saving={planning}
         invalid={invalid}
         canEdit={canEdit}
+        held={!canEdit ? "The resolver is read-only" : undefined}
         onDiscard={() => {
           setEdits({})
+          setVerificationNames("")
           setPlanError(undefined)
         }}
         applies="immediately"

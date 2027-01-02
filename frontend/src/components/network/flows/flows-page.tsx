@@ -268,7 +268,7 @@ export function SocketHistoryPage() {
   ]
 
   const kept = (
-    <Panel plain>
+    <Panel>
       <PanelHeader title={untouched ? "What recording keeps" : "Retained history"} />
       <FlowsKept
         data={data}

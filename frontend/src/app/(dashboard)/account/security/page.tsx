@@ -41,7 +41,7 @@ export default function AccountSecurityPage() {
   const user = status?.user
   const required = Boolean(status?.require2fa)
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <Page rise>
         <PageContext title="Security" />
         <IdentityHeader

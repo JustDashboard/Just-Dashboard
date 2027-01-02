@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils"
  */
 
 /** A tool beside page navigation measures its own space for two columns. */
-export type PaneBreak = "md" | "lg" | "tool"
+export type PaneBreak = "md" | "lg" | "tool" | "editor"
 
 // Whole class names: Tailwind reads the source, and cannot see one assembled
 // from a variable.
@@ -43,11 +43,13 @@ const BELOW: Record<PaneBreak, string> = {
   md: "max-md:hidden",
   lg: "max-lg:hidden",
   tool: "@max-split/tool:hidden",
+  editor: "max-lg:hidden @max-4xl/editor:hidden",
 }
 const FROM: Record<PaneBreak, string> = {
   md: "md:hidden",
   lg: "lg:hidden",
   tool: "@split/tool:hidden",
+  editor: "lg:@4xl/editor:hidden",
 }
 
 /** The class of a pane: nothing while it is the one shown, hidden below the break while it is not. */
@@ -182,11 +184,13 @@ export function PaneBar<K extends string>({
  * of its own, and this is not drawn.
  */
 export function PaneBack({
+  ref,
   label = "Back to the list",
   onClick,
   until = "lg",
   className,
 }: {
+  ref?: React.Ref<HTMLButtonElement>
   label?: string
   onClick: () => void
   until?: PaneBreak
@@ -194,6 +198,7 @@ export function PaneBack({
 }) {
   return (
     <IconAction
+      ref={ref}
       size="icon-sm"
       variant="ghost"
       className={cn(

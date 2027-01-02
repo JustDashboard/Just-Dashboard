@@ -81,7 +81,7 @@ export function PerCorePanel({ cores, color }: { cores: number[]; color: string 
   const mean = cores.reduce((sum, share) => sum + share, 0) / cores.length
   const labelled = cores.length <= CORE_ROW
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Cores"
         actions={
@@ -154,7 +154,7 @@ export function PerCorePanel({ cores, color }: { cores: number[]; color: string 
 export function SensorsPanel({ sensors }: { sensors: SensorReading[] }) {
   if (sensors.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Temperatures"
         actions={
@@ -336,7 +336,7 @@ export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
   }
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Filesystems"
         actions={
@@ -439,7 +439,7 @@ export function InterfacesPanel({
     scope === "all" ? snapshot.net : snapshot.net.filter((n) => !VIRTUAL.includes(n.kind))
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Interfaces"
         actions={

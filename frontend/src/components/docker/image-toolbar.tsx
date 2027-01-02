@@ -1,10 +1,9 @@
 "use client"
 
-import { ChevronDown, Cross, RefreshClockwise } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChevronDown, RefreshClockwise } from "@/components/icons"
+import { ChipCount, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
-import { SearchInput } from "@/components/search-input"
-import { ListToolbar } from "@/components/toolbar"
+import { InventoryCount, InventoryToolbar } from "./inventory-toolbar"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -48,6 +47,7 @@ const USES: { value: Chip; label: string; dot: string }[] = [
  */
 export function ImageToolbar({
   query,
+  sort,
   onQuery,
   counts,
   use,
@@ -66,6 +66,7 @@ export function ImageToolbar({
   onClear,
 }: {
   query: string
+  sort: React.ReactNode
   onQuery: (query: string) => void
   counts: Record<Chip, number>
   use: Use
@@ -91,33 +92,37 @@ export function ImageToolbar({
   const narrowed = query.trim() !== "" || use !== "all" || state !== ""
   const said = loaded && narrowed
   return (
-    <ListToolbar
-      search={
-        <SearchInput
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="Name, version or id"
-          aria-label="Find images"
-        />
-      }
+    <InventoryToolbar
+      inventory="images"
+      query={query}
+      onQuery={onQuery}
+      sort={sort}
+      onClear={narrowed ? onClear : undefined}
       actions={
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:shrink-0">
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @2xl/inventory:shrink-0",
+            // At tablet widths the registry time, count, Check and Reclaim
+            // need a line together. Reserve it even before the first read.
+            reclaim && "@2xl/inventory:min-w-120 @2xl/inventory:justify-end",
+          )}
+        >
           {/* On a phone the time and count share a line below the two
               controls. Reserve it while the registry and reclaim reads land. */}
-          <span className="contents text-hint text-muted-foreground sm:flex sm:items-center sm:gap-1">
+          <span className="contents text-hint text-muted-foreground @2xl/inventory:flex @2xl/inventory:items-center @2xl/inventory:gap-1">
             <span
               className={cn(
-                "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 max-sm:order-last max-sm:min-h-4 max-sm:basis-full",
-                loaded && !said && !checkedAt && !checking && !checkFailed && "max-sm:hidden",
+                "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 @max-2xl/inventory:order-last @max-2xl/inventory:min-h-4 @max-2xl/inventory:basis-full",
+                loaded &&
+                  !said &&
+                  !checkedAt &&
+                  !checking &&
+                  !checkFailed &&
+                  "@max-2xl/inventory:hidden",
               )}
             >
-              <span
-                aria-hidden={said ? undefined : true}
-                className="numeric max-sm:empty:hidden sm:min-w-28 sm:text-right"
-              >
-                {said ? `${shown} of ${total} shown` : ""}
-              </span>
-              <span className="whitespace-nowrap empty:hidden">
+              <InventoryCount inventory="images" shown={shown} total={total} visible={said} />
+              <span className="empty:hidden @2xl/inventory:whitespace-nowrap">
                 {checking ? (
                   <TextShimmer>Asking the registries…</TextShimmer>
                 ) : checkFailed ? (
@@ -137,44 +142,26 @@ export function ImageToolbar({
           {reclaim}
         </div>
       }
-      chips={
-        <ChipStrip
-          role="group"
-          aria-label="Filters"
-          bleed={false}
-          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
-        >
-          <FilterChoices<Use>
-            all={{ value: "all", label: "All images", count: loaded ? total : undefined }}
-            value={use}
-            onChange={onUse}
-            options={USES.filter(
-              ({ value }) => value === "running" || counts[value] > 0 || use === value,
-            ).map(({ value, label, dot }) => ({
-              value,
-              label,
-              count: loaded ? counts[value] : undefined,
-              mark: <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />,
-            }))}
-          />
-          {/* A registry is asked only about the tags in use: with none, there
+    >
+      <FilterChoices<Use>
+        all={{ value: "all", label: "All images", count: loaded ? total : undefined }}
+        value={use}
+        onChange={onUse}
+        options={USES.filter(
+          ({ value }) => value === "running" || counts[value] > 0 || use === value,
+        ).map(({ value, label, dot }) => ({
+          value,
+          label,
+          count: loaded ? counts[value] : undefined,
+          mark: <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />,
+        }))}
+      />
+      {/* A registry is asked only about the tags in use: with none, there
               is no answer to narrow by, and no menu. */}
-          {(!loaded ||
-            state !== "" ||
-            REGISTRY_ANSWERS.some((each) => (answers[each] ?? 0) > 0)) && (
-            <RegistryMenu answers={answers} state={state} onState={onState} loaded={loaded} />
-          )}
-          {narrowed && (
-            // An action, not a filter that is on: the outline every chip has
-            // at rest, and no pressed state for a reader to hear.
-            <FilterChip aria-label="Clear every filter" onClick={onClear}>
-              Clear
-              <Cross aria-hidden className="size-3" />
-            </FilterChip>
-          )}
-        </ChipStrip>
-      }
-    />
+      {(!loaded || state !== "" || REGISTRY_ANSWERS.some((each) => (answers[each] ?? 0) > 0)) && (
+        <RegistryMenu answers={answers} state={state} onState={onState} loaded={loaded} />
+      )}
+    </InventoryToolbar>
   )
 }
 

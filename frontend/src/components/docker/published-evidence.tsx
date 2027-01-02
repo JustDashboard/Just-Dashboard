@@ -41,7 +41,7 @@ export function PublishedEvidence({
     <div className="@container min-w-0">
       <div className="grid min-w-0 items-start gap-8 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:grid-rows-[auto_1fr] @4xl:gap-x-10">
         <Section title="Port mapping">
-          <DetailList size="body" className="gap-y-3 wrap-anywhere">
+          <DetailList stackOnNarrow size="body" className="gap-y-3 wrap-anywhere">
             <Detail label="Host binding" mono>
               {publication ? hostBinding(publication) : <Bone className="w-32" />}
             </Detail>
@@ -159,7 +159,7 @@ function LayerDetails({ item, close }: { item: PathEvidence; close: () => void }
     >
       <div className="space-y-5 wrap-anywhere">
         <p className="text-body">{item.summary || "No evidence returned for this layer."}</p>
-        <DetailList>
+        <DetailList stackOnNarrow>
           <Detail label="Evidence">
             {kind}
             {state !== item.basis && ` · ${state}`}
@@ -172,7 +172,7 @@ function LayerDetails({ item, close }: { item: PathEvidence; close: () => void }
           </Detail>
         </DetailList>
         {item.facts.length > 0 && (
-          <DetailList ruled size="body">
+          <DetailList stackOnNarrow ruled size="body">
             {item.facts.map((fact, index) => (
               <Detail key={index} label={fact.label} mono>
                 {fact.value || "Unknown"}

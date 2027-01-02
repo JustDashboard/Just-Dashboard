@@ -11,34 +11,25 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
-import {
-  ArrowLeft,
-  MoreHorizontal,
-  RefreshClockwise,
-  SidebarLeftClose,
-  SidebarLeftOpen,
-} from "@/components/icons"
+import { ArrowLeft, MoreHorizontal, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
-import { useConfirm } from "@/components/confirm-dialog"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { VerbMenu, type Verb } from "@/components/verbs"
-import { useLifecycleVerbs } from "@/components/database/home/verbs"
+import type { Verb } from "@/components/verbs"
 import type { SectionId } from "@/components/database/engine"
 import { EngineMark } from "@/components/database/kit/engine-mark"
 import { EnvironmentTag, ProtectedTag } from "@/components/database/kit/environment-tag"
-import { useOperateVerbs } from "@/components/database/ops/verbs"
 import { ConnectPopover } from "@/components/database/shell/connect-popover"
 import { ConnectionSwitcher } from "@/components/database/shell/connection-switcher"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { useOpenVerbs } from "@/components/database/shell/database-verbs"
+import { DatabaseVerbs } from "@/components/database/shell/database-verbs"
 import { connectionFacts } from "@/components/database/shell/facts"
 import { DatabaseStatusMark } from "@/components/database/shell/status"
-import type { DatabaseVerbTools } from "@/components/database/shell/types"
 import { menuStore, type MenuStore } from "@/components/database/workbench/menu-store"
 import { RAIL_SIZE, clamp, sideBeside, sideMax } from "@/components/database/workbench/side-model"
 
@@ -192,6 +183,9 @@ function FrameHead({
 }) {
   const { conn, summary, engine, status, readOnly, href } = useDatabase()
   const labelled = Boolean(conn.environment?.trim()) || readOnly
+  // A second line can cost a whole row on a rotated phone. Let the engine
+  // details yield space to the name and state. Protection keeps its own line.
+  const inlineFacts = compact && !labelled
   const facts = connectionFacts(conn, engine, summary)
   return (
     <div
@@ -205,7 +199,8 @@ function FrameHead({
       <div
         className={cn(
           "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @max-2xs:compact-toolbar @4xl:flex",
-          "@max-xl/short-db:compact-toolbar @max-xl/short-db:py-0.5",
+          "@max-xl/short-db:compact-toolbar",
+          inlineFacts ? "@max-xl/short-db:py-0" : "@max-xl/short-db:py-0.5",
           compact && "@max-md/short-db:flex @md:flex",
         )}
       >
@@ -239,7 +234,13 @@ function FrameHead({
               compact && "@max-md/short-db:hidden @md:@max-3xl:hidden",
             )}
           />
-          <div className="min-w-0 shrink @max-2xs:contents">
+          <div
+            className={cn(
+              "min-w-0 shrink @max-2xs:contents",
+              inlineFacts &&
+                "@max-xl/short-db:flex @max-xl/short-db:items-center @max-xl/short-db:gap-2",
+            )}
+          >
             {/* Whether it answers stands beside the name, so the line under
                 them has the block's whole width for the two words a
                 workbench must not lose on a phone. */}
@@ -257,7 +258,7 @@ function FrameHead({
             </div>
             {/* What it is for comes before what it is: "production" and
                 "protected" stay, and the facts after them give way first. */}
-            <div className="flex min-w-0 items-center text-micro text-muted-foreground @max-2xs:col-span-2">
+            <div className="flex min-w-0 shrink-[1000] items-center text-micro text-muted-foreground @max-2xs:col-span-2">
               {labelled && (
                 <span
                   data-slot="database-labels"
@@ -328,30 +329,18 @@ function FrameHead({
  */
 function HeadMenu() {
   const { menu, title } = useContext(ChromeContext)!
-  const { conn, status } = useDatabase()
-  const { confirm, dialog } = useConfirm()
-  const tools: DatabaseVerbTools = { confirm }
+  const { conn } = useDatabase()
   const handed = useSyncExternalStore(menu.subscribe, menu.verbs, menu.verbs)
   const page = handed.map((verb) => ({ ...verb, group: verb.group ?? title }))
-  const database: Verb[] = [
-    ...useOpenVerbs(),
-    { key: "check", label: "Check connection", icon: RefreshClockwise, run: status.refresh },
-    ...useLifecycleVerbs(tools),
-    ...useOperateVerbs(tools),
-  ]
   return (
-    <>
-      <VerbMenu
-        verbs={[...page, ...database]}
-        label={`Actions for ${conn.name}`}
-        trigger={
-          <Button size="icon-sm" variant="outline" aria-label={`Actions for ${conn.name}`}>
-            <MoreHorizontal className="size-4" />
-          </Button>
-        }
-      />
-      {dialog}
-    </>
+    <DatabaseVerbs
+      page={page}
+      trigger={
+        <Button size="icon-sm" variant="outline" aria-label={`Actions for ${conn.name}`}>
+          <MoreHorizontal className="size-4" />
+        </Button>
+      }
+    />
   )
 }
 
@@ -365,26 +354,31 @@ function HeadMenu() {
  */
 export function useSideColumn(
   key: string,
-  frameWidth: number,
   size: { base: number; min: number; max: number } = RAIL_SIZE,
 ) {
+  const { rowRef: frame, width: frameWidth, scale } = useColumnRoom()
   const windowWide = useBreakpoint("lg")
   const [stored, setStored, reset] = usePanelSize(key, size.base)
-  const max = sideMax(frameWidth, size)
+  const max = sideMax(frameWidth, size, scale)
   const width = clamp(stored, size.min, max)
-  const beside = sideBeside(frameWidth, clamp(stored, size.min, size.max), windowWide)
+  const beside = sideBeside(frameWidth, clamp(stored, size.min, size.max), windowWide, scale)
   return {
-    beside,
-    width,
-    min: size.min,
-    max,
-    setWidth: (px: number, commit?: boolean) => setStored(clamp(px, size.min, max), commit),
-    reset,
+    frame,
+    frameWidth,
+    scale,
+    column: {
+      beside,
+      width,
+      min: size.min,
+      max,
+      setWidth: (px: number, commit?: boolean) => setStored(clamp(px, size.min, max), commit),
+      reset,
+    },
   }
 }
 
 /** What `useSideColumn` hands its column. */
-export type SideColumn = ReturnType<typeof useSideColumn>
+export type SideColumn = ReturnType<typeof useSideColumn>["column"]
 
 /**
  * The head menu's word for a side column beside the work: "Hide the tables",
@@ -409,6 +403,28 @@ export function sideVerbs(
 }
 
 /**
+ * Keep drafts and scroll positions mounted while a full-width side pane
+ * owns the screen. Its covered controls must leave the tab order too.
+ */
+export function WorkbenchMain({
+  ref,
+  covered,
+  className,
+  children,
+}: {
+  ref?: React.Ref<HTMLDivElement>
+  covered: boolean
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div ref={ref} inert={covered} className={cn("flex min-h-0 min-w-0 flex-1", className)}>
+      {children}
+    </div>
+  )
+}
+
+/**
  * A side column of the workbench: beside the work with a hairline and a
  * handle to widen it, or laid over the whole of the work where the frame has
  * no room for both (a phone's pane). The rails of Data, Query, Schema,
@@ -420,6 +436,7 @@ export function sideVerbs(
 export function WorkbenchSide({
   column,
   side = "left",
+  covered,
   label,
   className,
   onClick,
@@ -428,6 +445,8 @@ export function WorkbenchSide({
   column: Pick<SideColumn, "beside" | "width" | "min" | "max" | "setWidth" | "reset">
   /** Which edge of the frame it stands at. */
   side?: "left" | "right"
+  /** A wider frame can fit a rail beside the editor but an assistant over both. */
+  covered?: boolean
   /** The handle's name: "Tables width". */
   label: string
   className?: string
@@ -451,6 +470,7 @@ export function WorkbenchSide({
     <div
       data-slot="workbench-side"
       data-side={side}
+      inert={covered}
       data-over={column.beside ? undefined : ""}
       style={column.beside ? { width: column.width } : undefined}
       onClick={onClick}

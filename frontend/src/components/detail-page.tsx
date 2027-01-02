@@ -4,6 +4,7 @@ import { useCallback, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useViewState } from "@/lib/view-state"
 import { Page, PageContext, type Back } from "@/components/page"
+import { useHistoryVisit } from "@/components/workspace/history"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 
 /**
@@ -29,9 +30,12 @@ export function useDetailTab<T extends string>(
   // A bare address opens on the remembered view, or the first.
   const bare = remember ? remembered : first
   const [chosen, setChosen] = useState<string>(asked ?? bare)
-  const [seen, setSeen] = useState(asked)
-  if (asked !== seen) {
-    setSeen(asked)
+  // Back can arrive before the router has drawn the tab just pressed. The
+  // address then names the last tab we saw, even though we chose another.
+  const visit = useHistoryVisit()
+  const [seen, setSeen] = useState({ asked, visit })
+  if (asked !== seen.asked || visit !== seen.visit) {
+    setSeen({ asked, visit })
     // The bare address is followed too, by the rule it opens on: a page
     // left mounted on `?tab=ports` and handed its bare address showed Ports.
     setChosen(asked ?? bare)

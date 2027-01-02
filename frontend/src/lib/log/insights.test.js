@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   andFields,
+  busiestMinute,
   groupPress,
   andLevels,
   groupScope,
@@ -13,6 +14,32 @@ import {
 } from "./insights"
 import { lensFor } from "./lenses"
 import { EMPTY_FILTER, matchFields } from "./filter"
+
+describe("the busiest minute in a log", () => {
+  const window = (total, bucketSeconds) => ({
+    histogram: [
+      { total, start: "first" },
+      { total, start: "second" },
+    ],
+    matched: total * 2,
+    complete: true,
+    bucketSeconds,
+  })
+  test("a positive rate below one never rounds to zero or one", () => {
+    expect(busiestMinute(window(1, 3600))).toEqual({ rate: "<1/min", start: "first" })
+    expect(busiestMinute(window(59, 3600))).toEqual({ rate: "<1/min", start: "first" })
+    expect(busiestMinute(window(60, 3600))).toEqual({ rate: 1, start: "first" })
+    expect(busiestMinute(window(17, 300))).toEqual({ rate: 3, start: "first" })
+  })
+  test("only an empty, completed search confirms zero", () => {
+    expect(busiestMinute(window(0, 300))).toEqual({ rate: 0 })
+    expect(busiestMinute({ ...window(0, 300), complete: false })).toBeUndefined()
+    expect(busiestMinute({ ...window(2, 300), histogram: [] })).toBeUndefined()
+    for (const seconds of [undefined, 0, -1, Infinity]) {
+      expect(busiestMinute(window(4, seconds))).toBeUndefined()
+    }
+  })
+})
 
 describe("a group's question on top of the reader's", () => {
   test("keys the reader did not narrow are the group's", () => {

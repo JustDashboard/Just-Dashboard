@@ -301,6 +301,10 @@ type Setting struct {
 	// PendingRestart is true when the configured value differs from the one
 	// in effect and only a restart will apply it.
 	PendingRestart bool `json:"pendingRestart,omitempty"`
+	// PendingValue is evidence for an administrator's restart review. The
+	// ordinary catalogue and the older server/settings route must never
+	// serialize it. Only the settings handler can release a checked value.
+	PendingValue string `json:"-"`
 	// Changed is true when the value is not the default.
 	Changed bool `json:"changed,omitempty"`
 	// Editable is true when this setting can be changed from here by the

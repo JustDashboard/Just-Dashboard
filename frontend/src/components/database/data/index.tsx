@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { GridSquare, Plus, SidebarRightOpen, Table } from "@/components/icons"
 import { usePanelSize } from "@/lib/panel-size"
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useIsPhone } from "@/hooks/use-mobile"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -16,7 +16,12 @@ import { EMPTY_CHANGE_STATE, useChangeSet, type ChangeSetState } from "@/compone
 import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { SchemaHeadSkeleton } from "@/components/database/kit/schema-head"
-import { WorkbenchFrame, WorkbenchSide, sideVerbs } from "@/components/database/workbench/chrome"
+import {
+  WorkbenchFrame,
+  WorkbenchMain,
+  WorkbenchSide,
+  sideVerbs,
+} from "@/components/database/workbench/chrome"
 import { clamp } from "@/components/database/workbench/side-model"
 import {
   SETTLED,
@@ -28,7 +33,8 @@ import {
   type Flight,
 } from "@/components/database/data/address"
 import { focusAfterDialog } from "@/components/database/data/focus"
-import { LeaveGuard, useLinkGuard, useUnloadGuard } from "@/components/database/data/guard"
+import { LeaveGuard } from "@/components/database/data/guard"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { ImportDialog } from "@/components/database/data/import-dialog"
 import { SchemaLanding } from "@/components/database/data/landing"
 import { ROW_GROUPS } from "@/components/database/data/kinds"
@@ -111,13 +117,12 @@ type Pending = { heading: string; run: () => void }
 export function SqlData() {
   const { id, engine, selection, param, select: selectUnkept, href, goto, readOnly } = useDatabase()
   const { can } = useAuth()
-  const router = useRouter()
   const select = useAddress(selectUnkept, param)
 
   // The columns are laid out by the width of the frame they share, not the
   // window's (`panes.ts`). Before it is measured — one render, never painted —
   // the window answers.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
+  const { rowRef: frame, width: frameWidth, scale } = useColumnRoom()
   const windowWide = useBreakpoint("lg")
   const windowPhone = useIsPhone()
   const [railPinned, setRailPinned] = useViewState("databases.data.rail", true)
@@ -139,11 +144,13 @@ export function SqlData() {
     railWidth,
     inspectorWidth,
     railPinned,
+    scale,
   )
   const railBeside = panes.rail === "beside"
   const inspecting = panes.inspector === "over" ? inspectingOver : inspectingKept
   const setInspecting = panes.inspector === "over" ? setInspectingOver : setInspectingKept
-  // Narrower than a grid can be read at, rows are cards (`row-cards.tsx`).
+  // The grid measures its own text and scrolls horizontally. Enlarging it on
+  // a landscape phone should fold the rail without replacing the active cell.
   const cards = frameWidth > 0 ? frameWidth < ROWS_BESIDE_RAIL : windowPhone
 
   const catalog = useCatalog(id, selection.schema)
@@ -242,14 +249,7 @@ export function SqlData() {
     toRows()
   }
   useUnloadGuard(dirty)
-  useLinkGuard(
-    dirty,
-    useCallback(
-      (target: string) =>
-        setPending({ heading: "Leaving the table editor", run: () => router.push(target) }),
-      [router],
-    ),
-  )
+  useRouteGuard(dirty, (run) => setPending({ heading: "Leaving the table editor", run }))
 
   /* ------------------------------------------- what the rail knows of sets */
 
@@ -428,110 +428,116 @@ export function SqlData() {
           </WorkbenchSide>
         )}
 
-        {shown ? (
-          <TableWorkbench
-            ref={workbench}
-            key={shownKey}
-            schema={shown.schema}
-            table={shown.table}
-            detail={detail}
-            view={view}
-            setView={setView}
-            changeSet={changeSet}
-            guard={guard}
-            cards={cards}
-            panel={{
-              open: inspecting,
-              setOpen: setInspecting,
-              over: panes.inspector === "over",
-              width: panes.inspectorWidth,
-              max: panes.inspectorMax,
-              setWidth: setInspectorWidth,
-              resetWidth: resetInspectorWidth,
-            }}
-            onExport={exporter.run}
-            exporting={exporter.running !== null}
-            onWritten={refreshCatalog}
-          />
-        ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {catalog.data && !unknown && !empty ? (
-              <SchemaLanding catalog={catalog.data} railShown={railShown} onShowRail={toggleRail} />
-            ) : (
-              <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-                {catalog.error && !catalog.data ? (
-                  // Why the list could not be read is said once, here, with the
-                  // way to ask again; the rail beside it only says that it is empty.
-                  <ErrorState
-                    retryable
-                    error={catalog.error}
-                    onRetry={catalog.refresh}
-                    className="w-full max-w-md"
-                  />
-                ) : !catalog.data ? (
-                  // The catalogue is on its way: the shape of what it will say —
-                  // the head, then the largest as a ranked list, with no bar
-                  // under any name, as the landing draws them.
-                  <SchemaHeadSkeleton
-                    label={`Reading the ${engine.nouns.objects}`}
-                    className="max-w-xl"
-                  />
-                ) : unknown ? (
-                  // A schema that is not there is not an empty one: nothing can
-                  // be made in it, and the way on is the one that exists.
-                  <EmptyState
-                    className="border-0"
-                    icon={Table}
-                    title={`No ${engine.nouns.container} called ${listed}`}
-                    description={`This connection has no such ${engine.nouns.container}. It may have been dropped since the link was made.`}
-                    action={
-                      <Button size="sm" variant="outline" asChild>
-                        <Link
-                          href={href("data", {
-                            schema: catalog.data.defaultSchema || null,
-                            table: null,
-                          })}
-                        >
-                          Open{" "}
-                          {catalog.data.defaultSchema || `the default ${engine.nouns.container}`}
-                        </Link>
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <EmptyState
-                    className="border-0"
-                    mark={<EngineMark engine={engine} />}
-                    title={`No ${engine.nouns.objects} yet`}
-                    description={`${listed || `This ${engine.nouns.container}`} holds nothing with rows in it.`}
-                    action={
-                      !railShown ? (
-                        <Button size="sm" variant="outline" onClick={toggleRail}>
-                          Show the {engine.nouns.objects}
+        <WorkbenchMain covered={!railBeside && railShown}>
+          {shown ? (
+            <TableWorkbench
+              ref={workbench}
+              key={shownKey}
+              schema={shown.schema}
+              table={shown.table}
+              detail={detail}
+              view={view}
+              setView={setView}
+              changeSet={changeSet}
+              guard={guard}
+              cards={cards}
+              panel={{
+                open: inspecting,
+                setOpen: setInspecting,
+                over: panes.inspector === "over",
+                width: panes.inspectorWidth,
+                max: panes.inspectorMax,
+                setWidth: setInspectorWidth,
+                resetWidth: resetInspectorWidth,
+              }}
+              onExport={exporter.run}
+              exporting={exporter.running !== null}
+              onWritten={refreshCatalog}
+            />
+          ) : (
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {catalog.data && !unknown && !empty ? (
+                <SchemaLanding
+                  catalog={catalog.data}
+                  railShown={railShown}
+                  onShowRail={toggleRail}
+                />
+              ) : (
+                <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+                  {catalog.error && !catalog.data ? (
+                    // Why the list could not be read is said once, here, with the
+                    // way to ask again; the rail beside it only says that it is empty.
+                    <ErrorState
+                      retryable
+                      error={catalog.error}
+                      onRetry={catalog.refresh}
+                      className="w-full max-w-md"
+                    />
+                  ) : !catalog.data ? (
+                    // The catalogue is on its way: the shape of what it will say —
+                    // the head, then the largest as a ranked list, with no bar
+                    // under any name, as the landing draws them.
+                    <SchemaHeadSkeleton
+                      label={`Reading the ${engine.nouns.objects}`}
+                      className="max-w-xl"
+                    />
+                  ) : unknown ? (
+                    // A schema that is not there is not an empty one: nothing can
+                    // be made in it, and the way on is the one that exists.
+                    <EmptyState
+                      className="border-0"
+                      icon={Table}
+                      title={`No ${engine.nouns.container} called ${listed}`}
+                      description={`This connection has no such ${engine.nouns.container}. It may have been dropped since the link was made.`}
+                      action={
+                        <Button size="sm" variant="outline" asChild>
+                          <Link
+                            href={href("data", {
+                              schema: catalog.data.defaultSchema || null,
+                              table: null,
+                            })}
+                          >
+                            Open{" "}
+                            {catalog.data.defaultSchema || `the default ${engine.nouns.container}`}
+                          </Link>
                         </Button>
-                      ) : (
-                        canCreate && (
-                          <Button size="sm" variant="outline" asChild>
-                            <Link
-                              href={href("schema", {
-                                schema: listed || null,
-                                table: null,
-                                new: "table",
-                              })}
-                            >
-                              <Plus />
-                              New {engine.nouns.object}
-                            </Link>
+                      }
+                    />
+                  ) : (
+                    <EmptyState
+                      className="border-0"
+                      mark={<EngineMark engine={engine} />}
+                      title={`No ${engine.nouns.objects} yet`}
+                      description={`${listed || `This ${engine.nouns.container}`} holds nothing with rows in it.`}
+                      action={
+                        !railShown ? (
+                          <Button size="sm" variant="outline" onClick={toggleRail}>
+                            Show the {engine.nouns.objects}
                           </Button>
+                        ) : (
+                          canCreate && (
+                            <Button size="sm" variant="outline" asChild>
+                              <Link
+                                href={href("schema", {
+                                  schema: listed || null,
+                                  table: null,
+                                  new: "table",
+                                })}
+                              >
+                                <Plus />
+                                New {engine.nouns.object}
+                              </Link>
+                            </Button>
+                          )
                         )
-                      )
-                    }
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        )}
+                      }
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </WorkbenchMain>
       </WorkbenchFrame>
 
       <LeaveGuard

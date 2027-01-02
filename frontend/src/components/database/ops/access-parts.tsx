@@ -1,13 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { Copy } from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { CredentialValue } from "@/components/credential-value"
 import { cn } from "@/lib/utils"
 import { InitialsMark } from "@/components/user-avatar"
 import { FormNote } from "@/components/form"
 import { Notice } from "@/components/state"
-import { Button } from "@/components/ui/button"
 import { nameHue } from "@/components/database/home/kinds"
 import { ConnectionString } from "@/components/database/kit/connection-string"
 import { connectFormats, connectSnippet } from "@/components/database/shell/connection-string"
@@ -99,22 +97,9 @@ export function SecretShown({
   return (
     <div className="space-y-4" data-slot="secret-shown">
       <Notice tone="success" title={title}>
-        The password is shown here once. The server keeps only a hash of it, and so does nobody
-        else: copy it, or the string below, before closing.
+        Copy the password or connection string now. You cannot see this password again.
       </Notice>
-      <div className="flex min-w-0 items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-md bg-surface-sunken px-3 py-2 font-mono text-xs">
-          {password}
-        </code>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void copyText(password, "Password copied")}
-        >
-          <Copy />
-          Copy password
-        </Button>
-      </div>
+      <CredentialValue label="Password" value={password} />
       <div className="space-y-1.5">
         <p className="text-body font-medium">Connect as {user}</p>
         <AccountSnippet dsn={dsn} user={user} database={database} />

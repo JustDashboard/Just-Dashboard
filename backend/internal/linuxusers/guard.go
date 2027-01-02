@@ -3,6 +3,7 @@ package linuxusers
 import (
 	"context"
 	"fmt"
+	"slices"
 )
 
 // Change describes what is about to happen to an account, so its effect can be
@@ -146,11 +147,35 @@ func (s *Service) guard(ctx context.Context, change Change) error {
 }
 
 func judge(st *accountState, change Change) error {
-	before := wayIn(st.users)
-	if len(before) == 0 {
-		return nil
+	// Older pam_unix versions grant the last day of password grace. A
+	// route that depends on it may itself be the last way in.
+	if len(wayIn(st.users)) == 0 && len(st.shadow) != 0 {
+		st = st.onDay(st.today, 1)
 	}
-	if len(wayIn(applyChange(st, change))) > 0 {
+	return judgeRoutes(st, change)
+}
+
+// Evaluate every possible replacement on the same day and under the same
+// password rule as the account being changed. Expiry dates get no grace.
+func (st *accountState) onDay(day, grace int) *accountState {
+	if day == st.today && grace == 0 {
+		return st
+	}
+	view := *st
+	view.users = slices.Clone(st.users)
+	for i := range view.users {
+		u := &view.users[i]
+		if entry, ok := st.shadow[u.Username]; ok {
+			u.Disabled = entry.expired(day)
+			u.PasswordDead = entry.passwordDead(day - grace)
+			u.SignIn = evaluateSignIn(*u, st.policy)
+		}
+	}
+	return &view
+}
+
+func judgeRoutes(st *accountState, change Change) error {
+	if len(wayIn(st.users)) == 0 || len(wayIn(applyChange(st, change))) > 0 {
 		return nil
 	}
 	return fmt.Errorf("%w: nobody else could sign in over SSH and become root. Give another administrator a key or a password first", ErrLastWayIn)

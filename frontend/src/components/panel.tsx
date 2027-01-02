@@ -4,7 +4,7 @@ import { SectionLink } from "@/components/section-link"
 /**
  * The one content block in the dashboard.
  *
- * Every page is a stack of these: a framed surface with an optional header,
+ * Every page is a stack of these, with an optional frame and header,
  * an optional toolbar under it, and a body. Before this existed each page
  * assembled its own out of Card/CardHeader/CardContent with whatever padding
  * and title size that page's author picked, which is why fourteen pages read
@@ -23,34 +23,25 @@ import { SectionLink } from "@/components/section-link"
  * nothing else moves.
  */
 export function Panel({
-  plain,
-  framed,
+  framed = false,
   interactive,
   className,
   children,
   ...props
 }: React.ComponentProps<"section"> & {
-  /** No frame: title and content — for a block that is its own section. */
-  plain?: boolean
-  /**
-   * A frame, said out loud. A block is plain unless it can say why it needs
-   * an edge (a table's own scrolling, a danger zone), and this is where it
-   * says so. Framed is still the default; it flips to plain once every caller
-   * that keeps a frame carries this prop, and `plain` then goes.
-   */
+  /** Opt into a boundary for a scrolling table, a danger zone or a destination. */
   framed?: boolean
   /** The panel is a destination. Its border answers the pointer. */
   interactive?: boolean
 }) {
-  const isPlain = framed === undefined ? Boolean(plain) : !framed
   return (
     <section
       data-slot="panel"
-      data-plain={isPlain ? "" : undefined}
-      data-framed={isPlain ? undefined : ""}
+      data-plain={framed ? undefined : ""}
+      data-framed={framed ? "" : undefined}
       className={cn(
         "group/panel flex min-w-0 flex-col",
-        isPlain ? "" : "overflow-hidden rounded-xl border bg-card text-card-foreground",
+        framed && "overflow-hidden rounded-xl border bg-card text-card-foreground",
         // On a phone a frame inside a page runs to the screen's edges. The
         // page's 20px gutter, then a border, then the panel's own padding left
         // a list 318 of 390px, and names were cut a word early. Without its
@@ -58,10 +49,10 @@ export function Panel({
         // with everything above them, and its ground and hairlines still say
         // where the block begins. A panel that is a destination keeps its
         // card, because the card is what you press.
-        !isPlain &&
+        framed &&
           !interactive &&
           "in-data-[slot=page]:max-sm:-mx-[var(--page-inset,1.25rem)] in-data-[slot=page]:max-sm:rounded-none in-data-[slot=page]:max-sm:border-x-0",
-        interactive && !isPlain && "transition-colors hover:border-border-strong",
+        interactive && framed && "transition-colors hover:border-border-strong",
         className,
       )}
       {...props}

@@ -275,7 +275,7 @@ export type GitHubPull = {
   closedAt?: string
   mergedAt?: string
   head: { ref: string; sha: string; repo?: string }
-  base: { ref: string }
+  base: { ref: string; repo?: string }
   /** The head is in another repository. */
   fork: boolean
   htmlUrl: string
@@ -321,6 +321,8 @@ export type GitHubPullDetail = GitHubPull & {
 
 export type GitHubMergeRequest = {
   method: "merge" | "squash" | "rebase"
+  repository: string
+  base: string
   /** The head the reader saw; GitHub refuses the merge if it moved. */
   sha: string
   title?: string

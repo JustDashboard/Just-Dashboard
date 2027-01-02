@@ -33,7 +33,8 @@ export function namespaceHref(kind: "named" | "container", name: string, tab?: s
   return tab && tab !== "overview" ? `${path}?tab=${encodeURIComponent(tab)}` : path
 }
 
-type Stateful = Pick<NetworkLink, "adminUp" | "carrier" | "state">
+type Stateful = Pick<NetworkLink, "adminUp" | "carrier" | "state"> &
+  Partial<Pick<NetworkLink, "role">>
 
 /**
  * Up, set up with nothing on the wire, or set down. A tunnel has no carrier
@@ -41,9 +42,18 @@ type Stateful = Pick<NetworkLink, "adminUp" | "carrier" | "state">
  */
 export function deviceState(link: Stateful): {
   up: boolean
-  tone: "running" | "warning" | "stopped"
-  label: "Up" | "No carrier" | "Down"
+  tone: "running" | "warning" | "stopped" | "unknown"
+  label: "Up" | "No carrier" | "Down" | "Unknown"
 } {
+  // A physical port without carrier evidence cannot borrow the tunnel convention.
+  if (
+    link.adminUp &&
+    !link.carrier &&
+    link.state === "unknown" &&
+    (link.role === "physical" || link.role === "uplink")
+  ) {
+    return { up: false, tone: "unknown", label: "Unknown" }
+  }
   const up = link.adminUp && (link.carrier || link.state === "unknown")
   if (up) return { up, tone: "running", label: "Up" }
   return link.adminUp

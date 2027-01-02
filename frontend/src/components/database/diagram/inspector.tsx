@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import {
-  ArrowRight,
   Code,
   Cross,
   Eye,
@@ -48,6 +47,8 @@ export function Inspector({
   qualified,
   focused,
   relation,
+  beside,
+  onLocateRelation,
   canQuery,
   onFocus,
   onToggleHidden,
@@ -68,6 +69,8 @@ export function Inspector({
   qualified: boolean
   focused?: DbGraphTable
   relation?: DbGraphEdge
+  beside: boolean
+  onLocateRelation: () => void
   canQuery: boolean
   onFocus: (id: string) => void
   onToggleHidden: (id: string, visible: boolean) => void
@@ -113,9 +116,12 @@ export function Inspector({
   return (
     <aside
       aria-label="Diagram inspector"
-      className="flex min-h-0 min-w-0 flex-col lg:border-l lg:border-hairline"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col",
+        beside ? "border-l border-hairline" : "col-start-1 row-start-1",
+      )}
     >
-      <PaneHeader className="h-10 justify-between gap-2">
+      <PaneHeader className="min-h-10 justify-between gap-2 pointer-coarse:min-h-11">
         <span className="min-w-0 truncate text-body font-medium">
           {focused ? (
             <span className="font-mono text-xs">
@@ -137,6 +143,16 @@ export function Inspector({
       <div className={cn("min-h-0 flex-1 overflow-y-auto", ringSafeScroll)}>
         {focused ? (
           <div className="space-y-4 p-3">
+            {!beside && (
+              <Button
+                size="xs"
+                variant="outline"
+                className="h-auto max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                onClick={() => onFocus(focused.id)}
+              >
+                Locate {focused.name} on diagram
+              </Button>
+            )}
             <DetailList>
               {focused.schema && (
                 <Detail label="Schema">
@@ -226,7 +242,7 @@ export function Inspector({
               empty="Points at nothing."
               edges={outgoing}
               other={(e) => e.to}
-              known={(e) => byId.has(e.to)}
+              known={(e) => byId.has(e.to) && !hidden.has(e.to)}
               describe={(e) =>
                 `${e.fromColumn} → ${label(e.to, e.toSchema, e.toTable)}.${e.toColumn}`
               }
@@ -238,7 +254,7 @@ export function Inspector({
               empty="Nothing points here."
               edges={incoming}
               other={(e) => e.from}
-              known={(e) => byId.has(e.from)}
+              known={(e) => byId.has(e.from) && !hidden.has(e.from)}
               describe={(e) =>
                 `${label(e.from, e.fromSchema, e.fromTable)}.${e.fromColumn} → ${e.toColumn}`
               }
@@ -299,14 +315,28 @@ export function Inspector({
               )}
             </DetailList>
             <div className="flex flex-wrap gap-1.5">
-              <Button size="xs" variant="outline" onClick={() => onFocus(relation.from)}>
-                {relation.fromTable}
-                <ArrowRight />
+              <Button
+                size="xs"
+                variant="outline"
+                className="pointer-coarse:min-h-11"
+                onClick={onLocateRelation}
+              >
+                Show relation on diagram
               </Button>
-              <Button size="xs" variant="outline" onClick={() => onFocus(relation.to)}>
-                {relation.toTable}
-                <ArrowRight />
-              </Button>
+              {[relation.from, relation.to].map((id, index) => (
+                <Button
+                  key={index}
+                  size="xs"
+                  variant="outline"
+                  className="h-auto max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                  onClick={() => onFocus(id)}
+                >
+                  Locate{" "}
+                  {index === 0
+                    ? label(id, relation.fromSchema, relation.fromTable)
+                    : label(id, relation.toSchema, relation.toTable)}
+                </Button>
+              ))}
             </div>
           </div>
         ) : (
@@ -451,7 +481,9 @@ function RelationList({
                   onClick={() => onFocus(other(e))}
                   className={row}
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono">{describe(e)}</span>
+                  <span className="min-w-0 flex-1 font-mono wrap-anywhere whitespace-normal">
+                    {describe(e)}
+                  </span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
                 </Button>
               ) : (
@@ -461,7 +493,9 @@ function RelationList({
                   className={row}
                   title="Not in this picture: open it in Schema"
                 >
-                  <span className="min-w-0 flex-1 truncate font-mono">{describe(e)}</span>
+                  <span className="min-w-0 flex-1 font-mono wrap-anywhere whitespace-normal">
+                    {describe(e)}
+                  </span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
                   <Tag>not drawn</Tag>
                 </Link>

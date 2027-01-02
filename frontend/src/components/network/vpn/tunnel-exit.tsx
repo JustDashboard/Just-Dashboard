@@ -25,7 +25,7 @@ export function TunnelExit({ tunnel, control }: { tunnel: WGInterface; control: 
   const v4 = tunnel.families?.ipv4
   const v6 = tunnel.families?.ipv6
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Internet exit"
         actions={

@@ -1,7 +1,7 @@
 "use client"
 
 import { INLINE_LINK } from "@/components/inline-link"
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -22,6 +22,7 @@ import { useProxyStatusRead } from "@/components/proxy/proxy-context"
 import { EXTRA_VIEWS } from "@/lib/features"
 import { sectionOf, type SectionKey } from "@/lib/sidebar-sections"
 import { useAuth } from "@/hooks/use-auth"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { useCommandPalette } from "@/components/shell/command-palette"
 import { useMotionPaused } from "@/components/shell/motion-pause"
@@ -147,9 +148,13 @@ const ROOT: Panel = {
   groups: NAV.map((group) => ({ label: group.label, items: rowsOf(group.items) })),
 }
 
+function sectionKey(section: NavEntry) {
+  return `section:${section.href ?? section.title}`
+}
+
 function fromSection(section: NavEntry): Panel {
   return {
-    key: `section:${section.href ?? section.title}`,
+    key: sectionKey(section),
     title: section.title,
     icon: section.icon,
     // A section whose pages name a heading is drawn under them; one that
@@ -267,7 +272,8 @@ function levelsFor(
 export function AppSidebar() {
   const pathname = usePathname()
   const { can, status } = useAuth()
-  const { state, isMobile, setOpenMobile } = useSidebar()
+  const { state, isMobile, openMobile, setOpenMobile } = useSidebar()
+  const phone = usePhoneScreen() && isMobile
   const collapsed = state === "collapsed"
   const scope = useNavScopeValue()
   const { hidden } = useHiddenSections()
@@ -299,6 +305,12 @@ export function AppSidebar() {
   // navigation: you go looking for something, and finding it puts the rail
   // wherever that something lives.
   const [view, setView] = useState<Panel[] | null>(null)
+  // Opening navigation on an existing route is one screen, however deep the
+  // route. Only panels entered during this visit take another Back to leave.
+  const [enteredFrom, setEnteredFrom] = useState<number | null>(null)
+  const nav = useRef<HTMLElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const nextFocus = useRef<string | null>(null)
   const [closedHere, setClosedHere] = useState<string[]>([])
   const [seenPath, setSeenPath] = useState(pathname)
   if (pathname !== seenPath) {
@@ -307,10 +319,29 @@ export function AppSidebar() {
     setView(null)
   }
 
+  if (enteredFrom !== null && (!phone || !openMobile || pathname !== seenPath)) {
+    setEnteredFrom(null)
+  }
+
   const stack = view ?? levels
   const depth = stack.length - 1
   const panel = stack[depth]
   const parent = depth > 0 ? stack[depth - 1] : null
+  const drilled = phone && parent !== null && enteredFrom !== null && depth > enteredFrom
+
+  // A panel replaces the whole nav, including the row that opened it. A
+  // hidden or folded section may have no row left when the reader returns.
+  useLayoutEffect(() => {
+    const key = nextFocus.current
+    nextFocus.current = null
+    if (!key || !openMobile || !phone) return
+    const row = nav.current?.querySelector<HTMLElement>(
+      `[data-sidebar-panel="${CSS.escape(key)}"] [data-sidebar="menu-button"]`,
+    )
+    const target = row?.getClientRects().length ? row : back.current
+    target?.focus()
+  }, [panel.key, openMobile, phone])
+
   const onRoute = stack.every((level, index) => level.key === levels[index]?.key)
   const hrefs = panel.groups.flatMap((group) =>
     group.items.flatMap((item) => (item.href === undefined ? [] : [item.href])),
@@ -353,9 +384,23 @@ export function AppSidebar() {
   // section's row is a link and goes to its landing page; a group has none,
   // so its panel opens over the page you are on.
   function enter(section: NavEntry) {
-    if (onRoute && chain[depth] === section) return () => setView(null)
-    if (section.href === undefined) return () => setView([...stack, fromSection(section)])
-    return undefined
+    const current = onRoute && chain[depth] === section
+    if (!current && section.href !== undefined) return undefined
+    return () => {
+      if (phone) {
+        setEnteredFrom((start) => start ?? depth)
+        nextFocus.current = "back"
+      }
+      setView(current ? null : [...stack, fromSection(section)])
+    }
+  }
+
+  function stepOut() {
+    if (phone) {
+      nextFocus.current = panel.key
+      if (enteredFrom === depth - 1) setEnteredFrom(null)
+    }
+    setView(stack.slice(0, -1))
   }
 
   // A notice can link back to the open page, including just its #notices
@@ -383,7 +428,11 @@ export function AppSidebar() {
   return (
     // No edge of its own from `md` up: the page's sheet has one, and the rail
     // steps back onto the window's ground beside it.
-    <Sidebar collapsible="icon" className="group-data-[side=left]:border-r-0">
+    <Sidebar
+      collapsible="icon"
+      className="group-data-[side=left]:border-r-0"
+      onPhoneBack={drilled ? stepOut : undefined}
+    >
       {/* Collapsed, the header's padding has to be the nav's, not its own.
           The rail is 3rem and a rail button is 2rem: at p-3 the header's
           content box is only 1.5rem, so the search button — which keeps its
@@ -398,7 +447,10 @@ export function AppSidebar() {
           every row's glyph stand on one line down the rail. */}
       <SidebarHeader
         role="banner"
-        className="gap-3 px-3 pt-3 pb-2 group-data-[collapsible=icon]:p-2 max-xl:shrink-0"
+        className={cn(
+          "gap-3 px-3 pt-3 pb-2 group-data-[collapsible=icon]:p-2",
+          isMobile && "shrink-0",
+        )}
       >
         {/* The wordmark alone: no tile, and no "Control panel" strapline under
             it. The strapline named the product category to somebody already
@@ -408,6 +460,20 @@ export function AppSidebar() {
             The drawer has its own close button. The permanent sidebar has
             no toggle, so its edge leaves the first workspace control clear. */}
         <div className="flex h-9 min-w-0 items-center gap-2 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col">
+          {phone && (
+            <SidebarTrigger
+              ref={back}
+              type="button"
+              backTo={drilled ? (parent.title ?? "All pages") : "page"}
+              onClick={(event) => {
+                if (drilled) {
+                  event.preventDefault()
+                  stepOut()
+                }
+              }}
+              className="-my-1.5 -ml-1.5 size-11 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            />
+          )}
           {/* On a server linked to a Just Hub the row names this server and
               opens the others; unlinked it is the wordmark, untouched. */}
           {hub ? (
@@ -428,7 +494,9 @@ export function AppSidebar() {
           )}
           {/* A finger's box in the drawer, pulled back by its own margin so
               the glyph and the row keep the place a 32px control gave them. */}
-          <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground xl:hidden" />
+          {isMobile && !phone && (
+            <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -454,18 +522,19 @@ export function AppSidebar() {
           a horizontal scrollbar for the length of the animation. Even with
           both notices on a short screen, leave room for a panel head and
           its first row. The drawer itself scrolls to the rest of the foot. */}
-      <SidebarContent className="gap-0 overflow-x-hidden px-3 pb-4 max-xl:min-h-40">
+      <SidebarContent className={cn("gap-0 overflow-x-hidden px-3 pb-4", isMobile && "min-h-40")}>
         {/* The rail is the product's navigation and had no landmark: a screen
             reader met fifty links with nothing saying what list they were. One
             name for every panel, since the panel that is showing says its own
             name in the heading below. */}
         <nav
+          ref={nav}
           aria-label="Sidebar"
           key={panel.key}
           className={cn("animate-drill", inward ? "[--drill-from:10px]" : "[--drill-from:-10px]")}
         >
           {parent && (
-            <PanelHead panel={panel} parent={parent} onBack={() => setView(stack.slice(0, -1))} />
+            <PanelHead panel={panel} parent={parent} onBack={drilled ? undefined : stepOut} />
           )}
           {onRoute && here && hidden.has(here) && <HiddenHere section={here} />}
           {groups.map((group, index) => {
@@ -602,7 +671,10 @@ export function AppSidebar() {
 
       <SidebarFooter
         onClickCapture={isMobile ? followNotice : undefined}
-        className="gap-2 px-3 pt-2 pb-3 group-data-[collapsible=icon]:p-2 max-xl:shrink-0 pointer-coarse:[&_a]:min-h-11"
+        className={cn(
+          "gap-2 px-3 pt-2 pb-3 group-data-[collapsible=icon]:p-2 pointer-coarse:[&_a]:min-h-11",
+          isMobile && "shrink-0",
+        )}
       >
         {/* Above the account card, not below it and not in the nav. It is the
             one thing in this shell that is about the dashboard rather than
@@ -688,12 +760,20 @@ function SearchButton() {
  * Collapsed to the icon rail the name has nowhere to go, so it becomes the
  * button's tooltip and its accessible name.
  */
-function PanelHead({ panel, parent, onBack }: { panel: Panel; parent: Panel; onBack: () => void }) {
+function PanelHead({
+  panel,
+  parent,
+  onBack,
+}: {
+  panel: Panel
+  parent: Panel
+  onBack?: () => void
+}) {
   const { state } = useSidebar()
   const collapsed = state === "collapsed"
   const label = parent.title ?? "All pages"
 
-  const back = (
+  const back = onBack && (
     <button
       type="button"
       onClick={onBack}
@@ -712,7 +792,7 @@ function PanelHead({ panel, parent, onBack }: { panel: Panel; parent: Panel; onB
 
   return (
     <div className="flex flex-col gap-3 pt-5 group-data-[collapsible=icon]:items-center">
-      {collapsed ? (
+      {collapsed && back ? (
         // Expanded the button says where it goes, so a tooltip repeating it is
         // noise; in the icon rail the words are gone and it is the only label.
         <Tooltip>
@@ -849,7 +929,10 @@ function NavRow({
     </>
   )
   return (
-    <SidebarMenuItem className={unpin ? "flex items-center" : undefined}>
+    <SidebarMenuItem
+      data-sidebar-panel={"section" in item ? sectionKey(item.section) : undefined}
+      className={unpin ? "flex items-center" : undefined}
+    >
       {item.href === undefined ? (
         <SidebarMenuButton
           type="button"
@@ -975,6 +1058,7 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle="Account"
         side={collapsed ? "right" : "top"}
         align={collapsed ? "end" : "start"}
         aria-label="Account"

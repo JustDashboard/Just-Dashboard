@@ -40,7 +40,7 @@ export function ServicesView({
   return (
     <div className="flex min-w-0 flex-col gap-6 md:gap-8">
       {!failed && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Ad-blocking"
             actions={

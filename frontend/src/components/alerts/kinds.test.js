@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   alertCounts,
   areaOf,
+  groupSubjects,
   isAlertKind,
   judging,
   kindProduct,
@@ -127,4 +128,26 @@ describe("a kind that judges nothing on this server", () => {
       "watch_unreachable",
     ])
   })
+})
+
+test("active subjects keep server order within each state and a mute affects only delivery", () => {
+  const pending = { state: "pending", ruleId: 7, muted: false }
+  const silenced = { state: "firing", ruleId: 9, muted: true }
+  const first = { state: "firing", ruleId: 7, muted: false, subject: "first" }
+  const second = { ...first, subject: "second" }
+  const idle = { state: "quiet", ruleId: 7, muted: true }
+  const held = { ...pending, muted: true }
+  const subjects = Object.freeze([
+    pending,
+    idle,
+    silenced,
+    first,
+    { ...idle, muted: false },
+    held,
+    second,
+  ])
+  const { active, muted, firingByRule } = groupSubjects(subjects)
+  expect(active).toEqual([silenced, first, second, pending, held])
+  expect(muted).toEqual([idle])
+  expect(Array.from(firingByRule)).toEqual([[7, 2]])
 })

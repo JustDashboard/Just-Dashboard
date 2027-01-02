@@ -150,14 +150,17 @@ function Answering() {
   const answer = stats.answer
   const unread = stats.error && samples.length === 0 ? stats.error : undefined
   const refused = answer && !answer.supported ? answer : undefined
-  const sessions = gauge(samples, "sessions") ?? activity.data?.sessions.length
+  // The filters count the sessions the account can list. A sampled server
+  // total can be older, or include sessions this account cannot inspect.
+  const sessions =
+    !activity.error && activity.data?.supported ? activity.data.sessions.length : undefined
   const waiting = live ? live.tally.waiting : gauge(samples, "sessionsWaiting")
   const merging = gauge(samples, "runningMerges")
   const count = (entry: View): number | undefined =>
     entry === "sessions"
       ? analytic
         ? gauge(samples, "runningQueries")
-        : sessions || undefined
+        : sessions
       : entry === "locks"
         ? waiting || undefined
         : entry === "merges"

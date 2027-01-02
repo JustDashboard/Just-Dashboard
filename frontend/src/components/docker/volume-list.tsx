@@ -10,6 +10,7 @@ import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
+import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
 import {
@@ -19,10 +20,9 @@ import {
   ROW_PRESS,
   RUN_BLEED,
   RUN_FACTS,
-  RUN_MENU_GHOST,
   RUN_ROW,
 } from "@/components/docker/owned-row"
-import { pressInventoryRow } from "@/components/docker/shared"
+import { ProjectDot, pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useBreakpoint } from "@/lib/breakpoints"
@@ -32,7 +32,6 @@ import { cn } from "@/lib/utils"
 import {
   STANDING_COLOR,
   deletable,
-  holderHue,
   holderOf,
   isAnonymous,
   mountLines,
@@ -62,10 +61,10 @@ import {
  * each one sorting, laid out as a grid so one template lines every row up, a
  * group can head its own rows, and the heading can stick to the page's scroll.
  *
- * From `xl` a row is one line across: the volume (the product whose data it
+ * A wide row is one line across: the volume (the product whose data it
  * holds, its name, and whose it is), the containers that mount it and where,
  * where it stands and whether a backup covers it, from `2xl` when it was
- * made, its size, and its verbs. Below `xl` the same row is drawn down, where
+ * made, its size, and its verbs. In a compact list the same row is drawn down, where
  * it stands and its size a line under its name, and nothing is chosen.
  */
 
@@ -106,6 +105,7 @@ const FACTS = cn(RUN_FACTS, "@max-3xs/owned-list:min-h-14 pointer-coarse:mt-2")
 const PRESS = cn(ROW_PRESS, "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11")
 
 export function VolumeList({
+  wide,
   rows,
   groups,
   sort,
@@ -113,6 +113,7 @@ export function VolumeList({
   loading,
   ...rest
 }: VolumeListProps & {
+  wide: boolean
   rows: VolumeDetail[]
   /** The same rows cut by owner, when the list is grouped. */
   groups?: VolumeGroup[]
@@ -123,18 +124,28 @@ export function VolumeList({
 }) {
   const arrived = useArrivals(rows.map((v) => v.name))
   // One shape, chosen here, rather than a hidden twin of the other (§12).
-  const wide = useBreakpoint("xl")
   const widest = useBreakpoint("2xl")
   const sections: { share?: OwnerShare; rows: VolumeDetail[] }[] = groups ?? [{ rows }]
   if (!wide) {
     return (
       <div
         data-slot="volume-list"
+        data-compact-inventory=""
         aria-busy={loading || undefined}
         className="@container/owned-list min-w-0"
       >
         {loading ? (
-          <NarrowGhosts />
+          <NarrowInventoryGhosts
+            slot="volume-ghosts"
+            widths={GHOSTS.slice(0, 6)}
+            detail="w-32"
+            row={CARD}
+            mark={<Skeleton className="size-8 shrink-0 rounded-md" />}
+          >
+            <span className={FACTS}>
+              <GhostLine height="h-5" width="w-28" end />
+            </span>
+          </NarrowInventoryGhosts>
         ) : (
           sections.map((section) => (
             // Not named: each group is reached by its head's `h2` instead.
@@ -181,7 +192,25 @@ export function VolumeList({
         onChoose={rest.onChoose}
       />
       {loading ? (
-        <WideGhosts columns={columns} choosing={choosing} />
+        <WideInventoryGhosts
+          slot="volume-ghosts"
+          widths={GHOSTS}
+          columns={columns}
+          choosing={choosing}
+          owned
+          detail="w-32"
+          mark={
+            <span className={MARK}>
+              <Skeleton className="size-7 shrink-0 rounded-md" />
+            </span>
+          }
+        >
+          {" "}
+          <Skeleton className="h-3 w-40 max-w-full rounded-sm" />
+          <Skeleton className="h-3 w-20 rounded-sm" />
+          <span className="hidden 2xl:block" />
+          <Skeleton className="ml-auto h-3 w-14 rounded-sm" />
+        </WideInventoryGhosts>
       ) : (
         sections.map((section) => (
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by
@@ -352,7 +381,7 @@ function heldReason(volume: VolumeDetail) {
   return `Mounted by ${plural(volume.usedBy.length, "container")}: Docker deletes only a volume nothing mounts`
 }
 
-/** A row drawn down rather than across, below `xl`: its name, whose it is, and where it stands. */
+/** A compact row: its name, whose it is, and where it stands. */
 function NarrowRow({ volume, arrived, ...rest }: RowProps) {
   const backup = rest.backups.get(volume.name)
   const marked = Boolean(rest.hint) && prunable(volume)
@@ -443,7 +472,7 @@ function Identity({
     )
   }
   return (
-    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
+    <div className="flex min-w-0 flex-1 items-center gap-3 in-data-[compact-inventory]:contents">
       <span className={MARK}>
         <ProductLogo id={volumeProduct(volume, productOf)} fallback={Database} size="sm" />
       </span>
@@ -516,13 +545,7 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >
-      {owner.kind === "stack" && (
-        <span
-          aria-hidden
-          className="size-1.5 shrink-0 rounded-full"
-          style={{ background: holderHue({ kind: "stack", name: owner.name }) }}
-        />
-      )}
+      {owner.kind === "stack" && <ProjectDot name={owner.name} />}
       <span className="truncate">{owner.name}</span>
     </button>
   )
@@ -758,13 +781,7 @@ const GROUP_WORD: Record<VolumeOwner["kind"], string> = {
 function OwnerMark({ owner }: { owner: VolumeOwner }) {
   if (owner.project) return <ProjectMark deployment={owner.project} size="xs" />
   if (owner.kind === "stack") {
-    return (
-      <span
-        aria-hidden
-        className="size-2 shrink-0 rounded-full"
-        style={{ background: holderHue({ kind: "stack", name: owner.name }) }}
-      />
-    )
+    return <ProjectDot name={owner.name} large />
   }
   return null
 }
@@ -779,58 +796,6 @@ function ownerHref(owner: VolumeOwner) {
     return `/docker/containers/${encodeURIComponent(owner.container)}`
   }
   return undefined
-}
-
-/** Rows that have not arrived, at a row's own height, so nothing moves when they land. */
-function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean }) {
-  return (
-    <div role="rowgroup" aria-hidden data-slot="volume-ghosts">
-      {GHOSTS.map((width, index) => (
-        <div key={index} className={cn(ROW, BLEED, columns)}>
-          {choosing && <span />}
-          <div className="flex min-w-0 items-center gap-3">
-            <span className={MARK}>
-              <Skeleton className="size-7 shrink-0 rounded-md" />
-            </span>
-            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
-              <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
-            </OwnedRowIdentity>
-          </div>
-          <Skeleton className="h-3 w-40 rounded-sm" />
-          <Skeleton className="h-3 w-20 rounded-sm" />
-          <span className="hidden 2xl:block" />
-          <Skeleton className="ml-auto h-3 w-14 rounded-sm" />
-          <span />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** A narrow row's ghost, line for line, so every row lands where its ghost stood. */
-function NarrowGhosts() {
-  const line = (height: string, width: string, end?: boolean) => (
-    <span className={cn("flex items-center", height, end && "justify-between")}>
-      <Skeleton className={cn("h-2.5 rounded-sm", width)} />
-      {end && <Skeleton className="h-2.5 w-12 rounded-sm" />}
-    </span>
-  )
-  return (
-    <ul aria-hidden data-slot="volume-ghosts" className={RUN_BLEED}>
-      {GHOSTS.slice(0, 6).map((width, index) => (
-        <li key={index} className={CARD}>
-          <span className={MARK}>
-            <Skeleton className="size-8 shrink-0 rounded-md" />
-          </span>
-          <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
-            <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
-          </OwnedRowIdentity>
-          <span className={RUN_MENU_GHOST} />
-          <span className={FACTS}>{line("h-5", "w-28", true)}</span>
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 const GHOSTS = ["w-28", "w-36", "w-24", "w-32", "w-40", "w-28", "w-36", "w-24"]

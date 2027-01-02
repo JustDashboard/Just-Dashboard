@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
+import { Instructions, type Instruction } from "@/components/remote-desktop/instructions"
 import {
   FlowActions,
   FlowHeader,
@@ -480,19 +481,7 @@ function TurnItOn({
           }
         />
         <FlowPanelBody>
-          <ol className="flex min-w-0 flex-col gap-4 text-body">
-            {instructions(draft.os, edition).map((item, index) => (
-              <li key={index} className="flex min-w-0 gap-3">
-                <span className="numeric flex size-6 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface-sunken text-hint font-medium">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 space-y-1 pt-0.5">
-                  <p className="font-medium">{item.title}</p>
-                  {item.detail && <p className="text-muted-foreground">{item.detail}</p>}
-                </div>
-              </li>
-            ))}
-          </ol>
+          <Instructions steps={instructions(draft.os, edition)} />
         </FlowPanelBody>
         <div
           role="status"
@@ -568,8 +557,6 @@ function TurnItOn({
     </div>
   )
 }
-
-type Instruction = { title: React.ReactNode; detail?: React.ReactNode }
 
 function path(...parts: string[]) {
   return <span className="font-medium text-foreground">{parts.join(" › ")}</span>

@@ -26,8 +26,7 @@ import { EngineMark } from "@/components/database/kit"
 import { CutoverDialog } from "@/components/database/import/cutover"
 import {
   EMPTY_SOURCE,
-  importStep,
-  importSteps,
+  importStage,
   importTitle,
   isLive,
   sourceDsn,
@@ -43,7 +42,6 @@ import type {
   DbImportInspection,
   DbImportList,
   DbImportLive,
-  DbImportMode,
   DbImportRemoved,
   DbImportRequest,
   DbImportStarted,
@@ -95,7 +93,7 @@ export function OnlineImport() {
   const [starting, setStarting] = useState(false)
   const [sourceRefusal, setSourceRefusal] = useState<string>()
   const [startRefusal, setStartRefusal] = useState<string>()
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<number>()
   const [working, setWorking] = useState(false)
   const [dismissed, setDismissed] = useState<string[]>([])
 
@@ -134,7 +132,7 @@ export function OnlineImport() {
     (signal) =>
       read<DbImportLive>(
         `/databases/${id}/imports/${chosen}`,
-        (answer) => typeof answer.import === "object",
+        (answer) => answer.import?.id === chosen,
         undefined,
         signal,
       ),
@@ -178,7 +176,7 @@ export function OnlineImport() {
 
   const watch = (imported: number | undefined, job: Job | string) => {
     const jobId = typeof job === "string" ? job : job.id
-    setAsking(false)
+    setAsking(undefined)
     select({ import: imported === undefined ? null : String(imported), job: jobId })
     refreshList()
     refreshLive()
@@ -187,6 +185,7 @@ export function OnlineImport() {
   const dsn = sourceDsn(driver, draft)
   const inspect = async () => {
     setChecking(true)
+    setStartRefusal(undefined)
     setSourceRefusal(undefined)
     try {
       const answer = await post<DbImportInspection>(`/databases/${id}/imports/inspect`, {
@@ -199,10 +198,10 @@ export function OnlineImport() {
       }
       setInspection(answer)
       setCheckedDsn(dsn)
-      const mode: DbImportMode = answer.forms.includes(plan.mode) ? plan.mode : answer.forms[0]
+      // Only the first check picks a default. The operator can change modes during a recheck.
       setPlan((held) => ({
         ...held,
-        mode: held.database ? mode : answer.forms[0],
+        mode: checkedDsn && answer.forms.includes(held.mode) ? held.mode : answer.forms[0],
         database: held.database || suggestedDatabase(answer.source.database ?? "", [conn.database]),
         name: held.name || answer.name,
       }))
@@ -259,9 +258,10 @@ export function OnlineImport() {
       },
       description: (
         <p>
-          Removes the subscription from this server and its slot, and the publication, from the
-          source. {shown.database} stays as it is, with what was copied so far, and stops following.
-          The source is not changed.
+          Removes the subscription from this server and the slot
+          {shown.publicationMade ? " and publication" : ""} from the source. {shown.database} stays
+          as it is, with what was copied so far, and stops following. The source data stays in
+          place.
         </p>
       ),
       action: async () => {
@@ -331,29 +331,13 @@ export function OnlineImport() {
 
   // Where the sequence is: the draft's own state while there is no import, the
   // server's once there is.
-  const mode: DbImportMode = shown?.mode ?? (form === "replication" ? plan.mode : "stream")
-  const caughtUp = Boolean(live?.lag && live.lag.exists && live.lag.bytes === 0)
-  const step = importStep(shown ? shown.mode : mode, {
-    inspected: Boolean(inspection),
-    import: shown,
-    caughtUp:
-      caughtUp &&
-      Boolean(live?.subscription && live.subscription.ready === live.subscription.tables.length),
-  })
-  const steps = importSteps(
-    shown ? shown.mode : inspection ? plan.mode : form === "replication" ? "replication" : "stream",
+  const stage = importStage(
+    inspection ? plan.mode : form === "replication" ? "replication" : "stream",
+    Boolean(inspection),
+    live,
+    liveRead.error ? "failed" : liveRead.loading ? "loading" : "current",
   )
-  const question = shown
-    ? shown.status === "done"
-      ? "Is it all here?"
-      : shown.status === "replicating" || shown.status === "cutting"
-        ? "Ready to cut over?"
-        : shown.status === "running"
-          ? "How far has it got?"
-          : "What happened?"
-    : inspection
-      ? "How should it come over?"
-      : "Where is the database coming from?"
+  const { steps, step, question } = stage
 
   return (
     <Page rise register="flow">
@@ -413,12 +397,14 @@ export function OnlineImport() {
                   starting={starting}
                   checking={checking}
                   refusal={startRefusal}
+                  recheckRefusal={sourceRefusal}
                   onPlan={setPlan}
                   onStart={() => void start()}
                   onRecheck={() => void inspect()}
                   onChangeSource={() => {
                     setInspection(undefined)
                     setStartRefusal(undefined)
+                    setSourceRefusal(undefined)
                   }}
                 />
               ) : (
@@ -428,18 +414,25 @@ export function OnlineImport() {
                   draft={draft}
                   checking={checking}
                   refusal={sourceRefusal}
-                  onDraft={setDraft}
+                  onDraft={(next) => {
+                    setDraft(next)
+                    setSourceRefusal(undefined)
+                  }}
                   onCheck={() => void inspect()}
                 />
               )
             ) : live ? (
               <>
+                {liveRead.error && (
+                  <ErrorState what="the import" error={liveRead.error} onRetry={refreshLive} />
+                )}
                 <RunStep
                   live={live}
+                  stage={stage}
                   mayAct={mayStart}
                   mayStop={mayStop}
                   busy={working}
-                  onCutover={() => setAsking(true)}
+                  onCutover={() => setAsking(live.import.id)}
                   onStopReplication={stopReplication}
                   onStopJob={() => void transfer.stop()}
                   onOpen={mayOpen ? () => void open(live.import.database) : undefined}
@@ -469,7 +462,7 @@ export function OnlineImport() {
           </div>
 
           {imports.length > 0 && (
-            <Panel plain aria-label="Imports">
+            <Panel aria-label="Imports">
               <PanelHeader
                 title={
                   <span className="flex items-baseline gap-2">
@@ -503,12 +496,14 @@ export function OnlineImport() {
         </div>
       </div>
 
-      {asking && live && (
+      {live && asking === live.import.id && mayStart && (
         <CutoverDialog
+          key={live.import.id}
           live={live}
+          stage={stage}
           onStarted={(job) => watch(live.import.id, job)}
           onRunning={(jobId) => watch(live.import.id, jobId)}
-          onClose={() => setAsking(false)}
+          onClose={() => setAsking(undefined)}
         />
       )}
       {dialog}

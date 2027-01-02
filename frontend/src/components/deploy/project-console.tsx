@@ -147,9 +147,10 @@ function DockerConsole() {
           className="min-h-0 flex-1"
           headerContent={
             <>
-              <ProductGlyph id={product(service.image)} className="mx-1" />
+              <ProductGlyph id={product(service.image)} className="mx-1 @max-xs/console:hidden" />
               <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                {service.name} · deployment shell
+                {service.name}
+                <span className="@max-xl/console:sr-only"> · deployment shell</span>
               </span>
               <Status
                 tone={service.liveRelease ? "running" : "stopped"}
@@ -160,10 +161,10 @@ function DockerConsole() {
                       ? `Release #${number}`
                       : "Other release"
                 }
-                className="mx-1.5 max-sm:hidden"
+                className="mx-1.5 shrink-0 @max-xs/console:mx-0"
               />
               {root && <Tag tone="warning">root</Tag>}
-              <span className="mx-1.5 flex items-center gap-3 text-xs whitespace-nowrap text-muted-foreground max-md:hidden">
+              <span className="mx-1.5 flex items-center gap-3 text-xs whitespace-nowrap text-muted-foreground @max-3xl/console:hidden">
                 {health && <Status tone={health.tone} label={health.label} />}
                 {started !== "—" && <span className="numeric">Started {started}</span>}
                 {detail && (
@@ -181,7 +182,7 @@ function DockerConsole() {
           <p className="flex min-w-0 flex-1 items-center gap-1.5 text-hint text-muted-foreground">
             <span className="min-w-0 truncate">{destination}</span>
             <Explain label="What this shell reaches" layout="control">
-              <span className="block">{destination}</span>
+              <span className="block wrap-anywhere">{destination}</span>
               Commands run inside the container, not on the host. The next release replaces this
               container, and this shell and anything written in it go with it.
             </Explain>

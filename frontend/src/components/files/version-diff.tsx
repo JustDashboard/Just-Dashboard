@@ -34,6 +34,7 @@ export function VersionDiff({
         language={language}
         original={original}
         modified={modified}
+        onMount={(editor) => editor.layout()}
         options={{
           readOnly: true,
           originalEditable: false,

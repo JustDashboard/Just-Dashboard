@@ -3,12 +3,13 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { External, Slash, Warning } from "@/components/icons"
+import { External, Warning } from "@/components/icons"
 import { scopeName } from "@/lib/account-link"
 import { relativeTime } from "@/lib/format"
 import {
   atTestOrigin,
   connectTarget,
+  exchangeFailure,
   hubHost,
   hubLabel,
   idleReason,
@@ -30,13 +31,14 @@ import { useAuth } from "@/hooks/use-auth"
 import { useHubLink, useShellHub } from "@/hooks/use-hub-link"
 import { Policy } from "@/components/account-link/policy"
 import { SharedFields } from "@/components/account-link/shared-fields"
-import { Keys, ScopeSection } from "@/components/account-link/status-panel"
+import { Keys, LinkSync, ScopeSection } from "@/components/account-link/status-panel"
 import { ConnectPanel, MachineFact, WaitingPanel } from "@/components/hub-link/connect-panel"
 import { SignInPanel } from "@/components/hub-link/sign-in-panel"
 import { CapabilitiesPanel } from "@/components/hub-link/capabilities-panel"
 import { ScriptsPanel } from "@/components/hub-link/scripts-panel"
-import { HubActivity, HubLinkActions, HubNotices } from "@/components/hub-link/status-panel"
-import { LogoGlyph } from "@/components/logo"
+import { HubActivity, HubLinkMenu, HubNotices } from "@/components/hub-link/status-panel"
+import { LinkTile } from "@/components/account-link/marks"
+import { LinkingDisabled } from "@/components/account-link/approval"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext, PageState } from "@/components/page"
@@ -144,7 +146,7 @@ export default function HubLinkPage() {
           <>
             <IdentityHeader
               loading
-              logo={<HubTile />}
+              logo={<LinkTile />}
               state
               menu={verbs ? false : undefined}
               className={auth?.hub?.linked ? "border-b-0 pb-0" : undefined}
@@ -164,6 +166,16 @@ export default function HubLinkPage() {
   const url = status.hubUrl ?? request?.hubUrl
   const linkKey = `${auth?.user?.id}:${url}:${link?.serverId}:${link?.linkedAt}`
   const host = hubHost(url)
+  const sync = async () => {
+    const next = await hub.sync()
+    const failure = next.admin?.link?.lastError
+    if (next.reachable === false)
+      notify.error(
+        `Report not sent to ${host}`,
+        failure ? exchangeFailure(failure, host).message : undefined,
+      )
+    else notify.success(`Report sent to ${host}`)
+  }
   const prefill = connectTarget(params.get("connect"), admin?.testOrigin)
   const invited = prefill ? hubHost(prefill) : undefined
   const address = typed ?? prefill
@@ -184,7 +196,7 @@ export default function HubLinkPage() {
 
       <IdentityHeader
         className={linked ? "border-b-0 pb-0" : undefined}
-        logo={<HubTile />}
+        logo={<LinkTile />}
         title={
           // Only a hub this server is connected to, or asking to be, is a destination; an idle
           // link's address may now answer on a machine this server refused.
@@ -196,12 +208,12 @@ export default function HubLinkPage() {
               title={hubLink}
               className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
             >
-              <span className="truncate">{host}</span>
+              <span className="min-w-0 wrap-anywhere whitespace-normal">{host}</span>
               <External aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             </a>
           ) : linked && host ? (
             // Still the hub this server is linked to, said as text.
-            host
+            <span className="wrap-anywhere whitespace-normal">{host}</span>
           ) : (
             "Just Hub"
           )
@@ -219,13 +231,13 @@ export default function HubLinkPage() {
           )
         }
         facts={hubFacts(status)}
-        command={
+        command={linked && admin && !stopped ? <LinkSync onSync={sync} /> : undefined}
+        menu={
           linked && admin ? (
-            <HubLinkActions
+            <HubLinkMenu
               host={host}
               name={status.hubName ? hubLabel(status.hubName) : host}
               idle={stopped}
-              onSync={hub.sync}
               onDisconnect={hub.disconnect}
             />
           ) : undefined
@@ -235,11 +247,9 @@ export default function HubLinkPage() {
       <Stale form="strip" error={hub.error} subject="Hub status" onRetry={retry} />
 
       {!status.enabled ? (
-        <Notice icon={Slash} title="This server won’t contact a hub. Any stored link stays idle.">
-          Remove <code className="font-mono">JD_HUB_LINK=false</code> from{" "}
-          <code className="font-mono">.env</code> or set it to{" "}
-          <code className="font-mono">true</code>, then restart the dashboard.
-        </Notice>
+        <LinkingDisabled setting="JD_HUB_LINK">
+          This server won’t contact a hub. Any stored link stays idle.
+        </LinkingDisabled>
       ) : (
         <>
           {admin?.testOrigin && (
@@ -462,18 +472,6 @@ function hubFacts(status: HubLinkStatus) {
   return (
     <span>
       this server <span className="font-mono text-foreground">{fingerprint}</span>
-    </span>
-  )
-}
-
-/** The hub's own mark on the line's tile: the product's glyph, since the hub is Just Hub. */
-function HubTile() {
-  return (
-    <span
-      aria-hidden
-      className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-    >
-      <LogoGlyph className="h-5 w-auto text-brand" />
     </span>
   )
 }

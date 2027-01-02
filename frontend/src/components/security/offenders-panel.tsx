@@ -85,7 +85,7 @@ export function OffendersPanel({ onBlocked }: { onBlocked?: () => void }) {
   })
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Repeat offenders"
         actions={

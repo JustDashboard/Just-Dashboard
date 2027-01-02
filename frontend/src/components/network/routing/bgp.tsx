@@ -50,7 +50,7 @@ export function BGPPanel({ read }: { read: PollState<BGPView> }) {
   const bgp = read.data
   if (!bgp)
     return (
-      <Panel plain aria-label="BGP" aria-busy={!read.error}>
+      <Panel aria-label="BGP" aria-busy={!read.error}>
         <PanelHeader title="BGP" />
         <PanelBody>
           {read.error ? (
@@ -63,7 +63,7 @@ export function BGPPanel({ read }: { read: PollState<BGPView> }) {
     )
   if (!bgp.installed)
     return (
-      <Panel plain aria-label="BGP">
+      <Panel aria-label="BGP">
         <PanelHeader title="BGP" actions={<Status tone="unknown" label="FRR not installed" />} />
         <PanelBody>
           <FrrMissing onInstalled={read.refresh} />
@@ -76,7 +76,7 @@ export function BGPPanel({ read }: { read: PollState<BGPView> }) {
   const up = peers.filter((p) => p.state === "Established").length
   return (
     <div className="min-w-0 space-y-8">
-      <Panel plain aria-label="BGP">
+      <Panel aria-label="BGP">
         <PanelHeader
           title="BGP"
           actions={

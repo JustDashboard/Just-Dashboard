@@ -8,6 +8,7 @@ import { notify } from "@/lib/toast"
 import type { ProtectionTrusted, ProtectionView } from "@/lib/types"
 import { Check, Pencil, Trash, Warning } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { Field, FieldRow } from "@/components/form"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
@@ -206,6 +207,11 @@ function TrustedNoteModal({
   const [expiry, setExpiry] = useState(() => trustedExpiryChoice(entry))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(reason, expiry),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
   const submit = async () => {
     setBusy(true)
     setError(undefined)
@@ -229,23 +235,25 @@ function TrustedNoteModal({
   return (
     <Modal
       open
-      onOpenChange={(next) => !busy && onOpenChange(next)}
-      title={<span className="font-mono">{entry.address}</span>}
+      onOpenChange={dismiss}
+      title={<span className="min-w-0 font-mono wrap-anywhere">{entry.address}</span>}
       description="Why this address is trusted, and until when"
       footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="trusted-form"
-            disabled={busy || (expires && !can("destructive"))}
-            pending={busy}
-          >
-            Save
-          </Button>
-        </>
+        footer ?? (
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="trusted-form"
+              disabled={busy || (expires && !can("destructive"))}
+              pending={busy}
+            >
+              Save
+            </Button>
+          </>
+        )
       }
     >
       <form
@@ -253,7 +261,7 @@ function TrustedNoteModal({
         className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!busy) void submit()
+          if (!busy && !asking && (!expires || can("destructive"))) void submit()
         }}
       >
         <FieldRow>

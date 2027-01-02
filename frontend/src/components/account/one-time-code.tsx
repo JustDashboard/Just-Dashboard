@@ -1,5 +1,6 @@
 "use client"
 
+import { useLayoutEffect, useRef } from "react"
 import { Check, Copy, Key } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useCopy } from "@/hooks/use-copy"
@@ -110,17 +111,27 @@ export function RecoveryCodes({
 }) {
   const { copy, copied } = useCopy()
   const size = framed ? "sm" : "lg"
+  const notice = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    notice.current?.focus()
+  }, [])
   return (
-    <div data-slot="recovery-codes" className="space-y-4">
+    <div data-slot="recovery-codes" className="@container/codes min-w-0 space-y-4">
       {framed && (
-        <Notice tone="warning" icon={Key} title="Save these recovery codes">
+        <Notice
+          ref={notice}
+          tabIndex={-1}
+          tone="warning"
+          icon={Key}
+          title="Save these recovery codes"
+        >
           Each one works once, in place of your authenticator. Any previous set no longer works, and
           this is the only time these are shown.
         </Notice>
       )}
-      <Well className="grid max-w-md grid-cols-2 gap-x-4 gap-y-1.5">
+      <Well className="grid max-w-md grid-cols-1 gap-x-4 gap-y-1.5 @xs/codes:grid-cols-2">
         {codes.map((code) => (
-          <span key={code} className="tracking-wider">
+          <span key={code} className="tracking-wider wrap-anywhere">
             {code}
           </span>
         ))}
@@ -130,7 +141,10 @@ export function RecoveryCodes({
           type="button"
           size={size}
           variant="outline"
-          className={cn(!framed && "sm:flex-1")}
+          className={cn(
+            "h-auto min-h-(--control-h) max-w-full py-2 whitespace-normal",
+            !framed && "sm:flex-1",
+          )}
           onClick={() => void copy(codes.join("\n"))}
         >
           {copied ? <Check /> : <Copy />}
@@ -139,7 +153,10 @@ export function RecoveryCodes({
         <Button
           type="button"
           size={size}
-          className={cn(!framed && "sm:flex-1")}
+          className={cn(
+            "h-auto min-h-(--control-h) max-w-full py-2 whitespace-normal",
+            !framed && "sm:flex-1",
+          )}
           onClick={onDone}
           pending={busy}
         >

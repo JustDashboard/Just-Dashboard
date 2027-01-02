@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Fingerprint, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, patch } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
@@ -12,6 +12,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Field, FormNote } from "@/components/form"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Modal } from "@/components/modal"
+import { PromptDialog } from "@/components/prompt-dialog"
 import { Row, RowList } from "@/components/row-list"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -113,7 +114,7 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
             <Row
               key={key.id}
               // On the column's own edge, as the sessions under it are.
-              className="px-0"
+              className="flex-wrap gap-y-1 px-0 [&_.truncate]:wrap-anywhere [&_.truncate]:whitespace-normal"
               leading={<Fingerprint aria-hidden className="size-4 text-muted-foreground" />}
               title={key.name}
               subtitle={passkeyLine(key, hostname)}
@@ -136,11 +137,19 @@ export function PasskeysSection({ keys }: { keys: ReturnType<typeof usePasskeys>
         />
       )}
       {renaming && (
-        <RenamePasskey
-          passkey={renaming}
-          onClose={() => setRenaming(undefined)}
-          onRenamed={() => {
-            setRenaming(undefined)
+        <PromptDialog
+          open
+          onOpenChange={(open) => !open && setRenaming(undefined)}
+          title="Rename passkey"
+          label="Name"
+          initial={renaming.name}
+          requireChange
+          facts={[{ label: "Signs in at", value: renaming.rpId, mono: true }]}
+          validate={(value) => (value.length > 64 ? "Use at most 64 characters." : undefined)}
+          verb="Save"
+          refusal="Could not rename the passkey"
+          onSubmit={async (name) => {
+            await patch(`/account/passkeys/${renaming.id}`, { name })
             keys.refresh()
           }}
         />
@@ -168,6 +177,7 @@ function AddPasskey({
   onOpenChange: (open: boolean) => void
   onAdded: () => void
 }) {
+  const nameField = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(() => suggestedPasskeyName(navigator.userAgent))
   const [password, setPassword] = useState("")
   const [code, setCode] = useState("")
@@ -176,6 +186,7 @@ function AddPasskey({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
+    if (busy || !name.trim() || !password || (totp && code.length < 6)) return
     setBusy(true)
     setError(undefined)
     try {
@@ -202,7 +213,8 @@ function AddPasskey({
   return (
     <Modal
       open
-      onOpenChange={onOpenChange}
+      onOpenChange={(open) => !busy && onOpenChange(open)}
+      initialFocus={nameField}
       title="Add a passkey"
       description="Confirm it is you, then follow the browser's prompt."
       footer={
@@ -221,88 +233,37 @@ function AddPasskey({
         </>
       }
     >
-      <form id="add-passkey" onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Name" htmlFor="passkey-name" info="How it is listed here.">
-          <Input
-            id="passkey-name"
-            value={name}
-            maxLength={64}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field label="Current password" htmlFor="passkey-password">
-          <Input
-            id="passkey-password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </Field>
-        {totp && (
-          <Field label="Code from your authenticator" htmlFor="passkey-code">
-            <OneTimeCodeInput id="passkey-code" value={code} onChange={setCode} />
+      <form id="add-passkey" onSubmit={submit}>
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
+          <Field label="Name" htmlFor="passkey-name" info="How it is listed here.">
+            <Input
+              ref={nameField}
+              id="passkey-name"
+              value={name}
+              maxLength={64}
+              onChange={(event) => setName(event.target.value)}
+            />
           </Field>
-        )}
-        {error && (
-          <FormNote tone="danger" role="alert">
-            {error}
-          </FormNote>
-        )}
-      </form>
-    </Modal>
-  )
-}
-
-function RenamePasskey({
-  passkey,
-  onClose,
-  onRenamed,
-}: {
-  passkey: Passkey
-  onClose: () => void
-  onRenamed: () => void
-}) {
-  const [name, setName] = useState(passkey.name)
-  const [busy, setBusy] = useState(false)
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setBusy(true)
-    try {
-      await patch(`/account/passkeys/${passkey.id}`, { name: name.trim() })
-      onRenamed()
-    } catch (err) {
-      notify.error("Could not rename it", err)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal
-      open
-      onOpenChange={(next) => !next && onClose()}
-      title="Rename passkey"
-      size="sm"
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button type="submit" form="rename-passkey" pending={busy} disabled={!name.trim()}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <form id="rename-passkey" onSubmit={save}>
-        <Field label="Name" htmlFor="passkey-rename">
-          <Input
-            id="passkey-rename"
-            value={name}
-            maxLength={64}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
+          <Field label="Current password" htmlFor="passkey-password">
+            <Input
+              id="passkey-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </Field>
+          {totp && (
+            <Field label="Code from your authenticator" htmlFor="passkey-code">
+              <OneTimeCodeInput id="passkey-code" value={code} onChange={setCode} />
+            </Field>
+          )}
+          {error && (
+            <FormNote tone="danger" role="alert">
+              {error}
+            </FormNote>
+          )}
+        </fieldset>
       </form>
     </Modal>
   )

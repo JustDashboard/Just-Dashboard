@@ -68,7 +68,7 @@ export function LocalCAPanel({
   const exists = Boolean(ca?.exists)
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Local CA"
         actions={

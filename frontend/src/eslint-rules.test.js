@@ -137,6 +137,16 @@ const RETIRED = [
     `export const copy = (t) => navigator.clipboard.writeText(t)`,
     `export const copy = (t) => copyText(t)`,
   ],
+  [
+    "panel-plain",
+    'import { Panel as Block } from "@/components/panel"; const view = <Block plain />',
+    'import { Panel as Block } from "@/components/panel"; const view = <Block framed={ready} />',
+  ],
+  [
+    "panel-plain",
+    'import { ChartPanel } from "@/components/chart-panel"; const chart = <ChartPanel plain={wide} />',
+    jsx(`<><PanelHeader plain /><Well plain /><LoadingPanel plain /><ChartPlaceholder plain /></>`),
+  ],
   ["copy-control", `function CopyLine() { return null }`, `function CopiedPart() { return null }`],
   [
     "list-skeleton",
@@ -279,6 +289,7 @@ describe("retired APIs", () => {
   test("retired-name: each retired shim is refused, however it is reached", () => {
     for (const shim of [
       "stat-tile",
+      "command-search/keycaps",
       "deploy/fact-line",
       "network/install",
       "network/rate-pair",
@@ -394,6 +405,29 @@ describe("retired APIs", () => {
     }
   })
 
+  test("retired-name: only the unused renderer in each feature goes", () => {
+    for (const [file, gone, live] of [
+      ["backups/marks", ["DestinationGlyph"], "JobMark, ResourceMark, type Destination"],
+      ["docker/shared", ["PortLink"], "pressInventoryRow, looksLikeDatabase"],
+      ["github/repo/shared", ["ListBody"], "usePages, ShowMore"],
+      [
+        "security/line-list",
+        ["LineList", "LineRow", "LineCell", "WIDE_GONE"],
+        "HOLD_ROW, HOLD_TABLE, AddressLine",
+      ],
+      ["security/marks", ["ProcessList"], "Address"],
+    ]) {
+      for (const name of gone) {
+        expect(retiredName(`import { ${name} as Old } from "@/components/${file}"`)).toBe(1)
+        expect(retiredName(`export { ${name} } from "@/components/${file}"`)).toBe(1)
+        expect(retiredName(`export const ${name} = 1`, `src/components/${file}.tsx`)).toBe(1)
+      }
+      expect(retiredName(`import { ${live} } from "@/components/${file}"`)).toBe(0)
+    }
+    expect(retiredName(`import type { ProcessList } from "@/lib/types"`)).toBe(0)
+    expect(retiredName(`function ListBody() {}\nfunction LineList() {}`)).toBe(0)
+  })
+
   test("retired-name: a module's retired names are refused, its other names are not", () => {
     const readings = "@/components/database/home/readings"
     const gateway = "@/components/network/gateway/reading"
@@ -472,6 +506,7 @@ describe("retired APIs", () => {
     expect(retiredName(`const testedLabel = (at) => at`)).toBe(1)
     // A copy control declared again is copy-control's, said once.
     expect(reported(`export function CopyButton() { return null }`)).toEqual(["copy-control"])
+    expect(reported(`function CopyIdentifier() { return null }`)).toEqual(["copy-control"])
     // The two label helpers have no home: from anywhere they are refused.
     expect(retiredName(`import { updatedLabel } from "@/components/proxy/freshness"`)).toBe(1)
     expect(retiredName(`import { testedLabel } from "@/components/proxy/config-test"`)).toBe(1)

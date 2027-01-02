@@ -2,6 +2,7 @@ import { expect, test, type Page, type Request, type Route } from "@playwright/t
 import { instruction, mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
 import {
   deployment,
+  gotoStep,
   json,
   mockDraftJourney,
   mockProject,
@@ -11,6 +12,7 @@ import {
   user,
 } from "./deploy-fixture"
 import { openPageViews } from "./page-views"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
@@ -574,9 +576,10 @@ async function pasteScreenshot(page: Page, width = 2400, height = 1200) {
         )
         const data = new DataTransfer()
         data.items.add(new File([blob], "screenshot.png", { type: "image/png" }))
-        element.dispatchEvent(
-          new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-        )
+        // Firefox ignores clipboardData passed to the synthetic event's constructor.
+        const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(paste, "clipboardData", { value: data })
+        element.dispatchEvent(paste)
       },
       { width, height },
     )
@@ -584,6 +587,43 @@ async function pasteScreenshot(page: Page, width = 2400, height = 1200) {
 
 test.describe("the phone's image attachments", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the preview and question keep paste order when the second image finishes first", async ({
+    page,
+  }) => {
+    const { sent } = await mockAssistant(page, [
+      [start, { type: "text", text: "Compared." }, done()],
+    ])
+    await page.goto("/deploy/7/assistant")
+    // Hold the first screenshot until the second has been encoded, without relying on file size
+    // or a timer to make the two reads finish in the opposite order.
+    await page.evaluate(() => {
+      const second = Promise.withResolvers<void>()
+      const decode = window.createImageBitmap.bind(window)
+      window.createImageBitmap = async (source: ImageBitmapSource) => {
+        const bitmap = await decode(source)
+        if (bitmap.width === 160) await second.promise
+        return bitmap
+      }
+      const close = ImageBitmap.prototype.close
+      ImageBitmap.prototype.close = function () {
+        if (this.width === 120) second.resolve()
+        close.call(this)
+      }
+    })
+    await pasteScreenshot(page, 160, 80)
+    await pasteScreenshot(page, 120, 80)
+    const previews = chat(page).locator("[data-slot=prompt-image] img")
+    await expect(previews).toHaveCount(2)
+    await expect(previews.first()).toHaveJSProperty("naturalWidth", 160)
+    await expect(previews.last()).toHaveJSProperty("naturalWidth", 120)
+    await ask(page, "Compare these screenshots")
+    await expect(chat(page)).toContainText("Compared.")
+    const images = sent[0].images as { data: string }[]
+    expect(images.map(({ data }) => Buffer.from(data, "base64").readUInt32BE(16))).toEqual([
+      160, 120,
+    ])
+  })
 
   test("opening and removing a picture have separate targets and keep the draft", async ({
     page,
@@ -764,6 +804,30 @@ test("a shortcut goes to the page, and the dock goes back to the chat", async ({
     .click()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/runtime/)
   await expect(dock(page)).toContainText("Changed Runtime")
+  // The next field can be inside the viewport and completely behind the
+  // conversation. Tab should bring it clear even without a pending save.
+  await page.setViewportSize({ width: 390, height: 620 })
+  const port = page.getByRole("spinbutton", { name: "Application port" })
+  await page.getByRole("textbox", { name: "Command argv" }).focus()
+  const chatBox = (await dock(page).boundingBox())!
+  const field = (await port.boundingBox())!
+  await page
+    .locator("[data-workspace-shell-scroll]")
+    .evaluate(
+      (el, top) => el.scrollBy({ top, behavior: "instant" }),
+      field.y + field.height / 2 - (chatBox.y + chatBox.height / 2),
+    )
+  const covered = (await port.boundingBox())!
+  expect(covered.y).toBeGreaterThanOrEqual(chatBox.y)
+  expect(covered.y + covered.height).toBeLessThanOrEqual(chatBox.y + chatBox.height)
+  await page.keyboard.press("Tab")
+  await expect(port).toBeFocused()
+  await expect
+    .poll(async () => {
+      const box = (await port.boundingBox())!
+      return box.y + box.height
+    })
+    .toBeLessThanOrEqual(chatBox.y)
   await page.setViewportSize({ width: 320, height: 640 })
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"))
   const back = dock(page).getByRole("link", { name: "Back to chat" })
@@ -900,6 +964,33 @@ test("on a phone the conversation, the chats and what it read are one pane at a 
   await expect(page.locator("[data-slot='agent-activity']")).toBeHidden()
   await bar.getByRole("button", { name: "Chat", exact: true }).click()
   await expect(box).toBeInViewport()
+})
+
+test.describe("choosing a conversation by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  for (const path of ["/assistant", "/deploy/7/assistant"]) {
+    test(`New chat and the first saved chat have separate presses on ${path}`, async ({ page }) => {
+      const entry = savedChat("c-old", "Which database does it use?")
+      if (path === "/assistant") entry.scope = { kind: "server", name: "This server" }
+      await mockAssistant(page, [], { chats: [entry] })
+      await page.goto(path)
+      const bar = page.getByRole("navigation", { name: "Assistant panes" })
+      const chats = bar.getByRole("button", { name: "Chats", exact: true })
+      await chats.tap()
+      const list = page.locator("[data-slot=agent-chats-list]")
+      const first = list.getByRole("button", { name: /^Which database/ })
+      await expect(first).toBeVisible()
+      await expectPressBoxes(list.getByRole("button"))
+      await first.tap()
+      await expect(page).toHaveURL(/\?chat=c-old$/)
+      await expect(chat(page)).toBeVisible()
+      await chats.tap()
+      await list.getByRole("button", { name: "New chat" }).tap()
+      await expect(chat(page)).toBeVisible()
+      await expect(page).toHaveURL(path)
+    })
+  }
 })
 
 test("when chat is off the last setup link scrolls into reach in landscape", async ({ page }) => {
@@ -1088,6 +1179,27 @@ async function holdFirstAnswer(page: Page) {
 test.describe("Assistant prompt by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 700 } })
 
+  test("closing model search keeps the current model and unsent prompt", async ({ page }) => {
+    const { activated } = await mockAssistant(page, [])
+    await page.goto("/deploy/7/assistant")
+    const prompt = chat(page).getByRole("textbox", { name: "Ask the assistant" })
+    await prompt.fill("Compare the last two releases")
+    const model = chat(page).getByRole("button", { name: "Model: Claude Opus 5.5" })
+    await model.tap()
+    const screen = page.getByRole("dialog", { name: "Choose a model" })
+    await expectPhoneScreen(screen, "task", 320, 700)
+    const search = screen.getByPlaceholder("Find a model")
+    await expect(search).toBeFocused()
+    await search.fill("haiku")
+    await expect(screen.getByRole("option", { name: "Claude Haiku 5.5" })).toBeVisible()
+    await expect(screen.getByRole("option", { name: "Claude Opus 5.5" })).toHaveCount(0)
+    const close = await expectPhoneBack(screen, "Close")
+    await close.tap()
+    await expect(model).toBeFocused()
+    await expect(prompt).toHaveValue("Compare the last two releases")
+    expect(activated).toEqual([])
+  })
+
   test("a held desktop leaves Ask reachable while the phone changes tasks", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockAssistant(page, [[start, { type: "text", text: "Three errors." }, done()]])
@@ -1109,15 +1221,19 @@ test.describe("Assistant prompt by touch", () => {
       .getByRole("navigation", { name: "Computers" })
       .getByRole("link", { name: "Computers", exact: true })
       .tap()
-    await expect(page.getByRole("heading", { level: 1, name: "Remote Desktop" })).toBeVisible()
+    // The session still says “Remote Desktop: office-pc” until the overview opens.
+    // Opening the sidebar on the session would let that navigation close it.
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Remote Desktop", exact: true }),
+    ).toBeVisible()
     await page.getByRole("banner").getByRole("button", { name: "Toggle the sidebar" }).tap()
     await page
       .getByRole("navigation", { name: "Sidebar" })
       .getByRole("link", { name: "Assistant", exact: true })
       .tap()
 
-    await expect(page.getByRole("link", { name: "Open office-pc" })).toBeVisible()
     await chat(page).getByRole("textbox", { name: "Ask the assistant" }).fill("Count errors")
+    await expect(page.getByRole("link", { name: "Open office-pc" })).toBeVisible()
     const send = chat(page).getByRole("button", { name: "Ask", exact: true })
     await expectPressBox(send)
     await send.tap()
@@ -2170,7 +2286,7 @@ test("what it saves with its panel closed is read back, and Deploy keeps it", as
   await expect.poll(turns).toBe(2)
   // Back to the form while it answers: the answer goes on without its panel.
   await panel.getByRole("button", { name: "Back to the form" }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toBeHidden()
   assistantSaves(9090)
   await send(
     1,
@@ -2204,10 +2320,7 @@ test("what the person types while it saves is kept over its read-back, and saved
   await panel.getByRole("button", { name: "Ask", exact: true }).click()
   await expect.poll(turns).toBe(2)
   // The form is not locked while it works: Back goes to the first step.
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const name = page.getByLabel("Project name")
   await name.fill("shop-two")
   // Continue only moves on a step, so it is not held either.
@@ -2250,10 +2363,7 @@ test("a branch changed while it works is read once it is done, at the draft's re
   await expect.poll(turns).toBe(2)
   // Its call holds the revision it read when the answer began.
   const holds = state.revision
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const branch = page.getByRole("combobox", { name: "Branch" })
   await branch.click()
   await page.getByRole("option", { name: "next" }).click()
@@ -2299,10 +2409,7 @@ test("a branch changed and changed back while it works ends on the one chosen la
   await panel.getByRole("textbox", { name: "Ask the assistant" }).fill("Use 8080")
   await panel.getByRole("button", { name: "Ask", exact: true }).click()
   await expect.poll(turns).toBe(2)
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const branch = page.getByRole("combobox", { name: "Branch" })
   await branch.click()
   await page.getByRole("option", { name: "next" }).click()
@@ -2346,10 +2453,7 @@ test("a question waiting in the queue goes only once the person's edits are save
   await box.fill("Use 8080")
   await panel.getByRole("button", { name: "Ask", exact: true }).click()
   await expect.poll(turns).toBe(2)
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   await page.getByLabel("Project name").fill("shop-two")
   // Sent while it answers, the next question waits its turn.
   await box.fill("Then 9090")
@@ -2447,10 +2551,7 @@ test("what is typed while the panel's first save is out is kept over the first r
   await page.locator("[data-slot='setup-assistant-offer']").click()
   const panel = page.locator("[data-slot='setup-assistant']")
   // The panel's first save is out; the person goes to the name and changes it.
-  const back = page.getByRole("button", { name: "Back", exact: true })
-  await back.click()
-  await back.click()
-  await back.click()
+  await gotoStep(page, "project")
   const name = page.getByLabel("Project name")
   await name.fill("shop-two")
   release()
@@ -2489,7 +2590,7 @@ test("the panel closed and opened again while its first save is out asks its que
   const panel = page.locator("[data-slot='setup-assistant']")
   await offer.click()
   await panel.getByRole("button", { name: "Back to the form" }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toBeHidden()
   await offer.click()
   await expect(panel).toBeVisible()
   release()
@@ -2615,10 +2716,60 @@ test("on a phone handing it over is the whole screen, with the way back", async 
   await page.locator("[data-slot='setup-assistant-offer']").click()
   const panel = page.locator("[data-slot='setup-assistant']")
   await expect(panel).toContainText("Press Deploy when you are ready.")
+  await expectPhoneScreen(panel, "task", 390, 844)
   await expect(panel.getByRole("textbox", { name: "Ask the assistant" })).toBeInViewport()
   await panel.getByRole("button", { name: "Back to the form" }).click()
-  await expect(panel).toHaveCount(0)
+  await expect(panel).toBeHidden()
   await expect(page.locator("[data-slot='setup-assistant-offer']")).toBeVisible()
+})
+
+test.describe("setup conversation on a touch phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Back keeps an unsent question and Review returns to the form", async ({ page }) => {
+    await mockSetup(page, configured)
+    await page.goto("/deploy/new?draft=setup-draft")
+    const offer = page.locator("[data-slot='setup-assistant-offer']")
+    await expect(offer).toBeVisible()
+    await offer.tap()
+    const panel = page.getByRole("dialog", { name: "The assistant setting this up" })
+    await expectPhoneScreen(panel, "task", 390, 844)
+    await expect(panel).toContainText("Press Deploy when you are ready.")
+    const back = panel.getByRole("button", { name: "Back to the form" })
+    await expectPressBox(back)
+    expect((await back.boundingBox())!.x).toBeLessThan(16)
+    const prompt = panel.getByRole("textbox", { name: "Ask the assistant" })
+    const question = "unsent question in this tab"
+    // Once the assistant's last edit has returned the draft to Review,
+    // put a same-document step behind the conversation.
+    await page.evaluate(() => {
+      location.hash = "plan"
+    })
+    await prompt.fill(question)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(panel, "task", 844, 390)
+    await expect(prompt).toHaveValue(question)
+    await expect(prompt).toBeInViewport({ ratio: 1 })
+    await page.evaluate(() => history.back())
+    await expect(panel).toBeHidden()
+    await expect(page).toHaveURL(/#plan$/)
+    await expect(offer).toBeFocused()
+    expect(
+      await page.evaluate(
+        (text) =>
+          JSON.stringify([location.href, history.state, sessionStorage, localStorage]).includes(
+            text,
+          ),
+        question,
+      ),
+    ).toBe(false)
+    await offer.tap()
+    await expect(prompt).toHaveValue(question)
+    await panel.getByRole("button", { name: "Review and deploy" }).tap()
+    await expect(panel).toBeHidden()
+    await expect(page.getByRole("heading", { name: "Ready to deploy?" })).toBeVisible()
+    await expect(page.getByRole("button", { name: /Deploy$/ }).first()).toBeVisible()
+  })
 })
 
 /* ------------------------------------------------------------ the terminal */

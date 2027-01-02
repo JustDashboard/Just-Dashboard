@@ -1,7 +1,8 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useLocationHash } from "@/hooks/use-location-hash"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -80,7 +81,7 @@ import type { Tone } from "@/components/tone"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { useNow } from "@/hooks/use-now"
+import { ScanProgress } from "@/components/proxy/scan-progress"
 import { CertLife } from "@/components/proxy/expiry-status"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
@@ -128,6 +129,8 @@ export function TLSReportPage() {
   return params.get("tool") === "request" ? <RequestTester /> : <TLSReport />
 }
 
+const SCAN_STEPS = "Handshaking, probing each TLS version separately, and fetching the headers…"
+
 function TLSReport() {
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -160,7 +163,7 @@ function TLSReport() {
   const respelled =
     target && (linked !== targetKey || linkedPort !== null) ? reportHref(params, target) : undefined
   useEffect(() => {
-    if (respelled) router.replace(respelled, { scroll: false })
+    if (respelled) router.replace(respelled + window.location.hash, { scroll: false })
   }, [respelled, router])
 
   // The fields show the target the address asks for, and change with it on
@@ -256,7 +259,7 @@ function TLSReport() {
 
   // A #finding-… link opens that finding and brings it into view once the
   // report it belongs to is on screen.
-  const hash = useSyncExternalStore(subscribeHash, readHash, () => "")
+  const hash = useLocationHash()
   const linkedFinding = scan?.reachable
     ? scan.findings.find((finding) => `#${findingAnchor(finding.id)}` === hash)?.id
     : undefined
@@ -395,7 +398,7 @@ function TLSReport() {
           event.preventDefault()
           if (admin && !busy) run()
         }}
-        className="w-full min-w-0 max-sm:@container/scan sm:w-min"
+        className="@container/scan w-full max-w-lg min-w-0"
       >
         {/* Keep the button aligned with the field above any hint or error.
             When the port would crowd out the domain, each gets a line.
@@ -410,8 +413,8 @@ function TLSReport() {
           }
           error={fieldError && <span className="wrap-anywhere">{fieldError}</span>}
         >
-          <div className="flex min-w-0 items-center gap-2 @max-3xs/scan:flex-col @max-3xs/scan:items-stretch">
-            <InputGroup className="w-full sm:w-96 @max-3xs/scan:grid @max-3xs/scan:min-h-23 @max-3xs/scan:grid-cols-start-main @max-3xs/scan:grid-rows-2">
+          <div className="flex min-w-0 items-center gap-2 @max-md/scan:flex-col @max-md/scan:items-stretch">
+            <InputGroup className="w-full min-w-0 @max-3xs/scan:grid @max-3xs/scan:min-h-23 @max-3xs/scan:grid-cols-start-main @max-3xs/scan:grid-rows-2 @md/scan:flex-1">
               <InputGroupInput
                 id="tls-domain"
                 className="@max-3xs/scan:col-span-full @max-3xs/scan:border-b @max-3xs/scan:border-hairline"
@@ -483,7 +486,7 @@ function TLSReport() {
 
       {(busy || cancelled || report.error || offeredSites.length > 0) && (
         <div className="min-w-0">
-          {busy && <ScanProgress key={askKey} onCancel={cancel} />}
+          {busy && <ScanProgress key={askKey} onCancel={cancel} message={SCAN_STEPS} />}
           {cancelled && (
             <p className="text-body text-muted-foreground">
               {cancelled.over
@@ -531,7 +534,7 @@ function TLSReport() {
         <div className="flex min-w-0 animate-rise flex-col gap-6 md:gap-8">
           <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
             <div className="min-w-0 space-y-8">
-              <Panel plain>
+              <Panel>
                 <PanelHeader
                   title="Findings"
                   actions={<SeverityCounts findings={scan.findings} />}
@@ -557,7 +560,7 @@ function TLSReport() {
                 </PanelBody>
               </Panel>
               {scan.checks.length > 0 && <GradeChecks checks={scan.checks} />}
-              <Panel plain>
+              <Panel>
                 <PanelHeader
                   title={
                     <>
@@ -596,7 +599,7 @@ function TLSReport() {
                 </PanelBody>
               </Panel>
               {scan.http?.service === "other" && (
-                <Panel plain>
+                <Panel>
                   <PanelHeader title="HTTP behaviour" />
                   <PanelBody flush>
                     <RowList>
@@ -620,7 +623,7 @@ function TLSReport() {
                 </Panel>
               )}
               {scan.http && scan.http.service !== "other" && (
-                <Panel plain>
+                <Panel>
                   <PanelHeader title="HTTP behaviour" />
                   <PanelBody flush>
                     <RowList>
@@ -727,7 +730,7 @@ function TLSReport() {
             </div>
             <div className="min-w-0 space-y-8">
               {scan.origin && <TLSServedBy origin={scan.origin} onRescan={rescan} admin={admin} />}
-              <Panel plain>
+              <Panel>
                 <PanelHeader title="Live certificate" />
                 <PanelBody>
                   <DetailList>
@@ -799,7 +802,7 @@ function TLSReport() {
                   </DetailList>
                 </PanelBody>
               </Panel>
-              <Panel plain>
+              <Panel>
                 <PanelHeader title="Chain as presented" />
                 <PanelBody flush>
                   <ol className="ml-4 border-l border-hairline pl-6">
@@ -1113,15 +1116,6 @@ function isAddress(host: string) {
   return host.includes(":") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
 }
 
-function subscribeHash(onChange: () => void) {
-  window.addEventListener("hashchange", onChange)
-  return () => window.removeEventListener("hashchange", onChange)
-}
-
-function readHash() {
-  return window.location.hash
-}
-
 const LEVELS: { level: ScanFinding["level"]; tone: Tone }[] = [
   { level: "critical", tone: "danger" },
   { level: "warning", tone: "warning" },
@@ -1169,7 +1163,7 @@ function FindingLink({ id }: { id: string }) {
  */
 function GradeChecks({ checks }: { checks: GradeCheck[] }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           <>
@@ -1389,7 +1383,7 @@ function CopyDetail({
  */
 function Reproduce({ scan }: { scan: TLSScan }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Reproduce" />
       <PanelBody>
         <ul className="space-y-3">
@@ -1686,7 +1680,7 @@ function AdvancedScan({
 function AddressesPanel({ scan }: { scan: TLSScan }) {
   const addresses = scan.addresses ?? []
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Addresses" />
       <PanelBody flush>
         {scan.addressesError ? (
@@ -1725,31 +1719,6 @@ function AddressesPanel({ scan }: { scan: TLSScan }) {
         )}
       </PanelBody>
     </Panel>
-  )
-}
-
-/**
- * A scan in flight: how long it has run, and the way out of it. A scan is
- * allowed a minute, and a spinner with no clock and no way out of it is
- * indistinguishable from a page that has hung.
- */
-function ScanProgress({ onCancel }: { onCancel: (seconds: number) => void }) {
-  const [started] = useState(() => Date.now())
-  const now = useNow(1000)
-  const seconds = Math.max(0, Math.floor((now - started) / 1000))
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="flex min-w-0 items-center gap-2 text-body text-muted-foreground">
-        <Spinner className="size-3.5 shrink-0" />
-        <span>
-          Handshaking, probing each TLS version separately, and fetching the headers…{" "}
-          <span className="numeric">{duration(seconds)}</span>
-        </span>
-      </p>
-      <Button type="button" variant="outline" size="xs" onClick={() => onCancel(seconds)}>
-        Cancel
-      </Button>
-    </div>
   )
 }
 
@@ -1855,7 +1824,7 @@ function PreloadPanel({
 }) {
   const parent = preload.domain && preload.domain !== domain ? preload.domain : undefined
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           <>

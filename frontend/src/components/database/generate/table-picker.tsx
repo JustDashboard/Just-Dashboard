@@ -48,7 +48,10 @@ export function TablePicker({
     onChange(next.length === names.length ? [] : next)
   }
   return (
-    <Popover onOpenChange={(open) => !open && setFind("")}>
+    <Popover
+      phoneTitle={`Choose ${engine.nouns.objects}`}
+      onOpenChange={(open) => !open && setFind("")}
+    >
       <PopoverTrigger asChild>
         <Button
           size="sm"
@@ -86,7 +89,7 @@ export function TablePicker({
         </div>
         <ul
           aria-label={`The ${engine.nouns.objects} ${what}`}
-          className="max-h-64 overflow-y-auto p-1"
+          className="max-h-64 overflow-y-auto p-1 phone-screen:max-h-none phone-screen:overflow-visible"
         >
           {listed.map((name) => {
             const on = every || picked.includes(name)

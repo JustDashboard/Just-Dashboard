@@ -10,6 +10,7 @@ import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, OptionRow } from "@/components/form"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { ProductLogo } from "@/components/product-logo"
@@ -126,9 +127,9 @@ export function LimitList({
             verb={admin ? `Edit ${limit.name}` : `Open ${limit.name}`}
             description={
               <>
-                {/* The figure has a column from `sm`; on a phone it leads the
+                {/* When the figure loses its column it leads the
                     line, which is cut at its end. */}
-                <span className="numeric sm:hidden">
+                <span className="numeric @2xl/choice:hidden">
                   {!admin && (limit.enabled ? "in force · " : "off · ")}
                   {compactCount(limit.packets)} refused{" · "}
                 </span>
@@ -139,7 +140,7 @@ export function LimitList({
               <span className="flex items-center gap-4">
                 <RefusalPeak points={pressure?.limits.find((l) => l.id === limit.id)?.refused} />
                 <span
-                  className="numeric hidden w-24 text-right leading-tight sm:grid"
+                  className="numeric hidden w-24 text-right leading-tight @2xl/choice:grid"
                   title={totalWord(limit.total, calendarDate)}
                 >
                   <span className="text-body font-medium">{compactCount(limit.packets)}</span>
@@ -156,7 +157,7 @@ export function LimitList({
                   />
                 ) : (
                   <Status
-                    className="max-sm:hidden"
+                    className="@max-2xl/choice:hidden"
                     tone={limit.enabled ? "running" : "stopped"}
                     label={limit.enabled ? "In force" : "Off"}
                   />
@@ -185,7 +186,7 @@ function RefusalPeak({ points }: { points?: { value: number }[] }) {
   const peak = points.reduce((high, point) => Math.max(high, point.value), 0)
   return (
     <span
-      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap sm:grid"
+      className="numeric hidden min-w-16 text-right leading-tight whitespace-nowrap @2xl/choice:grid"
       title="Most refusals in one minute over the last 24 hours"
     >
       <span className="text-body font-medium">{compactCount(peak)}/min</span>
@@ -257,6 +258,23 @@ export function LimitModal({
   const [action, setAction] = useState<ProtectionLimit["action"]>(limit?.action ?? "drop")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(
+      profile,
+      name,
+      protocol,
+      ports,
+      rate,
+      per,
+      burst,
+      perSource,
+      max,
+      global,
+      action,
+    ),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
 
   const applyProfile = (p: LimitProfile) => {
     const f = limitFromProfile(p)
@@ -275,22 +293,22 @@ export function LimitModal({
   const figures = [rate, burst, max, global].every((t) => t.trim() === "" || /^\d+$/.test(t.trim()))
   const limited = whole(rate) > 0 || whole(max) > 0 || whole(global) > 0
   const ready = name.trim() && ports.trim() && figures && limited
+  const body: LimitRequest = {
+    name: name.trim(),
+    protocol,
+    ports: ports.trim(),
+    rate: whole(rate),
+    per,
+    burst: whole(rate) > 0 ? whole(burst) : 0,
+    perSource,
+    maxConnections: whole(max),
+    globalConnections: whole(global),
+    profile,
+    action,
+  }
   const submit = async () => {
     setBusy(true)
     setError(undefined)
-    const body: LimitRequest = {
-      name: name.trim(),
-      protocol,
-      ports: ports.trim(),
-      rate: whole(rate),
-      per,
-      burst: whole(rate) > 0 ? whole(burst) : 0,
-      perSource,
-      maxConnections: whole(max),
-      globalConnections: whole(global),
-      profile,
-      action,
-    }
     try {
       if (limit) await put(`/network/protection/limits/${limit.id}`, body)
       else await post("/network/protection/limits", body)
@@ -318,20 +336,21 @@ export function LimitModal({
     <>
       <Modal
         open
-        onOpenChange={(next) => !busy && onOpenChange(next)}
+        onOpenChange={dismiss}
         title={limit ? limit.name : "New rate limit"}
         description="Slow down or cap the connections to a port"
         actions={
           limit &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove}>
+            <Button size="sm" variant="outline" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )
         }
         footer={
-          writable ? (
+          footer ??
+          (writable ? (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
                 Cancel
@@ -344,14 +363,14 @@ export function LimitModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-          )
+          ))
         }
       >
         <form
           id="limit-form"
           onSubmit={(event) => {
             event.preventDefault()
-            if (writable && ready && !busy) void submit()
+            if (writable && ready && !busy && !asking) void submit()
           }}
         >
           {/* One fieldset, so a reader's copy of the form is switched off in
@@ -360,7 +379,10 @@ export function LimitModal({
             {!limit && profiles.length > 0 && (
               <fieldset className="min-w-0 space-y-1.5">
                 <legend className="mb-1.5 text-body font-medium">Start from a service</legend>
-                <ChoiceGrid className="sm:grid-cols-4">
+                <ChoiceGrid
+                  columns="fill"
+                  className="grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+                >
                   {profiles.map((p) => (
                     <ChoiceCard
                       key={p.id}
@@ -399,6 +421,7 @@ export function LimitModal({
                   options={[...PROTOCOLS]}
                   onChange={setProtocol}
                   fill
+                  scrollable
                 />
               </Field>
               <Field label="Ports" htmlFor="limit-ports" hint="One port, or a range like 8000-8010">
@@ -413,7 +436,7 @@ export function LimitModal({
                 />
               </Field>
             </FieldRow>
-            <FieldRow columns={3}>
+            <FieldRow>
               <Field label="New connections" htmlFor="limit-rate" hint="Empty for no rate">
                 <Input
                   id="limit-rate"
@@ -423,9 +446,6 @@ export function LimitModal({
                   onChange={(event) => setRate(event.target.value)}
                   autoComplete="off"
                 />
-              </Field>
-              <Field label="Per">
-                <Segments label="Per" value={per} options={[...PERS]} onChange={setPer} fill />
               </Field>
               <Field label="Burst" htmlFor="limit-burst" hint="Extra allowed at once">
                 <Input
@@ -439,6 +459,16 @@ export function LimitModal({
                 />
               </Field>
             </FieldRow>
+            <Field label="Per">
+              <Segments
+                label="Per"
+                value={per}
+                options={[...PERS]}
+                onChange={setPer}
+                fill
+                scrollable
+              />
+            </Field>
             <FieldRow>
               <Field
                 label="Open at once, per address"
@@ -482,11 +512,20 @@ export function LimitModal({
                 options={[...ACTIONS]}
                 onChange={setAction}
                 fill
+                scrollable
               />
             </Field>
             {!limited && (name || ports) && (
               <p className="text-hint text-muted-foreground">
                 A limit needs a rate, a number open at once, or both.
+              </p>
+            )}
+            {ready && writable && (
+              <p
+                aria-label="Limit summary"
+                className="text-hint wrap-anywhere text-muted-foreground"
+              >
+                <strong className="text-foreground">{body.name}</strong> · {limitSentence(body)}
               </p>
             )}
             {capacity && <Capacity capacity={capacity} />}

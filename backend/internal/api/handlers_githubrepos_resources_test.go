@@ -22,6 +22,8 @@ import (
 // reaches github.com, and only the routes each case names are called.
 
 const ghResourceSHA = "0123456789abcdef0123456789abcdef01234567"
+const ghMergeBody = `{"method":"squash","repository":"octo-org/widgets","base":"release","sha":"` + ghResourceSHA + `"}`
+const ghMergePull = `{"number":5,"state":"open","head":{"sha":"` + ghResourceSHA + `"},"base":{"ref":"release","repo":{"full_name":"octo-org/widgets"}}}`
 
 // ghResourceFake answers by "METHOD /path?query" and records every call, so
 // a test can assert GitHub was never asked.
@@ -119,7 +121,7 @@ func TestGitHubResourceRoutesHoldTheirCapabilityTiers(t *testing.T) {
 
 	writes := []struct{ method, path, body string }{
 		{http.MethodPost, "/branches", `{"name":"x","from":"main"}`},
-		{http.MethodPost, "/pulls/5/merge", `{"method":"merge","sha":"` + ghResourceSHA + `"}`},
+		{http.MethodPost, "/pulls/5/merge", ghMergeBody},
 		{http.MethodPost, "/pulls/5/state", `{"state":"closed"}`},
 		{http.MethodPost, "/issues", `{"title":"x"}`},
 		{http.MethodPatch, "/issues/4", `{"title":"x"}`},
@@ -167,7 +169,7 @@ func TestGitHubResourceAbilitiesAreRefusedWithTheReason(t *testing.T) {
 	rig := newGHResourceRig(t)
 	rig.role = "triage"
 	for _, req := range []struct{ method, path, body string }{
-		{http.MethodPost, "/pulls/5/merge", `{"method":"merge","sha":"` + ghResourceSHA + `"}`},
+		{http.MethodPost, "/pulls/5/merge", ghMergeBody},
 		{http.MethodPost, "/branches", `{"name":"x","from":"main"}`},
 		{http.MethodPost, "/actions/runs/10/rerun", `{"failedOnly":true}`},
 		{http.MethodPut, "/collaborators/newcomer", `{"role":"write"}`},
@@ -194,8 +196,12 @@ func TestGitHubResourceRefusalsOfAValueNeverReachGitHub(t *testing.T) {
 		{http.MethodDelete, "/branches?name=main", ``},
 		{http.MethodDelete, "/branches?name=a..b", ``},
 		{http.MethodPost, "/pulls/5/merge", `{"method":"merge"}`},
-		{http.MethodPost, "/pulls/5/merge", `{"method":"merge","sha":"abc123"}`},
-		{http.MethodPost, "/pulls/0/merge", `{"method":"merge","sha":"` + ghResourceSHA + `"}`},
+		{http.MethodPost, "/pulls/5/merge", strings.Replace(ghMergeBody, ghResourceSHA, "abc123", 1)},
+		{http.MethodPost, "/pulls/5/merge", strings.Replace(ghMergeBody, `"base":"release",`, "", 1)},
+		{http.MethodPost, "/pulls/5/merge", strings.Replace(ghMergeBody, "release", "feature//a", 1)},
+		{http.MethodPost, "/pulls/5/merge", strings.Replace(ghMergeBody, "octo-org/widgets", "octo-org/..", 1)},
+		{http.MethodPost, "/pulls/5/merge", ghMergeBody + `{}`},
+		{http.MethodPost, "/pulls/0/merge", ghMergeBody},
 		{http.MethodGet, "/pulls/x", ``},
 		{http.MethodGet, "/branches/protection?name=", ``},
 		{http.MethodPost, "/branches", `{"name":"refs/heads/x"}`},
@@ -217,10 +223,29 @@ func TestGitHubResourceRefusalsOfAValueNeverReachGitHub(t *testing.T) {
 	}
 }
 
+func TestGitHubResourceMergeRefusesRetargetWithUnchangedHead(t *testing.T) {
+	rig := newGHResourceRig(t)
+	const path = ghResourceBase + "/pulls/5/merge"
+	rig.fake.answer("GET /repos/octo-org/widgets/pulls/5", 200, strings.Replace(ghMergePull, "release", "main", 1))
+	for _, body := range []string{strings.Replace(ghMergeBody, "octo-org/widgets", "other/widgets", 1), ghMergeBody} {
+		w := rig.admin.do(http.MethodPost, path, body, nil)
+		if code, _ := ghErrorCode(t, w); w.Code != http.StatusConflict || code != "pull_request_changed" {
+			t.Fatalf("retargeted merge = %d %s", w.Code, w.Body.String())
+		}
+	}
+	if rig.fake.count() != 1 || rig.fake.calls[0] != "GET /repos/octo-org/widgets/pulls/5" {
+		t.Fatalf("stale merge reached GitHub: %v", rig.fake.calls)
+	}
+	if got := auditCount(t, rig.s, `action='github.pull.merge' AND success=0 AND detail LIKE '%"base":"release"%'`); got != 1 {
+		t.Fatalf("stale merge audit count = %d", got)
+	}
+}
+
 func TestGitHubResourceGitHubsAnswersInThePagesWords(t *testing.T) {
 	rig := newGHResourceRig(t)
+	rig.fake.answer("GET /repos/octo-org/widgets/pulls/5", 200, ghMergePull)
 	rig.fake.answer("PUT /repos/octo-org/widgets/pulls/5/merge", 405, `{"message":"Pull Request is not mergeable"}`)
-	w := rig.admin.do(http.MethodPost, ghResourceBase+"/pulls/5/merge", `{"method":"squash","sha":"`+ghResourceSHA+`"}`, nil)
+	w := rig.admin.do(http.MethodPost, ghResourceBase+"/pulls/5/merge", ghMergeBody, nil)
 	if code, message := ghErrorCode(t, w); w.Code != http.StatusConflict || code != "github_conflict" || !strings.Contains(message, "not mergeable") {
 		t.Fatalf("not mergeable: %d %s", w.Code, w.Body.String())
 	}

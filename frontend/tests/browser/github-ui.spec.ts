@@ -448,9 +448,10 @@ test.describe("connected", () => {
     await expect(access.locator("[data-slot=github-installation]").nth(1)).toContainText(
       /northwind\s*Selected/,
     )
-    await expect(
-      access.getByRole("link", { name: "Change what northwind grants" }),
-    ).toHaveAttribute("href", /installations\/12/)
+    const change = access.getByRole("link", { name: "Change what northwind grants" })
+    await expect(change).toHaveAttribute("href", /installations\/12/)
+    await change.scrollIntoViewIfNeeded()
+    await expectPressBox(change, 24)
     await access.getByRole("button", { name: "Refresh access" }).click()
     await expect
       .poll(() => calls.filter((call) => call.path === "/github/connections/1/refresh").length)
@@ -482,6 +483,26 @@ test.describe("connected", () => {
 
 test.describe("the Overview on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("the links on adjacent activity and access rows keep separate tap targets", async ({
+    page,
+  }) => {
+    await mockGitHubPage(page)
+    await page.goto("/github")
+    const activity = page.getByRole("list", { name: "Recent activity" })
+    const access = page.getByRole("group", { name: "What the App can reach" })
+    const grants = access.getByRole("link", { name: /^Change what .* grants$/ })
+    await expect(grants).toHaveCount(3)
+    for (const link of [
+      activity.getByRole("link", { name: "retry-webhooks", exact: true }),
+      activity.getByRole("link", { name: "northwind/api", exact: true }).first(),
+      page.getByRole("link", { name: "mira.example.net" }),
+      ...(await grants.all()),
+    ]) {
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+    }
+  })
 
   test("enlarged repository names, actions and public activity keep separate tap targets", async ({
     page,
@@ -584,11 +605,15 @@ test.describe("the Overview", () => {
   }) => {
     const heights: number[] = []
     await mockGitHubPage(page)
+    // Measure the same calendar as the available space changes. The observer
+    // has to update the visible weeks without a page load.
+    await page.setViewportSize({ width: 1920, height: 900 })
+    await page.goto("/github")
+    const calendar = page.locator("[data-slot=github-contributions] svg")
+    await expect(calendar).toBeVisible()
     for (const width of [1920, 1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
-      await page.goto("/github")
-      const calendar = page.locator("[data-slot=github-contributions] svg")
-      await expect(calendar).toBeVisible()
+      await stillFrame(page)
       const weeks = calendar.locator("g")
       if (width <= 390) {
         expect(await weeks.count()).toBeLessThan(53)
@@ -930,6 +955,58 @@ test.describe("pull requests and issues", () => {
   }
 })
 
+test.describe("inbox filters under a finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  for (const kind of ["pull", "issue"]) {
+    test(`the ${kind} relationship and state own both row edges and survive navigation`, async ({
+      page,
+    }) => {
+      await mockGitHubPage(page)
+      await page.goto("/github?tab=" + kind + "s")
+      const view = page.locator("[data-slot=github-inbox-" + kind + "]")
+      for (const [key, label] of [
+        ["created", "Created"],
+        ["review", "Review requests"],
+        ["assigned", "Assigned"],
+        ["mentioned", "Mentioned"],
+      ]) {
+        if (kind === "issue" && key === "review") continue
+        const chip = view.getByRole("button", { name: new RegExp("^" + label) })
+        await chip.tap()
+        for (const state of ["Closed", "Open"]) {
+          const radio = view.getByRole("radio", { name: state })
+          await radio.tap()
+          await expect(radio).toBeChecked()
+          await expect(chip).toHaveAttribute("aria-pressed", "true")
+          await expect(chip).toHaveAccessibleName(new RegExp("^" + label + " [0-9]+$"))
+          await chip.scrollIntoViewIfNeeded()
+          await expectPressBox(chip)
+          await expectPressBox(radio)
+          const url = new URL(page.url())
+          expect(url.searchParams.get("filter")).toBe(key === "created" ? null : key)
+          expect(url.searchParams.get("state")).toBe(state === "Closed" ? "closed" : null)
+        }
+      }
+      await view.getByRole("button", { name: "Assigned" }).tap()
+      await view.getByRole("radio", { name: "Closed" }).tap()
+      await expect(page).toHaveURL(/filter=assigned&state=closed/)
+      await page.reload()
+      await expect(view.getByRole("button", { name: /^Assigned/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      await expect(view.getByRole("radio", { name: "Closed" })).toBeChecked()
+      await page.goto("/github")
+      await page.goBack()
+      await expect(view.getByRole("button", { name: /^Assigned/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      )
+      await expect(view.getByRole("radio", { name: "Closed" })).toBeChecked()
+    })
+  }
+})
+
 test.describe("new repository", () => {
   test("holds GitHub's name rule, says the name it will use, and opens it", async ({ page }) => {
     const { calls } = await mockGitHubPage(page)
@@ -947,7 +1024,9 @@ test.describe("new repository", () => {
       "",
     )
     await page.keyboard.press("Escape")
+    await expect(dialog).toContainText("mira-dev/my-new-tool · Private")
     await dialog.getByRole("radio", { name: "Public" }).click()
+    await expect(dialog).toContainText("mira-dev/my-new-tool · Public")
     await create.click()
     await expect(page).toHaveURL(/\/github\/mira-dev\/my-new-tool\?account=1$/)
     expect(
@@ -989,6 +1068,8 @@ test.describe("clone to server", () => {
     const dialog = page.getByRole("dialog", { name: "Clone to server" })
     await expect(dialog.getByLabel("Folder")).toHaveValue("api")
     await expect(dialog.getByLabel("Branch")).toHaveValue("main")
+    await expect(dialog).toContainText("northwind/api · @mira-dev")
+    await expect(dialog).toContainText("Clone with the full history.")
     await expect(dialog).toContainText("one-time read-only token")
     await dialog.getByLabel("Folder").fill(".hidden")
     await expect(dialog.getByRole("button", { name: "Clone" })).toBeDisabled()
@@ -1039,4 +1120,36 @@ test("on a phone the page does not scroll sideways and the command is its icon",
   await expect(command).toBeVisible()
   const box = await command.boundingBox()
   expect(Math.round(box!.width)).toBeLessThanOrEqual(32)
+})
+
+test("Archived narrows visibility and survives a repository round trip with the owner and search", async ({
+  page,
+}) => {
+  await mockGitHubPage(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(REPOSITORIES)
+  const archived = page.getByRole("button", { name: "Archived 1" })
+  const publicRepos = page.getByRole("button", { name: /^Public / })
+  const privateRepos = page.getByRole("button", { name: "Private 4" })
+  await privateRepos.click()
+  await archived.click()
+  await expect(privateRepos).toHaveAttribute("aria-pressed", "true")
+  await expect(archived).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText("No repository matches.")).toBeVisible()
+  await publicRepos.click()
+  await expect(rows(page)).toHaveCount(1)
+  await page.getByRole("combobox", { name: "Owner" }).click()
+  await page.getByRole("option", { name: /acme-labs/ }).click()
+  const search = page.getByRole("textbox", { name: "Search repositories" })
+  await search.fill("legacy")
+  await page.getByRole("link", { name: "Open acme-labs/legacy-portal" }).click()
+  await expect(page).toHaveURL(/github\/acme-labs\/legacy-portal/)
+  await page.goBack()
+  await expect(search).toHaveValue("legacy")
+  await expect(page.getByRole("combobox", { name: "Owner" })).toContainText("acme-labs")
+  await expect(publicRepos).toHaveAttribute("aria-pressed", "true")
+  await expect(archived).toHaveAttribute("aria-pressed", "true")
+  await archived.click()
+  await expect(publicRepos).toHaveAttribute("aria-pressed", "true")
+  await expect(archived).toHaveAttribute("aria-pressed", "false")
 })

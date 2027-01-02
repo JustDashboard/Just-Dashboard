@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Trash } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
+import type { Verb } from "@/components/verbs"
 import { cn } from "@/lib/utils"
 
 // Let each control own its full press area. The compact buttons' invisible
@@ -10,6 +11,11 @@ export const TOUCH_ACTIONS =
   "pointer-coarse:gap-0 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11"
 
 export const ROW_ACTIONS = `justify-end [&>button]:size-6 ${TOUCH_ACTIONS}`
+
+/** The row names its menu. The following confirmation names the object and its dependencies. */
+export function dropVerb(run: () => void): Verb {
+  return { key: "drop", label: "Drop…", icon: Trash, danger: true, run }
+}
 
 // Both forms reserve the same last column as their heading. Three regular
 // targets must fit beside the fields even on a tablet with the desktop grid.

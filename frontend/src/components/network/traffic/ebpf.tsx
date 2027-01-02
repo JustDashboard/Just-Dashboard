@@ -74,7 +74,7 @@ export function EBPFPrograms() {
     return ebpf.error ? (
       <ErrorState error={ebpf.error} onRetry={ebpf.refresh} retryable />
     ) : (
-      <Panel plain aria-label="eBPF programs">
+      <Panel aria-label="eBPF programs">
         <PanelHeader title="Programs" />
         <PanelBody className="flex flex-col gap-4">
           <span aria-hidden className="flex flex-col gap-2">
@@ -135,7 +135,7 @@ export function EBPFPrograms() {
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel plain aria-label="eBPF programs">
+      <Panel aria-label="eBPF programs">
         <PanelHeader
           title="Programs"
           actions={
@@ -267,7 +267,7 @@ export function EBPFPrograms() {
       </Panel>
 
       {view.attachments.length > 0 && (
-        <Panel plain aria-label="Attached to devices">
+        <Panel aria-label="Attached to devices">
           <PanelHeader
             title="Attached to devices"
             actions={

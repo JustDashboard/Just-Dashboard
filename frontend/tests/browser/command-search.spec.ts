@@ -319,11 +319,15 @@ test("current database engine pages remain searchable", async ({ page }) => {
 test("the page-owned Find command retains keyboard focus after the dialog closes", async ({
   page,
 }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Linux" }))
   await mockCommandSearch(page)
   await page.goto("/git")
+  await expect(page.locator("[data-slot=sidebar-header] kbd")).toHaveText(["Ctrl", "K"])
   await open(page)
   await input(page).fill("command: Find in Repositories")
   await expect(selected(page)).toContainText("Find in Repositories")
+  await expect(selected(page).locator("[data-slot=keycaps] kbd")).toHaveText(["Ctrl", "F"])
+  await expect(preview(page).locator("[data-slot=keycaps] kbd")).toHaveText(["Ctrl", "F"])
   await input(page).press("Enter")
   await expect(palette(page)).toHaveCount(0)
   const find = page.getByPlaceholder("Filter by name, path, branch or pull request")
@@ -370,6 +374,30 @@ test.describe("search on a phone", () => {
     })
     await button.tap()
   }
+
+  test("a tablet shows the same shortcut in the result and preview and a phone saves the space", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "iPad" }))
+    await page.setViewportSize({ width: 1100, height: 844 })
+    await mockCommandSearch(page)
+    await page.goto("/git")
+    await open(page, "Meta+k")
+    await input(page).fill("command: Find in Repositories")
+    const hint = selected(page).locator("[data-slot=keycaps]")
+    for (const keys of [hint, preview(page).locator("[data-slot=keycaps]")]) {
+      await expect(keys).toBeVisible()
+      await expect(keys.locator("kbd")).toHaveText(["⌘", "F"])
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(selected(page)).toContainText("Find in Repositories")
+    await expect(hint).toBeHidden()
+    await expect(preview(page)).toBeHidden()
+    await input(page).press("Enter")
+    await expect(
+      page.getByPlaceholder("Filter by name, path, branch or pull request"),
+    ).toBeFocused()
+  })
 
   test("Search keeps room to type beside Cancel at double text", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 860 })

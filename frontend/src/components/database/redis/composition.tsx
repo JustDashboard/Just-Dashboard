@@ -42,6 +42,11 @@ export function TypeComposition({
     <div data-slot="redis-composition" className={className}>
       <SplitBar
         label={shares.map((share) => `${kindLabel(share.type)} ${share.figure}`).join(", ")}
+        className={
+          onPick
+            ? "pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+            : undefined
+        }
         legend={onPick ? "pick" : "static"}
         picked={picked}
         onPick={onPick}

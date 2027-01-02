@@ -93,7 +93,7 @@ export function ArchivedTunnels({ onRestored }: { onRestored: () => void }) {
     return <StaleNotice error={archive.error} refresh={archive.refresh} reading="tunnel archive" />
   if (list.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Archived tunnels"
         actions={<span className="numeric text-hint text-muted-foreground">{list.length}</span>}

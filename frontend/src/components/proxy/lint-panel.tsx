@@ -39,8 +39,9 @@ export function ConfigLintView({
           level: f.level,
           title: f.title,
           detail: f.detail,
+          showLevel: f.level !== "notice",
           meta: (
-            <span className="font-mono text-hint text-muted-foreground">
+            <span className="font-mono wrap-anywhere">
               {relativePath(f.file, root)}:{f.line}
             </span>
           ),
@@ -63,7 +64,7 @@ export function ConfigLintView({
   }
   if (lint.error) return <ErrorState error={lint.error} onRetry={lint.refresh} />
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={lint.data ? plural(findings.length, "finding") : "Findings"}
         actions={

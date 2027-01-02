@@ -41,23 +41,63 @@ export function importSteps(mode: DbImportMode): { key: string; label: string }[
   return mode === "replication" ? [...steps, { key: "cutover", label: "Cutover" }] : steps
 }
 
-/**
- * Which step of the spine an import is on. Nothing chosen yet is the source
- * (0) or, once the source has answered, the plan (1); an import under way is
- * the copy, and for a replication whose copy has finished it is the cutover.
- * One that has ended is past the last step.
- */
-export function importStep(
+/** One answer for the question, progress and command. A poll can fail with
+ * yesterday's good reading still on screen. Keep those facts, but never ask
+ * for a cutover on their strength. */
+export function importStage(
   mode: DbImportMode,
-  state: { inspected: boolean; import?: DbImport; caughtUp?: boolean },
-): number {
-  const steps = importSteps(mode).length
-  const imp = state.import
-  if (!imp) return state.inspected ? 1 : 0
-  if (imp.status === "done") return steps
-  if (imp.status === "failed" || imp.status === "cancelled") return 2
-  if (imp.mode === "replication" && (imp.status === "cutting" || state.caughtUp)) return 3
-  return 2
+  inspected: boolean,
+  live?: DbImportLive,
+  read: "current" | "loading" | "failed" = "current",
+) {
+  const steps = importSteps(live?.import.mode ?? mode)
+  const stage = (step: number, question: string, note = "", ready = false) => ({
+    steps,
+    step,
+    question,
+    note,
+    ready,
+  })
+  if (!live)
+    return inspected
+      ? stage(1, "How should it come over?")
+      : stage(0, "Where is the database coming from?")
+  const { status } = live.import
+  if (status === "done") return stage(steps.length, "Is it all here?")
+  if (status === "failed" || status === "cancelled") return stage(2, "What happened?")
+  const copy = (note: string) => stage(2, "How far has it got?", note)
+  if (live.import.mode === "stream" || status === "running")
+    return copy("It carries on if you leave this page.")
+  if (status === "cutting")
+    return stage(
+      3,
+      "How is the cutover going?",
+      "Waiting for the last changes, setting the sequences and removing the subscription.",
+    )
+  if (read === "loading") return copy("Checking the subscription and lag…")
+  if (read === "failed") return copy("Refresh the import before cutting over.")
+  const { subscription, lag } = live
+  if (canCutOver(live))
+    return lag?.bytes === 0
+      ? stage(3, "Ready to cut over?", "Stop writes to the source before cutting over.", true)
+      : stage(
+          3,
+          "Ready for the final catch-up?",
+          "Stop writes to the source first. Cutover waits up to 15 minutes for the last changes.",
+          true,
+        )
+  if (!subscription?.exists) return copy("Check the subscription on this server before continuing.")
+  if (!subscription.enabled || !subscription.applying || (lag?.exists && !lag.active))
+    return copy("Replication is paused. Check the subscription and its worker before continuing.")
+  const waiting = subscription.tables.length - subscription.ready
+  if (waiting > 0)
+    return copy(
+      `${waiting} ${waiting === 1 ? "table is" : "tables are"} still being copied. Wait for all tables to catch up.`,
+    )
+  if (!subscription.tables.length) return copy("Waiting for the first tables.")
+  if (live.sourceError || !lag?.exists)
+    return copy("Wait for the source to report its replication lag.")
+  return copy("Wait for the target to confirm its position on the source.")
 }
 
 /** The word for where an import is, and the dot it wears. */
@@ -128,7 +168,8 @@ export function tableStateTone(state: DbSubscriptionState): DotTone {
 export function lagWords(lag: DbSlotLag | undefined): string {
   if (!lag) return "—"
   if (!lag.exists) return "no slot"
-  if (lag.bytes <= 0) return "caught up"
+  if (!knownLag(lag)) return "waiting for confirmation"
+  if (lag.bytes === 0) return "caught up"
   return `${bytes(lag.bytes)} behind`
 }
 
@@ -166,19 +207,36 @@ export function progressWords(progress: DbCopyProgress | undefined): string {
   return parts.length > 0 ? parts.join(" · ") : "Starting"
 }
 
-/** Every table has been copied and the target is applying changes. */
+/** Every table in a nonempty subscription has been copied. */
 export function copyFinished(live: Pick<DbImportLive, "subscription">): boolean {
   const state = live.subscription
   return Boolean(state?.exists && state.tables.length > 0 && state.ready === state.tables.length)
 }
 
-/**
- * Whether the cutover can be asked for: a replication that is replicating and
- * has copied every table. The server checks the same again.
- */
-export function canCutOver(live: Pick<DbImportLive, "import" | "subscription">): boolean {
+function knownLag(lag: DbSlotLag): boolean {
+  return Number.isInteger(lag.bytes) && lag.bytes >= 0
+}
+
+/** Other databases advance the live WAL position too. A healthy subscription
+ * can finish against the fixed position the server takes after confirmation. */
+function readyForCatchUp(live: Pick<DbImportLive, "subscription" | "lag">): boolean {
+  const { subscription, lag } = live
+  return Boolean(
+    copyFinished(live) &&
+    subscription?.enabled &&
+    subscription.applying &&
+    lag?.exists &&
+    lag.active &&
+    knownLag(lag),
+  )
+}
+
+export function canCutOver(live: DbImportLive): boolean {
   return (
-    live.import.mode === "replication" && live.import.status === "replicating" && copyFinished(live)
+    live.import.mode === "replication" &&
+    live.import.status === "replicating" &&
+    !live.sourceError &&
+    readyForCatchUp(live)
   )
 }
 
@@ -218,7 +276,7 @@ export function replicationPath(live: Pick<DbImportLive, "subscription" | "lag">
     subscribed,
     applying: Boolean(subscription?.applying),
     arriving: subscribed && !idle && (ready < total || behind),
-    settled: subscribed && !idle && total > 0 && ready === total && !behind,
+    settled: readyForCatchUp(live) && lag?.bytes === 0,
     lag: idle
       ? { words: lagWords(lag), tone: "warning", note: "the slot is not in use" }
       : { words: lagWords(lag), tone: "default" },

@@ -1,6 +1,5 @@
 "use client"
 
-import { useBackupAnchor } from "./use-backup-anchor"
 import { useMemo } from "react"
 import { coverageCounts, coverageReading, currentBackup } from "./coverage-model"
 import type {
@@ -67,7 +66,6 @@ export function CoveragePanel({
   kind: BackupResourceKind | "all"
   onKind: (kind: BackupResourceKind | "all") => void
 }) {
-  useBackupAnchor("coverage", !loading)
   const resources = useMemo(() => report?.resources ?? [], [report])
   const counts = coverageCounts(resources)
   const kinds = RESOURCE_KIND_ORDER.filter((k) => resources.some((r) => r.kind === k))
@@ -76,7 +74,7 @@ export function CoveragePanel({
   const unavailable = Object.entries(report?.unavailable ?? {})
 
   return (
-    <Panel plain id="coverage" className="scroll-mt-6">
+    <Panel id="coverage" data-section-pending={loading || undefined} className="scroll-mt-6">
       <PanelHeader
         title="Coverage"
         count={

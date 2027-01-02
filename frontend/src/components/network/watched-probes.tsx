@@ -58,7 +58,7 @@ export function WatchedProbes({
   }
 
   return (
-    <Panel plain aria-label="Watched probes">
+    <Panel aria-label="Watched probes">
       <PanelHeader
         title="Watched probes"
         actions={

@@ -223,11 +223,12 @@ function InspectPanel({
     <Panel framed data-slot="docker-inspect" className="@container/inspect">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-hairline bg-background px-3 py-2">
         <Select
+          phoneTitle="Inspect section"
           value={current.key}
           onValueChange={onPick}
           size="sm"
           aria-label="Section"
-          className="min-w-0 @2xl/inspect:hidden"
+          className="min-w-0 @2xl/inspect:hidden phone-screen:inline-flex!"
         >
           {sections.map((section) => (
             <SelectItem key={section.key} value={section.key}>
@@ -283,7 +284,7 @@ function InspectPanel({
       <div className="flex h-[26rem] min-h-0 sm:h-[32rem]">
         <nav
           aria-label="Sections of the inspect document"
-          className="flex h-full w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hairline bg-background p-2 @max-2xl/inspect:hidden"
+          className="flex h-full w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hairline bg-background p-2 @max-2xl/inspect:hidden phone-screen:hidden!"
         >
           {sections.map((section) => (
             <SectionButton

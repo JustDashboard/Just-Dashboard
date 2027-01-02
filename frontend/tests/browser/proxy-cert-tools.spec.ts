@@ -336,6 +336,10 @@ test("a waiting request is completed with the certificate alone, and says first 
   await list.getByRole("button", { name: "Add certificate" }).click()
   const dialog = page.getByRole("dialog", { name: "Add the certificate for portal" })
   await expect(dialog.getByText("This replaces the certificate kept now")).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toBeHidden()
+  expect(completions).toEqual([])
+  await list.getByRole("button", { name: "Add certificate" }).click()
   const replace = dialog.getByRole("button", { name: "Replace it" })
   await expect(replace).toBeDisabled()
   await dialog

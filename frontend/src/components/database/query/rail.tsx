@@ -122,7 +122,10 @@ export function QueryRail({
   onPickSchema: (schema: string) => void
 }) {
   return (
-    <div data-slot="query-rail" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      data-slot="query-rail"
+      className="@container/query-rail flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <ViewTabs
         label="Saved queries, history, schema and snippets"
         views={VIEWS.map((entry) => ({
@@ -133,7 +136,7 @@ export function QueryRail({
         value={view}
         onValueChange={onView}
         rootClassName="min-h-0 flex-1"
-        className="bg-surface-header [&_[role=tab]]:px-1.5"
+        className="bg-surface-header [&_[role=tab]]:justify-center [&_[role=tab]]:px-1.5 @max-sm/query-rail:[&_[role=tab]]:flex-wrap @max-sm/query-rail:[&_[role=tablist]]:grid @max-sm/query-rail:[&_[role=tablist]]:grid-cols-2"
       >
         <TabsContent value={view} className="flex min-h-0 flex-col">
           {view === "saved" && (
@@ -807,11 +810,15 @@ function SnippetList({
                     <button
                       type="button"
                       aria-label={`Open in a tab: ${snippet.title}`}
+                      aria-describedby={`snippet-${snippet.id}`}
                       onClick={() => onOpen(snippet.sql, snippet.title)}
                       className="flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
                     >
-                      <span className="truncate text-xs font-medium">{snippet.title}</span>
-                      <span className="line-clamp-2 text-hint leading-snug text-muted-foreground">
+                      <span className="text-xs font-medium wrap-anywhere">{snippet.title}</span>
+                      <span
+                        id={`snippet-${snippet.id}`}
+                        className="text-hint leading-snug wrap-anywhere text-muted-foreground"
+                      >
                         {snippet.about}
                       </span>
                     </button>

@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
+import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The fleet-level Credentials page (`/deploy/credentials`): a page of its
@@ -149,13 +152,37 @@ for (const touch of [true, false]) {
       expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       if (touch) await more.tap()
       else await more.click()
-      await expect(page.getByRole("menuitem", { name: "shop-stack" })).toHaveAttribute(
-        "href",
-        "/deploy/11",
-      )
+      const menu = page.getByRole("menu")
+      await expectPhoneScreen(menu, "destinations", 320, 640)
+      const project = menu.getByRole("menuitem", { name: "shop-stack" })
+      await expect(project).toHaveAttribute("href", "/deploy/11")
+      await expectPressBox(project)
     })
   })
 }
+
+test("at 320px a name that would be cut sends the row's commands below it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 770 })
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/credentials")
+  await expect(page.getByRole("list", { name: "Credentials" })).toBeVisible()
+  await risen(page)
+  for (const [name, beside] of [
+    ["acme (GitHub App)", false],
+    ["GitLab deploy token", false],
+    ["Codeberg deploy key", false],
+    // Two short words leave room for the commands, so this row keeps one line.
+    ["Docker Hub", true],
+  ] as const) {
+    const row = credentialRow(page, name)
+    const title = row.getByText(name, { exact: true })
+    await expectTextFits(title, { scroll: true })
+    const words = (await title.boundingBox())!
+    const test = (await row.getByRole("button", { name: "Test", exact: true }).boundingBox())!
+    if (beside) expect(test.y, name).toBeLessThan(words.y + words.height)
+    else expect(test.y, name).toBeGreaterThanOrEqual(words.y + words.height)
+  }
+})
 
 test("at 200% text the GitHub App name and repository scope stay readable", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 770 })
@@ -174,6 +201,32 @@ test("at 200% text the GitHub App name and repository scope stay readable", asyn
       true,
     )
   }
+})
+
+test("the GitHub App link waits for the account actions before placing the phone screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page, { showcase: true })
+  const app = Promise.withResolvers<void>()
+  await page.route("**/api/v1/deploy/github-app/", async (route) => {
+    await app.promise
+    await route.fallback()
+  })
+  const panel = page.locator("#github-app")
+  const heading = panel.getByRole("heading", { name: "GitHub App", exact: true })
+  try {
+    await page.goto("/deploy/credentials#github-app")
+    await expect(heading).toBeVisible()
+    await expect(heading).not.toBeFocused()
+  } finally {
+    app.resolve()
+  }
+  await expect(heading).toBeFocused()
+  await expect(panel.getByRole("link", { name: "Import a repository" })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(panel).toBeInViewport({ ratio: 1 })
 })
 
 test("an installed GitHub App keeps its scope and projects without setup on a phone", async ({
@@ -515,28 +568,37 @@ test("Test shows a probe the server refused as a field error", async ({ page }) 
   await expect(dialog.getByRole("alert")).toContainText("owner/name path")
 })
 
-test("GitHub's redirect is finished from the page with the code and state it carried", async ({
-  page,
-}) => {
-  await mockProject(page)
-  await page.route("**/api/v1/deploy/credentials", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback()
-    await json(route, [])
-  })
-  const exchanges: Record<string, unknown>[] = []
-  await page.route("**/api/v1/deploy/github-app/callback", async (route) => {
-    exchanges.push(route.request().postDataJSON() as Record<string, unknown>)
-    await json(route, { slug: "just-dashboard-ab12", owner: "acme" })
-  })
+for (const width of [390, 1440]) {
+  test.describe(`Credential authorization at ${width}px`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390 })
 
-  // GitHub lands the browser here without the session cookie (a cross-site
-  // navigation), so the page itself has to post the exchange.
-  await page.goto("/deploy/credentials?code=one-time-code&state=issued-state")
-  await expect(page.getByText("just-dashboard-ab12 is connected.")).toBeVisible()
-  expect(exchanges).toEqual([{ code: "one-time-code", state: "issued-state" }])
-  // Both came off the address, so a reload cannot replay the exchange.
-  expect(new URL(page.url()).search).toBe("")
-})
+    test("GitHub's redirect is finished from the page with the code and state it carried", async ({
+      page,
+    }) => {
+      await mockProject(page)
+      await page.route("**/api/v1/deploy/credentials", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback()
+        await json(route, [])
+      })
+      const exchanges: Record<string, unknown>[] = []
+      await page.route("**/api/v1/deploy/github-app/callback", async (route) => {
+        exchanges.push(route.request().postDataJSON() as Record<string, unknown>)
+        await json(route, { slug: "just-dashboard-ab12", owner: "acme" })
+      })
+
+      // GitHub lands the browser here without the session cookie (a cross-site
+      // navigation), so the page itself has to post the exchange.
+      await page.goto("/deploy/credentials?code=one-time-code&state=issued-state")
+      await expect(page.getByText("just-dashboard-ab12 is connected.")).toBeVisible()
+      expect(exchanges).toEqual([{ code: "one-time-code", state: "issued-state" }])
+      // Both came off the address, so a reload cannot replay the exchange.
+      expect(new URL(page.url()).search).toBe("")
+      await page.reload()
+      await expect(page.getByRole("heading", { name: "Credentials", exact: true })).toBeVisible()
+      expect(exchanges).toHaveLength(1)
+    })
+  })
+}
 
 test("removing a credential still in use shows the server's reason once", async ({ page }) => {
   await mockProject(page)

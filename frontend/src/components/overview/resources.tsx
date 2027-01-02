@@ -1,22 +1,11 @@
 "use client"
 
-import { cpuModes } from "@/components/metrics/cpu-modes"
-import { Connection, Cpu, Database, Gauge, Layers } from "@/components/icons"
-import { bytes, percent, rate } from "@/lib/format"
+import { HostReadings } from "@/components/metrics/host-readings"
 import type { MountStats, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { utilisationTone } from "@/components/meter"
 import { Bone } from "@/components/bone"
-import {
-  ReadingLevel,
-  ReadingLine,
-  ReadingLines,
-  ReadingMark,
-  readingLineHeight,
-} from "@/components/reading-line"
-import type { Tone } from "@/components/tone"
+import { ReadingLine, ReadingLines, readingLineHeight } from "@/components/reading-line"
 import { Skeleton } from "@/components/ui/skeleton"
-import { CoreBars, HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { pickFilesystems } from "./filesystems"
 import { Filesystem } from "./storage"
 
@@ -41,111 +30,13 @@ const SHOWN = 4
  * take rows of their own, two to a row.
  */
 export function ResourceReadings({ snapshot }: { snapshot: Snapshot }) {
-  const cores = snapshot.cpu.cores || 1
-  const modes = snapshot.cpu.modes
-  const rx = snapshot.net.reduce((sum, n) => sum + n.recvRate, 0)
-  const tx = snapshot.net.reduce((sum, n) => sum + n.sendRate, 0)
-  const availPercent =
-    snapshot.memory.total > 0 ? (snapshot.memory.available / snapshot.memory.total) * 100 : 0
-  const memTone: Tone = availPercent <= 5 ? "danger" : availPercent <= 10 ? "warning" : "default"
   const mounts = snapshot.mounts
-  const read = mounts.reduce((sum, m) => sum + m.readRate, 0)
-  const write = mounts.reduce((sum, m) => sum + m.writeRate, 0)
   const shown = pickFilesystems(mounts, SHOWN)
 
   return (
     <div data-slot="resources" className="min-w-0">
-      <ReadingLines>
-        <ReadingLine
-          href="/metrics"
-          label="CPU on Metrics"
-          mark={
-            <ReadingMark
-              tone={utilisationTone(snapshot.cpu.totalPercent)}
-              hue={HUE.cpu}
-              glyph={Cpu}
-            />
-          }
-          name="CPU"
-          hint={
-            <>
-              {modes ? cpuModes(modes) : `load ${snapshot.cpu.loadAvg1.toFixed(2)}`}
-              {modes && modes.steal >= 1 && (
-                <span className="numeric font-medium text-destructive">
-                  {" · "}
-                  {percent(modes.steal, 0)} steal
-                </span>
-              )}
-            </>
-          }
-        >
-          <span className="numeric">
-            <LiveFigure value={snapshot.cpu.totalPercent} decimals={1} unit="%" />
-          </span>{" "}
-          busy
-          {/* Every core from the same frame, on the reading's own line: the
-              total says how busy the machine is, this whether that is one
-              core pinned. Held to the words' height so the line stays one. */}
-          <span className="ml-2 inline-flex align-[-2px] [&>span]:h-3.5">
-            <CoreBars cores={snapshot.cpu.perCore} color={HUE.cpu} />
-          </span>
-        </ReadingLine>
-        <ReadingLine
-          href="/metrics"
-          label="Memory on Metrics"
-          mark={<ReadingMark tone={memTone} hue={HUE.mem} glyph={Layers} />}
-          name="Memory"
-          hint={`${percent(snapshot.memory.usedPercent, 0)} used · ${bytes(snapshot.memory.cached)} cached`}
-          meter={<ReadingLevel value={snapshot.memory.usedPercent} tone={memTone} label="Memory" />}
-        >
-          <span className="numeric">
-            <LiveBytes value={snapshot.memory.available} />
-          </span>{" "}
-          free
-        </ReadingLine>
-        <ReadingLine
-          href="/metrics"
-          label="Load on Metrics"
-          mark={
-            <ReadingMark
-              tone={utilisationTone((snapshot.cpu.loadAvg5 / cores) * 100)}
-              hue={HUE.load}
-              glyph={Gauge}
-            />
-          }
-          name="Load"
-          hint={`${snapshot.cpu.loadAvg5.toFixed(2)} · ${snapshot.cpu.loadAvg15.toFixed(2)} over 5 and 15 min`}
-        >
-          <span className="numeric">
-            <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
-            {", "}
-            {(snapshot.cpu.loadAvg1 / cores).toFixed(2)}
-          </span>{" "}
-          a core
-        </ReadingLine>
-        <ReadingLine
-          href="/metrics"
-          label="Network on Metrics"
-          mark={<ReadingMark hue={HUE.net} glyph={Connection} />}
-          name="Network"
-          hint={`${rate(tx)} out · ${snapshot.sockets?.tcpInUse ?? 0} TCP sockets`}
-        >
-          <span className="numeric">
-            <LiveBytes value={rx} suffix="/s" />
-          </span>{" "}
-          in
-        </ReadingLine>
-        <ReadingLine
-          href="/metrics"
-          label="Disk I/O on Metrics"
-          mark={<ReadingMark hue={HUE.disk} glyph={Database} />}
-          name="Disk I/O"
-          hint={`${rate(read)} read · ${rate(write)} write`}
-        >
-          <span className="numeric">
-            <LiveBytes value={read + write} suffix="/s" />
-          </span>
-        </ReadingLine>
+      <ReadingLines reflow>
+        <HostReadings snapshot={snapshot} href="/metrics" />
         {/* A line's own height, so a server with one disk is six cells of one
             height and the bones that stand for them are too. */}
         {shown.length <= 1 && (
@@ -201,7 +92,7 @@ function Filesystems({
 export function ResourceReadingsSkeleton() {
   return (
     <div data-slot="resources" aria-hidden className="min-w-0">
-      <ReadingLines>
+      <ReadingLines reflow>
         {Array.from({ length: 6 }).map((_, index) => (
           <ReadingLine
             key={index}

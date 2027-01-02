@@ -4,7 +4,14 @@ import { cn } from "@/lib/utils"
 import type { DeploymentVariable } from "@/lib/types"
 import { ProductLogo } from "@/components/product-logo"
 import { Segments } from "@/components/segments"
-import { Code, LockClosed } from "@/components/icons"
+import { Code, Eye, EyeOff, LockClosed } from "@/components/icons"
+import { secretValueField } from "@/lib/secret-field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 
 /**
  * A variable's two faces, shared by an environment's variables and the
@@ -75,6 +82,7 @@ export function ValueType({
 }) {
   return (
     <Segments<Sensitivity>
+      activation="manual"
       label="Value type"
       size="field"
       value={value}
@@ -93,5 +101,64 @@ export function ValueType({
       ]}
       className="max-sm:w-full max-sm:[&>button]:flex-1"
     />
+  )
+}
+
+/**
+ * Both scopes mask a secret until the operator asks to see this draft.
+ * Reading a saved value and generating a replacement are environment commands.
+ */
+export function VariableValueInput({
+  id,
+  value,
+  secret,
+  shown,
+  onShownChange,
+  onChange,
+  required,
+  invalid,
+  placeholder,
+  children,
+}: {
+  id: string
+  value: string
+  secret: boolean
+  shown: boolean
+  onShownChange: (shown: boolean) => void
+  onChange: (value: string) => void
+  required?: boolean
+  invalid?: boolean
+  placeholder?: string
+  children?: React.ReactNode
+}) {
+  const canShow = secret && value.length > 0
+  return (
+    <InputGroup>
+      <InputGroupInput
+        id={id}
+        {...secretValueField(secret && !shown)}
+        value={value}
+        onChange={(event) => {
+          if (!event.target.value) onShownChange(false)
+          onChange(event.target.value)
+        }}
+        required={required}
+        aria-invalid={invalid}
+        placeholder={placeholder}
+      />
+      {(canShow || children) && (
+        <InputGroupAddon align="inline-end" className="gap-0 p-0">
+          {canShow && (
+            <InputGroupButton
+              aria-label={shown ? "Hide value" : "Show value"}
+              onClick={() => onShownChange(!shown)}
+            >
+              {shown ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+            </InputGroupButton>
+          )}
+          {children}
+        </InputGroupAddon>
+      )}
+    </InputGroup>
   )
 }

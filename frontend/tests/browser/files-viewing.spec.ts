@@ -414,9 +414,15 @@ test.describe("on a phone", () => {
     const dialog = page.getByRole("dialog")
     const strip = dialog.locator("[data-gallery-strip]")
     await expect(strip).toBeVisible()
-    const box = (await strip.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(0)
-    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    // The viewer slides in from the right on a phone, so its strip is past the
+    // edge until it has arrived.
+    await expect
+      .poll(async () => {
+        const { x, width } = (await strip.boundingBox())!
+        return x + width
+      })
+      .toBeLessThanOrEqual(390)
+    expect((await strip.boundingBox())!.x).toBeGreaterThanOrEqual(0)
     // A finger moving leftwards across the stage is the next picture.
     const stage = (await dialog.locator("img[alt='a.jpg']").boundingBox())!
     const y = stage.y + stage.height / 2

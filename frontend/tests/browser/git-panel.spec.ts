@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test"
 import { mockPanel, open } from "./git-panel-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 
 /**
  * The workspace as it was complained about: a description whose pictures were
@@ -165,13 +166,67 @@ test.describe("on a phone", () => {
 
   test("the Git file tree links to the repository in Files", async ({ page }) => {
     await mockPanel(page)
+    await page.route("**/api/v1/files/trash/check?*", (route) =>
+      route.fulfill({ json: { available: false, reason: "the mount has no trash folder" } }),
+    )
     await page.goto(address)
     const bar = page.getByRole("navigation", { name: "Repository" })
     await bar.getByRole("button", { name: "Files" }).tap()
+    const path = "/srv/just-dashboard/README.md"
+    const row = page.locator(`[data-entry-path="${path}"]`)
+    await row.getByRole("button", { name: "Delete", exact: true }).tap()
+    const question = page.getByRole("dialog", { name: "Delete README.md permanently" })
+    await expect(question).toContainText(path)
+    await expect(question).toContainText("the mount has no trash folder")
+    await expect(question.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(question).toHaveCount(0)
+    await expect(row).toBeVisible()
     await page.getByRole("button", { name: "More for this folder" }).tap()
     const link = page.getByRole("menuitem", { name: "Open in Files" })
     await expect(link).toBeInViewport({ ratio: 1 })
     await expect(link).toHaveAttribute("href", "/files?path=%2Fsrv%2Fjust-dashboard")
+  })
+
+  test("the GitHub account setup action is reachable by keyboard on a phone", async ({ page }) => {
+    await mockPanel(page)
+    const requests: string[] = []
+    await page.route("**/api/v1/git/github/**", (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname === "/api/v1/git/github/auth/configure") {
+        requests.push(route.request().method())
+        return route.fulfill({ json: {} })
+      }
+      if (url.pathname === "/api/v1/git/github/") {
+        return route.fulfill({
+          json: {
+            available: true,
+            account: { loggedIn: true, login: "operator", gitConfigured: requests.length > 0 },
+          },
+        })
+      }
+      return route.fallback()
+    })
+    await page.goto(address)
+    const trigger = page
+      .locator('button[aria-haspopup="menu"]')
+      .filter({
+        has: page.locator('img[src*="account=operator"]'),
+      })
+      .first()
+    await trigger.press("Enter")
+    const menu = page.getByRole("menu").filter({ hasText: "Use this account for git" })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    const use = menu.getByRole("menuitem", { name: "Use this account for git" })
+    await page.keyboard.press("Home")
+    await expect(menu.getByRole("menuitem", { name: "Back", exact: true })).toBeFocused()
+    await page.keyboard.press("ArrowDown")
+    await expect(use).toBeFocused()
+    expect(requests).toEqual([])
+    await page.keyboard.press("Enter")
+    await expect(use).toHaveCount(0)
+    await expect(page.getByRole("menu")).toContainText("git ready")
+    expect(requests).toEqual(["POST"])
   })
 
   test("one pane at a time, the whole screen, with every list on the bar", async ({ page }) => {

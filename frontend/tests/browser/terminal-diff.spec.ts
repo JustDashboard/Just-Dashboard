@@ -2,6 +2,8 @@ import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Page } from "@playwright/test"
 import { mockContainerPage, N8N } from "./container-page-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { mockWorkbench } from "./workbench-fixture"
 
 /**
@@ -41,9 +43,19 @@ test("a browser that had the Diff tab open lands on Git, which opens on the diff
   await expect(header).toHaveAttribute("aria-expanded", "false")
   await expect(files.getByText('+  git: "git.svg",')).toHaveCount(0)
 
+  for (const view of ["Branches", "Pull requests"]) {
+    await views.getByRole("button", { name: new RegExp(view) }).click()
+    await expect(page.getByRole("button", { name: "On patch/0.7.0, switch branch" })).toBeVisible()
+  }
+  await views.getByRole("button", { name: /^Changes/ }).click()
+  await expect(header).toHaveAttribute("aria-expanded", "false")
+  await expect(files.getByText('+  git: "git.svg",')).toHaveCount(0)
+
   // Staging and committing stay on the Git page.
   await expect(page.getByRole("button", { name: /Commit/ })).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Open in Git" })).toHaveAttribute(
+  const open = page.getByRole("link", { name: "Open in Git" })
+  await expectPressBox(open, 24)
+  await expect(open).toHaveAttribute(
     "href",
     `/git?repo=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
   )
@@ -196,7 +208,71 @@ test("an open pull request is checked out from the Git tab to try it", async ({ 
   expect(mutations.find((m) => m.path.endsWith("/checkout"))?.query).toBe(
     `path=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
   )
+  expect(mutations.find((m) => m.path.endsWith("/checkout"))?.body).toEqual({
+    repository: "https://github.com/JustDashboard/Just-Dashboard",
+    base: "patch/0.7.0",
+    headSha: "a".repeat(40),
+  })
   await expect(page.getByText("Checked out #144")).toBeVisible()
+})
+
+test("Terminal distinguishes forks and revisions of the same branch", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { mutations } = await mockWorkbench(page, "git")
+  const head = "patch/0.7.0"
+  const revision = "a".repeat(40)
+  const makePull = (number: number, owner: string, headSha = revision) => ({
+    number,
+    title: `Change from ${owner}`,
+    url: `https://github.com/JustDashboard/Just-Dashboard/pull/${number}`,
+    state: "open",
+    base: "main",
+    head,
+    headSha,
+    fork: true,
+    headRepository: `${owner}/Just-Dashboard`,
+  })
+  await page.route("**/api/v1/git/github/pulls?*", (route) =>
+    route.fulfill({
+      json: [
+        makePull(1, "other"),
+        makePull(2, "operator"),
+        makePull(3, "operator", revision.slice(0, 39) + "b"),
+      ],
+    }),
+  )
+  await page.route("**/api/v1/git/branches?*", (route) =>
+    route.fulfill({
+      json: [
+        {
+          name: head,
+          current: true,
+          head: "aaaaaaa",
+          upstream: "origin/" + head,
+          pushRemote: "personal",
+        },
+      ],
+    }),
+  )
+  await page.goto("/terminal")
+  await page
+    .getByRole("group", { name: "Git view" })
+    .getByRole("button", { name: /^Pull requests/ })
+    .click()
+  const list = page.getByRole("list", { name: "Open pull requests" })
+  await expect(list.locator('[data-pull="2"]')).toContainText("checked out")
+  await expect(list.getByText("checked out", { exact: true })).toHaveCount(1)
+  await expect(
+    list.locator('[data-pull="3"]').getByRole("button", { name: "Check out" }),
+  ).toBeVisible()
+  await list.locator('[data-pull="1"]').getByRole("button", { name: "Check out" }).click()
+  await expect
+    .poll(() => mutations.find((m) => m.path === "/git/github/pulls/1/checkout")?.body)
+    .toEqual({
+      repository: "https://github.com/JustDashboard/Just-Dashboard",
+      base: "main",
+      headSha: revision,
+    })
 })
 
 function occupied(page: Page) {
@@ -249,6 +325,79 @@ test("an open file offers Save only once it has been changed, floating at its fo
   await expect.poll(() => occupied(page)).toBe(0)
 })
 
+for (const state of ["changed", "deleted"]) {
+  test(`a terminal draft survives a checkout where its file was ${state}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const { mutations } = await mockWorkbench(page, "files")
+    const writes: unknown[] = []
+    await page.route("**/api/v1/files/write", (route) => {
+      const body = route.request().postDataJSON()
+      writes.push(body)
+      const revision = state === "deleted" ? "" : "on-main"
+      if (body.expectedRevision === undefined || body.expectedRevision === revision)
+        return route.fulfill({ json: { revision: "overwritten" } })
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "content_conflict", message: "Changed on disk" } },
+      })
+    })
+    await page.goto("/terminal")
+    await page
+      .getByRole("button", { name: /README\.md/ })
+      .first()
+      .click()
+    const editor = page.locator(".monaco-editor").last()
+    await expect(editor).toBeVisible({ timeout: 15_000 })
+    await editor.click()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("Keep my patch")
+    const save = page
+      .locator("[data-slot=terminal-file-actions]")
+      .getByRole("button", { name: "Save" })
+    await expect(save).toBeVisible()
+    await page.getByRole("button", { name: /^Git/ }).click()
+    await page.getByRole("button", { name: "On patch/0.7.0, switch branch" }).click()
+    await page.locator('[data-branch="main"]').getByRole("button", { name: "Switch" }).click()
+    await expect(page.getByText("Switched to main")).toBeVisible()
+    expect(mutations.find((m) => m.path === "/git/checkout")?.body).toEqual({ ref: "main" })
+    await page.getByRole("button", { name: "Files", exact: true }).click()
+    await save.click()
+    await expect(page.getByRole("alert").filter({ hasText: "Your draft is kept" })).toBeVisible()
+    await expect(editor).toContainText("Keep my patch")
+    await expect(save).toBeEnabled()
+    expect(writes).toEqual([
+      {
+        path: "/home/ubuntu/Just-Dashboard/README.md",
+        content: expect.stringContaining("Keep my patch"),
+        expectedRevision: "opened",
+      },
+    ])
+  })
+}
+
+test("the terminal never writes an existing file without its revision", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { mutations } = await mockWorkbench(page, "files")
+  await page.route("**/api/v1/files/read?*", (route) =>
+    route.fulfill({ json: { content: "Before", language: "markdown", binary: false } }),
+  )
+  await page.goto("/terminal")
+  await page
+    .getByRole("button", { name: /README\.md/ })
+    .first()
+    .click()
+  const editor = page.locator(".monaco-editor").last()
+  await editor.click()
+  await page.keyboard.insertText("Keep this")
+  await page
+    .locator("[data-slot=terminal-file-actions]")
+    .getByRole("button", { name: "Save" })
+    .click()
+  await expect(page.getByText("Reopen the file to read its revision.")).toBeVisible()
+  await expect(editor).toContainText("Keep this")
+  expect(mutations.filter((m) => m.path === "/files/write")).toEqual([])
+})
+
 test("Terminal actions links the focused working folder and returns the keyboard", async ({
   page,
 }) => {
@@ -285,6 +434,40 @@ test("Terminal actions links the focused working folder and returns the keyboard
 
 test.describe("on a touch screen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("Git keeps the branch, views and file folds within separate touch targets", async ({
+    page,
+  }) => {
+    await mockWorkbench(page, "files")
+    await page.goto("/terminal")
+    const bar = page.getByRole("navigation", { name: "Terminal" })
+    await bar.getByRole("button", { name: "Git" }).tap()
+    const branch = page.getByRole("button", { name: "On patch/0.7.0, switch branch" })
+    const views = page.getByRole("group", { name: "Git view" })
+    const pulls = views.getByRole("button", { name: /^Pull requests/ })
+    const fold = page.getByRole("button", { name: "Fold every file", exact: true })
+    const unfold = page.getByRole("button", { name: "Unfold every file" })
+    const files = page.getByRole("list", { name: "Changed files" }).getByRole("button")
+    await expect(files).toHaveCount(4)
+    await expect(pulls).toContainText("3")
+    await expectPressBox(branch)
+    await expectPressBox(page.getByRole("link", { name: "Open in Git" }))
+    await expect(views.getByRole("button")).toHaveCount(3)
+    await expectPressBoxes(views.getByRole("button"))
+    await expectPressBox(unfold)
+    await expectPressBox(fold)
+
+    // Once folded, every file heading sits directly beside another target.
+    await fold.tap()
+    await expect(files.first()).toHaveAttribute("aria-expanded", "false")
+    await expectPressBoxes(files)
+    await unfold.tap()
+    await expect(files.first()).toHaveAttribute("aria-expanded", "true")
+    await branch.tap()
+    await expect(page.getByRole("list", { name: "Local branches" })).toBeVisible()
+    await pulls.tap()
+    await expect(page.getByRole("list", { name: "Open pull requests" })).toBeVisible()
+  })
 
   test("landscape leaves the prompt and control keys above a short keyboard", async ({ page }) => {
     await mockWorkbench(page, "files")
@@ -371,8 +554,14 @@ test.describe("on a touch screen", () => {
         "Terminal actions",
         "Fullscreen",
       ])
-      await button("Terminal actions").tap()
       const menu = page.getByRole("menu")
+      await button("Send a saved command").tap()
+      await expectPhoneScreen(menu, "destinations", viewport.width, viewport.height)
+      await expect(menu.getByRole("menuitem", { name: /^Disk usage/ })).toContainText("df -h")
+      await menu.getByRole("menuitem", { name: "Back", exact: true }).tap()
+      await expect(menu).toHaveCount(0)
+      await button("Terminal actions").tap()
+      await expect(menu).not.toHaveAttribute("data-phone-screen", "destinations")
       await expect(menu.getByRole("menuitem")).toHaveText([
         "Copy selection",
         "Save scrollback",
@@ -452,6 +641,139 @@ test.describe("on a touch screen", () => {
     await expect.poll(() => occupied(page)).toBeCloseTo(foot.height, 0)
   })
 
+  test("a draft stays on its file through diff, Git and the working shell", async ({ page }) => {
+    const { mutations } = await mockWorkbench(page, "files")
+    const path = "/home/ubuntu/Just-Dashboard"
+    await page.route("**/api/v1/git/status?*", (route) =>
+      route.fulfill({
+        json: {
+          repo: { path, name: "Just-Dashboard", branch: "main", ahead: 0, behind: 0 },
+          files: [
+            {
+              path: "README.md",
+              index: " ",
+              worktree: "M",
+              label: "modified",
+              staged: false,
+              unstaged: true,
+            },
+          ],
+        },
+      }),
+    )
+    await page.route("**/api/v1/git/diff?*", (route) =>
+      route.fulfill({
+        json: {
+          diff: "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-Old\n+On disk\n",
+        },
+      }),
+    )
+    await page.goto("/terminal")
+    const bar = page.getByRole("navigation", { name: "Terminal" })
+    const files = bar.getByRole("button", { name: "Files" })
+    // Let the terminal mount before adding a same-document entry for browser Back.
+    await expect(files).toBeVisible({ timeout: 15_000 })
+    await page.evaluate(() => history.pushState(null, "", "#in-place"))
+    await files.tap()
+    const readme = page.getByRole("button", { name: /README\.md/ }).first()
+    await readme.tap()
+    const editor = page.locator(".monaco-editor").last()
+    await expect(editor).toBeVisible({ timeout: 15_000 })
+    await editor.click()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("Keep this draft")
+    const dirty = page.locator("[data-slot=terminal-file-actions]")
+    await expect(dirty).toBeVisible()
+    const diff = page.getByRole("button", { name: "Diff", exact: true })
+    await diff.tap()
+    await expect(page.getByText("+On disk", { exact: true })).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(diff).toHaveAttribute("aria-pressed", "false")
+    await expect(page).toHaveURL(/#in-place$/)
+    await expect(dirty).toBeVisible()
+    await diff.tap()
+    await expect(page.getByText("+On disk", { exact: true })).toBeVisible()
+    await diff.press("Escape")
+    await expect(dirty).toBeVisible()
+    await bar.getByRole("button", { name: "Git" }).tap()
+    await expect(page.getByRole("group", { name: "Git view" })).toBeVisible()
+    await bar.getByRole("button", { name: "Terminal" }).tap()
+    await expect(page.locator(".xterm-helper-textarea:visible")).toBeFocused()
+    // Files stays mounted to keep the draft. Its Back step only belongs to the visible pane.
+    await page.evaluate(() => history.pushState(null, "", "#working-shell"))
+    await expect(dirty).toBeHidden()
+    await page.evaluate(() => history.back())
+    await expect(page).toHaveURL(/#in-place$/)
+    await expect(page.getByRole("alertdialog")).toHaveCount(0)
+    await files.tap()
+    await expect(dirty).toBeVisible()
+    const close = diff.locator("..").getByRole("button", { name: "Close", exact: true })
+    await close.focus()
+    await page.evaluate(() => history.back())
+    const guard = page.getByRole("alertdialog", { name: "Discard unsaved changes?" })
+    await expect(page).toHaveURL(/#in-place$/)
+    await expect(guard).toContainText(path + "/README.md")
+    await expect(guard.getByRole("button", { name: "Cancel" })).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(close).toBeFocused()
+    await expect(dirty).toBeVisible()
+    await close.tap()
+    await guard.getByRole("button", { name: "Discard changes" }).tap()
+    await expect(readme).toBeVisible()
+    await expect(dirty).toHaveCount(0)
+    expect(mutations.filter((m) => m.path === "/files/write")).toEqual([])
+  })
+
+  test("an undo during a file save stays editable when the write lands", async ({ page }) => {
+    await mockWorkbench(page, "files")
+    await page.route("**/api/v1/files/read?*", (route) =>
+      route.fulfill({
+        json: { content: "Before", revision: "opened", language: "markdown", binary: false },
+      }),
+    )
+    const writes: unknown[] = []
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/files/write", async (route) => {
+      const { content, expectedRevision } = route.request().postDataJSON()
+      writes.push({ content, expectedRevision })
+      await pending
+      await route.fulfill({ json: { revision: `saved-${writes.length}` } })
+    })
+    await page.goto("/terminal")
+    const bar = page.getByRole("navigation", { name: "Terminal" })
+    await bar.getByRole("button", { name: "Files" }).tap()
+    await page
+      .getByRole("button", { name: /README\.md/ })
+      .first()
+      .tap()
+    const editor = page.locator(".monaco-editor").last()
+    await expect(editor).toBeVisible({ timeout: 15_000 })
+    await editor.click()
+    await page.keyboard.press("Control+End")
+    await page.keyboard.insertText("!")
+    const actions = page.locator("[data-slot=terminal-file-actions]")
+    const save = actions.getByRole("button", { name: "Save" })
+    await save.tap()
+    try {
+      await expect.poll(() => writes).toEqual([{ content: "Before!", expectedRevision: "opened" }])
+      await editor.click()
+      await page.keyboard.press("Control+z")
+      await expect(editor.locator(".view-lines")).toHaveText("Before")
+    } finally {
+      release()
+    }
+    await expect(save).toBeEnabled()
+    await save.tap()
+    await expect
+      .poll(() => writes)
+      .toEqual([
+        { content: "Before!", expectedRevision: "opened" },
+        { content: "Before", expectedRevision: "saved-1" },
+      ])
+    await expect(actions).toHaveCount(0)
+  })
+
   test("fullscreen clears the phone edges and the keys follow a panned keyboard", async ({
     page,
     browserName,
@@ -480,6 +802,21 @@ test.describe("on a touch screen", () => {
     await page.getByRole("button", { name: "Fullscreen", exact: true }).tap()
     await expect(panes).toBeHidden()
     await expect.poll(edges).toEqual([12, 20, 366, 810])
+    // The fullscreen exit lives on the terminal. Another pane must have a
+    // way back to it by touch, even when it was opened with a keyboard.
+    for (const [shortcut, label] of [
+      ["Control+Alt+j", "Files"],
+      ["Control+Alt+b", "Sessions"],
+    ]) {
+      await page.keyboard.press(shortcut)
+      await expect(panes.getByRole("button", { name: label })).toHaveAttribute(
+        "aria-current",
+        "page",
+      )
+      await panes.getByRole("button", { name: "Terminal" }).tap()
+      await expect(panes).toBeHidden()
+      await expect.poll(edges).toEqual([12, 20, 366, 810])
+    }
 
     // The layout still has all 844px. Only part of it is visible, and it
     // moves again as the browser scrolls the focused input into view.
@@ -651,3 +988,56 @@ test("on a phone Files and Git are stops on the bar, with the changed files coun
   await expect(git).toHaveAttribute("aria-description", "4")
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+for (const width of [390, 1440]) {
+  test.describe(`file removal in the terminal at ${width}px`, () => {
+    const phone = width === 390
+    test.use({ hasTouch: phone, isMobile: phone, viewport: { width, height: 844 } })
+
+    test("a reversible move and permanent deletion both keep Cancel first", async ({ page }) => {
+      const { mutations } = await mockWorkbench(page, "files")
+      const path = "/home/ubuntu/Just-Dashboard/README.md"
+      let available = true
+      const inspected: (string | null)[] = []
+      await page.route("**/api/v1/files/trash/check?*", (route) => {
+        inspected.push(new URL(route.request().url()).searchParams.get("path"))
+        return route.fulfill({
+          json: available
+            ? { path, available, keepDays: 30 }
+            : { path, available, reason: "the mount has no trash folder" },
+        })
+      })
+      await page.goto("/terminal")
+      if (phone) {
+        const bar = page.getByRole("navigation", { name: "Terminal" })
+        await bar.getByRole("button", { name: "Files" }).tap()
+      }
+      const readme = page.getByRole("button", { name: /README\.md/ }).first()
+      const remove = page.getByRole("button", { name: "Delete", exact: true })
+      for (const trash of [true, false]) {
+        available = trash
+        await readme.focus()
+        if (phone) await remove.tap()
+        else await remove.press("Enter")
+        const confirm = page.getByRole("alertdialog", {
+          name: trash ? "Move README.md to Trash" : "Delete README.md permanently",
+        })
+        await expect(confirm.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+        await expect(confirm).toContainText(path)
+        await expect(confirm).toContainText(trash ? "30 days" : "the mount has no trash folder")
+        const action = confirm.getByRole("button", {
+          name: trash ? "Move to Trash" : "Delete permanently",
+          exact: true,
+        })
+        await page.keyboard.press("Tab")
+        await expect(action).toBeFocused()
+        await expect(action).toBeInViewport({ ratio: 1 })
+        await page.keyboard.press("Escape")
+        await expect(confirm).toHaveCount(0)
+        await expect(remove).toBeFocused()
+      }
+      expect(inspected).toEqual([path, path])
+      expect(mutations.filter((entry) => entry.path === "/files/delete")).toEqual([])
+    })
+  })
+}

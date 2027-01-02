@@ -1,29 +1,23 @@
 "use client"
 
-import { useState } from "react"
-import { Copy, Pencil, Plus, Trash } from "@/components/icons"
-import { ApiError, errorMessage } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
-import { Field, FieldRow, FormFact } from "@/components/form"
-import type { Verb } from "@/components/verbs"
-import { EmptyNote } from "@/components/state"
+import { useId, useState } from "react"
+import { Pencil } from "@/components/icons"
+import { ApiError } from "@/lib/api"
+import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
 import { FilterChip } from "@/components/chips"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { EngineMark } from "@/components/database/kit"
 import { redisDelete, redisWrite } from "@/components/database/redis/api"
-import { bytesId, bytesLabel, lineSafe, sameBytes } from "@/components/database/redis/bytes"
-import { EditorStrip, FilterBox, matchOf } from "@/components/database/redis/keys/editor-parts"
+import { bytesLabel, lineSafe, sameBytes } from "@/components/database/redis/bytes"
 import type { KeyEditorProps } from "@/components/database/redis/keys/key-pane"
 import { MemberDialog } from "@/components/database/redis/keys/member-dialog"
 import {
   InlineEdit,
-  MemberTable,
   MemberText,
   type MemberColumn,
 } from "@/components/database/redis/keys/member-table"
-import { useMembers } from "@/components/database/redis/keys/members"
-import { parseScore, scoreText } from "@/components/database/redis/keys/score"
+import { useMemberEditor } from "./use-member-editor"
+import { SetMembers } from "./set-members"
+import { parseScore, scoreText, validScoreBound } from "@/components/database/redis/keys/score"
 import type { RedisBytes, RedisRow } from "@/components/database/redis/types"
 
 type Draft = {
@@ -42,75 +36,50 @@ type Draft = {
  * under the pointer. With a filter over the names the server scans rather
  * than ranks, and the rows are in no order.
  */
-export function ZsetEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyEditorProps) {
-  const { target, db, engine, canWrite, canDestroy } = redis
-  const [filter, setFilter] = useState("")
+export function ZsetEditor(context: KeyEditorProps) {
+  const { redis, name, meta, onChanged } = context
+  const { target, canWrite } = redis
   const [order, setOrder] = useState<"asc" | "desc">("asc")
   const [range, setRange] = useState({ min: "", max: "" })
   const [bounds, setBounds] = useState({ min: "", max: "" })
-  const match = matchOf(filter)
-  const ranged = !match && Boolean(bounds.min || bounds.max)
-  const members = useMembers(
-    target,
-    name,
-    match
-      ? { match }
-      : ranged
-        ? { min: bounds.min || "-inf", max: bounds.max || "+inf" }
-        : { order },
-    epoch,
+  const ranged = Boolean(bounds.min || bounds.max)
+  const list = useMemberEditor<Draft>(
+    context,
+    ranged ? { min: bounds.min || "-inf", max: bounds.max || "+inf" } : { order },
   )
-  const rows = members.state?.rows ?? []
-
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState("")
+  const { members, draft, setDraft, edit, submit, dialog } = list
   const score = draft ? parseScore(draft.score) : null
 
-  const edit = (next: Draft) => {
-    setDraft(next)
-    setRefused("")
-    setOpen(true)
-  }
-
-  const save = async () => {
-    if (!draft || score === null) return
-    setBusy(true)
-    setRefused("")
-    try {
-      const renamed = draft.was !== undefined && !sameBytes(draft.was, draft.member)
-      await redisWrite(target, {
-        key: name,
-        type: "zset",
-        value: draft.member,
-        score,
-        ...(renamed ? { replace: draft.was } : {}),
-      })
-      if (draft.was === undefined) {
-        // A new member has a rank of its own: read the order again.
-        members.reload()
-      } else {
-        members.patch((held) => ({
-          ...held,
-          rows: held.rows.map((row) =>
-            sameBytes(row.value, draft.was) ? { value: draft.member, score } : row,
-          ),
-        }))
+  const save = () =>
+    submit(async (draft) => {
+      if (score === null) return false
+      try {
+        const renamed = draft.was !== undefined && !sameBytes(draft.was, draft.member)
+        await redisWrite(target, {
+          key: name,
+          type: "zset",
+          value: draft.member,
+          score,
+          ...(renamed ? { replace: draft.was } : {}),
+        })
+        list.cell(draft.was ?? draft.member).change(null)
+        if (draft.was === undefined) {
+          // A new member has a rank of its own: read the order again.
+          members.reload()
+        } else {
+          members.patch((held) => ({
+            ...held,
+            rows: held.rows.map((row) =>
+              sameBytes(row.value, draft.was) ? { value: draft.member, score } : row,
+            ),
+          }))
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "conflict")
+          throw new Error(`${draft.member} is already a member. Change its score on its own row.`)
+        throw err
       }
-      setOpen(false)
-      setDraft(null)
-      onChanged()
-    } catch (err) {
-      setRefused(
-        err instanceof ApiError && err.code === "conflict"
-          ? `${draft.member} is already a member. Change its score on its own row.`
-          : errorMessage(err),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   const saveScore = async (row: RedisRow, text: string) => {
     const next = parseScore(text)
@@ -124,41 +93,6 @@ export function ZsetEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
     }))
     onChanged()
   }
-
-  const remove = (row: RedisRow) =>
-    confirm({
-      title: "Remove member",
-      subject: {
-        mark: <EngineMark engine={engine} size="sm" />,
-        name: (
-          <span className="font-mono">
-            {bytesLabel(row.value ?? "").slice(0, 120) || "the empty member"}
-          </span>
-        ),
-        facts: (
-          <>
-            <FormFact label="Score">{scoreText(row.score)}</FormFact>
-            <FormFact label="Of" mono>
-              {bytesLabel(name)}
-            </FormFact>
-            <FormFact label="In">db{db}</FormFact>
-          </>
-        ),
-      },
-      description:
-        meta.length === 1
-          ? "This is the sorted set's last member: removing it removes the key."
-          : "The member and its score are removed from the sorted set.",
-      confirmLabel: "Remove member",
-      action: async () => {
-        await redisDelete(target, { key: name, type: "zset", member: row.value ?? "" })
-        members.patch((held) => ({
-          rows: held.rows.filter((other) => !sameBytes(other.value, row.value)),
-          length: Math.max(held.length - 1, 0),
-        }))
-      },
-      onDone: onChanged,
-    })
 
   const columns: MemberColumn<RedisRow>[] = [
     {
@@ -174,11 +108,12 @@ export function ZsetEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
       align: "right",
       word: "Score",
       cell: (row) =>
-        canWrite ? (
+        canWrite && row.value !== undefined && !row.truncated ? (
           <InlineEdit
+            cell={list.cell(row.value)}
             value={scoreText(row.score)}
             align="right"
-            label={`the score of ${bytesLabel(row.value ?? "").slice(0, 60) || "the empty member"}`}
+            label={`the score of ${bytesLabel(row.value ?? "") || "the empty member"}`}
             onSave={(next) => saveScore(row, next)}
           />
         ) : (
@@ -187,146 +122,110 @@ export function ZsetEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
     },
   ]
 
-  const applyRange = () => setBounds({ min: range.min.trim(), max: range.max.trim() })
+  const help = useId()
+  const invalidMin = !validScoreBound(range.min)
+  const invalidMax = !validScoreBound(range.max)
+  const applyRange = () => {
+    if (!invalidMin && !invalidMax) setBounds({ min: range.min.trim(), max: range.max.trim() })
+  }
 
   return (
     <>
-      <EditorStrip>
-        <FilterBox label="Filter members" placeholder="Filter members" onApply={setFilter} />
-        {!match && (
-          <>
-            <div role="group" aria-label="Order by score" className="flex gap-0.5">
-              <FilterChip
-                selected={order === "asc" && !ranged}
-                disabled={ranged}
-                onClick={() => setOrder("asc")}
-              >
-                Lowest first
-              </FilterChip>
-              <FilterChip
-                selected={order === "desc" && !ranged}
-                disabled={ranged}
-                onClick={() => setOrder("desc")}
-              >
-                Highest first
-              </FilterChip>
-            </div>
-            <form
-              className="flex items-center gap-1 text-hint text-muted-foreground"
-              onSubmit={(event) => {
-                event.preventDefault()
-                applyRange()
-              }}
-            >
-              <Input
-                aria-label="Lowest score"
-                placeholder="Min score"
-                value={range.min}
-                onChange={(event) => setRange({ ...range, min: event.target.value })}
-                onBlur={applyRange}
-                className="h-7 w-24 px-2 font-mono text-xs sm:h-7 sm:text-xs"
-              />
-              <span>to</span>
-              <Input
-                aria-label="Highest score"
-                placeholder="Max score"
-                value={range.max}
-                onChange={(event) => setRange({ ...range, max: event.target.value })}
-                onBlur={applyRange}
-                className="h-7 w-24 px-2 font-mono text-xs sm:h-7 sm:text-xs"
-              />
-              <button type="submit" className="sr-only">
-                Apply the score range
-              </button>
-            </form>
-          </>
-        )}
-        <span className="min-w-0 flex-1" />
-        {canWrite && (
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() =>
-              edit(draft && draft.was === undefined ? draft : { member: "", score: "" })
-            }
-          >
-            <Plus />
-            Add member
-          </Button>
-        )}
-      </EditorStrip>
-      <MemberTable
-        label={`Members of ${bytesLabel(name)}`}
+      <SetMembers
+        context={context}
+        list={list}
         columns={columns}
-        rows={rows}
-        rowId={(row) => bytesId(row.value ?? "")}
-        paged={members}
-        total={members.state?.length ?? meta.length}
-        noun="member"
-        nouns="members"
-        filtered={Boolean(match) || ranged}
-        empty={
-          <EmptyNote>
-            {match ? `No member matches ${filter}.` : "No member has a score in that range."}
-          </EmptyNote>
+        ranged={ranged}
+        onAdd={() => edit(draft && draft.was === undefined ? draft : { member: "", score: "" })}
+        remove={(member) => redisDelete(target, { key: name, type: "zset", member })}
+        description={
+          meta.length === 1
+            ? "This is the sorted set's last member: removing it removes the key."
+            : "The member and its score are removed from the sorted set."
         }
-        actionsWidth="5rem"
-        actions={(row) => {
-          const { value } = row
-          const label = bytesLabel(value ?? "").slice(0, 60) || "the empty member"
-          const verbs: Verb[] = [
-            {
-              key: "copy",
-              label: `Copy ${label}`,
-              short: "Copy",
-              icon: Copy,
-              run: () => void copyText(bytesLabel(value ?? ""), "Member copied"),
-            },
-          ]
-          if (canWrite && lineSafe(value) && !row.truncated) {
-            verbs.push({
-              key: "rename",
-              label: `Rename ${label}`,
-              short: "Rename",
-              icon: Pencil,
-              run: () => edit({ was: value, member: value, score: scoreText(row.score) }),
-            })
-          }
-          if (canDestroy) {
-            verbs.push({
-              key: "remove",
-              label: `Remove ${label}`,
-              short: "Remove",
-              danger: true,
-              icon: Trash,
-              run: () => remove(row),
-            })
-          }
-          return { label, verbs }
-        }}
-      />
+        extraFact={(row) => <FormFact label="Score">{scoreText(row.score)}</FormFact>}
+        extraVerb={({ value, score }, label) =>
+          lineSafe(value)
+            ? {
+                key: "rename",
+                label: `Rename ${label}`,
+                short: "Rename",
+                icon: Pencil,
+                run: () => edit({ was: value, member: value, score: scoreText(score) }),
+              }
+            : undefined
+        }
+      >
+        <div role="group" aria-label="Order by score" className="flex gap-0.5">
+          <FilterChip
+            className="pointer-coarse:min-h-11"
+            selected={order === "asc" && !ranged}
+            disabled={ranged}
+            onClick={() => setOrder("asc")}
+          >
+            Lowest first
+          </FilterChip>
+          <FilterChip
+            className="pointer-coarse:min-h-11"
+            selected={order === "desc" && !ranged}
+            disabled={ranged}
+            onClick={() => setOrder("desc")}
+          >
+            Highest first
+          </FilterChip>
+        </div>
+        <form
+          className="flex max-w-full min-w-0 flex-wrap items-center gap-1 text-hint text-muted-foreground"
+          onSubmit={(event) => {
+            event.preventDefault()
+            applyRange()
+          }}
+        >
+          <Input
+            aria-label="Lowest score"
+            aria-invalid={invalidMin}
+            aria-describedby={invalidMin ? help : undefined}
+            placeholder="Min"
+            value={range.min}
+            onChange={(event) => setRange({ ...range, min: event.target.value })}
+            onBlur={applyRange}
+            className="h-7 w-20 min-w-0 px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+          />
+          <span>to</span>
+          <Input
+            aria-label="Highest score"
+            aria-invalid={invalidMax}
+            aria-describedby={invalidMax ? help : undefined}
+            placeholder="Max"
+            value={range.max}
+            onChange={(event) => setRange({ ...range, max: event.target.value })}
+            onBlur={applyRange}
+            className="h-7 w-20 min-w-0 px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+          />
+          {(invalidMin || invalidMax) && (
+            <FormNote id={help} role="alert" tone="danger" className="basis-full">
+              Use a number, -inf or +inf. Start with ( to exclude the bound.
+            </FormNote>
+          )}
+          <button type="submit" className="sr-only">
+            Apply the score range
+          </button>
+        </form>
+      </SetMembers>
       {draft && (
         <MemberDialog
-          open={open}
-          onOpenChange={setOpen}
-          onCancel={() => {
-            setOpen(false)
-            setDraft(null)
-          }}
+          {...dialog}
           title={draft.was === undefined ? "Add member" : "Edit member"}
-          name={name}
           type="zset"
-          db={db}
           command={draft.was === undefined ? "Add member" : "Save member"}
           onSubmit={save}
-          busy={busy}
-          error={refused}
           disabled={score === null}
         >
           <FieldRow>
             <Field label="Member" htmlFor="redis-zset-member">
               <Input
                 id="redis-zset-member"
+                readOnly={dialog.busy}
                 value={draft.member}
                 spellCheck={false}
                 autoComplete="off"
@@ -344,6 +243,7 @@ export function ZsetEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
             >
               <Input
                 id="redis-zset-score"
+                readOnly={dialog.busy}
                 value={draft.score}
                 inputMode="decimal"
                 autoComplete="off"

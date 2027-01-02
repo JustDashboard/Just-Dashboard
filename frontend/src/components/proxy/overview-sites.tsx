@@ -17,6 +17,7 @@ import {
   SITES_SHOWN,
   cardAnswering,
   cardKind,
+  compactExposure,
   siteEncryption,
   siteHour,
   siteStanding,
@@ -142,7 +143,7 @@ export function OverviewSites({
   return (
     // A container of its own, so a card's readings are drawn as far as the
     // column it stands in has room for them.
-    <Panel plain aria-label="Sites" className="@container">
+    <Panel aria-label="Sites" className="@container">
       <PanelHeader
         title="Sites"
         // A control's height before the upstream check answers, so the cards
@@ -271,12 +272,7 @@ function SiteCard({
   const answering = cardAnswering(backend, { kind, destination })
   const line = [kind, answering, destination].filter(Boolean).join(" · ")
   // Keep exposure beside health whenever the TLS column no longer fits.
-  const risk =
-    encryption.word === "Plain HTTP"
-      ? encryption.word
-      : encryption.tone && encryption.detail
-        ? `TLS · ${encryption.detail}`
-        : undefined
+  const risk = compactExposure(encryption)
   return (
     <ChoiceRow
       href={target.href}

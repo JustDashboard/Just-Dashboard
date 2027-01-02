@@ -3893,9 +3893,11 @@ type PullRequestCommentRequest struct {
 
 // PullRequestMergeRequest is api.pullRequestMergeRequest in the dashboard's source.
 type PullRequestMergeRequest struct {
+	Base         string `json:"base,omitempty"`
 	DeleteBranch bool   `json:"deleteBranch,omitempty"`
 	HeadSha      string `json:"headSha,omitempty"`
 	Method       string `json:"method,omitempty"`
+	Repository   string `json:"repository,omitempty"`
 }
 
 // PullRequestPreviewRequest is api.pullRequestPreviewRequest in the dashboard's source.

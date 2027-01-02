@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectTextFits } from "./text-fit"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 
 /**
@@ -488,6 +489,31 @@ test("a policy is begun from a template and sent as the form says, after its sta
   await expect(page.getByRole("tab", { name: /Row security/ })).toContainText("1")
 })
 
+test("the fourth policy template and focus ring stay inside the phone after three Tabs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const server = await mockRls(page, { security: security({ policies: [] }) })
+  await visit(page, POLICIES)
+  await page.getByRole("button", { name: "Add policy" }).click()
+  const form = dialog(page)
+  const templates = form.getByRole("group", { name: "Templates" })
+  await expect(templates.getByRole("button", { name: "Owner only" })).toBeFocused()
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab")
+  const selected = templates.getByRole("button", { name: "Read-only for a role" })
+  await expect(selected).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  await expect(selected).toBeFocused()
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  await expectTextFits(selected)
+  const bounds = (await selected.boundingBox())!
+  expect(bounds.x).toBeGreaterThanOrEqual(3)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(387)
+  await expect(form.getByRole("combobox", { name: "Role the policy is for" })).toBeVisible()
+  expect(server.sent.ddl.filter((one) => !one.preview)).toEqual([])
+})
+
 test("the other templates fill the form with their condition, and a name the reader wrote stays", async ({
   page,
 }) => {
@@ -578,7 +604,8 @@ test("a policy is changed by restating its roles and its conditions", async ({ p
 test("a policy is dropped after its statement is shown", async ({ page }) => {
   const server = await mockRls(page)
   await visit(page, POLICIES)
-  await page.getByRole("button", { name: "Drop notes_auditor_read_only" }).click()
+  await page.getByRole("button", { name: "Actions for notes_auditor_read_only" }).click()
+  await page.getByRole("menuitem", { name: "Drop…" }).click()
 
   const confirm = page.getByRole("dialog", { name: "Drop policy" })
   await expect(confirm).toContainText(`DROP POLICY "notes_auditor_read_only" ON "public"."notes"`)
@@ -750,7 +777,7 @@ test("a role that may only read sees the policies and nothing that changes them"
   await expect(page.getByRole("button", { name: "Add policy" })).toHaveCount(0)
   await expect(status(page).getByRole("button")).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Edit / })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: /^Drop notes_/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Actions for notes_/ })).toHaveCount(0)
   await expect(tester(page)).toHaveCount(0)
 })
 
@@ -773,7 +800,7 @@ test("an administrator without the destructive capability cannot take the filter
   await visit(page, POLICIES)
 
   await expect(page.getByRole("button", { name: "Edit notes_tenant_isolation" })).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Drop notes_/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Actions for notes_/ })).toHaveCount(0)
   await status(page).getByRole("button", { name: "Change…" }).click()
   await expect(dialog(page).getByRole("switch", { name: /Filter the table's rows/ })).toBeDisabled()
   await expect(dialog(page)).toContainText("Turning it off needs the destructive capability")
@@ -934,6 +961,15 @@ const ACCOUNT = "/databases/1/access?account=reporting"
 const matrix = (page: Page) => page.locator("[data-slot=grants-matrix]")
 const pendingGrants = (page: Page) => page.getByRole("region", { name: "Pending grants" })
 
+async function phoneGrantLevel(page: Page, name: string) {
+  const picker = matrix(page).getByRole("combobox", { name: "Grants by level", exact: true })
+  await picker.click()
+  const levels = page.getByRole("dialog", { name: "Grants by level" })
+  await expect(levels).toHaveAttribute("data-phone-screen", "destinations")
+  await levels.getByRole("listbox").getByRole("option", { name, exact: true }).click()
+  await expect(picker).toContainText(name)
+}
+
 test("EXECUTE is granted on one function of several that share a name", async ({ page }) => {
   const server = await mockGrants(page)
   await visit(page, ACCOUNT)
@@ -1008,16 +1044,36 @@ for (const [held, catalog] of [
     await matrix(page)
       .getByRole("button", { name: /^Functions/ })
       .click()
-    await matrix(page).getByRole("button", { name: "EXECUTE on every function in public" }).click()
+    const scope = matrix(page).locator("[data-slot=whole-scope]")
+    await expect(scope).toContainText("Every listed function in public (2)")
+    await scope
+      .getByRole("button", { name: "EXECUTE on every listed function in public", exact: true })
+      .click()
     await pendingGrants(page).getByRole("button", { name: "Review…" }).click()
     const review = page.getByRole("dialog", { name: /Change what readers holds/ })
     // ALL ROUTINES IN SCHEMA would reach the functions the matrix does not show.
+    await expect(review).toContainText(
+      `GRANT EXECUTE ON ROUTINE "public"."order_count"(cid bigint) TO "readers"`,
+    )
     await expect(review).toContainText(
       `GRANT EXECUTE ON ROUTINE "public"."order_count"(cid text) TO "readers"`,
     )
     await expect(review).not.toContainText("ALL ROUTINES")
     await expect(review.getByRole("switch", { name: /created later in public/ })).toHaveCount(0)
-    expect(server.sent.filter((one) => one.preview).every((one) => one.body.routine)).toBe(true)
+    expect(server.sent).toHaveLength(2)
+    for (const signature of ["cid bigint", "cid text"]) {
+      expect(server.sent).toContainEqual({
+        path: "/server/roles/readers/privileges",
+        preview: true,
+        body: {
+          level: "function",
+          schema: "public",
+          routine: "order_count",
+          arguments: signature,
+          privileges: ["EXECUTE"],
+        },
+      })
+    }
   })
 }
 
@@ -1092,9 +1148,10 @@ test("the grants fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockGrants(page)
   await visit(page, ACCOUNT)
-  await matrix(page)
-    .getByRole("button", { name: /^Functions/ })
-    .click()
+  // Reporting already opens on Functions. Change levels before coming back.
+  await phoneGrantLevel(page, "Tables · 0 with grants")
+  await expect(matrix(page).getByRole("list", { name: "Tables" })).toBeVisible()
+  await phoneGrantLevel(page, "Functions · 1 with grants")
   await expect(matrix(page).getByRole("list", { name: "Functions" })).toBeVisible()
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -1168,9 +1225,7 @@ test("row security and the new grants, shown @shots", async ({ page }) => {
   await expect(page.getByText("notes_tenant_isolation").first()).toBeVisible()
   await shot("policies", "390")
   await visit(page, ACCOUNT)
-  await matrix(page)
-    .getByRole("button", { name: /^Functions/ })
-    .click()
+  await phoneGrantLevel(page, "Functions · 1 with grants")
   await expect(matrix(page).getByRole("list", { name: "Functions" })).toBeVisible()
   await shot("grants-functions", "390")
 })

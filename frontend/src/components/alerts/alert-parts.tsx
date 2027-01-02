@@ -99,6 +99,7 @@ export function AllClear({
  */
 export function SubjectCard({
   subject,
+  href,
   kindLabel,
   tile,
   admin,
@@ -106,6 +107,8 @@ export function SubjectCard({
   onMute,
 }: {
   subject: AlertSubjectView
+  /** Where the affected resource can be inspected, independently of muting it. */
+  href?: string
   kindLabel: string
   tile: (tone: AlertTone | undefined) => ReactNode
   admin: boolean
@@ -131,6 +134,23 @@ export function SubjectCard({
       <Status tone="stopped" label="Quiet" />
     )
   const name = subject.label || subject.subject
+  const reading = (
+    <>
+      <p className="min-w-0 text-body leading-snug">
+        <span className={cn("font-medium break-all", href && "underline underline-offset-2")}>
+          {name}
+        </span>{" "}
+        <span className="text-muted-foreground">· {kindLabel}</span>
+      </p>
+      {subject.detail && (
+        <p className="text-hint text-pretty text-muted-foreground">{subject.detail}</p>
+      )}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hint">
+        {status}
+        {subject.muted && <span className="text-muted-foreground">muted, nobody is told</span>}
+      </p>
+    </>
+  )
   return (
     <li
       className={cn(
@@ -140,19 +160,13 @@ export function SubjectCard({
       )}
     >
       {tile(tone)}
-      <div className="min-w-0 flex-1">
-        <p className="min-w-0 text-body leading-snug">
-          <span className="font-medium break-all">{name}</span>{" "}
-          <span className="text-muted-foreground">· {kindLabel}</span>
-        </p>
-        {subject.detail && (
-          <p className="text-hint text-pretty text-muted-foreground">{subject.detail}</p>
-        )}
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-hint">
-          {status}
-          {subject.muted && <span className="text-muted-foreground">muted, nobody is told</span>}
-        </p>
-      </div>
+      {href ? (
+        <Link href={href} className="min-h-11 min-w-0 flex-1 rounded-sm focus-ring">
+          {reading}
+        </Link>
+      ) : (
+        <div className="min-w-0 flex-1">{reading}</div>
+      )}
       {admin && (
         <Button
           size="sm"

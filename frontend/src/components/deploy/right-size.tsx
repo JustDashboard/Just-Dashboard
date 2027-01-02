@@ -133,7 +133,7 @@ export function RightSizeCard({
 
   const canApply = can("system.admin") && sizing.apply !== null && isOff(sizing)
   return (
-    <Panel plain aria-labelledby="right-size-title" className="animate-rise">
+    <Panel aria-labelledby="right-size-title" className="animate-rise">
       <PanelHeader
         title={<span id="right-size-title">Right-size</span>}
         actions={
@@ -390,7 +390,7 @@ export function FleetRightSize() {
   const admin = can("system.admin")
   const summary = fleetSummary(environments)
   return (
-    <Panel plain aria-labelledby="fleet-right-size-title" className="animate-rise">
+    <Panel aria-labelledby="fleet-right-size-title" className="animate-rise">
       <PanelHeader
         title={<span id="fleet-right-size-title">Right-size</span>}
         actions={

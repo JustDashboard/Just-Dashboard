@@ -42,6 +42,47 @@ test("phone Back consumes a single step in this document only while a layer is o
   }
 })
 
+test("a one-time result holds both directions and longer jumps only for its lifetime", () => {
+  const navigation = Object.assign(new EventTarget(), { currentEntry: { index: 3 } })
+  const traverse = (index, options = {}) => {
+    const event = Object.assign(new Event("navigate", { cancelable: true }), {
+      navigationType: "traverse",
+      destination: { index, sameDocument: true },
+      ...options,
+    })
+    navigation.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  const calls = []
+  globalThis.window = { navigation }
+  const ordinary = watchPhoneBack(() => calls.push("sheet"))
+  const result = watchPhoneBack(() => calls.push("result"), "all-traversals")
+  try {
+    expect(traverse(4, { navigationType: "push" })).toBe(false)
+    expect(traverse(3, { navigationType: "replace" })).toBe(false)
+    expect(traverse(2, { destination: { index: 2, sameDocument: false } })).toBe(false)
+    expect(traverse(4, { info: CONFIRMED_TRAVERSAL })).toBe(false)
+    for (const index of [2, 4, 0, 7]) expect(traverse(index)).toBe(true)
+    expect(calls).toEqual(["result", "result", "result", "result"])
+    const search = watchPhoneBack(() => calls.push("search"))
+    try {
+      expect(traverse(4)).toBe(true)
+      expect(calls.at(-1)).toBe("search")
+    } finally {
+      search()
+    }
+    result()
+    expect(traverse(4)).toBe(false)
+    expect(traverse(0)).toBe(false)
+    expect(traverse(2)).toBe(true)
+    expect(calls.at(-1)).toBe("sheet")
+  } finally {
+    result()
+    ordinary()
+    delete globalThis.window
+  }
+})
+
 test("Back closes overlays before the leave guard and lets a confirmed traversal through", () => {
   const navigation = Object.assign(new EventTarget(), { currentEntry: { index: 3 } })
   const calls = []

@@ -72,6 +72,8 @@ test("a budget is set per period, read as an alert and cleared after confirmatio
   const budget = peer.getByLabel("Office budget", { exact: true })
   await expect(budget).toContainText("3.0 GB of 2.0 GB")
   await expect(budget).toContainText("passed")
+  await expect(budget).toContainText(/Resets \d{4}-\d{2}-01 at midnight UTC/)
+  await expect(page.getByRole("region", { name: "About Office" })).toContainText("Over budget")
   await expect(budget).toContainText("An alert, not a limit")
   await peer.getByRole("radio", { name: "week" }).click()
   await peer.getByLabel("New budget", { exact: true }).fill("10 KB")
@@ -125,6 +127,14 @@ test("editing a device's routes regenerates its configuration with the same keys
     .toEqual({ shareNetworks: [] })
   await expect(page.getByRole("img", { name: /QR code for Tablet/ })).toBeVisible()
   await expect(page.getByText("Same keys, new routes")).toBeVisible()
+  await page.keyboard.press("Escape")
+  const confirm = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: "Close the new configuration?" }))
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(page.getByRole("img", { name: /QR code for Tablet/ })).toBeVisible()
+  await page.getByRole("button", { name: "Done", exact: true }).click()
+  await expect(page.getByRole("img", { name: /QR code for Tablet/ })).toHaveCount(0)
 })
 
 test("taking a network away from a site is confirmed before the edit is sent", async ({ page }) => {
@@ -155,7 +165,11 @@ test("taking a network away from a site is confirmed before the edit is sent", a
   await expect(
     page.getByRole("alertdialog").or(page.getByRole("dialog", { name: "Withdraw from Office" })),
   ).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(modal.getByRole("button", { name: "Save changes" })).toBeFocused()
+  await expect(modal.getByLabel("Its networks")).toHaveValue("192.168.2.0/24")
   expect(mutations.some((m) => m.path === "edit")).toBe(false)
+  await modal.getByRole("button", { name: "Save changes" }).press("Enter")
   await page.getByRole("button", { name: "Change", exact: true }).click()
   await expect
     .poll(() => mutations.find((m) => m.path === "edit")?.body)
@@ -439,6 +453,7 @@ test("a Headscale in a container shows its users, expired keys and routes awaiti
   page,
 }) => {
   await open(page, [])
+  await page.setViewportSize({ width: 320, height: 700 })
   await page.goto("/network/vpn?tab=headscale")
   await expect(page.getByText("container headscale · 1 node · 1 user")).toBeVisible()
   await expect(page.getByLabel("Headscale users")).toContainText("bob (1)")
@@ -447,4 +462,8 @@ test("a Headscale in a container shows its users, expired keys and routes awaiti
   await expect(nodes).toContainText("Key expired")
   await expect(nodes).toContainText("routes 192.168.20.0/24")
   await expect(nodes).toContainText("awaiting approval 192.168.30.0/24")
+  const pending = nodes.getByText("192.168.30.0/24", { exact: true })
+  const approved = nodes.getByText("192.168.20.0/24", { exact: true })
+  expect((await pending.boundingBox())!.y).toBeLessThan((await approved.boundingBox())!.y)
+  expect(await nodes.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
 })

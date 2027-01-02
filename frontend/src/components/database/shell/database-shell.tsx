@@ -104,9 +104,9 @@ export function DatabaseShell({ children }: { children: React.ReactNode }) {
  * It dropped the command and stood the state at the far end beside Connect,
  * so going from Access to an account moved the state and changed the verbs.
  *
- * It is one compact row, not a header: the page under it opens on the item's
- * own identity line, and the facts are muted text rather than a second line
- * of chrome.
+ * The page under it opens on the item's own identity line. Reserve the
+ * switcher's name beside the mark first. Status can drop below it and at
+ * very large text sizes the commands can take the next row too.
  *
  * What fits is decided by the strip's own width, not the window's (§12): the
  * rail beside it takes a fifth of a laptop. The name gives way before
@@ -122,10 +122,10 @@ function IdentityStrip() {
   return (
     <div data-slot="database-strip" className="@container shrink-0 border-b border-hairline">
       <div className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-(--page-inset) py-2 page-inset @max-2xs:compact-toolbar @max-2xs:gap-x-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-x-3 @max-2xs:flex-wrap @max-2xs:gap-x-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 @max-lg:flex-wrap @max-lg:gap-x-1.5 @max-xs:basis-full">
           <EngineMark engine={engine} size="sm" />
-          <ConnectionSwitcher className="@max-2xs:min-h-11 @max-2xs:flex-1" />
-          <DatabaseStatusMark status={status} className="@max-2xs:basis-full" />
+          <ConnectionSwitcher className="@max-lg:min-h-11 @max-lg:flex-1" />
+          <DatabaseStatusMark status={status} className="@max-lg:basis-full" />
           {/* What it is and where, for a strip with the width to say it.
               The home says the same in full, so a narrow one loses nothing
               it cannot reach. It shrinks long before the name does. */}

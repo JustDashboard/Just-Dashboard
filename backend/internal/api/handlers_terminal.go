@@ -261,7 +261,7 @@ func (s *Server) handleTerminalCreate(w http.ResponseWriter, r *http.Request) er
 		}
 	}
 	sess, err := s.modules.term.Create(r.Context(), term.CreateOptions{
-		Title: req.Title, Owner: p.Username(), CWD: req.CWD, Folder: req.Folder,
+		Title: req.Title, Owner: p.Username(), CWD: req.CWD, Folder: req.Folder, Opener: terminalOpener(p),
 		Rows: req.Rows, Cols: req.Cols, AsUser: req.AsUser,
 	})
 	if err != nil {
@@ -662,7 +662,8 @@ func (s *Server) handleTerminalWindowCreate(w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	sess, err := s.modules.term.NewDirectWindowWithOptions(r.Context(), id, term.DirectWindowOptions{
-		Name: req.Name, CWD: req.CWD, SourceWindowID: req.SourceWindowID, Agent: req.Agent,
+		Opener: terminalOpener(httpx.MustPrincipal(r)),
+		Name:   req.Name, CWD: req.CWD, SourceWindowID: req.SourceWindowID, Agent: req.Agent,
 		Rows: 30, Cols: 110,
 	})
 	if err != nil {
@@ -733,15 +734,22 @@ func requireChosenAccount(p *httpx.Principal) error {
 	return nil
 }
 
-// terminalRefusal is why the last window opened here ended at once, for the page
-// to say. What a chosen account's login wrote is told to those who may choose one.
+func terminalOpener(p *httpx.Principal) term.Opener {
+	return term.Opener{UserID: p.UserID(), SessionID: p.SessionID, KeyID: p.KeyID()}
+}
+
+// Recheck chosen-account privileges even for the credential that opened it.
 func (s *Server) terminalRefusal(r *http.Request) *term.Refusal {
-	refusal := s.modules.term.Refused()
+	p := httpx.MustPrincipal(r)
+	return s.visibleTerminalRefusal(p, s.modules.term.Refused(terminalOpener(p)))
+}
+
+func (s *Server) visibleTerminalRefusal(p *httpx.Principal, refusal *term.Refusal) *term.Refusal {
 	if refusal == nil {
 		return nil
 	}
 	account, err := s.modules.term.Account()
-	if (err != nil || refusal.User != account.Name) && requireChosenAccount(httpx.MustPrincipal(r)) != nil {
+	if (err != nil || refusal.User != account.Name) && requireChosenAccount(p) != nil {
 		return nil
 	}
 	return refusal

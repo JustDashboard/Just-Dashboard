@@ -30,6 +30,7 @@ import {
   outcomeTone,
   parseBudget,
   quotaPercent,
+  quotaReset,
   verdictTone,
 } from "./record-logic"
 import { axisRate, formatRate, inOutSeries } from "@/components/in-out"
@@ -83,7 +84,6 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
   }
   return (
     <ChartPanel
-      plain
       title={title}
       rows={rows}
       series={TREND_SERIES}
@@ -284,12 +284,13 @@ function PeerBudget({
       },
     })
   const q = peer.quota
+  const reset = q && quotaReset(q)
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <p className="text-title font-medium">Budget</p>
       {q && (
         <div className="space-y-1.5" aria-label={`${peer.name} budget`}>
-          <div className="flex items-baseline justify-between gap-3 text-body">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-body">
             <span className="numeric">
               {q.state === "unmeasured"
                 ? "Not measured"
@@ -309,6 +310,7 @@ function PeerBudget({
             />
           )}
           <p className="text-hint text-muted-foreground">
+            {reset && <>Resets {reset} at midnight UTC. </>}
             An alert, not a limit: the peer stays connected past it.
           </p>
           {can("destructive") && (

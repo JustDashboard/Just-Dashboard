@@ -315,7 +315,11 @@ function PortIdentity({
           <Fact priority mono>
             {addressLine(socket)}
           </Fact>
-          {socket.source !== "docker-nat" && <Fact mono>{socket.user || "unknown user"}</Fact>}
+          {socket.source !== "docker-nat" && (
+            <Fact priority mono>
+              {socket.user || "unknown user"}
+            </Fact>
+          )}
           {socket.source !== "docker-nat" && pids.length > 0 && (
             <Fact className="numeric">
               {pids.length > 1 ? "PIDs " : "PID "}

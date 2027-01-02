@@ -24,7 +24,7 @@ import { notify } from "@/lib/toast"
 import type { BackupJob, DbAlertKind, DbFleetEntry, NotificationChannel } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 /** What a rule the Turn on press adds tells you of, in the words of its default line. */
 const WATCHES: Record<DbAlertKind, string> = {
@@ -261,6 +261,7 @@ type Question = {
 function Ask({ question, onClose }: { question: Question | null; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [startedAt, setStartedAt] = useState(0)
+  const cancel = useRef<HTMLButtonElement>(null)
   if (!question) return null
   const go = async () => {
     setBusy(true)
@@ -280,10 +281,11 @@ function Ask({ question, onClose }: { question: Question | null; onClose: () => 
       onOpenChange={(open) => !open && !busy && onClose()}
       title={question.title}
       variant="alert"
+      initialFocus={cancel}
       progress={busy && { label: question.working, startedAt }}
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button ref={cancel} variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={() => void go()} pending={busy}>

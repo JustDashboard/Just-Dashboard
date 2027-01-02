@@ -83,6 +83,12 @@ const WIDTHS = {
 export function Modal({
   open,
   onOpenChange,
+  onBack,
+  backLabel,
+  id,
+  onClick,
+  onOpenAutoFocus,
+  onEscapeKeyDown,
   title,
   description,
   size = "md",
@@ -99,6 +105,15 @@ export function Modal({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** On a phone a step can go back inside the task, keeping its draft. */
+  onBack?: () => void
+  backLabel?: string
+  /** An anchored task retains its trigger and keyboard behaviour on a phone. */
+  id?: string
+  /** A task opened inside a clickable row may need to stop clicks on its header too. */
+  onClick?: React.MouseEventHandler<HTMLDivElement>
+  onOpenAutoFocus?: (event: Event) => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
   title: React.ReactNode
   /** Read to a screen reader, never drawn. See the note at the call site. */
   description?: React.ReactNode
@@ -142,7 +157,7 @@ export function Modal({
   children: React.ReactNode
 }) {
   const body = useRef<HTMLDivElement>(null)
-  const surface = usePhoneOverlay(open, () => onOpenChange(false), body)
+  const surface = usePhoneOverlay(open, onBack ?? (() => onOpenChange(false)), body)
   const returnFocus = useFocusReturn(open)
   const alert = variant === "alert"
   // A press outside an alert is not an answer to it (WAI-ARIA's alert
@@ -152,11 +167,19 @@ export function Modal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={surface}
+        {...(id && { id })}
+        onClick={onClick}
         // Spread, not `role={undefined}`: Radix spreads its props after its
         // own `role="dialog"`, and an undefined one would take the role away.
         {...(alert && { role: role ?? "alertdialog" })}
         data-variant={variant}
-        onEscapeKeyDown={keepSearchOpen}
+        screen={alert ? undefined : "task"}
+        onBack={onBack}
+        backLabel={backLabel}
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event)
+          keepSearchOpen(event)
+        }}
         className={cn(
           CENTERED_INSET,
           OVERLAY_FORM,
@@ -170,7 +193,7 @@ export function Modal({
         onInteractOutside={holdOutside}
         onOpenAutoFocus={
           initialFocus === "first"
-            ? undefined
+            ? onOpenAutoFocus
             : (event) => {
                 const target = initialFocus === "body" ? body.current : initialFocus.current
                 if (!target) return
@@ -407,6 +430,7 @@ export function PaletteModal({
           phone the line is the top, clear of the keyboard that rises under it. */}
       <DialogContent
         ref={surface}
+        screen="search"
         className={cn(
           CENTERED_INSET,
           "top-[calc(var(--overlay-top,0px)+1rem)] max-h-[calc(var(--overlay-height,100svh)-2rem)] w-[calc(100%-2rem-2*var(--overlay-inset))] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:max-w-2xl sm:pointer-fine:top-[calc(var(--overlay-top,0px)+var(--overlay-height,100svh)*0.12)] sm:pointer-fine:max-h-[calc(var(--overlay-height,100svh)*0.88-2rem)]",

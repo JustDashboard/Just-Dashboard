@@ -233,6 +233,7 @@ function Console({ machine, active }: { machine: VMMachine; active: boolean }) {
           {(!choice || methods.length > 1) && (
             <Segments<Method>
               label="Connection method"
+              activation="manual"
               value={choice?.method ?? ""}
               options={methods}
               size="field"
@@ -273,6 +274,7 @@ function Console({ machine, active }: { machine: VMMachine; active: boolean }) {
               {hasKey && hasPassword && (
                 <Segments<"password" | "key">
                   label="SSH authentication"
+                  activation="manual"
                   size="field"
                   options={[
                     { value: "password", label: "Password" },

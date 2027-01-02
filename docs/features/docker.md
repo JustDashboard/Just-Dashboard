@@ -9,10 +9,16 @@ Every container, stack, image, volume and network on the server, with what each 
 ## What you get
 
 - Overview of the containers that matter, the failing ones first, with what each is using, beside what just happened to them, the Compose projects and the cleanup
-- Containers, stacks, images, volumes, networks and events, each a page. On a phone, open **⋯** beside a container, stack, image or volume for its commands.
+- Containers, stacks, images, volumes, networks and events, each a page. In the compact Containers, Stacks, Images and Volumes lists, use **Sort** to choose a column and select it again to reverse the order. Open **⋯** beside an item for its commands. Switching to compact rows clears any bulk selection.
+- A link such as `/docker/containers?status=running` opens the matching state. The list remembers your filters when you return from a container. **Clear** removes them, including the state in the link.
 - Open the **+** count beside a container's ports to see the remaining bindings, who can reach them and any available links or sharing controls.
+- On a phone, tap **+** beside ports, proxy sites or a network member’s aliases to open the list
+  full screen. **Back** returns you to the row. Container and image labels open the same way
+  from **Configuration**.
 - Create from a template, a pasted `docker run` or a form
-- **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed, or use **Clear filters** when nothing matches.
+- **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed. On a long compact timeline, **Jump to events** takes you to the search field and filters while keeping the selected container.
+- On a phone, open a restart loop’s event count to read the full sequence. In a container’s
+  **Logs → Events**, **Last lines** shows the minute of output before its last exit.
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
 - **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
 - **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.
@@ -26,10 +32,14 @@ Every container, stack, image, volume and network on the server, with what each 
 - Every container in one list: named by the deployment or compose project it belongs to, filtered by state or project, grouped by project, and started, stopped, restarted or removed several at a time
 - Every compose stack in one list: what is wrong with each named on its row, a deployment's stack named by its project, sorted by what it uses, filtered by state or kind, and deployed, restarted or stopped several at a time
 - Every image in one list: the containers made from each, whether its registry has a newer one, sorted by any column, and pulled or removed several at a time, with the space unused images and the build cache hold reclaimed in one decision that names what it gives back
+- In an image’s **Layers**, select a build step to inspect it. On a phone, use the back arrow or the phone’s Back gesture where supported to return to the same step.
+- In **Images → Reclaim**, check each category’s full name, size and item count. Unused images and build cache start selected when available. Stopped containers start unchecked. If Docker removes only part of your selection, the review keeps the failed choices for retry.
 - Every volume in one list: named by the deployment or compose project it belongs to, filtered by where it stands or who holds it, grouped by holder, with Reclaim showing what a prune would free and which volumes it would take before you press it, and the volumes nothing mounts deleted several at a time
 - On a phone, use **Volumes → Filters → No current backup** to find volumes without a current scheduled copy when coverage is available. At larger text sizes the name, holder, backup status and size wrap onto separate lines.
+- **Create stack** writes a starter `compose.yaml`. Leave **Directory** empty to create a folder named after the stack under the first configured Compose directory. Nothing starts until you bring the stack up.
 - On a stack's Overview, filter services by state, compare live processor and memory readings, and trace published ports through the proxy and firewall. Failed refreshes keep the last reading visible with a retry.
 - Edit, validate and compare a draft in a stack’s **Compose** tab. Expand **Deploy preview** below the editor to check the saved file or **Deployment history** to restore a past version for review. With unsaved edits, Deploy asks before using the file on disk and keeps the draft.
+- On a phone, use **Back** from a deployment record to return to its row. When both panes fit after rotation, browser Back follows your browsing history.
 - A Compose command keeps running when you leave the page or lose the connection. Administrators can reopen the stack to follow it, stop it or read recent output. If the dashboard restarts before it learns the result, check the stack before trying again. The dashboard never repeats the command on its own.
 - Read a stack's logs together or by service, including replicas and replaced containers. The picker counts each service's errors in the last hour. Open output around an event to read a minute on either side.
 - A stack is deployed the way it was started: the same project name, compose files and env files, never a second copy beside it, and an edit to its compose file is checked against those same files before it is saved

@@ -281,13 +281,13 @@ function BranchRow({
 function Protection({ branch }: { branch: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={`Protection of ${branch}`} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           aria-label={`Protection of ${branch}`}
           title="Protected"
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-success focus-ring pointer-coarse:size-9"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-success focus-ring pointer-coarse:size-11"
         >
           <ShieldCheck aria-hidden className="size-3.5" />
         </button>

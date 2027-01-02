@@ -16,7 +16,7 @@ an optional footer. The props decide what a panel holds, not how it is drawn.
 **Anatomy.**
 
 ```
-Panel plain                      Panel framed
+Panel                            Panel framed
 Title                  4  Verb   ┌──────────────────────────────┐
                                  │ Title               4  Verb  │
 [toolbar]                        │                              │
@@ -39,10 +39,14 @@ is a card. Everything else is plain.
 
 | Prop | What it does |
 | --- | --- |
-| `plain` | No frame: the title and content. 400 of 424 panels pass it. |
-| `framed` | The frame, said out loud. Framed is still the default, so a panel without `plain` is framed. A framed caller passes `framed` with the reason in a comment; once every one does, the default flips to plain and `plain` retires (WP-39, PRM-08). `framed={false}` is plain. |
-| `interactive` | The panel is a link or a button. Its border steps up under the pointer, and nothing else moves. |
+| `framed` | A panel is plain by default. Add `framed` with the reason for the edge in a comment. Use a boolean when the edge depends on the layout or the data. `framed={false}` gives the same plain section as omitting the prop. |
+| `interactive` | A destination uses `framed interactive`. Only its border changes under the pointer. |
 | `…section props` | `aria-label`, `id`, `className` and the rest of a `<section>`'s props. |
+
+The section carries exactly one of `data-plain` and `data-framed`. Its children read that
+attribute for padding. Keep the same body and scroll owner when a frame comes and goes.
+`PanelHeader plain` is for a header outside the section. `LoadingPanel` and `Well` still have
+their own `plain` options.
 
 `PanelBody` takes `flush` for a body that is one full-bleed table or list. A plain panel keeps 8px
 of top padding even when flush. It takes
@@ -124,7 +128,8 @@ group when its fields need attention. A `Group` of related inputs takes `role="g
 
 ## What enforces it
 
-- `src/components/panel.test.js`: `framed` and `plain`, the phone rule's classes, and
+- Lint `panel-plain` rejects the old `plain` prop on `Panel` and `ChartPanel`.
+- `src/components/panel.test.js` checks the default, `framed`, chart states, the phone rule's classes and
   `PaneSection`'s anatomy.
 - The `no-restricted-imports` rule keeps raw `Dialog` and `Sheet` imports out of feature pages.
 - `tests/browser/design-system.spec.ts` walks every page at desktop and phone widths for the shared rules (centred rows, no filled pill, names on icon controls).
@@ -139,12 +144,12 @@ group when its fields need attention. A `Group` of related inputs takes `role="g
 
 | Surface | Is | Is not |
 | --- | --- | --- |
-| `Panel` | A block of content *on* the page: framed, header, hairline, body — or `plain`, the same anatomy with no frame | Not a working region |
+| `Panel` | A block of content on the page, plain by default, with an optional `framed` edge | Not a working region |
 | `RowList` / `Row` | Rows separated by hairlines. A row can hold a leading mark, a title, a second line and a trailing state. | Use a table for columns the reader compares and [filter chips](readings.md#daycounts-and-daycountswaiting) for the Security log counts. |
 | `Pane` | A sized region of a workspace that owns its own scrolling — session rail, file tree, log console. `flush` drops its frame for a pane that is one column of a workbench sharing a single frame, with a hairline between columns (the terminal page, the logs page's source rail beside its log workspace, the files page's sidebar, listing and inspector under the strip that holds the page's commands, and a deployment's Output inside its Logs page's pane) | Not a block in a page's flow |
 | `Well` | Output you read: command output, a log tail, a diff, a stored secret | Not a fence around controls |
 | `Group` | A fence around part of a body: a set of ports, one release task, a repeated form row | Not a `Panel` — no header, no lift |
-| `ChoiceCard` | One thing you pick out of several, in a `ChoiceGrid` — a source, a template, a database engine | Not a `Panel`: a panel is content that happens to be framed, this is a button that happens to be large |
+| `ChoiceCard` | One thing you pick out of several, in a `ChoiceGrid` — a source, a template, a database engine | Use a `Panel` for a block of content without a choice |
 | `ChoiceRow` | One instance among many of one kind, in a `ChoiceList` — a repository, an image tag, an unfinished setup | Not a `Row`: a `Row` is read, a `ChoiceRow` is taken |
 | `BarList` | A ranked list with the meter's track behind each name and the figure at the right — the top ten of something, with a signal segment for the share that is wrong | Not a chart, and not a `RowList`: nothing here has a second line worth a row. Not for a ranked list any more: that is a `RankList`. Every page left it in 0.8.6 — the Databases pages first, then a project's failure causes, the proxy's busiest sites, a stream's outcomes and clients, Suricata's signatures, the connection table's breakdowns and the Files inspector's largest entries. A query result's Chart view is the one importer left, because there the bars are the picture the reader asked for, and the lint rule `design-system/primitives` refuses the import anywhere else (the small size bars inside table cells are their own few lines, not a `BarList`) |
 | `RankList` | A ranked list read rather than measured: name, figure and share in columns, with `SplitBar` for one strip of a whole over it, and `RankSkeleton` (rows of its own height) while it loads. Insights, every ranked list on the Databases pages and, since 0.8.6, every other ranked list in the product use it. The share is of a real whole — the schema's bytes, the keys walked, the runtime counted — and a list of the top few of a whole nobody read has no share column rather than a share of the largest | Not a `BarList`: no bar per row, so nothing grows from row to row |

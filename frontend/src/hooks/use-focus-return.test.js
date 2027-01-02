@@ -1,5 +1,19 @@
 import { expect, test } from "bun:test"
-import { firstReachable, menuOpener, openerOf } from "./use-focus-return"
+import {
+  claimFocusReturn,
+  firstReachable,
+  focusReturnClaimed,
+  menuOpener,
+  openerOf,
+} from "./use-focus-return"
+
+test("returning to the rows leaves the next dialog free to return to its own opener", () => {
+  const guard = new EventTarget()
+  const next = new EventTarget()
+  claimFocusReturn(guard)
+  expect(focusReturnClaimed(guard)).toBe(true)
+  expect(focusReturnClaimed(next)).toBe(false)
+})
 
 // Which element gets the keyboard back is the part with no document in it; the
 // dialogs themselves are held in tests/browser/api-keys.spec.ts.

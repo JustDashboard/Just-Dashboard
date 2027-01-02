@@ -379,10 +379,10 @@ function NpmImport({
         </Notice>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 text-hint text-muted-foreground">
+        <p className="min-w-0 flex-[1_1_20rem] text-hint wrap-anywhere text-muted-foreground">
           NPM keeps everything in <span className="font-mono">database.sqlite</span> on its /data
-          volume. Its proxy hosts, redirection hosts, streams and access lists are mapped; nothing
-          changes on the host until Import.
+          volume. The preview maps its proxy hosts, redirection hosts, streams and access lists.
+          Nothing changes on the host until Import.
         </p>
         <Button
           type="button"

@@ -57,7 +57,7 @@ export function PortReach({ socket, admin }: { socket: Socket; admin: boolean })
   const notes = reachNotes(socket)
   return (
     <div className="space-y-8">
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Where it answers" />
         <PanelBody className="@container/port space-y-3">
           <DetailList stackOnNarrow>
@@ -139,7 +139,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
   const links = ownerLinks(socket)
   return (
     <div className="space-y-8">
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Command" />
         <PanelBody className="space-y-3">
           {nat ? (
@@ -178,7 +178,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
         </PanelBody>
       </Panel>
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Who runs it" />
         <PanelBody className="space-y-3">
           <ol className="space-y-1.5 text-xs">
@@ -245,7 +245,7 @@ export function PortOwner({ socket }: { socket: Socket }) {
 export function PortClients({ socket }: { socket: Socket }) {
   const clients = socketClients(socket)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Connected now"
         actions={

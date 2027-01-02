@@ -175,6 +175,19 @@ describe("stackLines", () => {
     expect(line.memory).toBe(50)
   })
 
+  test("a measured zero sorts before a missing reading, even before CPU is ready", () => {
+    const [empty] = stackLines([stack("api")], [container("api-id")], {})
+    const [zero] = stackLines([stack("web")], [container("api-id")], {
+      "api-id": stat("api-id", 0, 0, { cpuReady: false }),
+    })
+    expect(empty.memory).toBeUndefined()
+    expect(zero.memory).toBe(0)
+    for (const dir of ["asc", "desc"]) {
+      const sorted = sortStacks([{ line: empty }, { line: zero }], { key: "memory", dir })
+      expect(sorted[0].line).toBe(zero)
+    }
+  })
+
   test("puts what is failing above what is down, above what was never created", () => {
     const [line] = stackLines(
       [

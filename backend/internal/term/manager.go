@@ -42,8 +42,8 @@ type Manager struct {
 	holders    string
 	launch     func(ctx context.Context, id, socket string) error
 	holdingErr error
-	// refused is the last window whose shell ended unused; see refusal.go.
-	refused *Refusal
+	// Each opening credential sees only its own login output. See refusal.go.
+	logins map[Opener]loginAttempt
 	// options orders each tmux session's option writes; see optionWrites.
 	optionsMu sync.Mutex
 	options   map[string]*optionWrites
@@ -101,6 +101,7 @@ func (m *Manager) TmuxAvailable() bool { return m.useTmux }
 func (m *Manager) Account() (Account, error) { return m.account, m.accountErr }
 
 type CreateOptions struct {
+	Opener  Opener
 	Title   string
 	Owner   string
 	Rows    uint16
@@ -130,11 +131,14 @@ type CreateOptions struct {
 // process-owned terminal would lose an operator's work on the next restart.
 // Legacy callers may still request a persistent tmux session.
 func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, error) {
+	return m.openWindow(opts.Opener, func(id string) (*Session, error) {
+		return m.create(ctx, id, opts)
+	})
+}
+
+func (m *Manager) create(ctx context.Context, id string, opts CreateOptions) (*Session, error) {
 	if !m.enabled {
 		return nil, ErrDisabled
-	}
-	if err := m.validateAgent(opts.Agent); err != nil {
-		return nil, err
 	}
 	account := m.account
 	if opts.AsUser != "" && opts.AsUser != m.account.Name {
@@ -142,10 +146,16 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		if err != nil {
 			return nil, err
 		}
+		check, cancel := context.WithTimeout(ctx, 5*time.Second)
+		target.useInstalledShell(check)
+		cancel()
 		account = target
 		// tmux keeps one default-command and one reattach for all its sessions,
 		// and both are the default account's. A holder keeps this account's.
 		opts.Persist = false
+	}
+	if err := m.validateAgent(account, opts.Agent); err != nil {
+		return nil, err
 	}
 	if !(m.useTmux && opts.Persist) {
 		if err := m.PersistenceError(); err != nil {
@@ -158,7 +168,6 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 	}
 	defer release()
 
-	id := randomID()
 	if opts.Rows == 0 {
 		opts.Rows = 24
 	}
@@ -344,6 +353,7 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		}
 	}
 
+	opener := opts.Opener
 	m.mu.Lock()
 	for _, existing := range m.sessions {
 		if existing.WorkspaceID == sess.WorkspaceID && existing.WindowOrder >= sess.WindowOrder {
@@ -351,12 +361,11 @@ func (m *Manager) Create(ctx context.Context, opts CreateOptions) (*Session, err
 		}
 	}
 	m.sessions[id] = sess
-	m.refused = nil
 	m.mu.Unlock()
 	if sess.holder != nil {
 		// The position is only known now, and the holder has the rest.
 		m.remember(sess)
-		go sess.readHolder(func() { m.ended(sess) })
+		go sess.readHolder(func() { m.removeWindow(id, opener, sess.refusal(time.Now())) })
 		return sess, nil
 	}
 	if held != nil {
@@ -489,6 +498,7 @@ func (m *Manager) NewDirectWindow(ctx context.Context, workspaceID, name, cwd st
 }
 
 type DirectWindowOptions struct {
+	Opener         Opener
 	Name           string
 	CWD            string
 	SourceWindowID string
@@ -500,9 +510,12 @@ type DirectWindowOptions struct {
 // NewDirectWindowWithOptions resolves a focused window on the server rather
 // than relying on a polled directory that can miss the operator's latest cd.
 func (m *Manager) NewDirectWindowWithOptions(ctx context.Context, workspaceID string, opts DirectWindowOptions) (*Session, error) {
-	if err := m.validateAgent(opts.Agent); err != nil {
-		return nil, err
-	}
+	return m.openWindow(opts.Opener, func(id string) (*Session, error) {
+		return m.newDirectWindow(ctx, id, workspaceID, opts)
+	})
+}
+
+func (m *Manager) newDirectWindow(ctx context.Context, id, workspaceID string, opts DirectWindowOptions) (*Session, error) {
 	windows := m.Workspace(workspaceID)
 	if len(windows) == 0 {
 		return nil, ErrNotFound
@@ -534,10 +547,10 @@ func (m *Manager) NewDirectWindowWithOptions(ctx context.Context, workspaceID st
 	}
 	// A window belongs to its workspace's account. Opening it as the default one
 	// would hand somebody a different login in what looks like the same terminal.
-	created, err := m.Create(ctx, CreateOptions{
+	created, err := m.create(ctx, id, CreateOptions{
 		Title: meta.Title, Owner: root.Owner, Rows: opts.Rows, Cols: opts.Cols, CWD: cwd,
 		Folder: meta.Folder, WorkspaceID: root.WorkspaceID, WindowName: opts.Name, Agent: opts.Agent,
-		AsUser: root.User,
+		AsUser: root.User, Opener: opts.Opener,
 	})
 	if err != nil {
 		return nil, err
@@ -641,9 +654,19 @@ func (m *Manager) KillWorkspace(ctx context.Context, id string) error {
 }
 
 func (m *Manager) remove(id string) {
+	m.removeWindow(id, Opener{}, nil)
+}
+
+func (m *Manager) removeWindow(id string, opener Opener, refusal *Refusal) {
 	m.mu.Lock()
 	sess, ok := m.sessions[id]
 	delete(m.sessions, id)
+	// Kill unregisters the window before signalling it. Its read loop can
+	// end in between, even before the session knows it was closed.
+	if !ok {
+		refusal = nil
+	}
+	m.finishLogin(opener, id, refusal)
 	m.mu.Unlock()
 	if ok {
 		// Close called before the read loop reached here means the manager is

@@ -38,6 +38,7 @@ test("Limits opens holding each limit, and an emptied field lifts it", async ({ 
 
   await page.getByRole("button", { name: "Change limits" }).click()
   const dialog = page.getByRole("dialog", { name: "Limits" })
+  await expect(dialog.locator("[data-slot=dialog-subject]")).toHaveText("automations-n8n-1")
   const memory = dialog.getByRole("textbox", { name: /Memory in MiB/ })
   const cpus = dialog.getByRole("textbox", { name: /Processor in cores/ })
   await expect(memory).toHaveValue("2048")

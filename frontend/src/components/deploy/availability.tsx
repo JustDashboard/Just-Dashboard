@@ -77,7 +77,7 @@ export function Availability({
   const shown = pointed !== undefined ? days[pointed] : undefined
   const lead = data?.status === "available" ? availabilityLead(data) : undefined
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Availability"
         actions={

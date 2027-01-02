@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { Detail, DetailList } from "@/components/detail-list"
 import { Field, FormFact, FormFacts } from "@/components/form"
 import { Layers, MagnifyingGlass } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
@@ -364,17 +365,17 @@ export function VMReview({
   if (disk) facts.push(["Disk", diskSize(disk)])
   return (
     <>
-      <dl className="min-w-0 divide-y divide-hairline">
+      <DetailList ruled stackOnNarrow size="body" className="min-w-0 wrap-anywhere">
         {facts.map(([label, value], index) => (
-          <div
-            className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-body wrap-anywhere"
+          <Detail
             key={index}
+            label={label}
+            className="text-right font-medium @max-3xs/details:text-left"
           >
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 font-medium">{value}</dd>
-          </div>
+            {value}
+          </Detail>
         ))}
-      </dl>
+      </DetailList>
       {provider.cloud ? (
         <Notice tone="warning" title="This creates billable cloud resources">
           {provider.name} may charge your connected account for the machine, attached storage,

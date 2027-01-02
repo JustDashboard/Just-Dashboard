@@ -261,7 +261,7 @@ function Bulk({
       description={`${verb} the documents of ${target.collection} that a filter matches`}
       footer={
         <>
-          <FormNote aria-live="polite" className="mr-auto min-w-0">
+          <FormNote aria-live="polite" className="mr-auto min-w-0 @max-lg/overlay:basis-full">
             {current ? (
               <>
                 <span className="numeric font-medium text-foreground">

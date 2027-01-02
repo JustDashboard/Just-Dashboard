@@ -140,7 +140,7 @@ test("a phone lists findings before groups below the severity threshold", async 
   await expect(first).toContainText("zlib")
   await expect.poll(async () => (await first.boundingBox())!.y).toBeLessThan(500)
   const app = report.getByRole("region", { name: "Your app's packages" })
-  await expect(app).toContainText("2 medium and 5 low")
+  await expect(app).toContainText("0 listed · 2 medium and 5 low in total")
   await expect(app).toContainText("No high or critical app findings")
   await expect(app).not.toContainText("Upgrading a package")
 })

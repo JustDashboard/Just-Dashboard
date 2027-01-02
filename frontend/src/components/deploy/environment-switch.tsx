@@ -1,8 +1,7 @@
 "use client"
 
-import { Segments } from "@/components/segments"
-import { cn } from "@/lib/utils"
-import { useProject, type ProjectEnvironmentKind } from "@/components/deploy/project-context"
+import { EnvironmentChoice } from "@/components/deploy/environment-choice"
+import { useProject } from "@/components/deploy/project-context"
 
 /**
  * Which of the deployment's environments every page under it reads and acts
@@ -20,15 +19,10 @@ export function EnvironmentSwitch({ className }: { className?: string }) {
   const project = useProject()
   if (!project.staging) return null
   return (
-    <Segments<ProjectEnvironmentKind>
-      label="Environment"
+    <EnvironmentChoice
       value={project.environment}
       onChange={project.selectEnvironment}
-      options={[
-        { value: "production", label: "Production" },
-        { value: "staging", label: "Staging" },
-      ]}
-      className={cn("[&>button]:px-2.5 [&>button]:text-hint", className)}
+      className={className}
     />
   )
 }

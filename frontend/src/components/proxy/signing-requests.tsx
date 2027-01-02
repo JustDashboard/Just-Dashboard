@@ -97,7 +97,7 @@ export function SigningRequests({
   return (
     <>
       {error ? (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Signing requests" />
           <PanelBody flush>
             <ErrorState error={error} onRetry={onRetry} />
@@ -138,7 +138,7 @@ function SigningRequestList({
   verbsFor: (request: SigningRequest) => Verb[]
 }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Signing requests" />
       <PanelBody flush>
         <ul aria-label="Signing requests" className="animate-rise divide-y divide-hairline">

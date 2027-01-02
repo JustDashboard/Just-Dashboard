@@ -2157,6 +2157,19 @@ function showcaseRead(path: string, url: URL): unknown {
   return undefined
 }
 
+// Paste the whole document. Sending HTML as one synthetic typing event
+// can leave Monaco with an extra closing ">".
+export async function pasteResponsePage(page: Page, html: string) {
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.locator(".monaco-editor :focus").evaluate((input, value) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData("text/plain", value)
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    )
+  }, html)
+}
+
 export async function json(route: Route, body: unknown) {
   await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) })
 }

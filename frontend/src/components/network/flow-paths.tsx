@@ -34,7 +34,7 @@ export function FlowPaths({
 }) {
   const shown = flows.edges.slice(0, limit)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Paths in use"
         count={

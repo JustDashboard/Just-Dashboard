@@ -10,11 +10,11 @@ import { Skeleton } from "@/components/ui/skeleton"
  */
 export function OverviewSkeleton() {
   return (
-    <div aria-hidden className="space-y-4">
+    <div aria-hidden className="@container/production space-y-4">
       <div className="flex min-h-12 items-center py-3">
         <Skeleton className="h-4 w-28" />
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-2 xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @3xl/production:grid-cols-2 @5xl/production:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
         <Skeleton className="aspect-[16/11] w-full rounded-xl" />
         <div className="space-y-5">
           {Array.from({ length: 4 }).map((_, index) => (

@@ -5,6 +5,7 @@ import { mockNetwork } from "./network-fixture"
 import { overrides } from "./network-dns-fixture"
 import { mockHost as mockPackages } from "./packages-fixture"
 import { choosePageView, openPageViews } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 
 const panel = (page: Page) =>
   page.locator('[data-page-views] > [role="tabpanel"][data-state="active"]')
@@ -77,6 +78,9 @@ test("DNS centres settings within the resolver panel and restores picker focus o
   await expectSettingsColumn(form, panel(page))
   await expect(list(page)).toHaveCount(0)
   await openPageViews(page)
+  const screen = page.getByRole("dialog").filter({ has: list(page) })
+  await expectPhoneScreen(screen, "task", 390, 844)
+  await expect(picker(page)).toHaveAttribute("aria-controls", (await screen.getAttribute("id"))!)
   await expect(list(page).getByRole("tab", { name: "Settings" })).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(picker(page)).toBeFocused()
@@ -86,9 +90,13 @@ test("DNS centres settings within the resolver panel and restores picker focus o
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(picker(page)).toHaveAttribute("aria-expanded", "false")
   await expect(picker(page)).toContainText("Settings")
-  await choosePageView(page, "Resolver")
+  await openPageViews(page)
+  await list(page)
+    .getByRole("tab", { name: "Resolver" })
+    .evaluate((tab: HTMLElement) => tab.click())
   await expect(page).toHaveURL(/network\/dns$/)
   await expect(picker(page)).toContainText("Resolver")
+  await expect(picker(page)).toBeFocused()
   const sheet = page.locator("[data-workspace-shell-scroll]")
   await expect
     .poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth))

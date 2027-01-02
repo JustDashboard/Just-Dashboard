@@ -70,10 +70,11 @@ function markOf(event: GitHubEvent): { glyph: Glyph; colour?: string } {
   }
 }
 
-// A line on a desk and two on a phone. At large type the verb can fill
-// the line by itself, so let both links wrap and keep separate touch targets.
+// The event and repository sit side by side on a desk. Once stacked,
+// each needs its own press box. Keep the rhythm for an event with no link.
+// Truncation clips a pseudo-element, so give the links the space directly.
 const LINE =
-  "flex h-12 min-w-0 items-center gap-3 sm:h-10 @max-3xs/activity:h-auto @max-3xs/activity:items-start @max-3xs/activity:gap-0.5 @max-3xs/activity:py-2 @max-3xs/activity:[&_a]:min-h-[44px] @max-3xs/activity:[&_a]:min-w-[44px] @max-3xs/activity:[&_a]:content-center"
+  "flex min-h-12 min-w-0 items-center gap-3 sm:min-h-10 pointer-coarse:min-h-22 sm:pointer-coarse:min-h-11 @max-3xs/activity:items-start @max-3xs/activity:gap-0.5 @max-3xs/activity:py-2 [&_a]:min-h-6 [&_a]:min-w-6 [&_a]:content-center pointer-coarse:[&_a]:min-h-11 pointer-coarse:[&_a]:min-w-11"
 
 /** The repository an event happened in: its page here when the page lists it, else GitHub's. */
 function RepositoryLink({

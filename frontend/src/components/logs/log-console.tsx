@@ -125,9 +125,8 @@ const COLUMN_WIDTH: Partial<Record<LogFieldKind, string>> = {
  * read anything was to lose everything written while you read. Held lines are
  * counted and appended on resume, so pausing costs nothing.
  *
- * A line opens in place, under itself, the way a request row does: a press is
- * a question about that line, asked while scanning the ones around it, and a
- * drawer over the page would make the reader close it to ask about the next.
+ * A line opens under itself so a reader can scan its neighbours and inspect
+ * the next one without first dismissing a drawer over the page.
  * The press only counts when nothing was selected — dragging across a line
  * to copy part of it is the other thing a reader does with a log. `j` and `k`
  * walk the lines and Enter opens one, while the lines have focus.
@@ -214,6 +213,8 @@ export function LogConsole({
   renderDetail?: (line: LogLine, head: LogLine | undefined) => React.ReactNode
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const hasLines = lines.length > 0
   const id = useId()
   const key = stateKey ?? id
   const [following, setFollowing] = useMemoryState(`logs.place.${key}.following`, true)
@@ -240,8 +241,8 @@ export function LogConsole({
     if (following && lines.length > 0) toBottom()
   }, [lines, following, toBottom])
 
-  // The pane can change height without receiving a new line. Keep the
-  // last line clear of the bar only while the reader is following it.
+  // Larger text can rewrap the lines even after their pane has settled.
+  // Follow both sizes only while the reader is following the stream.
   const resized = useEffectEvent((el: HTMLDivElement) => {
     el.style.setProperty("--console-w", `${el.clientWidth}px`)
     if (following && lines.length > 0) toBottom()
@@ -255,8 +256,9 @@ export function LogConsole({
     if (!el) return
     const observer = new ResizeObserver(() => resized(el))
     observer.observe(el)
+    if (contentRef.current) observer.observe(contentRef.current)
     return () => observer.disconnect()
-  }, [])
+  }, [hasLines])
 
   const onScroll = () => {
     const el = scrollRef.current
@@ -557,7 +559,10 @@ export function LogConsole({
             ? ({ "--log-service-width": `${serviceWidth}ch` } as React.CSSProperties)
             : undefined
         }
-        className="@container min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed focus-ring-inset"
+        className={cn(
+          "@container min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed focus-ring-inset",
+          following && "[overflow-anchor:none]",
+        )}
       >
         {lines.length === 0 ? (
           // At least the pane's height, so the sentence sits in the middle,
@@ -569,6 +574,7 @@ export function LogConsole({
           // land and then holds still while the tail appends to it.
           <div
             key="lines"
+            ref={contentRef}
             className={cn("animate-rise", !phone && "py-1.5", !wrap && "w-max min-w-full")}
           >
             {rows.map((row) => {
@@ -1043,7 +1049,7 @@ function ViewMenu({ wrap, time, highlight, dedupe, phone, onCopy, onClear }: Vie
         </TooltipTrigger>
         <TooltipContent>How the lines are drawn</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="[--menu-min:--spacing(48)]">
+      <DropdownMenuContent phoneTitle="Log view" align="end" className="[--menu-min:--spacing(48)]">
         {phone && (
           <>
             <DropdownMenuItem onSelect={onCopy}>Copy all lines</DropdownMenuItem>

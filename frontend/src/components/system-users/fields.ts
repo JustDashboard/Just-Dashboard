@@ -6,6 +6,14 @@
  * a form holds its Save while a box says something the host would not take.
  */
 
+/** Account and group creation share linuxusers.ValidateUsername. */
+export function validAccountName(name: string) {
+  return /^[a-z_][a-z0-9_-]{0,31}$/.test(name)
+}
+
+export const ACCOUNT_NAME_HINT =
+  "Lower-case letters, digits, hyphens and underscores only, up to 32 characters. Start with a letter or underscore."
+
 /** A number of days as its box shows it: nothing for "no rule". */
 export function daysToBox(value: number | undefined) {
   return value === undefined || value < 0 ? "" : String(value)

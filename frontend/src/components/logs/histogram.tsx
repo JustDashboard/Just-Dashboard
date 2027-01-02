@@ -1,6 +1,8 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { clock, grouped, plural, timestamp } from "@/lib/format"
 import type { LogBucket } from "@/lib/types"
@@ -132,8 +134,9 @@ function countIn(bucket: LogBucket, key: string) {
  * narrows it to the span — the fast path from a spike to the lines inside it.
  * Under the pointer the head reads the column out by series, in the series'
  * colours, so a red column is "3 errors of 124" before anything is pressed;
- * at rest it names the busiest column. "One column is 30s" used to be the
- * chart's title, which was the one thing on it nobody needed first.
+ * at rest it names the busiest column. When the touch targets need more
+ * room, the head instead tells the reader how to reach the remaining
+ * columns, and the full pattern stays in view above the buttons.
  *
  * It is a row of the workspace, not a box in it: the hairline under it is the
  * only edge, and the columns sit on the same ground as the lines they count.
@@ -171,14 +174,45 @@ export function Histogram({
   // a touch captures the pointer to the column it began on, and a chart that
   // took the swipe kept the page from scrolling past it.
   const touched = useRef(false)
+  const touch = useMediaQuery("(pointer: coarse)")
+  const [measure, width] = useColumnWidth()
+  const [offset, setOffset] = useState(0)
   const series = useMemo(() => seriesFor(buckets, by, lens), [buckets, by, lens])
   if (buckets.length === 0) return null
+
+  // Leave the pointer's continuous plot intact for dragging. On touch, fit
+  // whole 44px buttons with a pixel between them and snap by one interval.
+  const count = buckets.length
+  const fit = touch && width ? Math.max(1, Math.floor((width + 1) / 45)) : count
+  const scroll = fit < count
+  const step = Math.max(45, (width + 1) / fit)
+  const left = scroll ? Math.max(0, Math.min(count - fit, offset)) : 0
+  const right = scroll ? left + fit - 1 : count - 1
 
   const peak = Math.max(...buckets.map((b) => b.total), 1)
   const peakAt = buckets.findIndex((b) => b.total === peak)
   // None when every column is empty: the scale's floor of one is in none of
   // them, and naming a busiest column there threw.
   const busiest = buckets[peakAt] as LogBucket | undefined
+  const columns = buckets.map((bucket) =>
+    series.map((s) => {
+      const count = countIn(bucket, s.key)
+      if (count === 0) return null
+      return (
+        <span
+          key={s.key}
+          className={cn(
+            "w-full transition-[height] duration-300 ease-out first:rounded-t-xs",
+            s.className,
+          )}
+          style={{
+            height: `${Math.max((count / peak) * 100, 2)}%`,
+            backgroundColor: s.color,
+          }}
+        />
+      )
+    }),
+  )
   const active = hover === null ? null : buckets[hover]
   // A window that crosses midnight has the same clock time at both ends, so
   // the axis read "23:00:00 … 23:00:00" over a full day of data.
@@ -233,6 +267,10 @@ export function Histogram({
                   </span>
                 ))}
             </>
+          ) : scroll ? (
+            <span className="truncate">
+              Swipe · {left + 1}–{right + 1} of {count}
+            </span>
           ) : busiest ? (
             <span className="max-sm:hidden">
               busiest {clock(busiest.start)} · {plural(peak, "line")} in {widthLabel(bucketSeconds)}{" "}
@@ -241,8 +279,33 @@ export function Histogram({
           ) : null}
         </span>
       </div>
+      {/* Keep spikes outside the enlarged span visible, on the same scale.
+          The overview and touch targets share the original chart height. */}
+      {scroll && (
+        <div
+          aria-hidden
+          data-slot="log-overview"
+          className="pointer-events-none relative mb-1 flex h-5 overflow-hidden [&_span]:min-h-px"
+        >
+          {columns.map((column, i) => (
+            <div key={buckets[i].start} className="flex min-w-0 flex-1 flex-col justify-end">
+              {column}
+            </div>
+          ))}
+          <span
+            className="absolute inset-y-0 border border-foreground bg-foreground/10"
+            style={{ left: `${(left / count) * 100}%`, width: `${(fit / count) * 100}%` }}
+          />
+        </div>
+      )}
       <div
-        className="flex h-20 items-end gap-px select-none"
+        ref={touch ? measure : undefined}
+        className={cn(
+          "flex items-end gap-px select-none pointer-coarse:overflow-x-auto",
+          scroll ? "h-14 min-h-[44px] snap-x snap-mandatory overscroll-x-contain" : "h-20",
+          scroll && "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        )}
+        onScroll={(event) => setOffset(Math.round(event.currentTarget.scrollLeft / step))}
         onMouseLeave={() => setHover(null)}
         onPointerUp={finish}
         onPointerLeave={() => setDrag(null)}
@@ -252,7 +315,9 @@ export function Histogram({
         {buckets.map((bucket, i) => (
           <button
             key={bucket.start}
-            onPointerEnter={() => {
+            style={scroll ? { minWidth: step - 1 } : undefined}
+            onPointerEnter={(event) => {
+              if (scroll && event.pointerType === "touch") return
               setHover(i)
               if (drag) setDrag({ ...drag, to: i })
             }}
@@ -273,7 +338,9 @@ export function Histogram({
             }}
             aria-label={`${timestamp(bucket.start)}, ${bucket.total} lines — narrow to this column`}
             className={cn(
-              "flex h-full min-w-[3px] flex-1 flex-col justify-end rounded-sm focus-ring-inset transition-colors",
+              "flex h-full min-w-[3px] flex-1 flex-col justify-end rounded-sm",
+              "focus-ring-inset transition-colors pointer-coarse:min-w-[44px]",
+              "pointer-coarse:snap-start",
               i >= lo && i <= hi
                 ? "bg-accent"
                 : hover === i
@@ -281,28 +348,12 @@ export function Histogram({
                   : "hover:bg-row-hover",
             )}
           >
-            {series.map((s) => {
-              const count = countIn(bucket, s.key)
-              if (count === 0) return null
-              return (
-                <span
-                  key={s.key}
-                  className={cn(
-                    "w-full transition-[height] duration-300 ease-out first:rounded-t-xs",
-                    s.className,
-                  )}
-                  style={{
-                    height: `${Math.max((count / peak) * 100, 2)}%`,
-                    backgroundColor: s.color,
-                  }}
-                />
-              )
-            })}
+            {columns[i]}
           </button>
         ))}
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-3 text-micro text-muted-foreground">
-        <span className="numeric">{edge(buckets[0].start)}</span>
+        <span className="numeric">{edge(buckets[left].start)}</span>
         <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           {legend.map((s) => (
             <span key={s.key} className="flex items-center gap-1.5">
@@ -314,7 +365,7 @@ export function Histogram({
             </span>
           ))}
         </span>
-        <span className="numeric">{edge(buckets[buckets.length - 1].start)}</span>
+        <span className="numeric">{edge(buckets[right].start)}</span>
       </div>
     </div>
   )

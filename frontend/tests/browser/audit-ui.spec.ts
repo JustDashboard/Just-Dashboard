@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { answer, forbidden, json, mockAudit, trail, type Entry } from "./audit-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
@@ -69,6 +70,30 @@ test("opens on what it is about: the day as a line of facts and one strip, and n
   expect((await under.boundingBox())?.height).toBe(before?.height)
 })
 
+test("a large sign-in fact keeps the complete address and time with the actor", async ({
+  page,
+}) => {
+  const entry = {
+    ...trail().find((row) => row.action === "auth.login" && row.success)!,
+    username: "dashboard-operator",
+    ip: "2001:db8:1234:5678:90ab:cdef:1234:5678",
+  }
+  await mockAudit(page, { entries: [entry] })
+  await page.goto("/audit")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const line = identity(page)
+  await expect(line).toContainText(`the last by ${entry.username} from`)
+  const address = line.getByText(entry.ip, { exact: true })
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(address).toBeInViewport({ ratio: 1 })
+    expect(
+      await address.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true)
+    await expect(line.getByText(/ago$/).last()).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test("the opening stands where it will before the day and the trail are read", async ({ page }) => {
   let gate: Promise<void> = Promise.resolve()
   const entries = trail()
@@ -78,7 +103,7 @@ test("the opening stands where it will before the day and the trail are read", a
       return json(route, answer(entries, url))
     },
   })
-  for (const width of [1280, 390]) {
+  for (const width of [1440, 1280, 820, 390]) {
     let release!: () => void
     gate = new Promise<void>((resolve) => {
       release = resolve
@@ -494,16 +519,19 @@ test.describe("on a phone", () => {
     await action.scrollIntoViewIfNeeded()
     await expectPressBox(action)
     await action.tap()
-    const entry = page.getByRole("dialog")
+    const entry = page.getByRole("dialog", { name: "Audit entry", exact: true })
+    await expectPhoneScreen(entry, "task", 390, 844)
+    await expect(entry.getByText("Audit entry", { exact: true })).toHaveCount(1)
     await expect(entry).toContainText("PUT /api/v1/files/write")
     await expect(entry).toContainText("key ci-deploy")
     await expect(entry).toContainText(
       "/etc/nginx/sites-available/a-rather-long-name-for-a-site-configuration.example.test.conf",
     )
-    const box = await entry.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390)
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    const back = entry.locator("[data-screen-close]")
+    await expectPressBox(back)
+    await back.tap()
+    await expect(action).toBeFocused()
   })
 
   test("an assistant action through the Hub keeps both attributions", async ({ page }) => {

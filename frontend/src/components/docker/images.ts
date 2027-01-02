@@ -1,4 +1,4 @@
-import type { DockerImage, ImageUpdateStatus } from "@/lib/types"
+import type { DockerImage, ImageUpdateStatus, PruneReport } from "@/lib/types"
 import { REDACTED_ENV_VALUE } from "@/components/docker/container-env"
 
 /** The first tag that names something; an untagged layer has none. */
@@ -41,6 +41,23 @@ export function splitReference(reference: string): {
     tag: colon === -1 ? undefined : path.slice(colon + 1),
     digest,
   }
+}
+
+/** A registry port belongs to the host, even when the image has no tag. */
+export function suggestTag(name: string) {
+  if (/^[0-9a-f]{12}$/.test(name)) return "kept:" + name
+  return splitReference(name).tag ? `${name}-previous` : `${name}:previous`
+}
+
+/** Catch incomplete references here. Docker decides whether it can use the name. */
+export function tagError(value: string) {
+  const name = value.trim()
+  if (!name) return
+  const { repository, tag, digest } = splitReference(name)
+  if (digest !== undefined || /\s|:\/\//.test(name) || !repository || repository.endsWith("/"))
+    return "Use a repository and optional tag, such as app:previous."
+  if (tag !== undefined && !/^[\w][\w.-]{0,127}$/.test(tag))
+    return "Use up to 128 letters, digits, underscores, dashes or dots after the colon. Start with a letter, digit or underscore."
 }
 
 /** Where a reference is pulled from, in the words its operator would use. */
@@ -334,6 +351,22 @@ export function cleanupReach(chosen: ReadonlySet<string>): Set<string> {
   const reach = new Set(chosen)
   if (reach.has("unused-images")) reach.add("dangling-images")
   return reach
+}
+
+/**
+ * RunCleanup reports one result per operation in this order. A failed
+ * Docker call can leave its kind blank. The unused-images operation also
+ * removes dangling images, so it has one report even when both are chosen.
+ */
+export function reclaimFailures(keys: string[], reports: Pick<PruneReport, "kind" | "error">[]) {
+  const images = keys.includes("unused-images") ? "unused-images" : "dangling-images"
+  const steps = ["containers", images, "build-cache"].filter((key) => keys.includes(key))
+  return reports.flatMap(({ kind, error }, index) => {
+    if (!error) return []
+    const key =
+      kind === "images" ? images : kind === "build cache" ? "build-cache" : kind || steps[index]
+    return [{ key, error }]
+  })
 }
 
 /** The category another chosen one takes with it, which cannot be left out on its own. */

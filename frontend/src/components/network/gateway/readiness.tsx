@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { post, put } from "@/lib/api"
+import { post } from "@/lib/api"
 import { bytes, calendarDate, compactCount, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ForwardCheck, GatewayForward } from "@/lib/types"
@@ -16,8 +16,6 @@ import {
   checkTone,
   checkWord,
   externalWord,
-  forwardRequest,
-  forwardTitle,
   readinessWord,
   totalWord,
 } from "@/components/network/gateway/reading"
@@ -44,17 +42,17 @@ const ADMISSION_WORD: Record<string, string> = {
  */
 export function ForwardReadiness({
   forward,
-  writable,
-  onChanged,
+  deciding,
+  onDecide,
 }: {
   forward: GatewayForward
-  writable: boolean
-  onChanged: () => void
+  deciding: boolean
+  onDecide?: () => void
 }) {
   const { can } = useAuth()
+  const admin = can("system.admin")
   const [check, setCheck] = useState<ForwardCheck | undefined>(forward.check)
   const [checking, setChecking] = useState(false)
-  const [deciding, setDeciding] = useState(false)
   const r = forward.readiness
   const word = readinessWord(r)
   const runCheck = async () => {
@@ -65,18 +63,6 @@ export function ForwardReadiness({
       notify.error("The target was not checked", err)
     } finally {
       setChecking(false)
-    }
-  }
-  const redecide = async () => {
-    setDeciding(true)
-    try {
-      await put(`/network/gateway/forwards/${forward.id}`, forwardRequest(forward))
-      notify.success(`${forwardTitle(forward)} re-decided`)
-      onChanged()
-    } catch (err) {
-      notify.error("The decision was not saved", err)
-    } finally {
-      setDeciding(false)
     }
   }
   return (
@@ -128,32 +114,36 @@ export function ForwardReadiness({
             {forward.decision.stored ? "masquerades" : "keeps the visitor's address"}; saving the
             forward decides again.
           </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="mt-2"
-            pending={deciding}
-            disabled={!writable || !can("system.admin") || deciding}
-            onClick={() => void redecide()}
-          >
-            Decide again
-          </Button>
+          {admin && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              pending={deciding}
+              disabled={!onDecide}
+              onClick={onDecide}
+            >
+              Decide again
+            </Button>
+          )}
         </Notice>
       )}
 
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            pending={checking}
-            disabled={!can("system.admin") || checking || !forward.enabled}
-            onClick={() => void runCheck()}
-          >
-            Check the target
-          </Button>
+          {admin && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              pending={checking}
+              disabled={checking || !forward.enabled}
+              onClick={() => void runCheck()}
+            >
+              Check the target
+            </Button>
+          )}
           {check && (
             <span className="text-hint text-muted-foreground">
               <Tag tone={checkTone(check)}>{check.status.replace("_", " ")}</Tag> {checkWord(check)}{" "}
@@ -179,6 +169,7 @@ export function ForwardReadiness({
             <p>{forward.external.basis}</p>
           </>
         ) : (
+          admin &&
           forward.protocol !== "udp" && (
             <p>
               No enrolled external source has measured port {forward.ports} since the last change.{" "}

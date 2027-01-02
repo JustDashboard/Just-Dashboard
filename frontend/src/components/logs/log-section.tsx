@@ -26,7 +26,7 @@ export function LogSection({
   children?: React.ReactNode
 }) {
   return (
-    <Panel plain ref={ref} aria-label={title}>
+    <Panel ref={ref} aria-label={title}>
       <PanelHeader title={title} />
       <PanelBody flush className="pt-3">
         {ready ? (

@@ -108,17 +108,21 @@ export function ContainerShellTab({
               {detail.workingDir || "/"}
             </span>
             {!imageRoot && (
-              <Segments
-                label="Run as"
-                size="inline"
-                className="mr-1 ml-auto shrink-0"
-                value={asRoot ? "root" : "default"}
-                onChange={(value) => setAsRoot(value === "root")}
-                options={[
-                  { value: "default", label: imageUser.split(":")[0], mono: true },
-                  { value: "root", label: "root", mono: true },
-                ]}
-              />
+              // The inline track is shorter than its touch targets. Reserve
+              // the whole press before the terminal actions wrap below it.
+              <div className="mr-1 ml-auto flex min-w-0 items-center pointer-coarse:min-h-11">
+                <Segments
+                  activation="manual"
+                  label="Run as"
+                  size="inline"
+                  value={asRoot ? "root" : "default"}
+                  onChange={(value) => setAsRoot(value === "root")}
+                  options={[
+                    { value: "default", label: imageUser.split(":")[0], mono: true },
+                    { value: "root", label: "root", mono: true },
+                  ]}
+                />
+              </div>
             )}
           </>
         }

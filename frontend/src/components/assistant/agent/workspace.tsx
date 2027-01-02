@@ -8,6 +8,7 @@ import { PaneBar } from "@/components/phone-panes"
 import { ProductGlyph } from "@/components/product-logo"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { AssistantMark } from "@/components/assistant/mark"
+import { AgentChatList } from "@/components/assistant/agent/chat-list"
 import { stepMark } from "@/components/assistant/agent/marks"
 import {
   agentStatus,
@@ -41,7 +42,7 @@ export function AgentWorkspace({
   session: AgentSession
   product: string
   chat: React.ReactNode
-  chats: React.ReactNode
+  chats: React.ComponentProps<typeof AgentChatList>
   /**
    * The assistant's own page has a second view, its settings. On a phone
    * that is the bar's last stop rather than a strip of tabs over the chat,
@@ -86,7 +87,17 @@ export function AgentWorkspace({
         >
           <RailHead session={session} product={product} />
           <div data-slot="agent-chats" className={cn(pane === "activity" && "max-lg:hidden")}>
-            {chats}
+            <AgentChatList
+              {...chats}
+              onNew={() => {
+                chats.onNew()
+                setPicked("chat")
+              }}
+              onOpen={(chat) => {
+                chats.onOpen(chat)
+                setPicked("chat")
+              }}
+            />
           </div>
           <Activity
             reads={reads}

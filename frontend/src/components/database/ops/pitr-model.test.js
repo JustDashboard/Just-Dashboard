@@ -10,6 +10,7 @@ import {
   pitrJobPrefix,
   settingsText,
   setupProblem,
+  shortensRetention,
   targetProblem,
   targetWords,
   toLocalInput,
@@ -210,9 +211,16 @@ describe("the setup form", () => {
     expect(setupProblem(form({ source: "job" }))).toBe("Choose the backup job.")
     expect(setupProblem(form({ source: "job", fromJob: 9 }))).toBeUndefined()
   })
+  test("only narrowing the restore window can discard older backups", () => {
+    expect(shortensRetention(7, 2)).toBe(true)
+    expect(shortensRetention(0, 10)).toBe(true)
+    expect(shortensRetention(10, 0)).toBe(false)
+    expect(shortensRetention(7, 7)).toBe(false)
+    expect(shortensRetention(7, 14)).toBe(false)
+  })
   test("retention is a whole number of days", () => {
     expect(setupProblem(form({ retentionDays: "0" }))).toBeUndefined()
-    for (const days of ["-1", "1.5", "4000", "a week"]) {
+    for (const days of ["", " ", "-1", "1.5", "4000", "a week", "2e2"]) {
       expect(setupProblem(form({ retentionDays: days }))).toContain("Keep between")
     }
   })

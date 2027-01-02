@@ -66,7 +66,7 @@ export function AccountSessions({
   }, [count, onCount])
 
   return (
-    <Panel plain aria-label="Sessions">
+    <Panel aria-label="Sessions">
       <PanelHeader
         title="Sessions"
         actions={

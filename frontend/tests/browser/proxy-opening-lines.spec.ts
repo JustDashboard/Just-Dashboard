@@ -26,7 +26,12 @@ const PAGES: { name: string; path: string; ready: string | RegExp; phone?: RegEx
   { name: "TLS for every site", path: "/proxy/tls?view=fleet", ready: /names?$/ },
   { name: "the request tester", path: "/proxy/tls?tool=request", ready: "Nothing sent" },
   { name: "Traffic", path: "/proxy/traffic", ready: "last hour" },
-  { name: "Configuration", path: "/proxy/config", ready: /folders?$/, phone: /7 read, 3 not$/ },
+  {
+    name: "Configuration",
+    path: "/proxy/config",
+    ready: /folders?, including links$/,
+    phone: /7 unique files read, 3 unread$/,
+  },
   { name: "Tunnel", path: "/proxy/tunnel", ready: /edge connections?$/ },
 ]
 

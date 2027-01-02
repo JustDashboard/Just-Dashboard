@@ -66,6 +66,10 @@ type Session struct {
 	// case where /proc cannot answer.
 	CWDHint string `json:"-"`
 
+	// Starting the holder and checking the working directory can take
+	// longer than an entire login. Only the time with a PTY counts.
+	loginStarted time.Time
+
 	// Workspace metadata is copied to every direct window so listing any live
 	// member reconstructs the same session row.
 	folder    string

@@ -262,7 +262,7 @@ export default function BackupsPage() {
         )}
 
         {list.length > 0 && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="Jobs"
               actions={
@@ -305,6 +305,7 @@ export default function BackupsPage() {
         />
 
         <BackupKeyPanel
+          sectionPending={jobs.loading || coverage.loading}
           encrypting={list.some((job) => job.encrypt)}
           importing={list.some((job) => job.imported)}
           confirm={confirm}

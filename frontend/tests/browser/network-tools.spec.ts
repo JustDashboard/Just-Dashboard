@@ -304,6 +304,14 @@ test("a quick result is saved from the server's hold without running the tool ag
   await run(page).click()
   await panel(page).getByRole("button", { name: "Save this result", exact: true }).click()
   const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("192.0.2.9")
+  await expect(dialog).toContainText("inconclusive")
+  await expect(dialog).toContainText(pingUnknown.summary!)
+  await expect(dialog).toContainText("without running the tool again")
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(calls.filter((call) => call.path === "/network/diagnostics/results")).toHaveLength(0)
+  await panel(page).getByRole("button", { name: "Save this result", exact: true }).click()
   await dialog.getByLabel("Run name", { exact: true }).fill("Unanswered ping")
   await dialog.getByRole("button", { name: "Save result", exact: true }).click()
   await expect(page).toHaveURL(/\/network\/runs\/saved-run/)
@@ -467,8 +475,15 @@ test("SSH host keys are trusted from the held scan or entered by hand, replaceme
       savedBy: "operator",
     })
   })
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/network/tools?tool=ssh&target=host.example.test")
   await run(page).click()
+  const observed = panel(page).getByRole("region", { name: "Observed host keys" })
+  await expectTextFits(observed.getByText(fingerprint, { exact: true }))
+  await expect(observed).not.toContainText("Saved trust")
+  await expect(panel(page).getByRole("region", { name: "Trusted fingerprints" })).toContainText(
+    "Verify each fingerprint",
+  )
   // Editing the input after the scan must not move the scanned keys to another host.
   await panel(page).getByRole("textbox", { name: "Target", exact: true }).fill("other.example.test")
   await panel(page)
@@ -547,12 +562,16 @@ test("saved Wake-on-LAN devices fill the inputs and verification is measured on 
     metrics: [{ key: "wake_seconds", label: "Answered after", value: 23, unit: "s" }],
   }
   const calls = await tools(page, { wol })
+  await page.setViewportSize({ width: 320, height: 740 })
   await page.goto("/network/tools?tool=wol")
   const devices = panel(page).getByRole("region", { name: "Saved devices" })
   await devices.getByRole("button", { name: "Use NAS", exact: true }).click()
   await expect(panel(page).getByRole("textbox", { name: "MAC address", exact: true })).toHaveValue(
     "02:11:22:33:44:55",
   )
+  await expect(panel(page).getByRole("group", { name: "Optional wake verification" })).toBeVisible()
+  await expectTextFits(panel(page).getByText(/Send one packet to NAS/))
+  expect(probes(calls)).toHaveLength(0)
   await panel(page).getByLabel("Verify address", { exact: true }).fill("nas.local")
   await expect(
     panel(page).getByText("Use the device's IP address, not a name.", { exact: true }),
@@ -632,6 +651,12 @@ test("a packet snapshot hands its settings to retained capture setup without cap
       posts.push(request.url())
   })
   await page.goto("/network/tools?tool=capture&target=eno1")
+  await expect(panel(page).getByText(/Up to 50 packets or 15 seconds/)).toBeVisible()
+  await expect(panel(page)).toContainText("No payload dump or capture file is kept")
+  await expect(panel(page).getByRole("link", { name: "Retained captures" })).toHaveAttribute(
+    "href",
+    "/network/captures",
+  )
   await run(page).click()
   await panel(page)
     .getByRole("link", { name: "Capture a retained PCAP with these settings" })
@@ -994,4 +1019,35 @@ test("a reader is shown the calculator alone: no probe, no saved runs, no contro
   await expect(page.getByRole("button", { name: "Run and save", exact: true })).toHaveCount(0)
   await expect(panel(page).getByText("calculated in this browser", { exact: true })).toBeVisible()
   expect(calls).toEqual([])
+})
+
+test("DNS authority groups the explicit run choices and separates delegation, glue and server outcomes", async ({
+  page,
+}) => {
+  const evidence = TOOL_EVIDENCE.find((item) => item.key === "dnsauth")!
+  const calls = await tools(page, { dnsauth: evidence.result })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/network/tools?tool=dnsauth&target=example.test")
+  const save = panel(page).getByRole("button", { name: "Run and save", exact: true })
+  await expect(save).toBeEnabled()
+  await risen(page)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    const a = await run(page).boundingBox()
+    const b = await save.boundingBox()
+    expect(a!.y).toBeCloseTo(b!.y, 0)
+    expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x)
+  }
+  expect(probes(calls)).toHaveLength(0)
+  await run(page).click()
+  for (const [label, reading] of [
+    ["Delegation from the parent zone", "yes"],
+    ["Glue records", "present"],
+    ["Authoritative servers", "2026100901"],
+  ]) {
+    await expect(panel(page).getByRole("region", { name: label, exact: true })).toContainText(
+      reading,
+    )
+  }
+  expect(probes(calls)).toHaveLength(1)
 })

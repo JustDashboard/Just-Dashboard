@@ -51,7 +51,6 @@ export function DeviceTraffic({
         </Notice>
       )}
       <ChartPanel
-        plain
         title="Last 15 minutes"
         rows={rows}
         series={SERIES}
@@ -62,7 +61,7 @@ export function DeviceTraffic({
         note="Collecting: the first readings arrive within a few seconds."
       />
       <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Since it was created" />
         <PanelBody className="pt-1">
           <ReadingLines aria-label="Since it was created">

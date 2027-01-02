@@ -21,6 +21,7 @@ import {
 } from "@/components/icons"
 import { del, downloadUrl, errorMessage } from "@/lib/api"
 import { plural } from "@/lib/format"
+import { holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
 import type { RetiredRoute, VHost } from "@/lib/types"
 import type { Verb } from "@/components/verbs"
@@ -304,6 +305,9 @@ export function useSiteVerbs({
   onRetire?: (vhost: VHost) => void
 }): Verb[] {
   const router = useRouter()
+  const go = (href: string) => {
+    if (!holdNavigation(href)) router.push(href)
+  }
   const verbs: Verb[] = []
   // A deployment writes its route again on every deploy: an edit made here
   // is lost then, and a disable or a delete takes the application offline
@@ -334,7 +338,7 @@ export function useSiteVerbs({
       label: "Open deployment",
       icon: CloudUpload,
       inline: true,
-      run: () => router.push(`/deploy/${owner.projectId}`),
+      run: () => go(`/deploy/${owner.projectId}`),
     })
   }
   if (form) {
@@ -377,7 +381,7 @@ export function useSiteVerbs({
       key: "scan",
       label: "TLS report",
       icon: Inspect,
-      run: () => router.push(`/proxy/tls?domain=${encodeURIComponent(domain)}`),
+      run: () => go(`/proxy/tls?domain=${encodeURIComponent(domain)}`),
     })
   }
   // The site's logs on its own page, where they are read as its requests
@@ -386,7 +390,7 @@ export function useSiteVerbs({
     key: "log",
     label: "Logs",
     icon: Logs,
-    run: () => router.push(`${sitePath(vhost.name)}?tab=logs`),
+    run: () => go(`${sitePath(vhost.name)}?tab=logs`),
   })
   // The files the site really writes to, as its file and nginx.conf name
   // them, for reading them whole on the host Logs page. The listing keeps
@@ -398,7 +402,7 @@ export function useSiteVerbs({
       key: "access-log",
       label: "Access log file",
       icon: Logs,
-      run: () => router.push(logHref(accessLog)),
+      run: () => go(logHref(accessLog)),
     })
   }
   const errorLog = vhost.errorLog
@@ -407,7 +411,7 @@ export function useSiteVerbs({
       key: "errors",
       label: "Error log file",
       icon: Logs,
-      run: () => router.push(logHref(errorLog)),
+      run: () => go(logHref(errorLog)),
     })
   }
   if (traffic && vhost.kind === "nginx" && vhost.accessLog) {
@@ -416,7 +420,7 @@ export function useSiteVerbs({
       label: "Traffic",
       icon: ChartActivity,
       // The site's requests are its own page's Logs view.
-      run: () => router.push(siteHref(vhost.name, "logs")),
+      run: () => go(siteHref(vhost.name, "logs")),
     })
   }
   if (history && admin && hasFile) {
@@ -424,7 +428,7 @@ export function useSiteVerbs({
       key: "history",
       label: "History",
       icon: Clock,
-      run: () => router.push(`/proxy/config?history=${encodeURIComponent(vhost.path)}`),
+      run: () => go(`/proxy/config?history=${encodeURIComponent(vhost.path)}`),
     })
   }
   if (form) {

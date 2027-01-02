@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Trash } from "@/components/icons"
 import { del, errorMessage, post } from "@/lib/api"
 import { certSource, cleanupTicked, unusedDeletable } from "@/lib/certificates"
 import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { CaddyCertificateDelete, Certificate, Job } from "@/lib/types"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Modal } from "@/components/modal"
 import { ROW_BLEED } from "@/components/row-list"
 import { Notice } from "@/components/state"
@@ -15,6 +16,18 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 import { SOURCE_LABELS } from "@/components/proxy/certificate-inventory"
+
+// A poll must not select a new certificate, even a replacement at the same path.
+function identity(cert: Certificate) {
+  return JSON.stringify([
+    cert.source,
+    cert.name,
+    cert.path,
+    cert.fingerprint,
+    cert.serial,
+    cert.notAfter,
+  ])
+}
 
 /**
  * The certificates nothing on this server serves, as a checklist to delete:
@@ -50,27 +63,42 @@ export function UnusedCleanup({
     (cert) => unusedDeletable(cert) && !(cert.source === "certbot" && certbotGone),
   )
   const [open, setOpen] = useState(false)
-  // What the operator changed from the default tick, by path.
-  const [flipped, setFlipped] = useState<Set<string>>(new Set())
+  const cancel = useRef<HTMLButtonElement>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [review, setReview] = useState<Certificate[]>()
+  const [failures, setFailures] = useState<Map<string, string>>()
   const [pending, setPending] = useState(false)
-  if (candidates.length === 0) return null
+  if (!open && candidates.length === 0) return null
 
-  const ticked = (cert: Certificate) => cleanupTicked(cert) !== flipped.has(cert.path)
-  const chosen = candidates.filter(ticked)
-  const lineages = chosen.filter((cert) => cert.source === "certbot")
-  const toggle = (path: string) =>
-    setFlipped((current) => {
+  const remaining = failures
+    ? candidates.filter((cert) => failures.has(identity(cert)))
+    : candidates
+  const chosen = remaining.filter((cert) => selected.has(identity(cert)))
+  const waiting = certbotBusy && chosen.some((cert) => cert.source === "certbot")
+  const start = () => {
+    setSelected(new Set(candidates.filter(cleanupTicked).map(identity)))
+    setFailures(undefined)
+    setOpen(true)
+  }
+  const toggle = (key: string) =>
+    setSelected((current) => {
       const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
       return next
     })
 
-  const submit = async () => {
+  const submit = async (confirmed: Certificate[]): Promise<"reported"> => {
+    // Keep the final question tied to the inventory the operator reviewed.
+    const lineages = confirmed.filter((cert) => cert.source === "certbot")
+    if (lineages.length && certbotBusy) throw new Error("Wait for certbot to finish.")
+    if (confirmed.some((cert) => !chosen.some((c) => identity(c) === identity(cert)))) {
+      throw new Error("The unused certificates changed. Cancel and review the list again.")
+    }
     setPending(true)
-    const failed: string[] = []
+    const failed = new Map<string, string>()
     let removed = 0
-    for (const cert of chosen.filter((c) => c.source !== "certbot")) {
+    for (const cert of confirmed.filter((c) => c.source !== "certbot")) {
       try {
         if (cert.source === "caddy") {
           await del<CaddyCertificateDelete>("/certificates/caddy", { body: { path: cert.path } })
@@ -79,7 +107,7 @@ export function UnusedCleanup({
         }
         removed++
       } catch (err) {
-        failed.push(`${cert.name}: ${errorMessage(err)}`)
+        failed.set(identity(cert), `${cert.name}: ${errorMessage(err)}`)
       }
     }
     if (lineages.length > 0) {
@@ -91,18 +119,20 @@ export function UnusedCleanup({
           }),
         )
       } catch (err) {
-        failed.push(errorMessage(err))
+        for (const cert of lineages)
+          failed.set(identity(cert), `${cert.name}: ${errorMessage(err)}`)
       }
     }
     setPending(false)
-    if (failed.length > 0) {
-      notify.warning("Some certificates were not deleted", { description: failed.join(" · ") })
-    } else if (removed > 0) {
-      notify.success(`Deleted ${plural(removed, "certificate")}`)
+    if (failed.size) {
+      setFailures(failed)
+      setSelected(new Set(failed.keys()))
+    } else {
+      if (removed > 0) notify.success(`Deleted ${plural(removed, "certificate")}`)
+      setOpen(false)
     }
-    setOpen(false)
-    setFlipped(new Set())
     onDeleted()
+    return "reported"
   }
 
   return (
@@ -112,25 +142,35 @@ export function UnusedCleanup({
         data-slot="unused-cleanup"
         title={plural(candidates.length, "unused certificate")}
       >
-        <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
+        <Button size="xs" variant="outline" onClick={start}>
           <Trash className="size-3.5" />
           Delete unused
         </Button>
       </Notice>
       <Modal
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => !pending && setOpen(next)}
+        initialFocus={cancel}
         title="Delete unused certificates"
         description="Certificates nothing on this server serves, to delete."
         footer={
-          <Button
-            variant="destructive"
-            pending={pending}
-            disabled={chosen.length === 0 || (lineages.length > 0 && certbotBusy)}
-            onClick={submit}
-          >
-            Delete {plural(chosen.length, "certificate")}
-          </Button>
+          <>
+            <Button
+              ref={cancel}
+              variant="outline"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={pending || chosen.length === 0 || waiting}
+              onClick={() => setReview(chosen)}
+              variant="outline"
+            >
+              Review {plural(chosen.length, "certificate")}
+            </Button>
+          </>
         }
       >
         <div className="space-y-4">
@@ -139,13 +179,23 @@ export function UnusedCleanup({
             certbot lineage goes with its renewal, and an import with its key. One that something
             starts serving before this runs is kept.
           </p>
-          {lineages.length > 0 && certbotBusy && (
+          {failures && (
+            <Notice live="alert" tone="danger" title="Some certificates were not deleted">
+              {Array.from(failures, ([key, message]) => (
+                <p className="wrap-anywhere" key={key}>
+                  {message}
+                </p>
+              ))}
+              {remaining.length === 0 && <p>None of these is still listed as unused.</p>}
+            </Notice>
+          )}
+          {waiting && (
             <p className="text-hint text-muted-foreground">
               certbot is running. Its lineages can be deleted once it finishes.
             </p>
           )}
           <ul aria-label="Unused certificates" className="divide-y divide-hairline">
-            {candidates.map((cert) => {
+            {remaining.map((cert) => {
               const id = `cleanup-${cert.source}-${cert.path}`
               return (
                 <li
@@ -154,23 +204,57 @@ export function UnusedCleanup({
                 >
                   <Checkbox
                     id={id}
-                    checked={ticked(cert)}
-                    onCheckedChange={() => toggle(cert.path)}
+                    disabled={pending}
+                    checked={selected.has(identity(cert))}
+                    onCheckedChange={() => toggle(identity(cert))}
                   />
                   <label htmlFor={id} className="min-w-0 flex-1">
-                    <span className="block text-body font-medium break-all">{cert.name}</span>
+                    <span className="block text-body font-medium wrap-anywhere">{cert.name}</span>
+                    <Tag>{SOURCE_LABELS[certSource(cert)]}</Tag>
                     <span className="block text-hint break-all text-muted-foreground">
                       {cert.domains.join(", ") || "No names reported"} ·{" "}
                       {cert.expired ? "expired" : "valid until"} {calendarDate(cert.notAfter)}
                     </span>
                   </label>
-                  <Tag>{SOURCE_LABELS[certSource(cert)]}</Tag>
                 </li>
               )
             })}
           </ul>
         </div>
       </Modal>
+      <ConfirmDialog
+        request={
+          review
+            ? {
+                title: `Delete ${plural(review.length, "unused certificate")}`,
+                confirmLabel: `Delete ${plural(review.length, "certificate")}`,
+                description: (
+                  <>
+                    <p>
+                      Nothing is revoked. Imports lose their keys and certbot stops renewing deleted
+                      lineages.
+                    </p>
+                    <ul className="mt-3 space-y-3">
+                      {review.map((cert) => (
+                        <li key={identity(cert)} className="wrap-anywhere">
+                          <strong>{cert.name}</strong> · {SOURCE_LABELS[certSource(cert)]}
+                          <code className="block font-mono text-hint">{cert.path}</code>
+                          {cert.fingerprint && (
+                            <code className="block font-mono text-hint">
+                              SHA-256 {cert.fingerprint}
+                            </code>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ),
+                action: () => submit(review),
+              }
+            : null
+        }
+        onOpenChange={(next) => !next && setReview(undefined)}
+      />
     </>
   )
 }

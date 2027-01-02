@@ -1,9 +1,10 @@
 "use client"
 
+import { useState } from "react"
 import { PageViewsWaiting } from "@/components/page-views"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { ShieldCheck, ShieldOff, Warning } from "@/components/icons"
+import { Key, ShieldCheck, ShieldOff, Warning } from "@/components/icons"
 import {
   certState,
   certUnused,
@@ -35,6 +36,7 @@ import {
   CertificateFiles,
   CertificateTimeline,
   ChainView,
+  ExportDialog,
   IdentityFacts,
   KeyFacts,
   useCertificateDetail,
@@ -101,6 +103,7 @@ function CertificateMain({
   const router = useRouter()
   const { admin, certs } = work
   const detail = useCertificateDetail(cert)
+  const [exporting, setExporting] = useState(false)
 
   const frame = (identity: React.ReactNode, body: React.ReactNode) => (
     <DetailPage
@@ -170,6 +173,15 @@ function CertificateMain({
   ]
   const shown = views.some((view) => view.key === tab) ? tab : "overview"
   const verbs = work.verbsFor(cert, { onDeleted: () => router.push(certificatesHref()) })
+  const canExport = admin && readable && !detail.error && detail.data?.key?.matches === true
+  if (canExport) {
+    verbs.push({
+      key: "export-key",
+      label: "Export key…",
+      icon: Key,
+      run: () => setExporting(true),
+    })
+  }
   const busy = Boolean(work.certbotBusy && cert.source === "certbot" && admin)
 
   return frame(
@@ -177,6 +189,7 @@ function CertificateMain({
       <CertificateIdentity cert={cert} verbs={verbs} replacing={work.replacing(cert)} />
       {busy && <CertbotBusy onOpen={work.openCertbotJob} />}
       <CertificateRun />
+      {canExport && exporting && <ExportDialog cert={cert} onClose={() => setExporting(false)} />}
     </>,
     <Tabs pageViews value={shown} onValueChange={setTab}>
       <ViewTabList label={`Views of ${cert.name}`} value={shown} views={views} />
@@ -210,11 +223,7 @@ function CertificateMain({
         {shown === "files" && (
           <DetailView detail={detail}>
             {(data) => (
-              <CertificateFiles
-                cert={cert}
-                hasChain={data.chain.certificates.length > 1}
-                canExport={admin && data.key?.matches === true}
-              />
+              <CertificateFiles cert={cert} hasChain={data.chain.certificates.length > 1} />
             )}
           </DetailView>
         )}

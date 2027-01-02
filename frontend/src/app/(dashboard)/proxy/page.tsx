@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
-import { ago, plural } from "@/lib/format"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { CertbotState, ProxyAlerts, SiteTrafficSummary, UpstreamReport } from "@/lib/types"
@@ -17,7 +17,7 @@ import { Fact } from "@/components/fact-line"
 import { Status } from "@/components/status-dot"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
-import { useNow } from "@/hooks/use-now"
+import { Ago } from "@/components/ago"
 import type { MenuVerb } from "@/components/verbs"
 import { useProxy } from "@/components/proxy/proxy-context"
 import {
@@ -381,10 +381,27 @@ export default function ProxyOverviewPage() {
         </Link>
       </Fact>
     )
-  // The way to the Alerts page, which is a rule's own page now; what fires
-  // is said on the line itself, where it is seen without opening the menu.
+  // Urgent facts can fill the compact line. The menu still leads to the
+  // same incidents with the current count, never a cached reassuring zero.
+  const subjects = admin && !alerts.error ? (alerts.data?.subjects ?? []) : []
+  const firing = subjects.filter((subject) => subject.state === "firing").length
+  const holding = subjects.filter((subject) => subject.state === "pending").length
+  const alertLabel =
+    firing > 0
+      ? `${plural(firing, "alert")} firing`
+      : holding > 0
+        ? `${plural(holding, "alert")} holding`
+        : undefined
   const alertVerbs: MenuVerb[] = admin
-    ? [{ key: "alerts", label: "Alerts", href: "/proxy/alerts", internal: true }]
+    ? [
+        {
+          key: "alerts",
+          label: "Alerts",
+          shortcut: alertLabel,
+          href: "/proxy/alerts",
+          internal: true,
+        },
+      ]
     : []
   // A route's file name is the dashboard's; the name its visitors type is
   // what a request's row and a failure say.
@@ -413,7 +430,20 @@ export default function ProxyOverviewPage() {
         urgent={
           <>
             {/* What is firing is the most urgent fact the line has. */}
-            {firingFact(admin && !alerts.error ? alerts.data : undefined)}
+            {alertLabel && (
+              <Fact>
+                <Link
+                  href="/proxy/alerts"
+                  className={cn(
+                    "numeric hit-area font-medium",
+                    INLINE_LINK,
+                    firing > 0 ? "text-destructive" : "text-warning",
+                  )}
+                >
+                  {alertLabel}
+                </Link>
+              </Fact>
+            )}
             {late.length > 0 && (
               <Fact className="font-medium text-warning" title={late.join(", ")}>
                 {noAnswerLabel(late)}
@@ -549,32 +579,6 @@ export default function ProxyOverviewPage() {
  * instead, until the last source answers or a warning takes its place.
  */
 function Freshness({ at, refreshing }: { at: number | undefined; refreshing: boolean }) {
-  const now = useNow(1000, at !== undefined && !refreshing)
-  return refreshing ? "Refreshing…" : at !== undefined && `Updated ${ago(at, now, { units: 2 })}`
-}
-
-/**
- * What is firing, said on the engine's line and leading to the Alerts page: a
- * way to that page with nothing beside it said nothing about whether anybody
- * was being told something right now. Nothing firing is nothing to say.
- */
-function firingFact(alerts?: ProxyAlerts) {
-  const subjects = alerts?.subjects ?? []
-  const firing = subjects.filter((s) => s.state === "firing").length
-  const holding = subjects.filter((s) => s.state === "pending").length
-  if (firing === 0 && holding === 0) return null
-  return (
-    <Fact>
-      <Link
-        href="/proxy/alerts"
-        className={cn(
-          "numeric hit-area font-medium",
-          INLINE_LINK,
-          firing > 0 ? "text-destructive" : "text-warning",
-        )}
-      >
-        {firing > 0 ? `${plural(firing, "alert")} firing` : `${plural(holding, "alert")} holding`}
-      </Link>
-    </Fact>
-  )
+  if (refreshing) return "Refreshing…"
+  return at === undefined ? null : <Ago at={at} verb="Updated" units={2} />
 }

@@ -6,6 +6,8 @@ import { get, post, errorMessage } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
 import type { GitResult } from "@/lib/types"
 import type { PreviewContext } from "@/components/git/preview-panel"
+import { RepositoryEntry } from "@/components/git/repository-entry"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { PreviewHeader } from "@/components/git/preview-header"
 import { Field } from "@/components/form"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -62,76 +64,106 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
         {rows.loading && <LoadingRows className="p-3" rows={3} />}
         {rows.data?.length === 0 && <EmptyNote dense>No submodules.</EmptyNote>}
         <ul className="divide-y divide-hairline">
-          {rows.data?.map((r) => (
-            <li key={r.path} className="space-y-2 p-3">
-              <p className="font-mono text-xs break-all">{r.path}</p>
-              <p className="text-hint break-all text-muted-foreground">{r.url}</p>
-              <p className="text-hint text-muted-foreground">
-                {r.initialized
-                  ? r.dirty
-                    ? "Uncommitted changes"
-                    : r.head === r.expected
-                      ? "At the recorded commit"
-                      : "Different from the recorded commit"
-                  : "Not initialized"}
-                {r.head ? ` · ${r.head.slice(0, 7)}` : ""}
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {r.initialized && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() =>
-                      router.push(`/git?repo=${encodeURIComponent(`${ctx.repoPath}/${r.path}`)}`)
-                    }
-                  >
-                    Open in Git
-                  </Button>
-                )}
-                {ctx.canControl && (
-                  <>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={!!ctx.busy || r.dirty}
-                      onClick={() => void act("update", r.path).catch(() => undefined)}
-                    >
-                      {r.initialized ? "Update to recorded commit" : "Initialize"}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      disabled={!!ctx.busy}
-                      onClick={() => void act("sync", r.path).catch(() => undefined)}
-                    >
-                      Sync URL
-                    </Button>
-                  </>
-                )}
-                {ctx.canDestruct &&
-                  ["deinit", "remove"].map((action) => (
-                    <Button
-                      key={action}
-                      size="xs"
-                      variant="ghost"
-                      disabled={!!ctx.busy || r.dirty || (action === "deinit" && !r.initialized)}
-                      onClick={() =>
-                        ctx.confirm({
-                          title: `${action === "deinit" ? "Deinitialize" : "Remove"} ${r.path}?`,
-                          description:
-                            action === "deinit"
+          {rows.data?.map((r) => {
+            const status = !r.initialized
+              ? "Not initialized"
+              : r.dirty
+                ? "Uncommitted changes"
+                : r.head === r.expected
+                  ? "At the recorded commit"
+                  : "Different from the recorded commit"
+            const abs = `${ctx.repoPath.replace(/\/$/, "")}/${r.path}`
+            const actions: MenuVerb[] = []
+            if (ctx.canControl) {
+              if (r.initialized)
+                actions.push({
+                  key: "update",
+                  label: "Update to recorded commit",
+                  disabled: !!ctx.busy || r.dirty,
+                  run: () => void act("update", r.path).catch(() => undefined),
+                })
+              actions.push({
+                key: "sync",
+                label: "Sync URL",
+                disabled: !!ctx.busy,
+                run: () => void act("sync", r.path).catch(() => undefined),
+              })
+            }
+            if (ctx.canDestruct) {
+              for (const action of ["deinit", "remove"]) {
+                const label = action === "deinit" ? "Deinitialize" : "Remove"
+                actions.push({
+                  key: action,
+                  label,
+                  danger: true,
+                  disabled: !!ctx.busy || r.dirty || (action === "deinit" && !r.initialized),
+                  reason: r.dirty ? "Commit or stash changes first." : undefined,
+                  run: () =>
+                    ctx.confirm({
+                      title: `${label} submodule?`,
+                      confirmLabel: label,
+                      description: (
+                        <div className="space-y-2">
+                          <p className="font-mono wrap-anywhere">{abs}</p>
+                          <p>
+                            {status}
+                            {r.head && ` · ${r.head.slice(0, 7)}`}
+                          </p>
+                          <p>
+                            {action === "deinit"
                               ? "Remove this clean working copy, retaining its Git data and registration for initialization later."
-                              : "Stage removal of the submodule and its registration. Its Git data remains available for recovery.",
-                          action: () => act(action, r.path),
-                        })
-                      }
-                    >
-                      {action === "deinit" ? "Deinitialize" : "Remove"}
-                    </Button>
-                  ))}
-              </div>
-            </li>
-          ))}
+                              : "Stage removal of the submodule and its registration. Its Git data remains available for recovery."}
+                          </p>
+                        </div>
+                      ),
+                      action: () => act(action, r.path),
+                    }),
+                })
+              }
+            }
+            return (
+              <RepositoryEntry
+                key={r.path}
+                name={r.path}
+                className="px-3"
+                actions={
+                  (r.initialized || actions.length > 0) && (
+                    <>
+                      {r.initialized ? (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={() => router.push(`/git?repo=${encodeURIComponent(abs)}`)}
+                        >
+                          Open in Git
+                        </Button>
+                      ) : (
+                        ctx.canControl && (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            disabled={!!ctx.busy || r.dirty}
+                            onClick={() => void act("update", r.path).catch(() => undefined)}
+                          >
+                            Initialize
+                          </Button>
+                        )
+                      )}
+                      {actions.length > 0 && (
+                        <VerbMenu label={`Actions for ${r.path}`} verbs={actions} />
+                      )}
+                    </>
+                  )
+                }
+              >
+                <p>{r.url}</p>
+                <p>
+                  {status}
+                  {r.head && ` · ${r.head.slice(0, 7)}`}
+                </p>
+              </RepositoryEntry>
+            )
+          })}
         </ul>
         {ctx.canControl && (
           <form
@@ -214,7 +246,7 @@ export function LFSPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () 
         {data.data?.available && (
           <>
             {ctx.canControl && ctx.canWrite && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
                   size="xs"
                   variant="outline"
@@ -223,6 +255,10 @@ export function LFSPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () 
                 >
                   Enable for this repository
                 </Button>
+              </div>
+            )}
+            {ctx.canControl && ctx.canWrite && (
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
                   size="xs"
                   variant="outline"
@@ -267,7 +303,7 @@ export function LFSPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () 
                   Tracking changes .gitattributes. Stage it with your files in Changes; existing
                   commits are left as they are.
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-3">
                   <Button
                     size="sm"
                     variant="outline"
@@ -299,6 +335,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
   const [mode, setMode] = useState("staged")
   const [ref, setRef] = useState("HEAD")
   const [body, setBody] = useState("")
+  const [prepared, setPrepared] = useState("")
   const [staged, setStaged] = useState(true)
   const [check, setCheck] = useState<{ version: string; summary: string; files: string[] }>()
   const [busy, setBusy] = useState(false)
@@ -315,7 +352,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
     }
   }
   const download = () => {
-    const url = URL.createObjectURL(new Blob([body], { type: "text/x-patch" }))
+    const url = URL.createObjectURL(new Blob([prepared], { type: "text/x-patch" }))
     const a = document.createElement("a")
     a.href = url
     a.download = "changes.patch"
@@ -327,33 +364,26 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
       <PreviewHeader
         title="Patch exchange"
         mono={false}
-        subtitle="Export changes or check a patch before applying it"
+        subtitle={ctx.repoPath}
         onClose={onClose}
       />
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
-        <div className="flex gap-1">
-          <FilterChip
-            selected={tab === "export"}
-            onClick={() => {
-              setTab("export")
-              setBody("")
-              setCheck(undefined)
-            }}
-          >
-            Export
-          </FilterChip>
-          {ctx.canControl && ctx.canWrite && (
+        <div className="flex min-h-11 flex-wrap items-center gap-2">
+          {["export", ...(ctx.canControl && ctx.canWrite ? ["import"] : [])].map((value) => (
             <FilterChip
-              selected={tab === "import"}
+              key={value}
+              selected={value === tab}
+              disabled={busy}
               onClick={() => {
-                setTab("import")
-                setBody("")
+                if (tab === value) return
+                setTab(value)
                 setCheck(undefined)
+                setError(undefined)
               }}
             >
-              Import
+              {value === "export" ? "Export" : "Import"}
             </FilterChip>
-          )}
+          ))}
         </div>
         {error && <ErrorState error={error} />}
         {tab === "export" ? (
@@ -361,9 +391,10 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             <Field label="Changes to export">
               <Select
                 value={mode}
+                disabled={busy}
                 onValueChange={(value) => {
                   setMode(value)
-                  setBody("")
+                  setPrepared("")
                 }}
                 aria-label="Patch source"
               >
@@ -372,14 +403,22 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                 <SelectItem value="commit">One commit</SelectItem>
               </Select>
             </Field>
+            {mode !== "commit" && (
+              <p className="text-hint text-muted-foreground">
+                {mode === "working"
+                  ? "Only unstaged changes to tracked files. Stage new files and choose Staged changes to include them."
+                  : "Only the staged changes in this checkout are included."}
+              </p>
+            )}
             {mode === "commit" && (
               <Field label="Commit">
                 <Input
                   aria-label="Patch commit"
                   value={ref}
+                  disabled={busy}
                   onChange={(e) => {
                     setRef(e.target.value)
-                    setBody("")
+                    setPrepared("")
                   }}
                 />
               </Field>
@@ -387,27 +426,28 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             <Button
               size="sm"
               variant="outline"
-              disabled={busy}
+              disabled={busy || (mode === "commit" && !ref.trim())}
               onClick={() =>
                 void run(async () => {
+                  setPrepared("")
                   const patch = await get<{ body: string }>("/git/patch/export", {
                     path: ctx.repoPath,
                     mode,
                     ref,
                   })
-                  setBody(patch.body)
+                  setPrepared(patch.body)
                   if (!patch.body) throw new Error("No changes to export.")
                 })
               }
             >
               Prepare patch
             </Button>
-            {body && (
+            {prepared && (
               <>
                 <Button size="sm" variant="outline" onClick={download}>
                   Download patch
                 </Button>
-                <DiffView body={body} lineNumbers />
+                <DiffView body={prepared} lineNumbers />
               </>
             )}
           </>
@@ -417,6 +457,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               <Input
                 type="file"
                 aria-label="Import patch file"
+                disabled={busy}
                 accept=".patch,.diff,text/plain,text/x-patch"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
@@ -433,6 +474,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             <Field label="Patch content">
               <Textarea
                 aria-label="Patch content"
+                disabled={busy}
                 value={body}
                 onChange={(e) => {
                   setBody(e.target.value)
@@ -444,6 +486,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             </Field>
             <label className="flex items-center gap-2 text-xs">
               <Checkbox
+                disabled={busy}
                 checked={staged}
                 onCheckedChange={(checked) => {
                   setStaged(checked === true)
@@ -484,7 +527,13 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                   onClick={() =>
                     ctx.confirm({
                       title: "Apply this patch?",
-                      description: `Change ${check.files.length} files in this checkout${staged ? " and stage the result" : ""}.`,
+                      description: (
+                        <p className="wrap-anywhere">
+                          Change {check.files.length} {check.files.length === 1 ? "file" : "files"}{" "}
+                          in <span className="font-mono">{ctx.repoPath}</span>
+                          {staged ? " and stage the result" : ""}.
+                        </p>
+                      ),
                       confirmLabel: "Apply patch",
                       action: async () => {
                         await ctx.run("Patch applied", () =>
@@ -496,6 +545,7 @@ export function PatchPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
                         )
                         setCheck(undefined)
                         setBody("")
+                        setPrepared("")
                       },
                     })
                   }

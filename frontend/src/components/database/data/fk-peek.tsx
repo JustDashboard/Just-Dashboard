@@ -50,7 +50,7 @@ export function ForeignKeyPeek({
   })
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover phoneTitle={`Row in ${foreignKey.table}`} open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button type="button" size="xs" variant="ghost" className="min-w-0 text-muted-foreground">
             <Eye />
@@ -116,7 +116,7 @@ function Peek({
           <Link href={there}>Open the row</Link>
         </Button>
       </div>
-      <div className="max-h-80 overflow-y-auto p-3">
+      <div className="max-h-80 overflow-y-auto p-3 in-[[data-screen-content]]:max-h-none">
         {row.error ? (
           <ErrorState error={row.error} onRetry={row.refresh} />
         ) : !page ? (

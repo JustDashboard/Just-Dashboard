@@ -28,6 +28,7 @@ import { socketReading } from "@/components/deploy/request-marks"
 
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
+import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -38,7 +39,9 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { WindowPicker } from "@/components/window-picker"
 import { Workspace } from "@/components/workspace/workspace"
-import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { ActivityTable, OutcomeKey, type Span } from "@/components/docker/event-activity"
 import { EventFeed } from "@/components/docker/event-feed"
 
@@ -125,6 +128,7 @@ function isExternal(event: DockerEvent) {
  * moment after the socket delivered it.
  */
 export function EventsPage() {
+  const { ref: timelineRef, wide } = useInventoryLayout()
   const host = useHost()
   const [range, setRange] = useSessionState<string>("docker.events.window", "24h")
   const [kinds, setKinds] = useSessionState<string[]>("docker.events.kinds", [])
@@ -402,11 +406,17 @@ export function EventsPage() {
             <Panel
               // Framed: a table: the frame is the edge of its scroll (§2).
               framed
+              ref={timelineRef}
               aria-label="Containers"
             >
               <PanelHeader
                 title="Containers"
                 count={rows.length}
+                link={
+                  !wide && rows.length >= 4
+                    ? { href: "#docker-events", label: "Jump to events" }
+                    : undefined
+                }
                 actions={
                   <WindowPicker
                     label="Window"
@@ -431,6 +441,7 @@ export function EventsPage() {
                   />
                 ) : (
                   <ActivityTable
+                    wide={wide}
                     key={reading}
                     rows={rows}
                     containers={listing.data}
@@ -444,78 +455,80 @@ export function EventsPage() {
             </Panel>
 
             {/* The feed scrolls with the page, so only its rows need dividers. */}
-            <Panel plain aria-label="Events">
+            <Panel aria-label="Events" id="docker-events" tabIndex={-1} className="scroll-mt-4">
               <PanelHeader
                 title="Events"
                 count={eventCount < inWindow.length && plural(eventCount, "event")}
-              >
-                <ChipStrip
-                  role="group"
-                  aria-label="Kind"
-                  bleed={false}
-                  className="mr-auto max-sm:order-last max-sm:w-full max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
-                >
-                  <FilterChip selected={kinds.length === 0} onClick={() => setKinds([])}>
-                    All
-                    <ChipCount>{inWindow.length}</ChipCount>
-                  </FilterChip>
-                  {KINDS.map((k) => (
-                    <FilterChip
-                      key={k.id}
-                      selected={kinds.includes(k.id)}
-                      onClick={() =>
-                        setKinds((prev) =>
-                          prev.includes(k.id) ? prev.filter((x) => x !== k.id) : [...prev, k.id],
-                        )
-                      }
-                    >
-                      {k.label}
-                      <ChipCount>{kindCounts[k.id] ?? 0}</ChipCount>
+              />
+              <ListToolbar
+                className="border-b border-hairline py-2.5"
+                search={
+                  <SearchInput
+                    role="searchbox"
+                    aria-label="Search events"
+                    clearable
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Container, image, stack or person"
+                    containerClassName="w-full sm:w-72"
+                  />
+                }
+                actions={
+                  (reading || container) && (
+                    <ChipStrip role="group" aria-label="Narrowed to" className="sm:ml-auto">
+                      {reading && (
+                        <FilterChip
+                          selected
+                          aria-label={`Stop showing only ${READING_LABEL[reading].toLowerCase()}`}
+                          onClick={() => setReading("")}
+                        >
+                          {READING_LABEL[reading]}
+                          <Cross aria-hidden className="size-3" />
+                        </FilterChip>
+                      )}
+                      {container && (
+                        <FilterChip
+                          selected
+                          aria-label="Show every container's events"
+                          onClick={() => setContainer("")}
+                        >
+                          <span className="max-w-40 truncate">
+                            {chosen?.name ?? container.slice(0, 12)}
+                          </span>
+                          <Cross aria-hidden className="size-3" />
+                        </FilterChip>
+                      )}
+                    </ChipStrip>
+                  )
+                }
+                chips={
+                  <ChipStrip
+                    role="group"
+                    aria-label="Kind"
+                    bleed={false}
+                    className="w-full max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+                  >
+                    <FilterChip selected={kinds.length === 0} onClick={() => setKinds([])}>
+                      All
+                      <ChipCount>{inWindow.length}</ChipCount>
                     </FilterChip>
-                  ))}
-                </ChipStrip>
-              </PanelHeader>
-              <PanelToolbar>
-                <SearchInput
-                  role="searchbox"
-                  aria-label="Search events"
-                  clearable
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Container, image, stack or person"
-                  containerClassName="sm:w-72"
-                />
-                {/* Drawn only while something narrows the list, and as a
-                    group: an empty strip named "Narrowed to" with no role was
-                    a name a screen reader never reads (axe:
-                    aria-prohibited-attr). */}
-                {(reading || container) && (
-                  <ChipStrip role="group" aria-label="Narrowed to" className="sm:ml-auto">
-                    {reading && (
+                    {KINDS.map((k) => (
                       <FilterChip
-                        selected
-                        aria-label={`Stop showing only ${READING_LABEL[reading].toLowerCase()}`}
-                        onClick={() => setReading("")}
+                        key={k.id}
+                        selected={kinds.includes(k.id)}
+                        onClick={() =>
+                          setKinds((prev) =>
+                            prev.includes(k.id) ? prev.filter((x) => x !== k.id) : [...prev, k.id],
+                          )
+                        }
                       >
-                        {READING_LABEL[reading]}
-                        <Cross aria-hidden className="size-3" />
+                        {k.label}
+                        <ChipCount>{kindCounts[k.id] ?? 0}</ChipCount>
                       </FilterChip>
-                    )}
-                    {container && (
-                      <FilterChip
-                        selected
-                        aria-label="Show every container's events"
-                        onClick={() => setContainer("")}
-                      >
-                        <span className="max-w-40 truncate">
-                          {chosen?.name ?? container.slice(0, 12)}
-                        </span>
-                        <Cross aria-hidden className="size-3" />
-                      </FilterChip>
-                    )}
+                    ))}
                   </ChipStrip>
-                )}
-              </PanelToolbar>
+                }
+              />
               <PanelBody flush>
                 {entries.length === 0 ? (
                   <EmptyState
@@ -628,22 +641,22 @@ function Verdict({
         ? `${plural(looping.length, "container")} in a restart loop`
         : `${plural(failed, "container")} failed`
   return (
-    <VerdictButton
-      pressed={pressed}
-      onPress={onPress}
-      label={looping.length === 1 ? verdict : undefined}
-    >
+    <VerdictButton pressed={pressed} onPress={onPress}>
       <Status
         tone="danger"
         live={looping.length > 0}
         label={
           <>
             <span className="hidden @max-3xs/identity:inline">
-              {looping.length === 1
-                ? "Restart loop"
-                : looping.length > 1
-                  ? plural(looping.length, "loop")
-                  : `${failed} failed`}
+              {looping.length === 1 ? (
+                <>
+                  Restart loop<span className="sr-only"> for {looping[0]}</span>
+                </>
+              ) : looping.length > 1 ? (
+                plural(looping.length, "loop")
+              ) : (
+                `${failed} failed`
+              )}
             </span>
             {looping.length === 1 ? (
               <span className="inline-flex max-w-full items-baseline gap-1 @max-3xs/identity:hidden">

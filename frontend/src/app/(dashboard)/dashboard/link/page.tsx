@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { External, Slash } from "@/components/icons"
+import { External } from "@/components/icons"
 import { scopeName, siteHost } from "@/lib/account-link"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -14,8 +14,15 @@ import { AppDomainSection } from "@/components/account-link/app-domain-section"
 import { LinkPanel } from "@/components/account-link/link-panel"
 import { Policy } from "@/components/account-link/policy"
 import { SharedFields } from "@/components/account-link/shared-fields"
-import { Activity, Keys, LinkActions, ScopeSection } from "@/components/account-link/status-panel"
-import { LogoGlyph } from "@/components/logo"
+import {
+  Activity,
+  Keys,
+  LinkSync,
+  LinkMenu,
+  ScopeSection,
+} from "@/components/account-link/status-panel"
+import { LinkTile } from "@/components/account-link/marks"
+import { LinkingDisabled } from "@/components/account-link/approval"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext, PageState } from "@/components/page"
@@ -74,12 +81,17 @@ export default function AccountLinkPage() {
       <PageState
         title="Connect"
         error={account.error}
-        skeleton={<IdentityHeader loading logo={<SiteTile />} state />}
+        skeleton={<IdentityHeader loading logo={<LinkTile />} state />}
       />
     )
   }
 
   const site = siteHost(status.siteUrl)
+  const sync = async () => {
+    const next = await account.sync()
+    if (next.link?.lastError) notify.error(`Could not reach ${site}`, next.link.lastError)
+    else notify.success(`Heartbeat sent to ${site}`)
+  }
   const link = status.enabled && status.state === "linked" ? status.link : undefined
   const scope = link?.scope ?? status.request?.scope ?? choice
 
@@ -90,7 +102,7 @@ export default function AccountLinkPage() {
       {/* The Hub page's line: the state beside the site's name, as a project's
           is, and the two things done to a link that exists at the far end. */}
       <IdentityHeader
-        logo={<SiteTile />}
+        logo={<LinkTile />}
         title={
           // With linking off nothing here leads to the site: it is a name, not a destination.
           status.enabled ? (
@@ -101,18 +113,19 @@ export default function AccountLinkPage() {
               title={status.siteUrl}
               className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
             >
-              <span className="truncate">{site}</span>
+              <span className="min-w-0 wrap-anywhere whitespace-normal">{site}</span>
               <External aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             </a>
           ) : (
-            site
+            <span className="wrap-anywhere whitespace-normal">{site}</span>
           )
         }
         state={<LinkState status={status} />}
         facts={linkFacts(status)}
-        command={
+        command={link ? <LinkSync onSync={sync} /> : undefined}
+        menu={
           link ? (
-            <LinkActions
+            <LinkMenu
               site={site}
               owner={link.owner}
               appDomain={
@@ -120,7 +133,6 @@ export default function AccountLinkPage() {
                   ? { hostname: held.hostname, usedBy: appDomain.status?.usedBy ?? [] }
                   : undefined
               }
-              onSync={account.sync}
               onUnlink={account.unlink}
             />
           ) : undefined
@@ -128,11 +140,9 @@ export default function AccountLinkPage() {
       />
 
       {!status.enabled ? (
-        <Notice icon={Slash} title={`This server won’t contact ${site}.`}>
-          Remove <code className="font-mono">JD_ACCOUNT_LINK=false</code> from{" "}
-          <code className="font-mono">.env</code> or set it to{" "}
-          <code className="font-mono">true</code>, then restart the dashboard.
-        </Notice>
+        <LinkingDisabled setting="JD_ACCOUNT_LINK">
+          This server won’t contact {site}.
+        </LinkingDisabled>
       ) : (
         <>
           {status.state === "unlinked" && status.lastOutcome && (
@@ -179,18 +189,6 @@ export default function AccountLinkPage() {
 
 /** Each section stands alone under a hairline, at the deploy settings pages' rhythm. */
 const BLOCK = "py-8 first:pt-4 last:pb-2"
-
-/** The site's tile, at the Hub's size: the J on a sunken square. */
-function SiteTile() {
-  return (
-    <span
-      aria-hidden
-      className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-    >
-      <LogoGlyph className="h-5 w-auto text-brand" />
-    </span>
-  )
-}
 
 /** What the link is, after its state: the state itself is said once, beside the name. */
 function linkFacts(status: AccountLinkStatus) {

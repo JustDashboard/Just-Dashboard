@@ -239,7 +239,7 @@ function HostBinding({ row }: { row: PortRow }) {
  */
 export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) {
   return (
-    <Popover>
+    <Popover phoneTitle={`Proxy sites for port ${port}`}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -255,11 +255,13 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
             <li key={site.name}>
               <Link
                 href={`/proxy/sites/${encodeURIComponent(site.name)}`}
-                className="flex min-w-0 flex-col rounded-md px-2 py-1.5 focus-ring hover:bg-row-hover"
+                className="flex min-w-0 flex-col justify-center rounded-md px-2 py-1.5 focus-ring hover:bg-row-hover in-[[data-screen-content]]:min-h-11"
               >
-                <span className="truncate text-body font-medium">{site.name}</span>
+                <span className="truncate text-body font-medium in-[[data-screen-content]]:wrap-anywhere in-[[data-screen-content]]:whitespace-normal">
+                  {site.name}
+                </span>
                 {site.url && (
-                  <span className="truncate font-mono text-hint text-muted-foreground">
+                  <span className="truncate font-mono text-hint text-muted-foreground in-[[data-screen-content]]:wrap-anywhere in-[[data-screen-content]]:whitespace-normal">
                     {site.url}
                   </span>
                 )}

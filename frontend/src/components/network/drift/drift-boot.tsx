@@ -79,7 +79,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
       : undefined,
   ].filter(Boolean)
   return (
-    <Panel plain aria-label="Boot unit">
+    <Panel aria-label="Boot unit">
       <PanelHeader title="Boot unit" />
       <PanelBody className="@container/boot">
         <div
@@ -151,7 +151,7 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
             </p>
           </div>
 
-          <Popover>
+          <Popover phoneTitle="Activation">
             <PopoverTrigger asChild>
               <Button size="xs" variant="outline" className="shrink-0">
                 Activation
@@ -184,9 +184,13 @@ export function DriftBoot({ boot }: { boot: DriftReport["boot"] }) {
                     <ShortDigest value={activation.invocationId} />
                   </dd>
                   <dt className="text-muted-foreground">Measured start</dt>
-                  <dd className="font-mono break-words">{activation.startedAt || "unknown"}</dd>
+                  <dd className="min-w-0 font-mono wrap-anywhere">
+                    {activation.startedAt || "unknown"}
+                  </dd>
                   <dt className="text-muted-foreground">Measured finish</dt>
-                  <dd className="font-mono break-words">{activation.finishedAt || "unknown"}</dd>
+                  <dd className="min-w-0 font-mono wrap-anywhere">
+                    {activation.finishedAt || "unknown"}
+                  </dd>
                   {activation.reason && (
                     <>
                       <dt className="text-muted-foreground">Reading</dt>

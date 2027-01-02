@@ -8,8 +8,10 @@ import { usePoll } from "@/hooks/use-poll"
 import { SettingSection } from "@/components/settings/setting-card"
 import { GroupRule } from "@/components/choice-row"
 import { FormNote } from "@/components/form"
+import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
 import { ProductLogo } from "@/components/product-logo"
+import { Stale } from "@/components/stale"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -41,8 +43,9 @@ import {
   type ExtensionShow,
 } from "@/components/database/ops/extensions-model"
 import { isDown } from "@/components/database/ops/performance-parts"
-import { usePendingReport } from "@/components/database/ops/settings-pending"
+import { usePendingReport, useRestartReview } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { useDatabases } from "@/components/database/shell/databases-context"
 import { capitalize } from "@/components/database/kit/figures"
 
 /** A loaded module of a key–value server, from `GET /redis/server`. */
@@ -158,35 +161,54 @@ function ExtensionRow({
  * beside it (`settings-pending.tsx`): each library named, as added or removed.
  */
 export function ExtensionsSection() {
-  const { engine } = useDatabase()
-  return engine.kind === "keyvalue" ? <Modules /> : <Extensions />
+  const { engine, id } = useDatabase()
+  return engine.kind === "keyvalue" ? <Modules /> : <Extensions key={id} />
 }
 
-type Opened = { kind: "enable" | "update" | "disable" | "preload"; extension: DbExtension }
+type Opened = {
+  kind: "enable" | "update" | "disable" | "preload"
+  extension: DbExtension
+  target: string
+}
 
 function Extensions() {
-  const { id, conn, engine, readOnly, status } = useDatabase()
+  const { id, conn, engine, readOnly, status, summary } = useDatabase()
+  const { refresh } = useDatabases()
+  const review = useRestartReview()
   const { can } = useAuth()
-  const down = isDown(status.state)
+  const down = isDown(status.state) || summary?.ok === false
   const [show, setShow] = useState<ExtensionShow>("enabled")
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("")
   const [all, setAll] = useState(false)
   const [opened, setOpened] = useState<Opened>()
+  // Keep the wizard mounted through the refresh, but never let the old
+  // catalogue authorize a step or a restart after a write.
+  const [revision, setRevision] = useState(0)
+  // Downtime invalidates both readings without taking the wizard and its error
+  // away. Only a different target should discard the last catalogue.
+  const [wasDown, setWasDown] = useState(down)
+  if (down !== wasDown) {
+    setWasDown(down)
+    if (down) setRevision((value) => value + 1)
+  }
   const list = usePoll(
-    (signal) =>
-      read<DbExtensions>(
+    async (signal) => {
+      const catalogue = await read<DbExtensions>(
         `/databases/${id}/server/extensions`,
         (answer) => Array.isArray(answer.extensions),
         undefined,
         signal,
-      ),
+      )
+      return { ...catalogue, revision }
+    },
     0,
-    [id],
-    { enabled: !down },
+    [id, review.target],
+    { enabled: !down && Boolean(review.target) },
   )
 
   const data = list.data
+  const ready = !down && !list.error && data?.revision === revision && data.supported
   const preload = data?.preload
   const extensions = useMemo(() => data?.extensions ?? [], [data])
   const counts = useMemo(() => extensionCounts(extensions), [extensions])
@@ -200,7 +222,8 @@ function Extensions() {
   const shown = shownExtensions(extensions, show, search, category)
   const narrowed = search.trim() !== "" || category !== ""
   const listed = all || narrowed ? shown : shown.slice(0, LISTED)
-  const mayEnable = can("system.admin") && !readOnly && Boolean(data?.editable)
+  const mayEnable =
+    ready && summary?.ok && can("system.admin") && !readOnly && Boolean(data?.editable)
   const mayDisable = mayEnable && can("destructive")
   const waiting = preload?.pendingRestart ? waitingLibraries(preload) : undefined
 
@@ -221,11 +244,14 @@ function Extensions() {
     waiting: libraries,
     covers: libraries.length > 0 ? ["shared_preload_libraries"] : [],
     refresh: list.refresh,
-    ready: data !== undefined || down || list.error !== undefined,
+    ready,
+    revision,
   })
 
   const actions = (extension: DbExtension) => {
-    if (extension.unavailable) return undefined
+    const target = review.target
+    if (!target || extension.unavailable) return undefined
+    const open = (kind: Opened["kind"]) => setOpened({ kind, extension, target })
     if (!extension.installed) {
       if (!mayEnable || (extension.library && !preload)) return undefined
       return (
@@ -233,12 +259,7 @@ function Extensions() {
           size="xs"
           variant="outline"
           aria-label={`Enable ${extension.name}`}
-          onClick={() =>
-            setOpened({
-              kind: needsLoading(extension, preload) ? "preload" : "enable",
-              extension,
-            })
-          }
+          onClick={() => open(needsLoading(extension, preload) ? "preload" : "enable")}
         >
           <Plus />
           Enable
@@ -253,7 +274,7 @@ function Extensions() {
             size="xs"
             variant="outline"
             aria-label={`Update ${extension.name}`}
-            onClick={() => setOpened({ kind: "update", extension })}
+            onClick={() => open("update")}
           >
             Update
           </Button>
@@ -267,7 +288,7 @@ function Extensions() {
                 label: "Disable",
                 icon: Trash,
                 danger: true,
-                run: () => setOpened({ kind: "disable", extension }),
+                run: () => open("disable"),
               },
             ]}
           />
@@ -277,7 +298,49 @@ function Extensions() {
   }
 
   const close = () => setOpened(undefined)
-  const changed = () => list.refresh()
+  const changed = () => {
+    setRevision((value) => value + 1)
+    list.refresh()
+  }
+
+  // The preload sequence has no draft and must not reopen an old restart
+  // question. Keep the other dialogs' choices until a fresh read or Cancel.
+  const sameServer = opened && opened.target === review.target
+  if (opened?.kind === "preload" && !sameServer) setOpened(undefined)
+  const current =
+    opened && sameServer && extensions.find((one) => one.name === opened.extension.name)
+  const available =
+    opened &&
+    current &&
+    !current.unavailable &&
+    current.installed === opened.extension.installed &&
+    current.version === opened.extension.version &&
+    current.schema === opened.extension.schema &&
+    (opened.kind !== "enable" || !needsLoading(current, preload)) &&
+    (opened.kind !== "update" || hasUpdate(current)) &&
+    (opened.kind === "disable" ? mayDisable : mayEnable)
+  const held =
+    opened && !available ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <FormNote role="status">
+          {!sameServer
+            ? "Waiting for the original server."
+            : "This extension cannot be changed right now."}
+        </FormNote>
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          onClick={() => {
+            refresh()
+            status.refresh()
+            list.refresh()
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    ) : undefined
 
   return (
     <SettingSection id="extensions" title="Extensions">
@@ -298,63 +361,66 @@ function Extensions() {
         </Notice>
       ) : (
         <div className="animate-rise space-y-3">
-          <div className="space-y-2">
-            <ChipStrip role="group" aria-label="Which extensions are listed">
-              <FilterChip selected={show === "enabled"} onClick={() => choose("enabled")}>
-                Enabled
-                <ChipCount>{counts.enabled}</ChipCount>
-              </FilterChip>
-              {counts.available > 0 && (
-                <FilterChip selected={show === "available"} onClick={() => choose("available")}>
-                  Available
-                  <ChipCount>{counts.available}</ChipCount>
+          <Stale form="strip" error={list.error} subject="the extensions" onRetry={list.refresh} />
+          <ListToolbar
+            search={
+              searchable && (
+                <SearchInput
+                  aria-label="Filter the extensions"
+                  placeholder="Filter by name or what it does"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              )
+            }
+            sort={
+              categorised && (
+                <Select
+                  value={category || EVERY_CATEGORY}
+                  onValueChange={(next) => {
+                    setCategory(next === EVERY_CATEGORY ? "" : next)
+                    setAll(false)
+                  }}
+                  size="sm"
+                  aria-label="Filter by category"
+                  className="w-auto max-w-full min-w-[min(11rem,100%)]"
+                >
+                  <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
+                  {categories.map((one) => (
+                    <SelectItem key={one} value={one}>
+                      {one}
+                    </SelectItem>
+                  ))}
+                </Select>
+              )
+            }
+            chips={
+              <ChipStrip role="group" aria-label="Which extensions are listed">
+                <FilterChip selected={show === "enabled"} onClick={() => choose("enabled")}>
+                  Enabled
+                  <ChipCount>{counts.enabled}</ChipCount>
                 </FilterChip>
-              )}
-              {counts.updates > 0 && (
-                <FilterChip selected={show === "updates"} onClick={() => choose("updates")}>
-                  Update available
-                  <ChipCount>{counts.updates}</ChipCount>
-                </FilterChip>
-              )}
-              {counts.missing > 0 && (
-                <FilterChip selected={show === "missing"} onClick={() => choose("missing")}>
-                  Not in this image
-                  <ChipCount>{counts.missing}</ChipCount>
-                </FilterChip>
-              )}
-            </ChipStrip>
-            {(searchable || categorised) && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {searchable && (
-                  <SearchInput
-                    aria-label="Filter the extensions"
-                    placeholder="Filter by name or what it does"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
+                {counts.available > 0 && (
+                  <FilterChip selected={show === "available"} onClick={() => choose("available")}>
+                    Available
+                    <ChipCount>{counts.available}</ChipCount>
+                  </FilterChip>
                 )}
-                {categorised && (
-                  <Select
-                    value={category || EVERY_CATEGORY}
-                    onValueChange={(next) => {
-                      setCategory(next === EVERY_CATEGORY ? "" : next)
-                      setAll(false)
-                    }}
-                    size="sm"
-                    aria-label="Filter by category"
-                    className="w-auto max-w-full min-w-[min(11rem,100%)]"
-                  >
-                    <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
-                    {categories.map((one) => (
-                      <SelectItem key={one} value={one}>
-                        {one}
-                      </SelectItem>
-                    ))}
-                  </Select>
+                {counts.updates > 0 && (
+                  <FilterChip selected={show === "updates"} onClick={() => choose("updates")}>
+                    Update available
+                    <ChipCount>{counts.updates}</ChipCount>
+                  </FilterChip>
                 )}
-              </div>
-            )}
-          </div>
+                {counts.missing > 0 && (
+                  <FilterChip selected={show === "missing"} onClick={() => choose("missing")}>
+                    Not in this image
+                    <ChipCount>{counts.missing}</ChipCount>
+                  </FilterChip>
+                )}
+              </ChipStrip>
+            }
+          />
           {!data.editable && (
             <FormNote>
               These are the server&rsquo;s plugins. They are loaded from its own configuration, not
@@ -440,21 +506,35 @@ function Extensions() {
         </div>
       )}
       {opened?.kind === "enable" && (
-        <EnableExtension extension={opened.extension} onClose={close} onDone={changed} />
+        <EnableExtension
+          extension={opened.extension}
+          held={held}
+          onClose={close}
+          onDone={changed}
+        />
       )}
       {opened?.kind === "update" && (
-        <UpdateExtension extension={opened.extension} onClose={close} onDone={changed} />
+        <UpdateExtension
+          extension={opened.extension}
+          held={held}
+          onClose={close}
+          onDone={changed}
+        />
       )}
       {opened?.kind === "disable" && (
-        <DisableExtension extension={opened.extension} onClose={close} onDone={changed} />
+        <DisableExtension
+          extension={opened.extension}
+          held={held}
+          onClose={close}
+          onDone={changed}
+        />
       )}
-      {opened?.kind === "preload" && preload && (
+      {opened?.kind === "preload" && current && preload && (
         <PreloadExtension
           // The row as the server last read it: a module is enabled once loaded.
-          extension={
-            extensions.find((one) => one.name === opened.extension.name) ?? opened.extension
-          }
+          extension={current}
           preload={preload}
+          ready={Boolean(mayEnable && review.ready)}
           onClose={close}
           onChanged={changed}
         />

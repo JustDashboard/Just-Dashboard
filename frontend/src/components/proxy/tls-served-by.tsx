@@ -55,7 +55,7 @@ export function TLSServedBy({
   const state = STATE[origin.state]
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Served by"
         actions={<Status verdict={state.verdict} label={state.label} />}

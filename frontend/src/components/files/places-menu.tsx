@@ -147,7 +147,7 @@ export function PlacesMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className="w-64">
+      <DropdownMenuContent phoneTitle="Places" align={align} className="w-64">
         {placeSections(places, recent).map((section, i) => (
           <div key={section.key}>
             {i > 0 && <DropdownMenuSeparator />}

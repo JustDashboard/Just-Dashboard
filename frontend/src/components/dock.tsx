@@ -26,11 +26,9 @@ import { watchOccupant } from "@/lib/stack-occupant"
  * bar's buttons and a focused field near the foot of a settings page sat
  * under the bar.
  *
- * What the bars occupy is published on the root as `--bottom-occupied`, and
- * the top of the whole stack, docks included, as `--bottom-stack`: the shell's
- * scroller, and from `xl` a detail page's own (`data-detail-scroll`), keep a
- * focused field above the first (`scroll-padding-bottom`), and toasts can rise
- * above the second.
+ * The root publishes the height of the bars as `--bottom-occupied`. A pane
+ * that already reserves this much space can subtract it from `--bottom-stack`,
+ * which includes the docks. Focused fields and toasts clear the whole stack.
  */
 
 export type StackLayer = "bar" | "dock"
@@ -117,9 +115,6 @@ function publish() {
     const root = document.documentElement.style
     root.setProperty("--bottom-occupied", `${snapshot.occupied}px`)
     root.setProperty("--bottom-stack", dockOffset(snapshot.top, snapshot.occupied))
-    // The shell's scroller and a detail page's read `--bottom-occupied` for
-    // their scroll padding (globals.css), so a focused field stops short of
-    // the bars.
   }
   for (const listener of listeners) listener()
 }
@@ -350,7 +345,7 @@ function DockFrame({
   // current task. Keep the same links and controls in the app strip.
   if (compact) {
     return createPortal(
-      <Popover key={pathname}>
+      <Popover phoneTitle={label} key={pathname}>
         <PopoverTrigger asChild>
           <IconAction label={label} size="icon" className="size-11 text-brand">
             {icon}

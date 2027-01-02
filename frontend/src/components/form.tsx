@@ -178,6 +178,8 @@ export function Field({
         role={group ? "group" : undefined}
         aria-labelledby={group ? ids.label : undefined}
         aria-describedby={group ? describedBy : undefined}
+        // The phone overlay brings the whole field above the keyboard by it.
+        data-slot="field"
         className={cn("min-w-0 space-y-1.5", className)}
       >
         <div
@@ -341,6 +343,7 @@ export function FieldRow({
  */
 export function FormSection({
   id,
+  sectionPending,
   title,
   hint,
   actions,
@@ -352,6 +355,8 @@ export function FormSection({
 }: {
   /** A scroll target, for a page that sends a reader to one of its sections. */
   id?: string
+  /** Keep the anchor in the page while the shell waits for its final position. */
+  sectionPending?: boolean
   title: React.ReactNode
   /**
    * @deprecated A line under a title is a description, and titles carry none
@@ -417,6 +422,7 @@ export function FormSection({
     return (
       <section
         id={id}
+        data-section-pending={sectionPending || undefined}
         data-slot={slot}
         className={cn(
           "w-full max-w-3xl min-w-0 scroll-mt-6 space-y-4 py-8 first:pt-0 last:pb-0",
@@ -429,7 +435,12 @@ export function FormSection({
     )
   }
   return (
-    <section id={id} data-slot={slot} className={cn("min-w-0 space-y-3", className)}>
+    <section
+      id={id}
+      data-section-pending={sectionPending || undefined}
+      data-slot={slot}
+      className={cn("min-w-0 space-y-3", className)}
+    >
       {head}
       {children}
     </section>
@@ -664,12 +675,14 @@ export function OptionRow({
   // `aria-*` attributes (the design-system browser check included) can see it.
   const titleId = useId()
   return (
-    <div className="@container/option min-w-0 py-1.5 first:pt-0 last:pb-0">
+    <div className="min-w-0 py-1.5 first:pt-0 last:pb-0">
       {/* Centred, not top-aligned. The switch used to hang off the title's
           line, so the moment a row was two lines tall it sat against the top
           edge of a box it was nowhere near the middle of and read as having
-          slipped. It is one control: both ends of it sit on the same axis. */}
-      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-6 rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9 @max-xs/option:gap-2">
+          slipped. Let the gap follow the label's width without size containment.
+          In a stream form, changing protocols could collapse a contained label
+          while its hint and the fields below it were changing. */}
+      <label className="-mx-3 flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-[clamp(--spacing(2),4%,--spacing(6))] rounded-md px-3 py-2 transition-colors hover:bg-row-hover sm:min-h-9">
         {/* Capped, not because the sentence is long but because a hint set
             across 1100px is one line the eye has to track back from — and
             because the space it stops leaving is what the switch needs to

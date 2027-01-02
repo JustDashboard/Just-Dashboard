@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils"
 import { useField } from "@/components/form"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { segmentDestination, segmentTabStop } from "./segments-model"
 
 /**
  * Show short choices together so operators can compare them before picking
@@ -63,6 +64,7 @@ export function Segments<T extends string>({
   options,
   onChange,
   onReselect,
+  activation = "automatic",
   size = "sm",
   disabled,
   fill,
@@ -82,6 +84,8 @@ export function Segments<T extends string>({
   onChange: (value: T) => void
   /** The chosen segment was pressed again. */
   onReselect?: (value: T) => void
+  /** Require a press when a change commits work, discards a draft or hands off focus. */
+  activation?: "automatic" | "manual"
   size?: SegmentsSize
   disabled?: boolean
   /** Share the field's width equally, or by label width on a phone with "auto". */
@@ -105,10 +109,13 @@ export function Segments<T extends string>({
     console.error("Segments needs a label, or a Field around it to name it.")
   }
   const sized = SIZE[size]
+  const manual = activation === "manual"
+  const tabStop = segmentTabStop(options, value)
   return (
     <ToggleGroup
       id={id}
       type="single"
+      rovingFocus={manual}
       variant="outline"
       size={sized.group}
       spacing={presets ? 1 : 0}
@@ -133,13 +140,40 @@ export function Segments<T extends string>({
         className,
       )}
     >
-      {options.map((option) => (
+      {options.map((option, index) => (
         <ToggleGroupItem
           key={option.value}
           value={option.value}
           aria-label={option.ariaLabel}
           title={option.title}
           disabled={option.disabled}
+          {...(!manual && {
+            tabIndex: index === tabStop ? 0 : -1,
+            onKeyDown: (event) => {
+              if (
+                event.defaultPrevented ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.altKey ||
+                event.shiftKey
+              )
+                return
+              const target = event.currentTarget
+              const group = target.parentElement
+              if (!group) return
+              const next = segmentDestination(options, index, event.key, group.dir === "rtl")
+              if (next === undefined) return
+              event.preventDefault()
+              // Moving to the end we're already on must not run onReselect.
+              if (next < 0 || next === index) return
+              const radio =
+                group.querySelectorAll<HTMLButtonElement>(':scope > [role="radio"]')[next]
+              if (!radio || radio.disabled) return
+              radio.focus()
+              const choice = options[next].value
+              if (choice !== value) onChange(choice)
+            },
+          })}
           className={cn(
             "min-w-0 text-xs data-[state=off]:text-muted-foreground",
             // A count inside the chosen segment takes its ink (`ChipCount`).

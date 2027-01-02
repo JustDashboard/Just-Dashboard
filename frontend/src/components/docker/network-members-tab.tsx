@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation"
 import { pressInventoryRow } from "@/components/docker/shared"
 import { LockClosed, NetworkDevice, Slash, Warning } from "@/components/icons"
 import { membersKnown } from "@/lib/docker-networks"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useTableRoom } from "@/components/docker/use-table-room"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { rate } from "@/lib/format"
 import type { Container, DockerNetwork, NetworkDetail, RemoteTask } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -42,7 +43,7 @@ import {
  * the count where it says something (Attach is the head's, one press away on
  * every view, so the strip does not say it again), over a table whose
  * heading holds to the top as it scrolls (D7, drawn as the Containers list
- * is). With 696px of pane width a row is one line across, read down its columns in the
+ * is). Off a phone, with 43.5rem of pane width a row is one line across, read down its columns in the
  * order a reader asks about a member: which container, at what address, by
  * which names, what else it joins this network to, how it is, and where the
  * pane has the room, what it moves.
@@ -90,7 +91,9 @@ export function NetworkMembersTab({
   const shown = useMemo(() => filterMembers(members, query, named), [members, query, named])
   const count = known && members.length > 0 ? memberCount(members, shown.length) : ""
   const filter = useRef<HTMLInputElement>(null)
-  const [scroller, width] = useColumnWidth()
+  const [scroller, width] = useTableRoom()
+  // Swapping out the row during a turn would also unmount its open name list.
+  const phone = usePhoneScreen()
   const remote = detail?.remote ?? []
   const row: RowProps = {
     named,
@@ -182,7 +185,7 @@ export function NetworkMembersTab({
           >
             Nothing matches this filter
           </EmptyNote>
-        ) : width >= 696 ? (
+        ) : !phone && width >= 43.5 ? (
           <WideTable members={shown} {...row} />
         ) : (
           <NarrowList members={shown} {...row} />
@@ -504,7 +507,7 @@ function More({
   children: React.ReactNode
 }) {
   return (
-    <Popover>
+    <Popover phoneTitle={label}>
       <PopoverTrigger asChild>
         <Button
           type="button"

@@ -36,6 +36,11 @@ rows are `webhook` channels whose URL is their display target.
 | `gotify` | Server URL, application token | token `^[A-Za-z0-9._-]{10,64}$`; the server rule below, with a token always | `POST <server>/message` with `X-Gotify-Key`; priority 8 for bad news and 5 otherwise; the run link in the text and as the `client::notification` click |
 | `pushover` | Application token, user or group key | both `^[A-Za-z0-9]{30}$`, as Pushover documents them | `POST https://api.pushover.net/1/messages.json` as JSON; title ≤ 250 and message ≤ 1024 characters, `url`/`url_title` to the run, priority 1 (sounds through quiet hours) for bad news and 0 otherwise |
 
+Creating a signed webhook returns its signing secret once. The notification sheet keeps it in
+memory until the operator chooses **Done** or confirms dismissal. Copying leaves it available
+for another attempt. The verification command refers to `JD_SIGNING_SECRET` so copying the
+command alone never includes the secret.
+
 Webhook URLs for Discord, Slack and Mattermost are credentials: the `url` column stores a masked form
 (host and every path segment except the last) and the sealed configuration holds the real one. A Teams
 URL's credential is its query, and its target is only `https://<host>/workflows/••••`. An ntfy

@@ -41,6 +41,30 @@ test.describe("Files on a phone", () => {
     await expect(entry(page, "/srv/shop/.env")).toHaveAttribute("tabindex", "0")
   })
 
+  test("closing a file mounted outside the stack returns to its Reads row", async ({ page }) => {
+    await mockStackDetail(page)
+    await page.route("**/api/v1/docker/stacks/shop/config", (route) =>
+      route.fulfill({
+        json: {
+          content:
+            "services:\n  web:\n    volumes:\n      - /srv/media/banner.png:/etc/banner.png:ro\n",
+        },
+      }),
+    )
+    await page.goto(files)
+    await page
+      .getByRole("navigation", { name: "Files" })
+      .getByRole("button", { name: "Reads" })
+      .tap()
+    const launcher = read(page, "/srv/media/banner.png")
+    await launcher.tap()
+    const viewer = page.getByRole("dialog")
+    await expect(viewer).toBeVisible()
+    await viewer.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(launcher).toBeFocused()
+    await expect(launcher).toBeInViewport()
+  })
+
   test("a tap explains a missing mount and shows the full path and target", async ({ page }) => {
     await mockStackDetail(page)
     await page.goto(files)
@@ -116,3 +140,62 @@ test("a long path set at runtime is readable with a keyboard", async ({ page }) 
     expect(await area.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
 })
+
+for (const touch of [false, true]) {
+  test.describe(`Stack Files links on ${touch ? "a phone" : "desktop"}`, () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+
+    test("the working directory opens until a Compose read is chosen", async ({ page }) => {
+      await mockStackDetail(page)
+      const listed = new Set<string | null>()
+      page.on("request", (request) => {
+        const url = new URL(request.url())
+        if (url.pathname === "/api/v1/files/list") listed.add(url.searchParams.get("path"))
+      })
+      const root = "/srv/shop"
+      const file = `${root}/.env`
+      const item = entry(page, file)
+      const folder = `${root}/nginx`
+      // Check requests as well as the final view so a fallback cannot hide a wrong first read.
+      const other = "/srv/media"
+      const address = (path: string, child: string) =>
+        `${files}&${new URLSearchParams({ path, entry: child })}`
+      for (const target of [
+        address(other, `${other}/banner.png`),
+        address(folder, `${folder}/default.conf`),
+      ]) {
+        listed.clear()
+        await page.goto(target)
+        await expect(item).toBeVisible()
+        await expect(page).toHaveURL(target)
+        expect([...listed]).toEqual([root])
+      }
+
+      // A real child of the current root must still wait for an explicit choice.
+      const here = address(root, file)
+      listed.clear()
+      await page.goto(here)
+      await expect(item).toHaveAttribute("tabindex", "-1")
+      await expect(page).toHaveURL(here)
+      expect([...listed]).toEqual([root])
+      if (touch) {
+        const bar = page.getByRole("navigation", { name: "Files" })
+        await bar.getByRole("button", { name: "Reads" }).tap()
+        await read(page, ".env").tap()
+      } else {
+        await read(page, ".env").click()
+      }
+      await expect(item).toHaveAttribute("tabindex", "0")
+      const open = entry(page, folder).locator("[data-file-name]")
+      if (touch) await open.tap()
+      else await open.dblclick()
+      await expect(entry(page, `${folder}/default.conf`)).toBeVisible()
+      expect([...listed]).toEqual([root, folder])
+      await expect(page).toHaveURL(here)
+    })
+  })
+}
