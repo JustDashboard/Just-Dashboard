@@ -18,7 +18,15 @@ test("an address under a page offers that page", () => {
 
 test("a section's own name wins over its landing page's", () => {
   expect(nearestPage("/docker/nowhere", admin)).toMatchObject({ title: "Docker", href: "/docker" })
-  expect(nearestPage("/deploy/a/b/c/d/e", admin)?.title).toBe("Deployments")
+})
+
+test("a landing page that is a list is offered under the name it is headed with", () => {
+  expect(nearestPage("/deploy/a/b/c/d/e", admin)).toMatchObject({
+    title: "Projects",
+    href: "/deploy",
+  })
+  expect(nearestPage("/databases/a/b", admin)?.title).toBe("Databases")
+  expect(nearestPage("/processes/a/b", admin)?.title).toBe("Processes")
 })
 
 test("an address under no page offers nothing, and the Overview is never the nearest", () => {

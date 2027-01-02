@@ -93,7 +93,7 @@ export function ReconnectGuardPanel() {
   const { available } = useReconnectGuard()
   if (!available) return null
   return (
-    <Panel plain aria-label="Managed changes">
+    <Panel aria-label="Managed changes">
       <PanelHeader title="Managed changes" />
       <PanelBody>
         <ReconnectGuardSwitch />

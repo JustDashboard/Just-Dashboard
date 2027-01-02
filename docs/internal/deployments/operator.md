@@ -675,7 +675,9 @@ person's listed beside it (a deployment's opens on that deployment's page), and 
 `?view=settings`. A chat another tab is answering offers Take over, which stops that press and carries the
 chat on here — with the person's question, or with none, from where the other press put it down. On a phone
 each pane is one at a time with a bar to switch. `new-project/setup-assistant.tsx` and `assist-switch.tsx`
-are the new deployment's.
+are the new deployment's. Below `xl` the setup conversation fills the screen. Back returns to
+the same form and keeps an unsent question in memory for this draft while the page stays open.
+**Review and deploy** returns to the Review step. Only the form can deploy.
 
 ## Tests
 

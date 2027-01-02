@@ -28,7 +28,9 @@ import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductLogo, ProductLogos, hasProductLogo } from "@/components/product-logo"
+import { SettingsExit } from "@/components/settings/save-bar"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
@@ -202,10 +204,10 @@ export default function NetworkProtectionPage() {
   return (
     <Page rise>
       <PageContext title="Protection" />
+      <SettingsExit edits={staged > 0 ? ["Kernel protections"] : []} />
       <div className="flex min-w-0 flex-col gap-6">
         <IdentityHeader
           label="About protection"
-          className="border-b-0 pb-0"
           mark="netfilter"
           fallback={ShieldCheck}
           title="Protection"
@@ -297,7 +299,7 @@ export default function NetworkProtectionPage() {
             <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 md:gap-8">
               <TableReading view={view} />
 
-              <Panel plain id="blocklists" className="scroll-mt-6">
+              <Panel id="blocklists" className="scroll-mt-6">
                 <PanelHeader title="Blocklists">
                   <SectionFact>
                     {totals && totals.lists > 0 && (
@@ -320,7 +322,7 @@ export default function NetworkProtectionPage() {
                         title={`${holdingYou.map((l) => l.name).join(", ")} ${holdingYou.length === 1 ? "holds" : "hold"} your own address`}
                       >
                         Nothing is cut off while{" "}
-                        <span className="font-mono text-foreground">{view.client}</span> stays among
+                        <span className="font-id text-foreground">{view.client}</span> stays among
                         the addresses never refused.
                       </Notice>
                     )}
@@ -357,7 +359,7 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="limits" className="scroll-mt-6">
+              <Panel id="limits" className="scroll-mt-6">
                 <PanelHeader
                   title="Rate limits"
                   actions={
@@ -407,40 +409,42 @@ export default function NetworkProtectionPage() {
                 </PanelBody>
               </Panel>
 
-              <Panel plain id="exceptions" className="scroll-mt-6">
-                <PanelHeader
-                  title="Exceptions"
-                  actions={
-                    <>
-                      {view && (
-                        <span className="numeric text-hint text-muted-foreground">
-                          {exceptions.length}
-                        </span>
-                      )}
-                      {mayExcept && (
-                        <Button size="xs" variant="outline" onClick={newException} disabled={!view}>
-                          <Plus aria-hidden />
-                          New exception
-                        </Button>
-                      )}
-                    </>
-                  }
-                />
-                <PanelBody flush={exceptions.length > 0 || (!view && shape.exceptions > 0)}>
-                  {!view ? (
-                    <SectionSkeleton rows={shape.exceptions} />
-                  ) : (
-                    <ExceptionList
-                      exceptions={exceptions}
-                      onChanged={protection.refresh}
-                      onNew={mayExcept ? newException : undefined}
-                    />
-                  )}
-                </PanelBody>
-              </Panel>
+              <GroupSection
+                id="exceptions"
+                className="scroll-mt-6"
+                title="Exceptions"
+                actions={
+                  <>
+                    {view && (
+                      <span className="numeric text-hint text-muted-foreground">
+                        {exceptions.length}
+                      </span>
+                    )}
+                    {mayExcept && (
+                      <Button size="xs" variant="outline" onClick={newException} disabled={!view}>
+                        <Plus aria-hidden />
+                        New exception
+                      </Button>
+                    )}
+                  </>
+                }
+                flush={exceptions.length > 0 || (!view && shape.exceptions > 0)}
+              >
+                {!view ? (
+                  <SectionSkeleton rows={shape.exceptions} />
+                ) : (
+                  <ExceptionList
+                    exceptions={exceptions}
+                    onChanged={protection.refresh}
+                    onNew={mayExcept ? newException : undefined}
+                  />
+                )}
+              </GroupSection>
 
-              <Panel plain id="never-refused" className="scroll-mt-6">
+              <section id="never-refused" className="flex min-w-0 scroll-mt-6 flex-col gap-3">
                 <PanelHeader
+                  plain
+                  className="pb-0"
                   title="Never refused"
                   actions={
                     view && (
@@ -450,14 +454,14 @@ export default function NetworkProtectionPage() {
                     )
                   }
                 />
-                <PanelBody flush>
-                  {!view ? (
+                {!view ? (
+                  <Panel framed>
                     <SectionSkeleton rows={shape.trusted} />
-                  ) : (
-                    <TrustedList view={view} onChanged={protection.refresh} />
-                  )}
-                </PanelBody>
-              </Panel>
+                  </Panel>
+                ) : (
+                  <TrustedList view={view} onChanged={protection.refresh} />
+                )}
+              </section>
             </TabsContent>
 
             {admin && (
@@ -545,7 +549,7 @@ function SectionSkeleton({ rows, card }: { rows: number; card?: boolean }) {
   if (rows === 0) return <Skeleton aria-hidden className={`${EMPTY_HEIGHT} w-full rounded-xl`} />
   if (card) return <ChoiceListSkeleton rows={rows} mark={false} />
   return (
-    <ul aria-hidden className="divide-y divide-hairline">
+    <ul aria-hidden className="divide-y divide-hairline px-5 py-2">
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className={`flex items-center py-3 ${ROW_HEIGHT}`}>
           <Skeleton className="h-4 w-40" />

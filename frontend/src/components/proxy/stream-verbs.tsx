@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import {
   Code,
   Copy,
+  Eye,
   Lightning,
   Pause,
   Pencil,
@@ -36,10 +37,13 @@ import {
 import { investigateHref } from "@/lib/network/investigator"
 import type { useConfirm } from "@/components/confirm-dialog"
 import { Status } from "@/components/status-dot"
+import { Modal } from "@/components/modal"
+import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { Verb } from "@/components/verbs"
 import { streamHref } from "@/components/proxy/stream-facts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Where a client on this host reaches a stream: the address it binds, or
@@ -88,6 +92,7 @@ export function useStreamVerbs({
   const router = useRouter()
   const live = status ? streamsLive(status) : false
   const [resuming, setResuming] = useState("")
+  const [report, setReport] = useState("")
   const [tests, setTests] = useState<Record<string, StreamTestResult[] | "running">>({})
 
   const remove = (stream: StreamEntry) => {
@@ -119,13 +124,13 @@ export function useStreamVerbs({
                   : `nginx is not reading these, so port ${port} was never forwarded — this removes the file before it ever took effect.`}{" "}
           {stream.link ? (
             <>
-              This removes the link only, not <code className="font-mono">{stream.link}</code>.
+              This removes the link only, not <code className="font-id">{stream.link}</code>.
             </>
           ) : stream.error ? (
             "It could not be read, so no copy of it is kept."
           ) : (
             <>
-              The file is kept as <code className="font-mono">{stream.name}.conf.bak</code>.
+              The file is kept as <code className="font-id">{stream.name}.conf.bak</code>.
             </>
           )}
         </p>
@@ -169,7 +174,7 @@ export function useStreamVerbs({
           {reads
             ? `Port ${stream.listen} stops being forwarded as soon as nginx reloads.`
             : "nginx is not reading this stream, so nothing stops forwarding."}{" "}
-          The file moves to <code className="font-mono">paused/</code> unchanged, and Resume puts it
+          The file moves to <code className="font-id">paused/</code> unchanged, and Resume puts it
           back.
         </p>
       ),
@@ -222,7 +227,9 @@ export function useStreamVerbs({
     }
   }
 
-  const test = async (stream: StreamEntry) => {
+  const test = async (stream: StreamEntry, showReport: boolean) => {
+    // Open on the press, never on a late reply after the reader has moved on.
+    if (showReport) setReport(stream.name)
     setTests((t) => ({ ...t, [stream.name]: "running" }))
     try {
       const results = await Promise.all(
@@ -235,12 +242,13 @@ export function useStreamVerbs({
         delete rest[stream.name]
         return rest
       })
+      setReport((active) => (active === stream.name ? "" : active))
       notify.error(`${stream.name} not tested`, err)
     }
   }
 
   const testable = (stream: StreamEntry) => !stream.error && streamTests(stream).length > 0
-  const testVerb = (stream: StreamEntry): Verb[] =>
+  const testVerb = (stream: StreamEntry, showReport = false): Verb[] =>
     admin && testable(stream)
       ? [
           {
@@ -248,7 +256,7 @@ export function useStreamVerbs({
             label: tests[stream.name] === "running" ? "Testing…" : "Test",
             icon: Lightning,
             disabled: tests[stream.name] === "running",
-            run: () => void test(stream),
+            run: () => void test(stream, showReport),
           },
         ]
       : []
@@ -346,7 +354,7 @@ export function useStreamVerbs({
       : []
 
   /** The row's menu: everything, the way to Settings first for a stream the form edits. */
-  const rowVerbs = (stream: StreamEntry): Verb[] => [
+  const rowVerbs = (stream: StreamEntry, compact: boolean): Verb[] => [
     ...resumeVerb(stream),
     ...(admin && !stream.paused && !stream.error
       ? [
@@ -359,7 +367,10 @@ export function useStreamVerbs({
         ]
       : []),
     ...recheckVerb(stream),
-    ...testVerb(stream),
+    ...testVerb(stream, compact),
+    ...(admin && compact && Array.isArray(tests[stream.name])
+      ? [{ key: "result", label: "View test result", icon: Eye, run: () => setReport(stream.name) }]
+      : []),
     ...pathVerb(stream),
     ...rawVerb(stream),
     ...duplicateVerb(stream),
@@ -388,14 +399,33 @@ export function useStreamVerbs({
     return { primary, rest }
   }
 
-  return { rowVerbs, pageVerbs, tests, resume, resuming }
+  // A narrow list has no traffic column. Keep the result available from
+  // the same menu without growing the row or replacing its live state.
+  const reading = tests[report]
+  const testReport = (
+    <Modal
+      open={admin && !!report && !!reading}
+      onOpenChange={(next) => !next && setReport("")}
+      title={`Test of ${report}`}
+    >
+      {reading === "running" ? (
+        <LoadingRows label="Testing stream" rows={3} />
+      ) : Array.isArray(reading) ? (
+        <div className="space-y-3">
+          <Status {...testSummary(reading)} />
+          <TestReadings results={reading} />
+        </div>
+      ) : null}
+    </Modal>
+  )
+  return { rowVerbs, pageVerbs, tests, testReport, resume, resuming }
 }
 
 /** A test's outcome, and every dial's answer in a popover under it. */
 export function TestResults({ name, results }: { name: string; results: StreamTestResult[] }) {
   const summary = testSummary(results)
   return (
-    <Popover>
+    <Popover phoneTitle={`Test of ${name}`}>
       <PopoverTrigger asChild>
         <Button
           size="sm"
@@ -407,32 +437,38 @@ export function TestResults({ name, results }: { name: string; results: StreamTe
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">
-        {results.map((result, i) => (
-          <div key={i} className="min-w-0 space-y-1">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
-              <span className="text-hint font-medium">{testPlace(result)}</span>
-              <Status {...testStatus(result)} />
-            </div>
-            {result.address && (
-              <span className="block font-mono text-hint break-all text-muted-foreground">
-                {result.address}
-              </span>
-            )}
-            {result.banner && (
-              <pre className="max-h-24 overflow-auto font-mono text-hint break-all whitespace-pre-wrap">
-                {result.banner}
-              </pre>
-            )}
-            {result.answer && <p className="text-hint">{result.answer}</p>}
-            <p className="text-hint text-muted-foreground">{result.detail}</p>
-            {result.warnings.map((warning) => (
-              <p key={warning} className="text-hint text-warning">
-                {warning}
-              </p>
-            ))}
-          </div>
-        ))}
+        <TestReadings results={results} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+function TestReadings({ results }: { results: StreamTestResult[] }) {
+  return (
+    <>
+      {results.map((result, i) => (
+        <div key={i} className="min-w-0 space-y-1">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+            <span className="text-hint font-medium">{testPlace(result)}</span>
+            <Status {...testStatus(result)} />
+          </div>
+          {result.address && (
+            <MonoValue value={result.address} className="block text-hint text-muted-foreground" />
+          )}
+          {result.banner && (
+            <pre className="max-h-24 overflow-auto font-mono text-hint wrap-anywhere whitespace-pre-wrap in-[[data-phone-screen]]:max-h-none">
+              {result.banner}
+            </pre>
+          )}
+          {result.answer && <p className="text-hint">{result.answer}</p>}
+          <p className="text-hint text-muted-foreground">{result.detail}</p>
+          {result.warnings.map((warning) => (
+            <p key={warning} className="text-hint text-warning">
+              {warning}
+            </p>
+          ))}
+        </div>
+      ))}
+    </>
   )
 }

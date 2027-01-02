@@ -8,8 +8,10 @@ import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { CleanupCategory, CleanupPreview, PruneReport } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { PanelBody, PanelFooter } from "@/components/panel"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -132,18 +134,23 @@ export function CleanupPanel({
     })
 
   return (
-    // Plain: a decision laid out as rows on the page, with the figure it adds
-    // up to on a footer rule. The frame it used to carry made the one panel on
-    // the overview that asks for a decision look like the ones that report.
-    <Panel plain className={cn("animate-rise", className)}>
-      <PanelHeader title="Docker cleanup" />
-      <PanelBody flush>
+    // One group: the rows to choose from, and under them the figure they add up
+    // to beside its command. It stands where the overview has its Disk otherwise.
+    <Section
+      grouped
+      label="Docker cleanup"
+      title="Docker cleanup"
+      className={cn("animate-rise", className)}
+    >
+      {/* Where the group is narrow a row's name has a line of its own, as in the
+          Images page's review of the same rows. */}
+      <PanelBody flush className="@container/reclaim">
         {loading && !data ? (
-          <LoadingRows rows={4} className="py-3" />
+          <LoadingRows rows={4} className="px-5 py-3" />
         ) : error && !data ? (
-          <ErrorState error={error} onRetry={refresh} retryable className="my-3" />
+          <ErrorState error={error} onRetry={refresh} retryable className="m-3" />
         ) : (
-          <ul className="divide-y divide-hairline">
+          <ul className={BLED_LINES}>
             {(data?.categories ?? []).map((category) => (
               <CategoryRow
                 key={category.key}
@@ -174,7 +181,7 @@ export function CleanupPanel({
           </span>
           <Button
             size="sm"
-            variant={destroys ? "destructive" : "outline"}
+            variant={destroys ? "danger" : "outline"}
             className="ml-auto"
             disabled={busy || chosen.length === 0}
             onClick={run}
@@ -188,7 +195,7 @@ export function CleanupPanel({
           </Button>
         </PanelFooter>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -204,11 +211,14 @@ export async function runCleanup(categories: string[], phrase?: string) {
     { confirm: phrase },
   )
   const failed = res.reports.filter((r) => r.error)
-  if (failed.length && res.reclaimed === 0) {
+  // Removing a tag or a network can succeed without freeing a single byte.
+  if (failed.length && res.reclaimed === 0 && !res.reports.some((report) => report.items.length)) {
     notify.error(`Nothing was removed — ${failed.map((f) => f.error).join("; ")}`)
   } else if (failed.length) {
     notify.warning(`Reclaimed ${bytes(res.reclaimed)}; some parts did not run`, {
-      description: failed.map((report) => `${report.kind}: ${report.error}`).join("; "),
+      description: failed
+        .map((report) => (report.kind ? `${report.kind}: ${report.error}` : report.error))
+        .join("; "),
     })
   } else {
     notify.success(
@@ -221,7 +231,7 @@ export async function runCleanup(categories: string[], phrase?: string) {
 }
 
 /**
- * One category, on one line.
+ * One category, with its full name in the Images review.
  *
  * It used to be a block: a label, the cost sentence wrapped to however many
  * lines it happened to need, and — for the two categories that have them — a
@@ -243,7 +253,6 @@ export function CategoryRow({
   onToggle,
   disabled,
   aside,
-  countOnPhone = true,
 }: {
   category: CleanupCategory
   selected: boolean
@@ -252,17 +261,14 @@ export function CategoryRow({
   disabled?: boolean
   /** What the row goes with or takes with it as the choice stands (`cleanupAside`). */
   aside?: CleanupAside
-  /**
-   * The item count's column on a phone, where it carries "destroys data". A
-   * list with no such kind leaves it to a reader, and its names the room.
-   */
-  countOnPhone?: boolean
 }) {
   const empty = category.items === 0
   return (
     <li
       className={cn(
-        "flex min-w-0 items-center gap-3 px-4 py-2.5",
+        "flex min-w-0 items-center gap-3 py-2.5",
+        "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1",
+        "@max-3xs/reclaim:compact-toolbar @max-3xs/reclaim:gap-x-2",
         ROW_BLEED,
         empty && "opacity-50",
         category.destroys && !empty && "bg-wash-danger",
@@ -270,26 +276,33 @@ export function CategoryRow({
     >
       <Checkbox
         id={`cleanup-${category.key}`}
+        className="@max-3xs/reclaim:justify-self-center"
         checked={selected}
         disabled={empty || disabled || aside?.held === true}
         onCheckedChange={onToggle}
       />
-      {/* The `?` sits beside the name rather than out at the numeric columns:
-          it explains the category, and a column of detached question marks
-          reads as a column of its own. Outside the `<label>` on purpose — a
-          click inside one toggles the checkbox it is for. */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* The question mark stays outside the label so a press never changes
+          the choice. At large text sizes it moves below the checkbox to
+          leave whole words of the category on each line. */}
+      <div className="flex min-w-0 flex-1 items-center gap-2 @max-3xs/reclaim:contents">
         <label
           htmlFor={`cleanup-${category.key}`}
-          className="flex min-w-0 items-center gap-2 text-body font-medium"
+          className="flex min-w-0 items-center gap-2 text-body font-medium @max-3xs/reclaim:pointer-coarse:min-h-11"
         >
           {/* The name stays whole beside the words, which give way first. */}
-          <span className={cn("truncate", aside?.words && "sm:shrink-0")}>{category.label}</span>
+          <span
+            className={cn(
+              "truncate @max-md/reclaim:wrap-anywhere @max-md/reclaim:whitespace-normal",
+              aside?.words && "sm:shrink-0 @max-md/reclaim:shrink",
+            )}
+          >
+            {category.label}
+          </span>
           {/* Said beside the name, and on a phone only to a reader, with the
               whole sentence a tap away under the `?`: the box that cannot be
               cleared says why, and one that takes more says what. */}
           {aside?.words && (
-            <span className="min-w-0 truncate font-normal text-muted-foreground max-sm:sr-only">
+            <span className="min-w-0 truncate font-normal text-muted-foreground max-sm:sr-only @max-md/reclaim:sr-only">
               {aside.words}
             </span>
           )}
@@ -310,31 +323,29 @@ export function CategoryRow({
         <CategoryExplain category={category} empty={empty} aside={aside} />
       </div>
       {/* Fixed columns rather than an auto-sized pair, so eight gigabytes and a
-          dash sit on the same right edge and the list can be read down. */}
-      <span className="numeric w-20 shrink-0 text-right text-body font-medium">
-        {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
-      </span>
-      <span
-        className={cn(
-          "numeric w-16 shrink-0 text-right text-hint text-muted-foreground",
-          countOnPhone ? "max-sm:w-20" : "max-sm:sr-only",
-        )}
-      >
-        {category.destroys ? (
-          <>
-            <span aria-hidden className="text-destructive sm:hidden">
-              destroys data
-            </span>
-            <span className="max-sm:hidden">
+          dash sit on the same right edge. In the narrower Reclaim review,
+          keep both readings together beneath the full category name. */}
+      <div className="contents @max-md/reclaim:col-start-2 @max-md/reclaim:flex @max-md/reclaim:min-w-0 @max-md/reclaim:flex-wrap @max-md/reclaim:items-baseline @max-md/reclaim:gap-x-3">
+        <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+          {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
+        </span>
+        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+          {category.destroys ? (
+            <>
+              <span aria-hidden className="text-destructive sm:hidden">
+                destroys data
+              </span>
+              <span className="max-sm:hidden">
+                {category.items} {category.items === 1 ? "item" : "items"}
+              </span>
+            </>
+          ) : (
+            <>
               {category.items} {category.items === 1 ? "item" : "items"}
-            </span>
-          </>
-        ) : (
-          <>
-            {category.items} {category.items === 1 ? "item" : "items"}
-          </>
-        )}
-      </span>
+            </>
+          )}
+        </span>
+      </div>
     </li>
   )
 }
@@ -359,6 +370,7 @@ function CategoryExplain({
   return (
     <Explain
       glyph="question"
+      className="@max-md/reclaim:m-0 @max-3xs/reclaim:justify-self-center @max-md/reclaim:pointer-coarse:m-0"
       label={`What removing ${category.label} costs`}
       entry={{
         title: category.label,
@@ -367,7 +379,7 @@ function CategoryExplain({
             <p>{empty ? "Nothing on this server is in this category right now." : category.cost}</p>
             {aside && <p>{aside.why}</p>}
             {category.examples.length > 0 && (
-              <p className="font-mono text-hint break-all">
+              <p className="font-id text-hint wrap-anywhere">
                 {category.examples.join(", ")}
                 {category.items > category.examples.length &&
                   ` and ${category.items - category.examples.length} more`}

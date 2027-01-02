@@ -54,6 +54,14 @@ export const COLUMN = {
  * click moves `active` on two rows and those two are drawn; the other five
  * hundred of a large folder are not.
  */
+/**
+ * The row the details are showing wears the fill of a ticked one (`TableRow`),
+ * and not its state: what is ticked is what the commands act on.
+ */
+const OPEN_ROW =
+  // eslint-disable-next-line design-system/tokens -- under the cell's own words, inside its `isolate`: not a layer of the page
+  "*:relative *:isolate *:before:pointer-events-none *:before:absolute *:before:inset-0 *:before:-z-10 *:before:border-y *:before:border-transparent *:before:bg-accent *:first:before:left-2 *:first:before:rounded-l-lg *:first:before:border-l *:last:before:right-2 *:last:before:rounded-r-lg *:last:before:border-r"
+
 export const FileRow = memo(function FileRow({
   entry,
   selected,
@@ -124,7 +132,7 @@ export const FileRow = memo(function FileRow({
         "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none pointer-coarse:h-11",
         dimmed && "opacity-50",
         dragging && "opacity-40",
-        active && "bg-accent",
+        active && OPEN_ROW,
         drop.over && "bg-wash-brand",
       )}
       // A roving tab stop: the active row is the one the keyboard lands on,
@@ -134,7 +142,7 @@ export const FileRow = memo(function FileRow({
       onKeyDown={onKeyDown}
     >
       <TableCell
-        className="w-8 pointer-coarse:w-12 pointer-coarse:[&>[role=checkbox]]:translate-y-0"
+        className="w-8 pl-[var(--tool-inset,1rem)] pointer-coarse:w-12 [&>[role=checkbox]]:translate-y-0"
         onClick={(e) => e.stopPropagation()}
       >
         <FileSelection
@@ -171,7 +179,7 @@ export const FileRow = memo(function FileRow({
               </span>
             </button>
             {!entry.isDir && !away && (
-              <span className="numeric hidden truncate font-mono text-micro text-muted-foreground @max-xs:block">
+              <span className="numeric hidden truncate font-id text-micro text-muted-foreground @max-xs:block">
                 {bytes(entry.size)}
               </span>
             )}
@@ -182,7 +190,7 @@ export const FileRow = memo(function FileRow({
       </TableCell>
       <TableCell
         className={cn(
-          "numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1",
+          "numeric text-right font-id whitespace-nowrap text-muted-foreground @max-xl:px-1",
           COLUMN.size,
         )}
       >
@@ -197,7 +205,7 @@ export const FileRow = memo(function FileRow({
       <TableCell className={cn("whitespace-nowrap text-muted-foreground", COLUMN.owner)}>
         {entry.owner}:{entry.group}
       </TableCell>
-      <TableCell className={cn("font-mono text-muted-foreground", COLUMN.mode)}>
+      <TableCell className={cn("font-id text-muted-foreground", COLUMN.mode)}>
         {entry.modeOctal}
       </TableCell>
       {/* No padding of its own: a file's 32px buttons in the cell's 12px
@@ -207,7 +215,7 @@ export const FileRow = memo(function FileRow({
         className="py-0 @max-xl:px-1"
         onClick={entry.isDir ? undefined : (e) => e.stopPropagation()}
       >
-        <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.5">
+        <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.75">
           {!entry.isDir && (
             <>
               {fullControls ? (
@@ -262,7 +270,7 @@ function LinkTarget({ entry }: { entry: FileEntry }) {
     <span
       data-link-target
       title={entry.linkTarget}
-      className="flex w-0 min-w-0 grow items-center gap-1.5 overflow-hidden font-mono text-hint leading-none text-muted-foreground"
+      className="flex w-0 min-w-0 grow items-center gap-1.5 overflow-hidden font-id text-hint leading-none text-muted-foreground"
     >
       <span className="truncate">→ {entry.linkTarget}</span>
       {entry.linkBroken && <span className="shrink-0 font-sans text-destructive">broken</span>}

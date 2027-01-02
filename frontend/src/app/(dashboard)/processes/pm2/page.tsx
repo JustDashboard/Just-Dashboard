@@ -17,6 +17,8 @@ import {
 } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -26,12 +28,14 @@ import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductLogo, ProductLogos, hasProductLogo, pm2Product } from "@/components/product-logo"
 import { Row, RowList, ROW_BLEED } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -81,6 +85,7 @@ import {
   savedDrift,
 } from "@/components/procs/pm2-shared"
 import { cpuTone } from "@/components/procs/shared"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** PM2 reads its list every five seconds, and so does this page. */
 const POLL = 5000
@@ -310,7 +315,9 @@ function PM2Applications() {
               {can("system.admin") && daemons.length > 0 && (
                 <Button size="sm" aria-label="Start application" onClick={() => setStarting(true)}>
                   <Plus className="size-3.5" />
-                  Start<span className="max-sm:hidden"> application</span>
+                  <span>
+                    Start<span className="max-sm:hidden"> application</span>
+                  </span>
                 </Button>
               )}
             </>
@@ -337,13 +344,14 @@ function PM2Applications() {
                   </>
                 )}
                 <Fact className="numeric">{plural(apps.length, "application")}</Fact>
+                <Fact className="numeric">{plural(processes.length, "worker")}</Fact>
               </FactLine>
             </PM2FactsLine>
           }
         />
 
         {daemons.length > 1 && (
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Daemons" />
             <PanelBody flush>
               <RowList>
@@ -361,14 +369,14 @@ function PM2Applications() {
           </Panel>
         )}
 
-        {/* Framed, because it is a table: the grid owns a scroll region and the
-          edge is what says so (§2). Everything above it stays plain. */}
-        <Panel framed>
-          <PanelHeader title="Applications" actions={<WorkspaceHelp />}>
-            {/* The states sit beside the title as what it counts and as
-              filters: Online and Not running were two of the four tiles, and
-              a chip says the number and narrows the table to it. */}
-            {processes.length > 0 && (
+        <Section
+          grouped
+          title="Applications"
+          actions={<WorkspaceHelp />}
+          // The states sit beside the title as what it counts and as filters:
+          // a chip says the number and narrows the table to it.
+          strip={
+            processes.length > 0 && (
               <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
                 {STATES.map(({ value, label }) => {
                   const count = counts[value]
@@ -400,28 +408,33 @@ function PM2Applications() {
                   )
                 })}
               </ChipStrip>
-            )}
-          </PanelHeader>
-          {/* Nothing to search or narrow while PM2 runs nothing. */}
-          <PanelToolbar className={cn(processes.length === 0 && "hidden")}>
-            <SearchInput
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search PM2 applications"
-              placeholder="Name, script or account"
-              containerClassName="sm:w-64"
-            />
-            {apps.length > 1 && (
-              <PM2AppMenu
-                apps={apps}
-                app={app}
-                total={processes.length}
-                several={daemons.length > 1}
-                onApp={setApp}
-              />
-            )}
-            <BusyOrderMenu order={order} onOrder={setOrder} usual="Crashing first" />
-          </PanelToolbar>
+            )
+          }
+          toolbar={
+            // Nothing to search or narrow while PM2 runs nothing.
+            processes.length > 0 && (
+              <PanelToolbar className="p-0">
+                <SearchInput
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Search PM2 applications"
+                  placeholder="Name, script or account"
+                  containerClassName="sm:w-64"
+                />
+                {apps.length > 1 && (
+                  <PM2AppMenu
+                    apps={apps}
+                    app={app}
+                    total={processes.length}
+                    several={daemons.length > 1}
+                    onApp={setApp}
+                  />
+                )}
+                <BusyOrderMenu order={order} onOrder={setOrder} usual="Crashing first" />
+              </PanelToolbar>
+            )
+          }
+        >
           <PanelBody flush>
             {processes.length === 0 ? (
               <EmptyState
@@ -441,7 +454,6 @@ function PM2Applications() {
                     </Button>
                   ) : undefined
                 }
-                className="m-4 border-0"
               />
             ) : visible.length === 0 ? (
               <EmptyState
@@ -468,14 +480,14 @@ function PM2Applications() {
             <PanelFooter className="text-hint text-muted-foreground">
               <span className="numeric">
                 {visible.length !== processes.length && `${visible.length} of `}
-                {plural(processes.length, "process", "processes")} ·{" "}
+                {plural(processes.length, "worker")} · all applications use{" "}
                 {bytes(apps.reduce((s, a) => s + a.memory, 0))}
               </span>
-              <span className="text-faint">·</span>
+              <span className="text-faint max-sm:hidden">·</span>
               <span>read from PM2 every {POLL / 1000}s</span>
             </PanelFooter>
           )}
-        </Panel>
+        </Section>
 
         {scaling && (
           <PM2ScaleDialog
@@ -517,7 +529,7 @@ function daemonFacts(daemon: PM2Daemon, nodeVersions: string[]) {
       <Fact className="truncate">
         {hook ? (
           <>
-            hook <span className="font-mono">{daemon.startupUnit}</span>
+            hook <span className="font-id">{daemon.startupUnit}</span>
           </>
         ) : (
           <>
@@ -645,15 +657,17 @@ function PM2Rows({
     position: positions.get(pm2Key(process)),
     ...rest,
   })
+  const [measure, fits] = useComparisonTable(56)
+  const wide = useBreakpoint("xl") && fits
   return (
-    <>
-      <div className="hidden min-w-0 xl:block">
-        <Table className="table-fixed" containerClassName="max-h-rail">
+    <div ref={measure} className="min-w-0">
+      {wide ? (
+        <Table className="table-fixed" containerClassName="@container/workers max-h-rail">
           <TableHeader className={stickyTableHeader}>
             <TableRow>
               <TableHead>Application</TableHead>
               <TableHead className="w-36">Status</TableHead>
-              <TableHead className="hidden w-28 2xl:table-cell">Mode</TableHead>
+              <TableHead className="hidden w-28 @6xl/workers:table-cell">Mode</TableHead>
               <TableHead className="w-24 text-right">CPU</TableHead>
               <TableHead className="w-32 text-right">Memory</TableHead>
               <TableHead className="w-28 text-right">Restarts</TableHead>
@@ -668,13 +682,14 @@ function PM2Rows({
             ))}
           </TableBody>
         </Table>
-      </div>
-      <ul className="@container/processes divide-y divide-hairline px-4 xl:hidden">
-        {rows.map((process) => (
-          <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
-        ))}
-      </ul>
-    </>
+      ) : (
+        <RowList className="@container/processes">
+          {rows.map((process) => (
+            <PM2NarrowRow key={pm2Key(process)} {...props(process)} />
+          ))}
+        </RowList>
+      )}
+    </div>
   )
 }
 
@@ -744,17 +759,17 @@ function PM2Row(props: RowProps) {
         <div className="flex w-full min-w-0 items-center gap-3">
           <ApplicationMark process={process} />
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <RowLink {...ROW_NAME} title={process.name} onClick={() => onOpen(process)}>
                 {process.name}
               </RowLink>
-              <span className="numeric shrink-0 font-mono text-hint text-muted-foreground">
+              <span className="numeric shrink-0 font-id text-hint text-muted-foreground">
                 #{process.id}
               </span>
               {/* Mode has a column of its own only where the table has room
                   for one; narrower, a cluster's instance says which it is here. */}
               {props.position && (
-                <span className="numeric shrink-0 text-hint text-muted-foreground 2xl:hidden">
+                <span className="numeric shrink-0 text-hint text-muted-foreground @6xl/workers:hidden">
                   {props.position[0]} of {props.position[1]}
                 </span>
               )}
@@ -769,7 +784,7 @@ function PM2Row(props: RowProps) {
               )}
             </div>
             <p
-              className="truncate font-mono text-hint text-muted-foreground"
+              className="truncate font-id text-hint text-muted-foreground"
               title={process.scriptPath}
             >
               {process.scriptPath}
@@ -781,7 +796,7 @@ function PM2Row(props: RowProps) {
         <AppState process={process} busy={pending[pm2Key(process)]} />
         <Uptime {...props} className="mt-0.5 block" />
       </TableCell>
-      <TableCell className="hidden py-2 2xl:table-cell">
+      <TableCell className="hidden py-2 @6xl/workers:table-cell">
         <ModeCell {...props} />
       </TableCell>
       <TableCell className="py-2">
@@ -828,7 +843,7 @@ function PM2NarrowRow(props: RowProps) {
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
-          <span className="numeric shrink-0 font-mono text-hint text-muted-foreground">
+          <span className="numeric shrink-0 font-id text-hint text-muted-foreground">
             #{process.id}
           </span>
           {several && (
@@ -836,17 +851,22 @@ function PM2NarrowRow(props: RowProps) {
           )}
           {unsaved && <Tag tone="warning">not saved</Tag>}
         </div>
-        <p className="truncate font-mono text-hint text-muted-foreground">{process.scriptPath}</p>
+        <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+          <MonoValue value={process.scriptPath} />
+        </p>
       </div>
       <WorkerActions row={props} />
       <div className={cn(PROCESS_FACTS, "items-center")}>
         <AppState process={process} busy={pending[pm2Key(process)]} />
         <Uptime {...props} />
+        {process.pid > 0 && (
+          <span className="numeric font-id text-muted-foreground">PID {process.pid}</span>
+        )}
         {process.status === "online" && (
           <>
             <span
               className={cn(
-                "numeric font-mono",
+                "numeric font-id",
                 cpuTone(process.cpu) === "default" ? "text-muted-foreground" : "text-warning",
               )}
             >
@@ -854,7 +874,7 @@ function PM2NarrowRow(props: RowProps) {
             </span>
             <span
               className={cn(
-                "numeric font-mono",
+                "numeric font-id",
                 limit !== undefined && limit >= 80 ? "text-warning" : "text-muted-foreground",
               )}
             >
@@ -863,7 +883,7 @@ function PM2NarrowRow(props: RowProps) {
             </span>
           </>
         )}
-        <span className="numeric font-mono text-muted-foreground">
+        <span className="numeric font-id text-muted-foreground">
           {plural(process.restarts, "restart")}
           {process.unstableRestarts > 0 && (
             <span className="ml-1 text-destructive">({process.unstableRestarts} unstable)</span>
@@ -877,12 +897,7 @@ function PM2NarrowRow(props: RowProps) {
 /** The state, or the verb in flight while one is out — lit, because it is happening. */
 function AppState({ process, busy }: { process: PM2Process; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   return <Status state={process.status} />
 }
@@ -949,13 +964,13 @@ function ModeCell({ process, position }: Pick<RowProps, "process" | "position">)
  */
 function CpuReading({ process }: { process: PM2Process }) {
   if (process.status !== "online") {
-    return <p className="text-right font-mono text-muted-foreground">—</p>
+    return <p className="text-right font-id text-muted-foreground">—</p>
   }
   const tone = cpuTone(process.cpu)
   return (
     <p
       className={cn(
-        "numeric text-right font-mono",
+        "numeric text-right font-id",
         tone === "danger"
           ? "font-medium text-destructive"
           : tone === "warning"
@@ -975,7 +990,7 @@ function CpuReading({ process }: { process: PM2Process }) {
  */
 function MemoryReading({ process }: { process: PM2Process }) {
   if (process.status !== "online") {
-    return <p className="text-right font-mono text-muted-foreground">—</p>
+    return <p className="text-right font-id text-muted-foreground">—</p>
   }
   const limit = memoryLimitShare(process)
   const tone =
@@ -991,7 +1006,7 @@ function MemoryReading({ process }: { process: PM2Process }) {
     >
       <span
         className={cn(
-          "numeric block font-mono",
+          "numeric block font-id",
           tone === "warning" && "text-warning",
           tone === "danger" && "text-destructive",
         )}
@@ -1015,7 +1030,7 @@ function MemoryReading({ process }: { process: PM2Process }) {
  */
 function Restarts({ process }: { process: PM2Process }) {
   return (
-    <div className="numeric font-mono">
+    <div className="numeric font-id">
       <span key={process.restarts} className="inline-block animate-rise">
         {process.restarts}
       </span>

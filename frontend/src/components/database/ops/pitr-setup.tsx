@@ -1,25 +1,34 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
+import { useId, useState } from "react"
 import { ClockRewind, Warning } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
 import type { BackupJob, Job } from "@/lib/types"
 import { targetLabel } from "@/components/backups/shared"
 import { Segments } from "@/components/segments"
 import { Field, FieldRow, FormFact, Statement } from "@/components/form"
-import { ScheduleBuilder, scheduleExpression, scheduleFields } from "@/components/schedule-builder"
+import {
+  ScheduleBuilder,
+  scheduleExpression,
+  scheduleFields,
+  scheduleValid,
+} from "@/components/schedule-builder"
+import { CopyValue } from "@/components/copy"
 import { Notice } from "@/components/state"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import {
-  PLAN_AFTER_MS,
   commandLine,
+  keepsWords,
   setupProblem,
   type SetupForm,
 } from "@/components/database/ops/pitr-model"
 import type { DbPitr, PitrPlan, PitrSetupRequest } from "@/components/database/ops/pitr-types"
+import { usePitrPlan } from "@/components/database/ops/use-pitr-plan"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Set point-in-time recovery up for a server: where its log and base backups
@@ -62,17 +71,23 @@ export function SetupPitr({
   const [region, setRegion] = useState("")
   const [prefix, setPrefix] = useState("")
   const [schedule, setSchedule] = useState(() => scheduleFields(pitr.defaults.schedule))
-  const [plan, setPlan] = useState<{ plan?: PitrPlan; error?: string }>({})
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const set = (patch: Partial<SetupForm>) => setForm((held) => ({ ...held, ...patch }))
-  const problem = setupProblem(form)
+  const expression = scheduleExpression(schedule)
+  const usable = jobs.filter((job) => job.targetKind)
+  const problem =
+    setupProblem(form) ??
+    (form.source === "job" && !usable.some((job) => job.id === form.fromJob)
+      ? "Choose an available backup job."
+      : !scheduleValid(expression) || (!expression && schedule.preset !== "manual")
+        ? "Choose a valid base backup schedule."
+        : undefined)
 
-  const request = (preview: boolean): PitrSetupRequest => {
+  const request = (): PitrSetupRequest => {
     const base = {
-      schedule: scheduleExpression(schedule),
+      schedule: expression,
       retentionDays: Number(form.retentionDays),
-      preview: preview || undefined,
     }
     if (form.source === "job") return { ...base, fromJob: form.fromJob }
     if (form.source === "local") {
@@ -92,31 +107,17 @@ export function SetupPitr({
         : undefined,
     }
   }
-  const body = JSON.stringify(request(true))
-
-  // What the server will be started with is the server's answer, asked again
-  // when what decides it changes — and not on every keystroke.
-  useEffect(() => {
-    if (problem) return
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      post<PitrPlan>(`/databases/${id}/pitr`, JSON.parse(body), { signal: controller.signal })
-        .then((answer) => setPlan({ plan: answer }))
-        .catch((err) => {
-          if (!controller.signal.aborted) setPlan({ error: errorMessage(err) })
-        })
-    }, PLAN_AFTER_MS)
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-    }
-  }, [id, body, problem])
+  const draft = request()
+  const { plan, planError, retry } = usePitrPlan<PitrPlan>(
+    `/databases/${id}/pitr`,
+    problem ? undefined : draft,
+  )
 
   const run = async () => {
     setBusy(true)
     setRefusal(undefined)
     try {
-      onStarted(await post<Job>(`/databases/${id}/pitr`, request(false)))
+      onStarted(await post<Job>(`/databases/${id}/pitr`, draft))
     } catch (err) {
       if (err instanceof ApiError && err.code === "pitr_running" && err.resource) {
         onRunning(err.resource)
@@ -131,13 +132,22 @@ export function SetupPitr({
     form.source !== "local" ||
     form.path !== pitr.defaults.directory ||
     form.retentionDays !== String(pitr.defaults.retentionDays) ||
-    scheduleExpression(schedule) !== pitr.defaults.schedule
-  const usable = jobs.filter((job) => job.targetKind)
+    expression !== pitr.defaults.schedule ||
+    Boolean(
+      form.bucket ||
+      form.endpoint ||
+      form.accessKey ||
+      form.secretKey ||
+      region ||
+      prefix ||
+      form.fromJob,
+    )
   return (
     <TaskDialog
       title="Set up point-in-time recovery"
       description={`Archive the write-ahead log of ${pitr.container ?? conn.name} so it can be recovered to any moment`}
       size="lg"
+      stableHeight
       subject={databaseSubject(
         conn,
         engine,
@@ -150,17 +160,20 @@ export function SetupPitr({
       dirty={dirty}
       busy={busy}
       refusal={refusal}
-      note="It runs on the server; this page shows it."
+      note={plan && `${plan.container} restarts once. Keep ${keepsWords(draft.retentionDays)}.`}
       command="Set up and restart"
       commandIcon={ClockRewind}
       destructive
-      disabled={Boolean(problem)}
+      disabled={Boolean(problem) || !plan}
       onRun={() => void run()}
       onClose={onClose}
     >
       <Field label="Where the log and base backups go">
         <Segments
           label="Destination"
+          size="field"
+          // Four names are a little wider than a phone's field.
+          scrollable
           value={form.source}
           onChange={(source) => set({ source })}
           options={[
@@ -184,7 +197,7 @@ export function SetupPitr({
             value={form.path}
             onChange={(event) => set({ path: event.target.value })}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       )}
@@ -309,17 +322,33 @@ export function SetupPitr({
         It stops for a few seconds and starts again with archiving on; connections in the meantime
         are refused. The first base backup is taken straight after.
       </Notice>
+      {planError && (
+        <Notice tone="warning" title="The restart could not be planned">
+          <p className="wrap-anywhere">{planError}</p>
+          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retry}>
+            Retry preview
+          </Button>
+        </Notice>
+      )}
       <Statement
         label="The server starts again with"
-        sql={plan.plan ? commandLine(plan.plan.command) : ""}
-        placeholder={problem ?? plan.error ?? "Reading what the server will be started with…"}
+        sql={plan ? commandLine(plan.command) : ""}
+        placeholder={
+          problem ??
+          (planError ? "Command unavailable" : "Reading what the server will be started with…")
+        }
       />
-      {plan.plan && (
-        <p className="text-hint text-muted-foreground">
-          Mounted: <span className="font-mono wrap-anywhere">{plan.plan.mounts.join(", ")}</span>.
-          Archived into <span className="font-mono wrap-anywhere">{plan.plan.location}</span>,
-          encrypted to a key made for it.
-        </p>
+      {plan && (
+        <Field
+          label="Encrypted archive"
+          hint={
+            <>
+              Mounted <MonoValue value={plan.mounts.join(", ")} />
+            </>
+          }
+        >
+          <CopyValue value={plan.location} label="Copy archive location" wrap="anywhere" />
+        </Field>
       )}
     </TaskDialog>
   )

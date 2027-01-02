@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { json, user } from "./host-fixture"
+import { stillFrame } from "./risen"
 import { mockWorkbench } from "./workbench-fixture"
 
 test("recovery links the operator to the job, the key and the firing alert", async ({ page }) => {
@@ -124,6 +125,39 @@ test("a viewer cannot start the recovery inventory by following a link", async (
   expect(reads).not.toContain("/backups/key")
 })
 
+test("the backup key link waits for the coverage list above it at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockWorkbench(page)
+  await page.route("**/api/v1/backups/key", (route) =>
+    json(route, { exists: false, encryptedArchives: 1, encryptingJobs: 0 }),
+  )
+  const coverage = Promise.withResolvers<void>()
+  const marks = Promise.withResolvers<void>()
+  await page.route("**/api/v1/backups/resources", async (route) => {
+    await coverage.promise
+    await route.fallback()
+  })
+  await page.route("**/api/v1/docker/containers/**", async (route) => {
+    await marks.promise
+    await route.fallback()
+  })
+  try {
+    await page.goto("/backups#backup-key")
+    const heading = page.getByRole("heading", { name: "Backup key", exact: true })
+    await expect(page.getByText("Check which key opens these archives")).toBeVisible()
+    // Give the shell a chance to follow the link while Coverage still has four placeholders.
+    await stillFrame(page)
+    await expect(heading).not.toBeFocused()
+    coverage.resolve()
+    await expect(page.locator("#coverage [data-slot=choice-row]")).toHaveCount(12)
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport({ ratio: 1 })
+  } finally {
+    coverage.resolve()
+    marks.resolve()
+  }
+})
+
 for (const [label, id] of [
   ["Backup key export", "backup-key"],
   ["Scheduled coverage", "coverage"],
@@ -154,6 +188,12 @@ for (const [label, id] of [
       release()
     }
     await expect(page.locator("#" + id)).toBeInViewport()
+    await expect(
+      page
+        .locator("#" + id)
+        .getByRole("heading")
+        .first(),
+    ).toBeFocused()
     if (id === "backup-key")
       await expect(page.getByText("Check which key opens these archives")).toBeVisible()
   })

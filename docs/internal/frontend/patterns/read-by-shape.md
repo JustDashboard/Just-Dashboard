@@ -75,6 +75,9 @@ a write takes the method hue while a read stays muted (a `DELETE` is a change, n
 path and query are tokens, and an address takes the address hue beside the client drawn as itself.
 Its Colour switch is the console's own; turned off it keeps a failure, a refusal and an answer
 slower than a second, because those are readings of state (§3) rather than decoration.
+In a wide request list the sticky heading leaves a pixel before the first row. That keeps
+the full row clickable even when the console starts between pixels. The same list serves
+deployment, site and file logs.
 
 **A step's record is read by its shapes, and code is coloured by the same rules.** The run page's
 Details drew a step's evidence as a well of grey JSON under an accordion row: the commit a build
@@ -84,7 +87,7 @@ items carry — and draws each the way the product draws it elsewhere: a toolcha
 platform or an image beside its product's mark, a digest cut to twelve characters with a copy, a
 commit as the Git page draws one, a list of images as rows of their products with size and platform,
 a list of health checks as rows of their outcomes. What is text — a Dockerfile, a command line, a
-record nested past two levels — is a `CodeBlock` (`components/code.tsx`): the `Well`'s ground with a strip naming it, its
+record nested past two levels — is a `CodeBlock` (`components/code.tsx`): the `Well`'s ground with a head line naming it, its
 length and a copy, and its tokens in the `--tag-*` hues the log console's tokens sit on (keys blue,
 strings green, numbers pink, literals and a Dockerfile's instructions violet, paths and flags cyan,
 digests slate, punctuation and comments stepped back). None of the status hues: a string is not a
@@ -117,12 +120,13 @@ reading "Custom range" with its two date fields a row lower, a ghost More, bare 
 the end of the field that read as the `/` shortcut and a letter "B". Now:
 
 - **One face for the bar.** The search field carries its `.*` and `Aa` switches and, where the words
-  wait for Enter, Search — the one command, on the brand face — inside its own edge (`InputGroup`); the
-  unit, the window, Options, and on a request record Took, Live and Export, are outline controls at the
-  field's height, a pressed one on the accent ground.
+  wait for Enter, Search inside its own edge (`InputGroup`). Search is the one blue command. The
+  unit, the window, Options, and on a request record Took, Live and Export, are grey controls at the
+  field's height, and a pressed one takes the lighter fill.
 - **The window is one control** (`logs/time-window.tsx`): its trigger always names what is on screen —
-  *Live* with the socket's dot, a preset, or the span — and its popover holds the tail, six presets one
-  press each, and a span typed as two times with one Apply. A preset picked on the stream opens History
+  *Live* with the socket's dot, a preset, or the span. **Time window** opens a screen on a phone
+  and a popover elsewhere. It holds the tail, six presets one press each, and a span typed
+  as two times with one Apply. A preset picked on the stream opens History
   over it.
 - **Every narrowing is in one row**, and stays in sight: Options' settings as chips that clear them, the
   level chips (a dot in each level's swatch, an error count red and a warning amber), Fields, the quick

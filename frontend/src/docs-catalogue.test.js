@@ -25,7 +25,7 @@
 import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative, sep } from "node:path"
-import { PAGE, STYLESHEET, tokensDoc } from "../scripts/tokens-doc.mjs"
+import { PAGE, stylesheet, tokensDoc } from "../scripts/tokens-doc.mjs"
 import designSystem from "../eslint-rules/design-system.mjs"
 import retiredApis, { RETIRED_IDS } from "../eslint-rules/retired-apis.mjs"
 
@@ -124,7 +124,7 @@ function catalogueOf(markdown) {
 const excused = (status) => /^(new|retired)\b/.test(status)
 
 // The PascalCase names a page writes in backticks outside fenced code, with their lines: a bare
-// name (`Panel`, `Panel.Header`, `useless()` is not one) or the tag of an element (`<Panel plain>`).
+// name (`Panel`, `Panel.Header`, `useless()` is not one) or the tag of an element (`<Panel framed>`).
 // All capitals (`README`, `URL`) is an abbreviation, not a name.
 function backtickedNames(markdown) {
   const found = []
@@ -336,9 +336,9 @@ describe("what the docs say lint holds", () => {
 })
 
 describe("the token reference", () => {
-  test("is what tokens-doc.mjs prints from globals.css", () => {
+  test("is what tokens-doc.mjs prints from the stylesheets", () => {
     // On a difference: from frontend/, bun scripts/tokens-doc.mjs > ../docs/internal/frontend/foundations/tokens.md
-    expect(read(PAGE)).toBe(tokensDoc(read(STYLESHEET)))
+    expect(read(PAGE)).toBe(tokensDoc(stylesheet()))
   })
 })
 

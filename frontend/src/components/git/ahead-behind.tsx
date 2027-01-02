@@ -23,7 +23,7 @@ export function AheadBehind({
     return showSynced ? <span className="text-xs text-muted-foreground">in sync</span> : null
   }
   return (
-    <span className="numeric flex items-center gap-1.5 font-mono text-xs">
+    <span className="numeric flex items-center gap-1.5 font-id text-xs">
       {ahead > 0 && (
         <Tooltip>
           <TooltipTrigger asChild>

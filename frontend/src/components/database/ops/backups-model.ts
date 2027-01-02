@@ -282,13 +282,13 @@ export function restoreEffect(file: Pick<DbBackupFile, "format" | "origin" | "to
   return "Every table in the dump is dropped and recreated. Other tables stay intact."
 }
 
-/** A scheduled backup job that dumps this connection: the one that runs next. */
-export function scheduledDump(jobs: readonly BackupJob[], id: number): BackupJob | undefined {
-  const mine = jobs.filter((job) => job.databaseDumps?.includes(id))
-  const enabled = mine.filter((job) => job.enabled)
-  const byNext = (a: BackupJob, b: BackupJob) =>
-    (Date.parse(a.nextRun ?? "") || Infinity) - (Date.parse(b.nextRun ?? "") || Infinity)
-  return [...enabled].sort(byNext)[0] ?? mine[0]
+/** Every job that dumps this connection, with the next active run first.
+ * A paused job is still a schedule an administrator can edit. */
+export function scheduledDumps(jobs: readonly BackupJob[], id: number): BackupJob[] {
+  const next = (job: BackupJob) => Date.parse(job.nextRun ?? "") || Infinity
+  return jobs
+    .filter((job) => job.databaseDumps?.includes(id))
+    .sort((a, b) => Number(b.enabled) - Number(a.enabled) || (a.enabled ? next(a) - next(b) : 0))
 }
 
 /** What a finished job did, in the line the page keeps beside it. */

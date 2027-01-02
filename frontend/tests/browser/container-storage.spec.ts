@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
 import { N8N, STANDALONE } from "./container-page-fixture"
 import { BIND, BIND_REAL, mockContainerStorage, OUTSIDE, VOLUME } from "./container-storage-fixture"
-import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
+import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 
 /**
@@ -15,6 +16,9 @@ const STORAGE = `/docker/containers/${N8N}?tab=mounts`
 const row = (page: Page, path: string) =>
   page.locator(`[data-file-listing] [data-entry-path="${path}"]`)
 const mounts = (page: Page) => page.getByRole("navigation", { name: "Mounts" })
+
+/** Longer than the time in which the browser counts a second tap as the first one's pair. */
+const DOUBLE_TAP_MS = 500
 
 async function openStorage(page: Page, width = 1440) {
   const mock = await mockContainerStorage(page)
@@ -580,7 +584,7 @@ test("a container with nothing mounted says what that costs in one sentence", as
   await expect(page.getByRole("navigation", { name: "Mounts" })).toHaveCount(0)
 })
 
-test("on a phone the tab is one pane at a time with the bar at its foot", async ({ page }) => {
+test("on a phone the tab is one pane at a time under a bar", async ({ page }) => {
   await mockContainerStorage(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(STORAGE)
@@ -602,6 +606,29 @@ test("on a phone the tab is one pane at a time with the bar at its foot", async 
   await mounts(page).getByRole("button").filter({ hasText: "Not kept" }).click()
   await expect(bar.getByRole("button", { name: "Not kept" })).toBeVisible()
   await expect(page.getByRole("table", { name: "Paths not kept" })).toBeVisible()
+})
+
+test.describe("Mounted file details on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test("showing the source stays clear of Open in editor", async ({ page }) => {
+    await mockContainerStorage(page)
+    await page.goto(STORAGE)
+    await row(page, `${VOLUME}/notes.md`).getByRole("checkbox").tap()
+    const bar = page.getByRole("navigation", { name: "Storage" })
+    await bar.getByRole("button", { name: "Details" }).tap()
+    const inspector = page.locator("[data-files-inspector]")
+    const toggle = inspector.getByRole("button", { name: "Show the source" })
+    const edit = inspector.getByRole("button", { name: "Open in editor", exact: true })
+    await toggle.scrollIntoViewIfNeeded()
+    await expectPressBox(toggle)
+    await expectPressBox(edit)
+    await toggle.tap()
+    await expect(inspector.getByRole("button", { name: "Show it rendered" })).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await edit.tap()
+    await expect(page.getByRole("dialog")).toContainText("notes.md")
+  })
 })
 
 for (const [width, height] of [
@@ -680,5 +707,85 @@ for (const [width, height] of [
     await page.goto(`/docker/containers/${STANDALONE}?tab=mounts`)
     await page.getByText("Nothing is mounted").waitFor()
     await page.screenshot({ path: at("storage-nothing-mounted") })
+  })
+}
+
+test("closing a single-file editor returns the keyboard to its phone mount", async ({ page }) => {
+  await openStorage(page, 390)
+  await page.locator("[data-slot=pane-bar]").getByRole("button", { name: "Mounts" }).click()
+  const file = mounts(page).getByRole("button").filter({ hasText: "/etc/localtime" })
+  await file.click()
+  const editor = page.getByRole("dialog")
+  await expect(editor).toContainText("localtime")
+  await editor.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(file).toBeFocused()
+  await expect(file).toBeInViewport()
+})
+
+for (const touch of [false, true]) {
+  test.describe(`Storage links on ${touch ? "a phone" : "desktop"}`, () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+
+    test("the selected mount owns the folder and active file", async ({ page }) => {
+      await mockContainerStorage(page)
+      const listed = new Set<string | null>()
+      page.on("request", (request) => {
+        const url = new URL(request.url())
+        if (url.pathname === "/api/v1/files/list") listed.add(url.searchParams.get("path"))
+      })
+      const root = VOLUME
+      const file = `${root}/notes.md`
+      const item = row(page, file)
+      const folder = `${root}/nodes`
+      // Check requests as well as the final view so a fallback cannot hide a wrong first read.
+      const other = BIND
+      const address = (path: string, child: string) =>
+        `${STORAGE}&${new URLSearchParams({ path, entry: child })}`
+      for (const target of [
+        address(other, `${other}/invoices.csv`),
+        address(folder, `${folder}/package.json`),
+      ]) {
+        listed.clear()
+        await page.goto(target)
+        await expect(item).toBeVisible()
+        await expect(page).toHaveURL(target)
+        expect([...listed]).toEqual([root])
+      }
+
+      // A real child of the current root must still wait for an explicit choice.
+      const here = address(root, file)
+      listed.clear()
+      await page.goto(here)
+      await expect(item).toHaveAttribute("tabindex", "-1")
+      await expect(page).toHaveURL(here)
+      expect([...listed]).toEqual([root])
+      const name = item.locator("[data-file-name]")
+      const open = row(page, folder).locator("[data-file-name]")
+      // The list still moves after a reload, as the blocks over it land, and a
+      // finger that comes down meanwhile is on the row beside the one meant.
+      await stillFrame(page)
+      // The page also holds the place it was left at for two seconds, or until
+      // the reader's own press (`workspace.tsx`). Playwright scrolls a row into
+      // sight before it presses, so the page put the row back from under each
+      // try, and two of the tries made a double tap.
+      await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerdown")))
+      if (touch) await name.tap()
+      else await name.click()
+      await expect(item).toHaveAttribute("tabindex", "0")
+      if (touch) {
+        // Choosing a file brings its commands, so the list is waited for again;
+        // and two taps this close in place and time are one double tap.
+        await stillFrame(page)
+        await page.waitForTimeout(DOUBLE_TAP_MS)
+        await open.tap()
+      } else await open.dblclick()
+      await expect(row(page, `${folder}/package.json`)).toBeVisible()
+      expect([...listed]).toEqual([root, folder])
+      await expect(page).toHaveURL(here)
+    })
   })
 }

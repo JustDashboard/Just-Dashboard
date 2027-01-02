@@ -105,9 +105,9 @@ export function OverviewLogs({
   const ready = sources !== undefined
   if (ready && views.length === 0) return null
   return (
-    <Panel plain aria-label="Logs">
+    <Panel aria-label="Logs">
       <PanelHeader title="Logs" />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!ready ? (
           <>
             <LoadingRows rows={6} hold className={cn("max-md:hidden", PANE_SIZE)} />
@@ -148,7 +148,7 @@ export function OverviewLogs({
             <ViewTabs
               label="Log views"
               size="sm"
-              className="px-2"
+              className="px-3 pt-1.5"
               rootClassName="min-h-0 flex-1"
               value={view}
               onValueChange={setView}
@@ -160,6 +160,17 @@ export function OverviewLogs({
                 // files does not move when the count lands.
                 ...(id === "errors" ? { count: failures, countRoom: 3 as const } : {}),
               }))}
+              // One control needs no line of its own under the views.
+              trailing={
+                view === "errors" && (
+                  <Segments
+                    label="Error log window"
+                    value={range}
+                    options={ERROR_WINDOWS}
+                    onChange={setRange}
+                  />
+                )
+              }
             >
               <TabsContent value="requests" className={VIEW_BOX}>
                 <RequestsWorkspace
@@ -175,15 +186,7 @@ export function OverviewLogs({
                 />
               </TabsContent>
               <TabsContent value="errors" className={VIEW_BOX}>
-                <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-end gap-2 border-b border-hairline px-3 py-1.5">
-                  <Segments
-                    label="Error log window"
-                    value={range}
-                    options={ERROR_WINDOWS}
-                    onChange={setRange}
-                  />
-                </div>
-                <div className="min-h-0 flex-1 overflow-auto p-4">
+                <div className="min-h-0 flex-1 overflow-auto px-3 py-4">
                   {errors.error ? (
                     <ErrorState error={errors.error} onRetry={errors.refresh} />
                   ) : !errors.data ? (

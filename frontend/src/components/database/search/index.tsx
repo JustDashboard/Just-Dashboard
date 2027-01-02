@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { MagnifyingGlass, StopCircle } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -45,8 +45,18 @@ import {
   type TableHits,
 } from "@/components/database/search/search"
 
-/** What the last search came back with, kept with the question it answers. */
-type Held = { q: string; scope: string; tables: string; result: SearchResult; tookMs: number }
+/** A fresh answer starts with all its tables in view and no link to return to. */
+type Held = {
+  q: string
+  scope: string
+  tables: string
+  result: SearchResult
+  tookMs: number
+  only?: string | null
+  keys: Record<string, string[]>
+  place?: { link: number; top: number }
+}
+type Remember = (change: (answer: Held) => Partial<Held>) => void
 
 type Schema = { name: string; system?: boolean; tables: number }
 type Head = { defaultSchema: string; schemas: Schema[] }
@@ -229,9 +239,10 @@ export function SqlSearch() {
         scope,
         tables: tablesKey,
         result,
+        keys: result.keys ?? {},
         tookMs: performance.now() - started,
       }
-      setKept(found)
+      if (!signal.aborted) setKept(found)
       return found
     },
     0,
@@ -243,7 +254,7 @@ export function SqlSearch() {
   )
   const busy = search.loading
   const failed = search.error
-  const held = search.data ?? (sameQuestion(kept) ? kept : null)
+  const held = sameQuestion(kept) ? kept : search.data
   const halted = stopped === asking && !held
 
   const submit = () => {
@@ -265,12 +276,24 @@ export function SqlSearch() {
   }
   const stop = () => setStopped(asking)
 
-  const groups = useMemo(() => (held ? groupHits(held.result, held.q) : []), [held])
-  const skipped = held?.result.tablesSkipped ?? []
-  const [only, setOnly] = useState<string | null>(null)
+  // The chip changes only the presentation of this answer. A key arriving
+  // later must preserve the chip and the link the reader left through.
+  const result = held?.result
+  const remember = useCallback<Remember>(
+    (change) =>
+      setKept((answer) =>
+        answer && answer.result === result ? { ...answer, ...change(answer) } : answer,
+      ),
+    [result, setKept],
+  )
+  const groups = useMemo(() => (result ? groupHits(result, q) : []), [result, q])
+  const skipped = result?.tablesSkipped ?? []
+  const only = held?.only
+  const setOnly = (only: string | null) => remember(() => ({ only, place: undefined }))
   const shown = only && groups.some((group) => group.key === only) ? only : null
   const visible = shown ? groups.filter((group) => group.key === shown) : groups
-  const keys = usePrimaryKeys(id, groups, held?.result.keys)
+  const keys = usePrimaryKeys(id, groups, held?.keys, remember)
+  const place = useResultPlace(held?.place, remember)
 
   const scopeWord = scope || (scoped ? `every ${engine.nouns.container}` : "this database")
   const whereWord =
@@ -292,7 +315,7 @@ export function SqlSearch() {
         >
           <SearchInput
             value={draft}
-            placeholder="An id, an email, an order number…"
+            placeholder="An id, an email, a name…"
             aria-label="The value to find"
             containerClassName="sm:w-[28rem] sm:max-w-full"
             clearable
@@ -317,7 +340,7 @@ export function SqlSearch() {
         </form>
 
         {/* Where it looks, said before it looks: the schema, then the tables of it. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pointer-coarse:gap-y-4 pointer-coarse:pb-2">
           {scoped && (
             <SchemaChips
               mode="one"
@@ -385,6 +408,7 @@ export function SqlSearch() {
         />
       ) : (
         <div
+          {...place}
           key={`${held.q}\u0000${held.scope}\u0000${held.tables}`}
           className="min-w-0 animate-rise space-y-6"
         >
@@ -431,7 +455,7 @@ export function SqlSearch() {
                   <span className="inline-flex translate-y-0.5">
                     <Explain label={`The ${engine.nouns.objects} not read`}>
                       Usually for want of a permission:{" "}
-                      <span className="font-mono">{skipped.join(", ")}</span>
+                      <span className="font-id">{skipped.join(", ")}</span>
                     </Explain>
                   </span>
                 </span>
@@ -450,7 +474,7 @@ export function SqlSearch() {
                     onClick={() => setOnly(shown === group.key ? null : group.key)}
                   >
                     <KindGlyph kind="table" className="size-3" />
-                    <span className="font-mono">{group.table}</span>
+                    <span className="font-id">{group.table}</span>
                     <ChipCount>{countText(group)}</ChipCount>
                   </FilterChip>
                 ))}
@@ -587,7 +611,7 @@ async function scanTables(
 
 /** The value being looked for, as it was typed. */
 function Needle({ children }: { children: string }) {
-  return <span className="rounded-sm bg-mark px-1 font-mono">{children}</span>
+  return <span className="rounded-sm bg-mark px-1 font-id">{children}</span>
 }
 
 /** The scan is out: what is being read, and the shape of what will come. */
@@ -612,6 +636,64 @@ function Searching({ word, progress }: { word: string; progress?: { done: number
 }
 
 /**
+ * A held answer and its chip fix the order of the links. Their addresses can
+ * change as keys arrive and contain row values, so remember just the position.
+ * Database pages scroll inside the connection's frame.
+ */
+function useResultPlace(place: Held["place"], remember: Remember) {
+  const ref = useRef<HTMLDivElement>(null)
+  const links = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll<HTMLAnchorElement>("[data-slot=search-table] a[href]"))
+  const frame = (root: HTMLElement) => root.closest<HTMLElement>("[data-slot=database-pages]")
+  const arrival = useEffectEvent(() => place)
+  useEffect(() => {
+    const from = arrival()
+    if (!from) return
+    // Let Next finish placing the route before giving the link the keyboard.
+    let handle = requestAnimationFrame(() => {
+      handle = requestAnimationFrame(() => {
+        finish()
+        const root = ref.current
+        if (!root || document.activeElement !== document.body) return
+        const link = links(root)[from.link]
+        if (!link) return
+        const page = frame(root)
+        if (page) page.scrollTop = from.top
+        link.focus({ preventScroll: true })
+        link.scrollIntoView({ block: "nearest", inline: "nearest" })
+        remember(() => ({ place: undefined }))
+      })
+    })
+    const finish = () => {
+      cancelAnimationFrame(handle)
+      window.removeEventListener("pointerdown", finish, true)
+      window.removeEventListener("keydown", finish, true)
+      window.removeEventListener("wheel", finish, true)
+    }
+    window.addEventListener("pointerdown", finish, true)
+    window.addEventListener("keydown", finish, true)
+    window.addEventListener("wheel", finish, { capture: true, passive: true })
+    return finish
+  }, [remember])
+
+  const onClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const target = event.target
+    if (!(target instanceof Element)) return
+    const anchor = target.closest("a")
+    if (!anchor && window.getSelection()?.toString()) return
+    const link =
+      anchor ?? target.closest("[data-slot=choice-row]")?.querySelector<HTMLAnchorElement>("a")
+    if (!link) return
+    const index = links(event.currentTarget).indexOf(link)
+    if (index < 0) return
+    const top = frame(event.currentTarget)?.scrollTop ?? 0
+    remember(() => ({ place: { link: index, top } }))
+  }
+  return { ref, onClickCapture }
+}
+
+/**
  * The key of each table that has a match: it is what makes "this row" a
  * condition the table editor can find. A search of ticked tables says it with
  * the rows; a search of a whole schema does not, and it is read once per
@@ -622,23 +704,23 @@ function usePrimaryKeys(
   id: number,
   groups: TableHits[],
   known: Record<string, string[]> | undefined,
+  remember: Remember,
 ) {
   const { engine } = useDatabase()
-  const [keys, setKeys] = useState<Record<string, string[]>>({})
-  const asked = useRef(new Set<string>())
+  // Read completed lookups once on arrival. Finishing one should not
+  // cancel the other workers or start the queue again.
+  const completed = useEffectEvent(() => known)
   // An engine whose key repeats (a sorting key) has no key to find a row by.
   const keyed = engine.capabilities.rowIdentity !== "none"
   useEffect(() => {
     if (!keyed) return
     const controller = new AbortController()
-    const wanted = groups.filter(
-      (group) => !asked.current.has(group.key) && !(known && group.key in known),
-    )
+    const keys = completed()
+    const wanted = groups.filter((group) => !keys || !(group.key in keys))
     let next = 0
     const take = async (): Promise<void> => {
       const group = wanted[next++]
-      if (!group) return
-      asked.current.add(group.key)
+      if (!group || controller.signal.aborted) return
       try {
         const detail = await get<{ primaryKey?: string[] }>(
           `/databases/${id}/table`,
@@ -646,18 +728,18 @@ function usePrimaryKeys(
           controller.signal,
         )
         const key = Array.isArray(detail?.primaryKey) ? detail.primaryKey : []
-        setKeys((held) => ({ ...held, [group.key]: key }))
+        if (controller.signal.aborted) return
+        remember((answer) => ({ keys: { ...answer.keys, [group.key]: key } }))
       } catch {
         // No key known: the row is found by its values instead.
-        if (controller.signal.aborted) asked.current.delete(group.key)
       }
       return take()
     }
     // A few at a time: a search that found forty tables is not forty reads at once.
     void Promise.all([take(), take(), take(), take()])
     return () => controller.abort()
-  }, [id, groups, keyed, known])
-  return useMemo(() => (keyed ? { ...keys, ...known } : {}), [keyed, keys, known])
+  }, [id, groups, keyed, remember])
+  return keyed && known ? known : {}
 }
 
 function TableGroup({
@@ -680,16 +762,13 @@ function TableGroup({
       data-slot="search-table"
       className="@container/result min-w-0 space-y-2"
     >
-      {/* `GroupRule`'s anatomy — a mark, a name, a count, a rule running right
-          — drawn here because its name is a small-caps eyebrow, and a table's
-          name is somebody's own word: `Mixed Case Table` in capitals is another
-          table. So the name is mono, as typed, and the rule ends on the way to
-          every match. */}
+      {/* `GroupRule`'s anatomy, a mark, a name and a count, drawn here because
+          the head ends on the way to every match. */}
       <div className="flex min-w-0 items-center gap-2.5 @max-3xs/result:grid @max-3xs/result:grid-cols-start-main-end @max-3xs/result:gap-1.5">
         <span className="flex shrink-0 items-center">
           <KindGlyph kind="table" />
         </span>
-        <h2 className="flex min-w-0 items-baseline font-mono text-xs font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
+        <h2 className="flex min-w-0 items-baseline font-id text-body font-medium @max-3xs/result:block @max-3xs/result:wrap-anywhere">
           {qualified && group.schema && (
             <span className="shrink-0 text-muted-foreground">{group.schema}.</span>
           )}
@@ -701,12 +780,11 @@ function TableGroup({
         >
           {countText(group)}
         </span>
-        <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline @max-3xs/result:hidden" />
         <Button
           size="xs"
           variant="outline"
           asChild
-          className="@max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
+          className="ml-auto @max-3xs/result:col-span-full @max-3xs/result:justify-self-end"
         >
           <Link href={everyHref} aria-label={`Every row of ${group.table} that matches`}>
             Every match
@@ -757,7 +835,7 @@ const CELL_HUE: Record<OtherCell["kind"], string> = {
 function OtherCells({ cells }: { cells: OtherCell[] }) {
   if (cells.length === 0) return null
   return (
-    <span className="font-mono">
+    <span className="font-id">
       {cells.map((cell, at) => (
         <span key={cell.column}>
           {at > 0 && <span aria-hidden> · </span>}
@@ -774,13 +852,13 @@ function OtherCells({ cells }: { cells: OtherCell[] }) {
 /** The cells of a row that hold the value: the column's name, then the cell with the value marked. */
 function HitCells({ hit }: { hit: Hit }) {
   return (
-    <span className="font-mono text-xs font-normal">
+    <span className="font-id text-xs font-normal">
       {hit.cells.slice(0, 3).map((cell, at) => (
         <span key={cell.column} className={cn(at > 0 && "ml-3")}>
           <span className="text-muted-foreground">{cell.column} </span>
           {cell.parts.map((part, index) =>
             part.hit ? (
-              <mark key={index} className="rounded-sm bg-mark px-px text-foreground">
+              <mark key={index} className="rounded-xs bg-mark px-px text-foreground">
                 {part.text}
               </mark>
             ) : (

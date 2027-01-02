@@ -1,5 +1,6 @@
 "use client"
 
+import { Panel, PanelBody } from "@/components/panel"
 import { INLINE_LINK } from "@/components/inline-link"
 import { FormFact, FormFacts } from "@/components/form"
 import Link from "next/link"
@@ -22,7 +23,9 @@ import {
   formatMetric,
   stageTone,
   type DiagnosticResult,
+  type ProbeTable,
 } from "@/lib/network/diagnostics"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The structured half of a diagnostic: the stages it went through, what it
@@ -33,7 +36,7 @@ import {
 export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
   return (
     <div className="min-w-0 space-y-5">
-      {result.summary && <p className="text-body leading-relaxed">{result.summary}</p>}
+      {result.summary && <p className="text-body">{result.summary}</p>}
 
       {Boolean(result.stages?.length) && (
         <section aria-label="Checks" className="space-y-2">
@@ -45,13 +48,13 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
                 data-status={stage.status}
                 className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5"
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 flex-wrap items-center gap-2 wrap-anywhere">
                   <StatusDot tone={stageTone(stage.status)} />
                   <span className="text-body font-medium">{stage.label}</span>
                   <span className="text-hint text-muted-foreground">{stage.status}</span>
                 </span>
                 {stage.detail && (
-                  <span className="min-w-0 flex-1 text-hint break-words text-muted-foreground">
+                  <span className="min-w-0 flex-1 basis-44 text-hint wrap-anywhere text-muted-foreground">
                     {stage.detail}
                   </span>
                 )}
@@ -106,53 +109,64 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
         </DetailList>
       )}
 
-      {result.tables?.map((table) => (
-        <section key={table.id} aria-label={table.title} className="min-w-0 space-y-2">
-          <h3 className="eyebrow">{table.title}</h3>
-          <Table containerClassName="max-h-80 rounded-md border border-hairline">
-            <TableHeader>
-              <TableRow>
-                {table.columns.map((column) => (
-                  <TableHead key={column}>{column}</TableHead>
-                ))}
-                {table.rowLinks?.some(Boolean) && (
-                  <TableHead>
-                    <span className="sr-only">Open</span>
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {table.rows.map((row, index) => (
-                <TableRow key={index}>
-                  {row.map((cell, column) => (
-                    <TableCell
-                      key={column}
-                      className="max-w-[24rem] font-mono break-all whitespace-normal"
-                    >
-                      {cell}
-                    </TableCell>
-                  ))}
-                  {table.rowLinks?.some(Boolean) && (
-                    <TableCell>
-                      {table.rowLinks[index] && (
-                        <Link
-                          href={table.rowLinks[index]}
-                          className={INLINE_LINK}
-                          aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
-                        >
-                          Open
-                        </Link>
+      {result.tables?.map((table) =>
+        result.tool === "dnsauth" &&
+        ((table.id === "delegation" && table.columns.length === 4) ||
+          (table.id === "authorities" && table.columns.length === 6)) &&
+        !table.rowLinks?.some(Boolean) ? (
+          <AuthorityReadings key={table.id} table={table} />
+        ) : (
+          <section key={table.id} aria-label={table.title} className="min-w-0 space-y-2">
+            <h3 className="eyebrow">{table.title}</h3>
+            <Panel framed>
+              <PanelBody flush>
+                <Table containerClassName="max-h-80">
+                  <TableHeader>
+                    <TableRow>
+                      {table.columns.map((column) => (
+                        <TableHead key={column}>{column}</TableHead>
+                      ))}
+                      {table.rowLinks?.some(Boolean) && (
+                        <TableHead>
+                          <span className="sr-only">Open</span>
+                        </TableHead>
                       )}
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          {table.note && <p className="text-hint text-muted-foreground">{table.note}</p>}
-        </section>
-      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {table.rows.map((row, index) => (
+                      <TableRow key={index}>
+                        {row.map((cell, column) => (
+                          <TableCell
+                            key={column}
+                            className="max-w-[24rem] font-id wrap-anywhere whitespace-normal"
+                          >
+                            <MonoValue value={cell} />
+                          </TableCell>
+                        ))}
+                        {table.rowLinks?.some(Boolean) && (
+                          <TableCell>
+                            {table.rowLinks[index] && (
+                              <Link
+                                href={table.rowLinks[index]}
+                                className={INLINE_LINK}
+                                aria-label={`Open ${row[0]} ${row[1] ?? ""}`.trim()}
+                              >
+                                Open
+                              </Link>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </PanelBody>
+            </Panel>
+            {table.note && <p className="text-hint text-muted-foreground">{table.note}</p>}
+          </section>
+        ),
+      )}
 
       {Boolean(result.links?.length) && (
         <div className="flex flex-wrap gap-2" aria-label="Next steps">
@@ -174,5 +188,47 @@ export function ProbeEvidence({ result }: { result: DiagnosticResult }) {
         </ul>
       )}
     </div>
+  )
+}
+
+/** The parent reports a delegation and glue independently. A matching NS row alone cannot vouch for either address. */
+function AuthorityReadings({ table }: { table: ProbeTable }) {
+  const groups =
+    table.id === "delegation"
+      ? [
+          { title: table.title, fields: [2] },
+          { title: "Glue records", fields: [3, 1] },
+        ]
+      : [{ title: table.title, fields: [1, 2, 3, 4, 5] }]
+  return (
+    <>
+      {groups.map((group) => (
+        <section key={group.title} aria-label={group.title} className="min-w-0 space-y-2">
+          <h3 className="eyebrow">{group.title}</h3>
+          {table.rows.length === 0 && (
+            <p className="text-hint text-muted-foreground">No observations returned.</p>
+          )}
+          <ul className="max-h-80 divide-y divide-hairline overflow-y-auto">
+            {table.rows.map((row, index) => (
+              <li
+                key={index}
+                className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 py-2 text-hint wrap-anywhere"
+              >
+                <span className="min-w-0 basis-44 font-id">{row[0]}</span>
+                <dl className="flex min-w-0 flex-1 basis-44 flex-wrap gap-x-4 gap-y-1">
+                  {group.fields.map((column) => (
+                    <div key={column} className="min-w-0">
+                      <dt className="text-muted-foreground">{table.columns[column]}</dt>
+                      <dd>{row[column] || "Unknown"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {table.note && <p className="text-hint text-muted-foreground">{table.note}</p>}
+    </>
   )
 }

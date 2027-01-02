@@ -113,8 +113,11 @@ export function ContainerCards({
   return (
     // A container of its own, so the head's figures are said as far as the
     // column it stands in has room for (`HeadFigures`).
-    <Panel plain aria-label="Containers" className="@container">
+    <Panel aria-label="Containers" className="@container">
       <PanelHeader
+        // Where the head has no room for the figures, their place goes with them:
+        // empty, it pushed the link off the edge once it had a line of its own.
+        className="@max-xs:[&_[data-slot=panel-count]]:contents"
         title={
           <span className="inline-flex items-center gap-1.5">
             Containers
@@ -131,7 +134,7 @@ export function ContainerCards({
           ) : !read || (running && Object.keys(stats).length === 0) ? (
             // Its place from the first paint, so the head is one line before
             // the readings land as after.
-            <Bone className="w-24" />
+            <Bone className="w-24 @max-xs:hidden" />
           ) : totals.measured > 0 || totals.memory > 0 ? (
             <HeadFigures totals={totals} hostCores={hostCores} hostMemory={hostMemory} />
           ) : undefined
@@ -143,17 +146,15 @@ export function ContainerCards({
           <ChoiceListSkeleton
             rows={waiting}
             lines={2}
-            className="pt-3 @max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
+            className="@max-3xs:[&>li>div]:flex-col @max-3xs:[&>li>div]:items-stretch @max-3xs:[&>li>div]:gap-1"
           />
         ) : shown.length === 0 ? (
-          <div className="pt-3">
-            {/* One card's box, which is what it waits as next time. */}
-            <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
-              No containers are on this server yet.
-            </EmptyNote>
-          </div>
+          // One card's box, which is what it waits as next time.
+          <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
+            No containers are on this server yet.
+          </EmptyNote>
         ) : (
-          <ChoiceList aria-label="Containers" className="animate-rise pt-3">
+          <ChoiceList aria-label="Containers" className="animate-rise">
             {shown.map((container) => (
               <ContainerCard
                 key={container.id}
@@ -179,8 +180,9 @@ export function ContainerCards({
  * for it on the head's one line: "0.93 of 8 cores · 2.6 GB of 16 GB" from a
  * column of 28rem (the half of a 1280px screen, where even "128 of 128 cores
  * · 999.9 GB of 1 TB" leaves the title and the link their room), "0.93 cores
- * · 2.6 GB" from 24rem, and the memory alone under that, on a phone. Wrapped,
- * the head grew a line under the title a moment after the page drew, and every
+ * · 2.6 GB" from 24rem, the memory alone under that, on a phone, and under
+ * 20rem none, or the link would stand on the title's help mark. Wrapped, the
+ * head grew a line under the title a moment after the page drew, and every
  * card under it moved down.
  *
  * The processor is said only once a container has measured an interval: the
@@ -210,7 +212,7 @@ function HeadFigures({
   // it, and the whole sentence is said once instead.
   return (
     <>
-      <span aria-hidden title={sentence} data-head-figures>
+      <span aria-hidden title={sentence} data-head-figures className="@max-xs:hidden">
         {processor && (
           <span className={cn(memory && "@max-sm:hidden")}>
             {hostCores > 0 ? (
@@ -296,7 +298,7 @@ function ContainerCard({
           <ProductLogos
             ids={dashboards ? [] : [containerProduct(container)]}
             lead={dashboards ? <DashboardMark /> : undefined}
-            ring="ring-choice-surface"
+            ring="ring-card"
           />
         </span>
       }
@@ -308,7 +310,7 @@ function ContainerCard({
           {memory && (
             <span
               className={cn(
-                "numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal md:hidden @max-3xs/choice:hidden",
+                "numeric ml-auto shrink-0 pl-1 font-id text-hint font-normal md:hidden @max-3xs/choice:hidden",
                 near ? "text-warning" : "text-muted-foreground",
               )}
             >
@@ -324,14 +326,14 @@ function ContainerCard({
             {detail && " · "}
             {detail && <span className={cn(near && "text-warning")}>{detail}</span>}
           </span>
-          <span className="font-mono max-md:hidden @max-3xs/choice:hidden" title={container.image}>
+          <span className="font-id max-md:hidden @max-3xs/choice:hidden" title={container.image}>
             {container.image}
           </span>
         </>
       }
       trailing={
         <span className="flex items-center gap-4 @3xs/choice:max-md:hidden">
-          <span className="w-36 min-w-0 @max-3xs/choice:hidden" data-container-state>
+          <span className="w-40 min-w-0 @max-3xs/choice:hidden" data-container-state>
             {/* The word on a row of 20px and the line under it at 16, so the
                 column is as tall as the name over its image and the card
                 stands at its ghost's height. Inline, the word's line box
@@ -351,7 +353,7 @@ function ContainerCard({
           <span className="w-[4.5rem] text-right @max-3xs/choice:w-auto" data-container-usage>
             <span
               className={cn(
-                "numeric block font-mono text-body @max-3xs/choice:text-hint",
+                "numeric block font-id text-body @max-3xs/choice:text-hint",
                 near ? "text-warning" : "@max-3xs/choice:text-muted-foreground",
               )}
               title={

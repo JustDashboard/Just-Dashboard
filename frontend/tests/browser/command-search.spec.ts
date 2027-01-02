@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { CONTAINER_ID, json, mockCommandSearch, searchSites, user } from "./command-search-fixture"
 import { mockDatabases } from "./database-fixture"
+import { navigationButton } from "./navigation-button"
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" })
 const input = (page: Page) => palette(page).getByRole("combobox", { name: "Search dashboard" })
@@ -15,7 +16,7 @@ const scope = (page: Page, name: string) =>
 async function open(page: Page, key = "Control+k") {
   const trigger =
     page.viewportSize()!.width < 1280
-      ? page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+      ? navigationButton(page)
       : page.locator('[data-slot="sidebar-header"]').getByRole("button", { name: /Search/ })
   await trigger.focus()
   await page.keyboard.press(key)
@@ -319,11 +320,15 @@ test("current database engine pages remain searchable", async ({ page }) => {
 test("the page-owned Find command retains keyboard focus after the dialog closes", async ({
   page,
 }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Linux" }))
   await mockCommandSearch(page)
   await page.goto("/git")
+  await expect(page.locator("[data-slot=sidebar-header] kbd")).toHaveText(["Ctrl", "K"])
   await open(page)
   await input(page).fill("command: Find in Repositories")
   await expect(selected(page)).toContainText("Find in Repositories")
+  await expect(selected(page).locator("[data-slot=keycaps] kbd")).toHaveText(["Ctrl", "F"])
+  await expect(preview(page).locator("[data-slot=keycaps] kbd")).toHaveText(["Ctrl", "F"])
   await input(page).press("Enter")
   await expect(palette(page)).toHaveCount(0)
   const find = page.getByPlaceholder("Filter by name, path, branch or pull request")
@@ -359,8 +364,7 @@ test.describe("search on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   const drawer = (page: Page) => page.getByRole("dialog", { name: "Sidebar", exact: true })
-  const toggle = (page: Page) =>
-    page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+  const toggle = (page: Page) => navigationButton(page)
   const search = { name: "Search", exact: true }
 
   // A tap on a button does not focus it in every browser.
@@ -370,6 +374,30 @@ test.describe("search on a phone", () => {
     })
     await button.tap()
   }
+
+  test("a tablet shows the same shortcut in the result and preview and a phone saves the space", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "iPad" }))
+    await page.setViewportSize({ width: 1100, height: 844 })
+    await mockCommandSearch(page)
+    await page.goto("/git")
+    await open(page, "Meta+k")
+    await input(page).fill("command: Find in Repositories")
+    const hint = selected(page).locator("[data-slot=keycaps]")
+    for (const keys of [hint, preview(page).locator("[data-slot=keycaps]")]) {
+      await expect(keys).toBeVisible()
+      await expect(keys.locator("kbd")).toHaveText(["⌘", "F"])
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(selected(page)).toContainText("Find in Repositories")
+    await expect(hint).toBeHidden()
+    await expect(preview(page)).toBeHidden()
+    await input(page).press("Enter")
+    await expect(
+      page.getByPlaceholder("Filter by name, path, branch or pull request"),
+    ).toBeFocused()
+  })
 
   test("Search keeps room to type beside Cancel at double text", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 860 })
@@ -389,13 +417,13 @@ test.describe("search on a phone", () => {
   }) => {
     await mockCommandSearch(page)
     await page.goto("/network/tools")
-    const strip = page.getByRole("button", search)
+    const outside = page.getByRole("button", search)
     const inside = drawer(page).getByRole("button", search)
     const cancel = palette(page).getByRole("button", { name: "Cancel", exact: true })
-    await tapWithoutFocus(strip)
+    await tapWithoutFocus(outside)
     await expect(input(page)).toBeFocused()
     await cancel.tap()
-    await expect(strip).toBeFocused()
+    await expect(outside).toBeFocused()
 
     await toggle(page).tap()
     await tapWithoutFocus(inside)
@@ -450,7 +478,7 @@ test("mobile results and controls fit inside the viewport", async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 844 })
   await mockCommandSearch(page)
   await page.goto("/account")
-  // A phone has no shortcut, so the strip across the top carries the way in.
+  // A phone has no shortcut, so the tab bar carries the way in.
   await page.getByRole("button", { name: "Search", exact: true }).click()
   await expect(input(page)).toBeFocused()
   await input(page).fill("shop")

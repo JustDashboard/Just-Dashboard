@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react"
 import {
+  ArrowLeft,
   ChartActivity,
   ClockRewind,
   Cross,
@@ -44,6 +45,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { IconAction } from "@/components/icon-action"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Disclosure } from "@/components/form"
@@ -62,9 +64,11 @@ import {
   tailBuffer,
   unitJournalLens,
 } from "@/components/logs/logs-model"
+import { paneHeadInset, STRIP_END, stripInset } from "@/components/logs/pane-head"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
+import { useLogSize } from "@/components/logs/use-log-size"
 import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
@@ -109,6 +113,7 @@ type WorkspaceProps = {
   units: LogSourceIndex["units"]
   mode: LogMode
   onModeChange: (mode: LogMode) => void
+  historyBack?: { label: string; onClick: () => void }
   filter: LogFilterState
   onFilterChange: (filter: LogFilterState) => void
   unit: string
@@ -206,8 +211,16 @@ export function LogWorkspace(props: WorkspaceProps) {
   const { source, sourceId, mode, filter, onFilterChange, onModeChange, short = false } = props
   const stack = source.kind === "stack"
   const narrow = useBelow("md")
-  const phone = (narrow || short) && Boolean(props.workbench)
+  const { width, height, measure } = useLogSize()
+  const phone = (narrow || short || (width > 0 && width < 32)) && Boolean(props.workbench)
+  const oneLine = short && width >= 32
   const compact = phone || (narrow && stack)
+  // A service log can be much shorter than the screen. Keep History's
+  // matches in the pane and open the plot from its toolbar when the plot
+  // and controls together would leave no room for the lines.
+  const tightHistory =
+    !props.workbench && mode === "search" && height > 0 && (width < 32 || height < 28)
+  const narrowHistory = tightHistory && width < 32
   const paneId = useId()
   const forced = props.lens ?? ""
   const modes = props.modes ?? ["live", "search", "insights"]
@@ -249,6 +262,7 @@ export function LogWorkspace(props: WorkspaceProps) {
   )
 
   const search = useHistorySearch(props, lens, setSearchedLens)
+  const opening = useOpening()
 
   // Insights re-reads on its own when a chip, a field or the window changes;
   // Enter, Search and a zoom are the asks that carry the words in the box.
@@ -364,6 +378,9 @@ export function LogWorkspace(props: WorkspaceProps) {
 
   const view = props.views?.find((v) => v.id === mode)
   const filtered = !view || view.filtered
+  // Views with no name before them end the filter's line, where it has the room.
+  const joined =
+    props.name !== null && !isNamed(props) && !phone && !oneLine && width >= 56 && Boolean(filtered)
   const reading = mode === "live" || mode === "search" || mode === "insights"
   const windowed = mode === "search" || mode === "insights"
   const offersWindow = modes.some((m) => m !== "live")
@@ -388,7 +405,7 @@ export function LogWorkspace(props: WorkspaceProps) {
         }}
       >
         <EyeOff aria-hidden className="size-3 text-muted-foreground" />
-        <span className="max-w-40 truncate font-mono">{filter.exclude}</span>
+        <span className="max-w-40 truncate font-id">{filter.exclude}</span>
         <Cross aria-hidden className="size-3 text-muted-foreground" />
       </FilterChip>
     ),
@@ -457,7 +474,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       <TimeWindow
         className={
           phone
-            ? "h-10 max-w-[60%] shrink @max-3xs/logs:min-h-11 @max-3xs/logs:max-w-none @max-3xs/logs:shrink-0"
+            ? "h-10 max-w-[60%] shrink @max-3xs/logs:min-h-11 @max-3xs/logs:max-w-none @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px]"
             : undefined
         }
         presets={WINDOW_PRESETS}
@@ -486,6 +503,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       answered={props.answered}
       levelCounts={counts}
       applied={optionChips.length > 0 ? optionChips : undefined}
+      arriving={opening || search.loading}
       onClear={
         isFilterActive(filter) || filter.regex || !filter.ignoreCase || optionChips.length > 0
           ? clearAll
@@ -494,8 +512,63 @@ export function LogWorkspace(props: WorkspaceProps) {
     />
   )
 
+  const viewStrip = (
+    <LogModes
+      key="views"
+      props={props}
+      modes={modes}
+      onChange={switchMode}
+      phone={phone}
+      oneLine={oneLine}
+      joined={joined}
+      timeWindow={timeWindow}
+    />
+  )
+  const filterBar = filtered && (
+    <FilterBar
+      key="filter"
+      mode={mode}
+      short={oneLine}
+      joined={joined}
+      filter={filter}
+      onFilterChange={onFilterChange}
+      onSubmit={(next) => {
+        props.onSubmitQuestion?.()
+        if (mode === "search") search.run({ filter: next })
+        else if (mode === "insights") setInsightAsk((n) => n + 1)
+        else if (mode === "live") switchMode("search", next)
+      }}
+      searching={mode === "search" && search.loading}
+      source={source}
+      units={props.units}
+      unit={props.unit}
+      onUnitChange={props.onUnitChange}
+      window={phone ? undefined : timeWindow}
+      phoneFilters={phone ? lensBar : undefined}
+      context={props.context}
+      onContextChange={changeContext}
+      archives={props.archives}
+      onArchivesChange={changeArchives}
+      boot={props.boot}
+      onBootChange={changeBoot}
+      paneId={paneId}
+      fieldKeys={fieldKeys}
+      lens={forced}
+      pageLens={props.pageLens}
+      detectedLens={detected}
+      onLensChange={props.onLensChange}
+    />
+  )
+
   const chart = mode === "search" && (
-    <HistoryChart search={search} lens={lensId} compact={compact} short={short} onZoom={pickSpan} />
+    <HistoryChart
+      search={search}
+      lens={lensId}
+      compact={compact || tightHistory}
+      short={short || tightHistory}
+      leads={tightHistory}
+      onZoom={pickSpan}
+    />
   )
   const renderDetail = (line: LogLine, head: LogLine | undefined) => (
     <LineDetail
@@ -513,65 +586,18 @@ export function LogWorkspace(props: WorkspaceProps) {
   return (
     <Pane
       flush={props.flush}
-      // Cover scroll edges with the pane's own card. The section around
-      // it showed as a dark block after each chip row on a Security page.
       className={cn(
-        "@container/logs min-h-0 flex-1 [--panel-ground:var(--card)] max-sm:overflow-y-auto",
-        stack && "overflow-y-auto",
+        "@container/logs min-h-0 flex-1 max-sm:overflow-y-auto",
+        (stack || tightHistory) && "overflow-y-auto",
         props.className,
       )}
+      onKeyDown={(event) => returnToView(event, props.historyBack)}
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
-      <div
-        className={
-          short
-            ? "flex min-h-11.5 shrink-0 items-center gap-2 border-b border-hairline px-2"
-            : "contents"
-        }
-      >
-        <LogModes
-          props={props}
-          modes={modes}
-          onChange={switchMode}
-          phone={phone}
-          timeWindow={timeWindow}
-        />
-
-        {filtered && (
-          <FilterBar
-            mode={mode}
-            compact={compact}
-            short={short}
-            filter={filter}
-            onFilterChange={onFilterChange}
-            onSubmit={(next) => {
-              props.onSubmitQuestion?.()
-              if (mode === "search") search.run({ filter: next })
-              else if (mode === "insights") setInsightAsk((n) => n + 1)
-              else if (mode === "live") switchMode("search", next)
-            }}
-            searching={mode === "search" && search.loading}
-            source={source}
-            units={props.units}
-            unit={props.unit}
-            onUnitChange={props.onUnitChange}
-            window={phone ? undefined : timeWindow}
-            phoneFilters={phone ? lensBar : undefined}
-            context={props.context}
-            onContextChange={changeContext}
-            archives={props.archives}
-            onArchivesChange={changeArchives}
-            boot={props.boot}
-            onBootChange={changeBoot}
-            paneId={paneId}
-            fieldKeys={fieldKeys}
-            lens={forced}
-            pageLens={props.pageLens}
-            detectedLens={detected}
-            onLensChange={props.onLensChange}
-          />
-        )}
+      {measure}
+      <div className={oneLine ? ONE_LINE : joined ? "flex shrink-0 items-center" : "contents"}>
+        {joined ? [filterBar, viewStrip] : [viewStrip, filterBar]}
       </div>
 
       {filtered && !phone && lensBar}
@@ -579,6 +605,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       {view ? (
         <div
           key={refreshToken}
+          data-log-view={view.id}
           className="flex min-h-0 flex-1 flex-col overflow-auto @max-3xs/logs:min-h-full"
         >
           {view.render()}
@@ -612,10 +639,11 @@ export function LogWorkspace(props: WorkspaceProps) {
         </div>
       ) : (
         <>
-          {!short && chart}
+          {!short && !tightHistory && chart}
 
           <LogConsole
-            phone={phone}
+            className={tightHistory ? "min-h-40" : undefined}
+            phone={phone || narrowHistory}
             short={short}
             // The place is the question's as asked, not as the live tail
             // trails it: keyed on the debounced filter, a run's question
@@ -629,14 +657,15 @@ export function LogWorkspace(props: WorkspaceProps) {
                 <LiveState live={live} />
               ) : (
                 <>
+                  {tightHistory && chart}
                   <SearchSummary result={search.result} loading={search.loading} />
-                  {short && chart}
+                  {short && !tightHistory && chart}
                 </>
               )
             }
             showLineNumbers={mode === "search"}
             stack={stack}
-            wrapByDefault={compact}
+            wrapByDefault={compact || narrowHistory}
             showSource={namesSource(source.kind, sourceId)}
             showFile={mode === "search" && (search.result?.files.length ?? 0) > 1}
             paused={mode === "live" ? live.paused : undefined}
@@ -660,33 +689,17 @@ export function LogWorkspace(props: WorkspaceProps) {
               </>
             }
             empty={
-              mode === "live" ? (
-                <LiveEmpty
-                  state={live.state}
-                  ended={live.ended}
-                  error={live.error}
-                  held={live.held}
-                  onResume={() => live.setPaused(false)}
-                  filter={applied}
-                  requirement={requirement}
-                  onSearchHistory={() => switchMode("search")}
-                  onClearFilter={() => onFilterChange(EMPTY_FILTER)}
-                />
-              ) : (
-                <SearchEmpty
-                  result={search.result}
-                  loading={search.loading}
-                  error={search.error}
-                  source={source}
-                  archives={props.archives}
-                  requirement={requirement}
-                  onIncludeArchives={() => {
-                    props.onArchivesChange(true)
-                    search.run({ archives: true })
-                  }}
-                  onRun={() => search.run()}
-                />
-              )
+              <ConsoleEmpty
+                live={mode === "live" ? live : undefined}
+                search={search}
+                source={source}
+                archives={props.archives}
+                filter={applied}
+                requirement={requirement}
+                onSearchHistory={() => switchMode("search")}
+                onClearFilter={() => onFilterChange(EMPTY_FILTER)}
+                onIncludeArchives={() => props.onArchivesChange(true)}
+              />
             }
           />
         </>
@@ -712,21 +725,86 @@ function logFields(lens: LogLens | undefined, kind: LogSource["kind"], compact?:
   }
 }
 
+/** The mode, the search and the window share this line on a rotated phone. */
+const ONE_LINE = "flex min-h-11.5 shrink-0 items-center gap-2 px-3"
+
+/**
+ * Whether the head has anything to say before the views: the page's picker,
+ * or what the server told of the source. The workbench names it above the
+ * pane (`null`), and a source nobody described has nothing to name.
+ */
+function isNamed({ name, source }: Pick<WorkspaceProps, "name" | "source">) {
+  if (name === null) return false
+  return Boolean(name || source.label || source.path || source.detail)
+}
+
+/** How long a source's first lines take to be replayed, with room to spare. */
+const OPENING_MS = 1500
+
+/**
+ * Whether the pane was opened a moment ago. The stream replays the last lines
+ * as it opens and the level chips come with them, so their row is held until
+ * then; past it, a row with nothing in it would only be a hole.
+ */
+function useOpening() {
+  const [opening, setOpening] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setOpening(false), OPENING_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return opening
+}
+
+function returnToView(event: React.KeyboardEvent, back: WorkspaceProps["historyBack"]) {
+  const target = event.target as HTMLElement
+  if (
+    !back ||
+    event.key !== "Escape" ||
+    event.defaultPrevented ||
+    !event.currentTarget.contains(target) ||
+    target.closest(
+      "input, textarea, select, [contenteditable], [role=menu], [role=dialog], [aria-expanded=true]",
+    )
+  )
+    return
+  event.preventDefault()
+  back.onClick()
+}
+
+function focusHistoryBack(button: HTMLButtonElement | null) {
+  button?.focus({ preventScroll: true })
+}
+
 function LogModes({
   props,
   modes,
   onChange,
   phone,
+  oneLine,
+  joined,
   timeWindow,
 }: {
   props: WorkspaceProps
   modes: NonNullable<WorkspaceProps["modes"]>
   onChange: (mode: LogMode) => void
   phone: boolean
+  oneLine: boolean
+  /** The strip ends the filter's line rather than taking one of its own. */
+  joined: boolean
   timeWindow?: React.ReactNode
 }) {
   const { source, mode } = props
-  const named = props.name !== null
+  const named = isNamed(props)
+  const back = props.historyBack && (
+    <IconAction
+      ref={focusHistoryBack}
+      label={`Back to ${props.historyBack.label}`}
+      onClick={props.historyBack.onClick}
+      className="shrink-0 pointer-coarse:size-[44px]"
+    >
+      <ArrowLeft />
+    </IconAction>
+  )
   const views = [
     ...modes.map((id) => ({
       key: id,
@@ -758,17 +836,21 @@ function LogModes({
       <div
         className={cn(
           "flex shrink-0 items-center justify-between gap-2",
-          props.short
+          oneLine
             ? "max-w-[48%]"
-            : "scroll-affordance px-3 pt-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+            : "scroll-affordance px-[var(--tool-inset,0.75rem)] pt-1 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
         )}
       >
+        {back}
+        {props.leading}
         <Select
+          phoneTitle="Log mode"
           value={mode}
           onValueChange={onChange}
           size="sm"
           aria-label="Log mode"
-          className="h-10 shrink max-sm:text-body @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:text-body"
+          // A capsule as the window's picker beside it: it chooses a view and fills in no field.
+          className="h-10 shrink rounded-full border-transparent bg-fill shadow-rim hover:border-transparent hover:bg-fill-hover @max-3xs/logs:min-h-11 @max-3xs/logs:shrink-0 pointer-coarse:min-h-[44px] pointer-coarse:text-body"
         >
           {views.map(({ key, label }) => (
             <SelectItem key={key} value={key}>
@@ -781,7 +863,13 @@ function LogModes({
     )
   }
   return (
-    <div className="scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11">
+    <div
+      className={cn(
+        "scroll-affordance flex min-h-10 shrink-0 flex-wrap items-stretch @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto @max-3xs/logs:[&_button]:min-h-11",
+        joined ? cn("flex-nowrap", STRIP_END) : paneHeadInset(Boolean(props.name)),
+      )}
+    >
+      {back}
       {named ? (
         <div
           className={cn(
@@ -794,23 +882,37 @@ function LogModes({
           {props.facts}
         </div>
       ) : (
-        props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
+        props.leading && <div className="flex shrink-0 items-center">{props.leading}</div>
       )}
-      <ViewTabs
-        mode="navigation"
-        size="md"
-        label="Log mode"
+      {/* Keep Export with the scrollable strip when the source takes a line.
+          In a narrow pane the strip has the next line to itself and starts on
+          the pane's edge, as the search under it does. */}
+      <div
         className={cn(
-          "flex max-w-full items-stretch overflow-x-auto",
-          named ? "shrink-0" : "min-w-0 flex-1",
+          "flex max-w-full min-w-0 items-stretch",
+          named
+            ? ["ml-auto @max-lg/logs:w-full @max-3xs/logs:w-auto", stripInset(Boolean(props.name))]
+            : "flex-1",
         )}
-        value={mode}
-        onValueChange={onChange}
-        views={views}
-      />
-      {props.actions && (
-        <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
-      )}
+      >
+        <ViewTabs
+          mode="navigation"
+          size="md"
+          label="Log mode"
+          className="flex min-w-0 flex-auto items-stretch overflow-x-auto"
+          value={mode}
+          onValueChange={onChange}
+          views={views}
+        />
+        {props.actions && (
+          // Under a finger the last glyph's box is wider than the glyph. The
+          // glyph moves out to the search field's right edge inside it, and
+          // the box stays whole on the screen.
+          <div className="flex shrink-0 items-center gap-1 pl-1 pointer-coarse:-mr-0.5 pointer-coarse:[&>[data-size=icon-sm]:last-child>svg]:translate-x-[3px]">
+            {props.actions}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -821,12 +923,15 @@ function HistoryChart({
   search,
   compact,
   short,
+  leads,
   lens,
   onZoom,
 }: {
   search: ReturnType<typeof useHistorySearch>
   compact: boolean
   short: boolean
+  /** Its button opens the console's row, so its word stands on the row's edge. */
+  leads: boolean
   lens?: string
   onZoom: (from: Date, to: Date) => void
 }) {
@@ -835,7 +940,9 @@ function HistoryChart({
   const chart = (
     <Histogram
       key={search.runId}
-      className="animate-rise"
+      // A closed disclosure can leave a child animation pending indefinitely.
+      // On compact screens the container already owns the transition.
+      className={compact ? undefined : "animate-rise"}
       buckets={result.histogram}
       bucketSeconds={result.bucketSeconds ?? 60}
       by={result.histogramBy}
@@ -846,9 +953,9 @@ function HistoryChart({
   if (!compact) return chart
   if (short) {
     return (
-      <Popover>
+      <Popover phoneTitle="Timeline">
         <PopoverTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-11">
+          <Button size="sm" variant="ghost" className={cn("h-11", leads && "pr-2 pl-1")}>
             Timeline
           </Button>
         </PopoverTrigger>
@@ -859,7 +966,7 @@ function HistoryChart({
     )
   }
   return (
-    <Disclosure quiet summary="Timeline" className="shrink-0 border-b border-hairline px-3">
+    <Disclosure quiet summary="Timeline" className="shrink-0 px-[var(--tool-inset,0.75rem)]">
       {chart}
     </Disclosure>
   )
@@ -1226,6 +1333,61 @@ function SearchNotes({ result }: { result: LogSearchResult }) {
   )
 }
 
+/** What the console says when it holds no lines, from the tail or from a search. */
+function ConsoleEmpty({
+  live,
+  search,
+  source,
+  archives,
+  filter,
+  requirement,
+  onSearchHistory,
+  onClearFilter,
+  onIncludeArchives,
+}: {
+  /** The tail being read, or nothing while the pane shows History. */
+  live?: ReturnType<typeof useLiveTail>
+  search: ReturnType<typeof useHistorySearch>
+  source: LogSource
+  archives: boolean
+  filter: LogFilterState
+  requirement?: string
+  onSearchHistory: () => void
+  onClearFilter: () => void
+  onIncludeArchives: () => void
+}) {
+  if (live) {
+    return (
+      <LiveEmpty
+        state={live.state}
+        ended={live.ended}
+        error={live.error}
+        held={live.held}
+        onResume={() => live.setPaused(false)}
+        filter={filter}
+        requirement={requirement}
+        onSearchHistory={onSearchHistory}
+        onClearFilter={onClearFilter}
+      />
+    )
+  }
+  return (
+    <SearchEmpty
+      result={search.result}
+      loading={search.loading}
+      error={search.error}
+      source={source}
+      archives={archives}
+      requirement={requirement}
+      onIncludeArchives={() => {
+        onIncludeArchives()
+        search.run({ archives: true })
+      }}
+      onRun={() => search.run()}
+    />
+  )
+}
+
 function LiveEmpty({
   state,
   ended,
@@ -1382,7 +1544,7 @@ function SearchEmpty({
       }
       action={
         hasArchives && !archives ? (
-          <Button size="sm" onClick={onIncludeArchives}>
+          <Button size="sm" variant="outline" onClick={onIncludeArchives}>
             Include the {source.archives} rotated {source.archives === 1 ? "archive" : "archives"}
           </Button>
         ) : undefined

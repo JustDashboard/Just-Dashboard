@@ -3,24 +3,24 @@
 import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
 import { get } from "@/lib/api"
-import { plural } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
-import { CODE, ShellWords } from "@/components/code"
+import { ShellWords } from "@/components/code"
 import { CopyValue } from "@/components/copy"
-import { Detail, DetailList } from "@/components/detail-list"
+import { Detail } from "@/components/detail-list"
 import { LoadingRows } from "@/components/loading"
 import { Well } from "@/components/panel"
 import { Section } from "@/components/section"
 import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
-import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { EnvironmentSection } from "@/components/docker/container-env-tab"
 import { DockerInspectSection } from "@/components/docker/container-inspect-tab"
 import {
   CONFIGURATION_COLUMN,
   CONFIGURATION_SCROLL,
+  ConfigurationFacts,
+  ConfigurationGroup,
+  LabelsButton,
   RevealCredentialsButton,
 } from "@/components/docker/docker-configuration"
 import { Definition } from "@/components/docker/explain"
@@ -79,10 +79,7 @@ export function ImageConfiguration({
         </div>
       ) : (
         <div className={CONFIGURATION_SCROLL}>
-          <div
-            data-slot="settings-column"
-            className={`${CONFIGURATION_COLUMN} wrap-anywhere max-sm:[&_dl]:grid-cols-[6.5rem_minmax(0,1fr)]`}
-          >
+          <div data-slot="settings-column" className={`${CONFIGURATION_COLUMN} wrap-anywhere`}>
             <ImageSettingsView
               detail={detail}
               doc={settingsDoc}
@@ -134,82 +131,99 @@ function ImageSettingsView({
   return (
     <>
       <Section title="Runs" actions={actions}>
-        {read.command && (
-          <Well aria-label="Command" className="max-h-40 wrap-anywhere whitespace-pre-wrap">
-            <ShellWords command={read.command} />
-          </Well>
-        )}
-        <DetailList ruled labelWidth="fixed" size="body">
-          <Detail label={<Definition name="containerUser">User</Definition>} mono>
-            {read.user}
-          </Detail>
-          {read.workingDir && (
-            <Detail label={<Definition name="workingDir">Working dir</Definition>} mono>
-              <span className="wrap-anywhere">{read.workingDir}</span>
-            </Detail>
+        <ConfigurationGroup>
+          {read.command && (
+            <Well aria-label="Command" className="my-3 max-h-40 wrap-anywhere whitespace-pre-wrap">
+              <ShellWords command={read.command} />
+            </Well>
           )}
-          {read.ports.length > 0 && (
-            <Detail label={<Definition name="port">Ports</Definition>}>
-              <TagRun values={read.ports} />
-            </Detail>
-          )}
-          {read.volumes.length > 0 && (
+          <ConfigurationFacts>
             <Detail
               label={
-                <span className="inline-flex items-center gap-1.5">
-                  Volumes
-                  <Explain label="What happens to these paths">
-                    Without a volume mounted there, Docker creates an unnamed one: the data
-                    survives, under a name nobody will recognise later.
-                  </Explain>
-                </span>
+                <Definition name="containerUser" className="text-left pointer-coarse:min-w-11">
+                  User
+                </Definition>
               }
+              mono
             >
-              <TagRun values={read.volumes} />
+              {read.user}
             </Detail>
-          )}
-          {read.stopSignal && (
-            <Detail label="Stop signal" mono>
-              {read.stopSignal}
-            </Detail>
-          )}
-          {read.shell && (
-            <Detail label="Shell" mono>
-              {read.shell}
-            </Detail>
-          )}
-          {read.onBuild.length > 0 && (
-            <Detail label="On build" mono>
-              <ul className="flex flex-col gap-1">
-                {read.onBuild.map((line) => (
-                  <li key={line} className="wrap-anywhere">
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            </Detail>
-          )}
-          {read.platform && (
-            <Detail label="Platform" mono>
-              {read.platform}
-            </Detail>
-          )}
-          {detail.author && <Detail label="Author">{detail.author}</Detail>}
-        </DetailList>
+            {read.workingDir && (
+              <Detail label={<Definition name="workingDir">Working dir</Definition>} mono>
+                <span className="wrap-anywhere">{read.workingDir}</span>
+              </Detail>
+            )}
+            {read.ports.length > 0 && (
+              <Detail
+                label={
+                  <Definition name="port" className="text-left pointer-coarse:min-w-11">
+                    Ports
+                  </Definition>
+                }
+              >
+                <TagRun values={read.ports} />
+              </Detail>
+            )}
+            {read.volumes.length > 0 && (
+              <Detail
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    Volumes
+                    <Explain label="What happens to these paths">
+                      Without a volume mounted there, Docker creates an unnamed one: the data
+                      survives, under a name nobody will recognise later.
+                    </Explain>
+                  </span>
+                }
+              >
+                <TagRun values={read.volumes} />
+              </Detail>
+            )}
+            {read.stopSignal && (
+              <Detail label="Stop signal" mono>
+                {read.stopSignal}
+              </Detail>
+            )}
+            {read.shell && (
+              <Detail label="Shell" mono>
+                {read.shell}
+              </Detail>
+            )}
+            {read.onBuild.length > 0 && (
+              <Detail label="On build" mono>
+                <ul className="flex flex-col gap-1">
+                  {read.onBuild.map((line) => (
+                    <li key={line} className="wrap-anywhere">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </Detail>
+            )}
+            {read.platform && (
+              <Detail label="Platform" mono>
+                {read.platform}
+              </Detail>
+            )}
+            {detail.author && <Detail label="Author">{detail.author}</Detail>}
+          </ConfigurationFacts>
+        </ConfigurationGroup>
       </Section>
 
       {read.health && (
         <Section title={<Definition name="healthCheck">Health check</Definition>}>
-          {read.health.disabled ? (
-            <p className="text-body text-muted-foreground">Turned off</p>
-          ) : (
-            <>
-              <Well className="max-h-28 wrap-anywhere whitespace-pre-wrap">
-                <ShellWords command={read.health.command} />
-              </Well>
-              <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
-            </>
-          )}
+          <ConfigurationGroup className="gap-3 py-4">
+            {read.health.disabled ? (
+              <p className="text-body text-muted-foreground">Turned off</p>
+            ) : (
+              <>
+                <Well className="max-h-28 wrap-anywhere whitespace-pre-wrap">
+                  <ShellWords command={read.health.command} />
+                </Well>
+                <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
+              </>
+            )}
+          </ConfigurationGroup>
         </Section>
       )}
 
@@ -226,20 +240,22 @@ function ImageSettingsView({
           }
         >
           {labels.oci.length > 0 && (
-            <DetailList ruled labelWidth="fixed" size="body">
-              {labels.oci.map((fact) => (
-                <Detail key={fact.key} label={fact.label}>
-                  {fact.link ? (
-                    // Links open where the reader is; Ctrl-click opens a tab.
-                    <a href={fact.value} className="wrap-anywhere hover:underline">
-                      {fact.value}
-                    </a>
-                  ) : (
-                    <span className="wrap-anywhere">{fact.value}</span>
-                  )}
-                </Detail>
-              ))}
-            </DetailList>
+            <ConfigurationGroup>
+              <ConfigurationFacts>
+                {labels.oci.map((fact) => (
+                  <Detail key={fact.key} label={fact.label}>
+                    {fact.link ? (
+                      // Links open where the reader is; Ctrl-click opens a tab.
+                      <a href={fact.value} className="wrap-anywhere hover:underline">
+                        {fact.value}
+                      </a>
+                    ) : (
+                      <span className="wrap-anywhere">{fact.value}</span>
+                    )}
+                  </Detail>
+                ))}
+              </ConfigurationFacts>
+            </ConfigurationGroup>
           )}
         </Section>
       )}
@@ -268,57 +284,66 @@ function Names({ detail }: { detail: ImageDetail }) {
       // phone rather than pushing it off its line.
       className="[&>[data-slot=panel-header]]:gap-y-1.5"
     >
-      <DetailList ruled labelWidth="fixed" size="body">
-        <Detail label="ID">
-          <CopyValue
-            value={detail.id}
-            label="Copy the image's id"
-            className="pointer-coarse:pr-1 [&_code]:text-body"
-          />
-        </Detail>
-        <Detail label={<Definition name="tag">Tags</Definition>}>
-          {names.length === 0 ? (
-            <span className="text-muted-foreground">none</span>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {names.map((name) => (
-                <li key={name}>
-                  <CopyValue
-                    value={name}
-                    label={`Copy tag ${name}`}
-                    className="pointer-coarse:pr-1 [&_code]:text-body"
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Detail>
-        {detail.repoDigests.length > 0 && (
+      <ConfigurationGroup>
+        <ConfigurationFacts long>
+          <Detail label="ID">
+            <CopyValue
+              value={detail.id}
+              label="Copy the image's id"
+              className="pointer-coarse:pr-1 [&_code]:text-body"
+            />
+          </Detail>
           <Detail
             label={
-              <span className="inline-flex items-center gap-1.5">
-                Digests
-                <Explain label="What a digest is for">
-                  Using one of these in place of the tag pins the reference: it then names one exact
-                  image and cannot move.
-                </Explain>
-              </span>
+              <Definition name="tag" className="text-left pointer-coarse:min-w-11">
+                Tags
+              </Definition>
             }
           >
-            <ul className="flex flex-col gap-2">
-              {detail.repoDigests.map((digest) => (
-                <li key={digest}>
-                  <CopyValue
-                    value={digest}
-                    label={`Copy digest ${digest}`}
-                    className="pointer-coarse:pr-1 [&_code]:text-body"
-                  />
-                </li>
-              ))}
-            </ul>
+            {names.length === 0 ? (
+              <span className="text-muted-foreground">none</span>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {names.map((name) => (
+                  <li key={name}>
+                    <CopyValue
+                      value={name}
+                      label={`Copy tag ${name}`}
+                      wrap="anywhere"
+                      className="pointer-coarse:pr-1"
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </Detail>
-        )}
-      </DetailList>
+          {detail.repoDigests.length > 0 && (
+            <Detail
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  Digests
+                  <Explain label="What a digest is for">
+                    Using one of these in place of the tag pins the reference: it then names one
+                    exact image and cannot move.
+                  </Explain>
+                </span>
+              }
+            >
+              <ul className="flex flex-col gap-2">
+                {detail.repoDigests.map((digest) => (
+                  <li key={digest}>
+                    <CopyValue
+                      value={digest}
+                      label={`Copy digest ${digest}`}
+                      className="pointer-coarse:pr-1 [&_code]:text-body"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Detail>
+          )}
+        </ConfigurationFacts>
+      </ConfigurationGroup>
     </Section>
   )
 }
@@ -353,9 +378,9 @@ function Kinds({ detail }: { detail: ImageDetail }) {
       label: "What a moving tag means",
       why: (
         <>
-          <span className="font-mono">{detail.ref}</span> may resolve to another image in the
-          future: two servers running the same tag can be running different software, and there is
-          no version to roll back to.
+          <span className="font-id">{detail.ref}</span> may resolve to another image in the future:
+          two servers running the same tag can be running different software, and there is no
+          version to roll back to.
           {detail.repoDigests.length > 0 &&
             " Pin by digest to make an update something you choose."}
         </>
@@ -393,47 +418,5 @@ function TagRun({ values }: { values: string[] }) {
         </Tag>
       ))}
     </span>
-  )
-}
-
-/**
- * The labels that are not the publisher's facts, behind their count: an
- * image's build labels are rarely the question, and listing them would make
- * the section the page. "N more" under the facts, "Show" where there are
- * none (the section's count says how many). The name a screen reader hears
- * starts with the words drawn (axe: label-content-name-mismatch).
- */
-function LabelsButton({ labels, more }: { labels: [string, string][]; more: boolean }) {
-  const words = more ? `${labels.length} more` : "Show"
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          size="xs"
-          variant="outline"
-          aria-label={
-            more
-              ? `${labels.length} more ${labels.length === 1 ? "label" : "labels"}`
-              : `Show ${plural(labels.length, "label")}`
-          }
-        >
-          {words}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
-      >
-        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
-          {labels.map(([name, value]) => (
-            <li key={name} className="wrap-anywhere">
-              <span className={CODE.key}>{name}</span>
-              <span className={CODE.punct}>=</span>
-              <span className={CODE.string}>{value}</span>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
   )
 }

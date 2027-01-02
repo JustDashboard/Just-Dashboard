@@ -148,8 +148,8 @@ export function CodeLines({
 
 /**
  * Text kept as it was written, in a recessed block with its name, its length
- * and a copy. A `Well`'s ground with a caption strip, so a Dockerfile and the
- * record around it read as one thing and its name.
+ * and a copy. A `Well`'s ground under the caption too, so a Dockerfile and its
+ * name read as one thing.
  */
 export function CodeBlock({
   title,
@@ -169,17 +169,17 @@ export function CodeBlock({
   return (
     <figure
       className={cn(
-        "min-w-0 overflow-hidden rounded-lg border border-hairline bg-surface-sunken",
+        "min-w-0 overflow-hidden rounded-lg border border-transparent bg-surface-sunken",
         className,
       )}
     >
-      <figcaption className="flex min-h-8 min-w-0 items-center gap-2 border-b border-hairline px-3 py-1 text-hint text-muted-foreground">
+      <figcaption className="flex min-h-8 min-w-0 items-center gap-2 px-3 pt-1.5 text-hint text-muted-foreground">
         {mark}
         <span className="truncate font-medium text-foreground">{title}</span>
         {lines !== undefined && <span className="numeric">{plural(lines, "line")}</span>}
         <CopyAction text={copy} label={`Copy ${title.toLowerCase()}`} className="ml-auto size-6" />
       </figcaption>
-      <pre className="max-h-96 overflow-auto p-3 font-mono text-xs leading-relaxed">
+      <pre className="max-h-96 overflow-auto px-3 pt-1.5 pb-3 font-mono text-xs leading-relaxed">
         <code>{children}</code>
       </pre>
     </figure>

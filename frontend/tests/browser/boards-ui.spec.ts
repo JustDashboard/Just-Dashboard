@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test"
 import { deployment } from "./deploy-fixture"
+import { tabBar } from "./phone-frame"
 import { expectPressBox } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
+import { heldResponse } from "./progress-recording"
+import { expectTextFits } from "./text-fit"
+import { expectGlassBudget } from "./live-glass"
 
 const now = new Date().toISOString()
 const pixel =
@@ -375,6 +380,86 @@ test.describe("drawing tools on a phone", () => {
   })
 })
 
+for (const touch of [false, true]) {
+  test.describe(`drawing actions at double text on ${touch ? "a phone" : "a desk"}`, () => {
+    test.use({ hasTouch: touch, isMobile: touch })
+
+    test("the welcome menu clears both toolbars and the save state clears Add", async ({
+      page,
+    }) => {
+      const sizes = touch
+        ? [
+            { width: 390, height: 844 },
+            { width: 844, height: 390 },
+          ]
+        : [{ width: 1440, height: 900 }]
+      await page.setViewportSize(sizes[0])
+      await mockBoards(page)
+      await openBoard(page)
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+
+      const head = page.locator("[data-slot=drawing-workspace] [data-slot=pane-header]").first()
+      const add = head.getByRole("button", { name: "Add server item" })
+      const status = head.getByRole("status")
+      const more = page.getByRole("button", { name: "More tools", exact: true })
+      const menu = page.locator(".welcome-screen-menu")
+      const actions = menu.getByRole("button")
+      await expect(actions).toHaveCount(4)
+      await expect(status).toHaveText("Saved on this server")
+
+      for (const size of sizes) {
+        await page.setViewportSize(size)
+        // Both phone orientations need a second line at double text. A full
+        // desktop still has room beside the name, clear of the Add button.
+        const tools = head.locator("[data-slot=workbench-tools]")
+        if (touch) await expect(tools).toBeVisible()
+        else await expect(tools).toHaveCount(0)
+        await expectTextFits(status)
+        await expect
+          .poll(async () => {
+            const button = (await add.boundingBox())!
+            const saved = (await status.boundingBox())!
+            return touch
+              ? saved.y >= button.y + button.height
+              : saved.x + saved.width <= button.x &&
+                  saved.y < button.y + button.height &&
+                  saved.y + saved.height > button.y
+          })
+          .toBe(true)
+        await expectPressBox(add, touch ? 44 : 24)
+        await expectPressBox(more, touch ? 44 : 24)
+        for (const button of await actions.all()) {
+          await button.scrollIntoViewIfNeeded()
+          await expectPressBox(button)
+          await button.click({ trial: true })
+        }
+        expect(await menu.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+      }
+
+      // Excalidraw's default blank dark canvas is #121212. Check each
+      // actual label, since the native theme colours its descendants too.
+      const ratios = await menu.locator(".welcome-screen-menu-item__text").evaluateAll((labels) => {
+        const linear = (v: number) => {
+          const n = v / 255
+          return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+        }
+        return labels.map((label) => {
+          const [r, g, b] = getComputedStyle(label).color.match(/\d+/g)!.map(Number).map(linear)
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) / (linear(18) + 0.05)
+        })
+      })
+      expect(ratios).toHaveLength(4)
+      expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
+
+      await page.setViewportSize(sizes[0])
+      await more.click()
+      await expect(page.getByText("Mermaid to Excalidraw", { exact: true })).toBeInViewport()
+      await page.keyboard.press("Escape")
+      await expectPressBox(add, touch ? 44 : 24)
+    })
+  })
+}
+
 test.describe("drawing controls on a touch tablet", () => {
   test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
 
@@ -404,7 +489,7 @@ for (const width of [1280, 390]) {
     // At every width the surface runs to the sheet's edges with no frame of
     // its own: from `md` up the sheet is its frame, and on a phone the screen
     // is. In the page's gutter with a rounded border, it was a frame 12px
-    // inside the sheet's own (0.9.1).
+    // inside the window's own (0.9.1).
     expect([box!.x, box!.width]).toEqual([area!.x, area!.width])
     expect(box!.y + box!.height).toBeCloseTo(area!.y + area!.height, 0)
     expect(await frame.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("0px")
@@ -451,14 +536,21 @@ for (const width of [1280, 390]) {
     await expect(head.getByRole("button", { name: "Try again" })).toBeVisible()
     expect((await head.boundingBox())!.height).toBe(height)
 
-    // Add server item opens beside the canvas, and in its place on a phone.
-    await head.getByRole("button", { name: "Add server item" }).click()
-    const items = page.getByRole("complementary", { name: "Server items" })
+    const add = head.getByRole("button", { name: "Add server item" })
+    await add.click()
+    const items =
+      width === 390
+        ? page.getByRole("dialog", { name: "Add from this server" })
+        : page.getByRole("complementary", { name: "Server items" })
     await expect(items.getByRole("button", { name: /This server/ })).toBeVisible()
-    const panel = await items.boundingBox()
-    if (width === 390) expect(Math.round(panel!.width)).toBe(390)
-    else expect(Math.round(panel!.width)).toBe(320)
-    await items.getByRole("button", { name: "Close" }).click()
+    if (width === 390) {
+      await expectPhoneScreen(items, "task", 390, 800)
+      await (await expectPhoneBack(items)).click()
+      await expect(add).toBeFocused()
+    } else {
+      expect(Math.round((await items.boundingBox())!.width)).toBe(320)
+      await items.getByRole("button", { name: "Close" }).click()
+    }
     await expect(items).toHaveCount(0)
   })
 }
@@ -546,12 +638,15 @@ test("a single pointer moves a selection from under the drawing, one press at a 
   await openBoard(page)
   const moves = page.getByRole("group", { name: "Move the selection" })
   await expect(moves).toHaveCount(0)
+  await expectGlassBudget(page, "a wide drawing with tools, zoom and undo")
 
   // A press on the shape selects it; the buttons then carry it, the arrows'
   // longer step a press, and it is saved where they left it.
   const ground = (await page.locator("canvas.interactive").boundingBox())!
-  await page.mouse.click(ground.x + 180, ground.y + 140)
+  // A drawing opens with what is drawn in the middle of its ground.
+  await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
   await expect(moves).toBeVisible()
+  await expectGlassBudget(page, "a wide drawing with a selection to move")
   await moves.getByRole("button", { name: "Move the selection right" }).click()
   await moves.getByRole("button", { name: "Move the selection down" }).click()
   const saved = () => {
@@ -592,7 +687,8 @@ test("a Move button under the drawing answers Enter and Space as a button, not a
   })
   await openBoard(page)
   const ground = (await page.locator("canvas.interactive").boundingBox())!
-  await page.mouse.click(ground.x + 180, ground.y + 140)
+  // A drawing opens with what is drawn in the middle of its ground.
+  await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
   const right = page
     .getByRole("group", { name: "Move the selection" })
     .getByRole("button", { name: "Move the selection right" })
@@ -772,6 +868,7 @@ test("a failed save lets the operator leave on purpose, and a board deleted else
   await page.getByRole("button", { name: "Back to Excalidraw" }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog).toContainText("Leave without saving?")
+  await expect(dialog.getByRole("button", { name: "Stay" })).toBeFocused()
   await dialog.getByRole("button", { name: "Stay" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/1$/)
   const failure = page.getByText("Drawing was not saved")
@@ -876,6 +973,74 @@ test("the list draws each drawing, names what it links to, and the old address l
 test.describe("drawing on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
+  test("the tabs can leave a drawing while its read is still pending", async ({ page }) => {
+    const { name, revision, scene } = await mockBoards(page)
+    const board = { id: 1, name, revision, scene, fileIds: [], createdAt: now, updatedAt: now }
+    const read = await heldResponse(page, "/boards/1", board, 200, "GET")
+    try {
+      await page.goto("/excalidraw/1")
+      await expect.poll(read.calls).toBeGreaterThan(0)
+      const exit = tabBar(page).getByRole("link", { name: "Overview" })
+      await expect(exit).toBeInViewport()
+      await exit.tap()
+      await expect(page).toHaveURL(/\/$/)
+    } finally {
+      read.release()
+    }
+  })
+
+  test("a populated preview and a long drawing name share the width with the card menu", async ({
+    page,
+  }) => {
+    const board = await mockBoards(page)
+    board.name = "Production map for " + "east-".repeat(16)
+    board.preview = {
+      background: "#ffffff",
+      count: 1,
+      resources: [],
+      elements: [{ type: "text", x: 0, y: 0, w: 240, h: 34, text: "Gateway", fontSize: 22 }],
+    }
+    await page.goto("/excalidraw")
+    const card = page.getByRole("list", { name: "Drawings" }).locator("[data-slot=open-card]")
+    const open = card.getByRole("button", { name: board.name, exact: true })
+    const menu = card.getByRole("button", { name: `More for ${board.name}`, exact: true })
+    await expect(card.locator("svg text", { hasText: "Gateway" })).toBeInViewport()
+    await expect(open).toHaveText(board.name)
+    await expectPressBox(menu)
+    await expect(card).toContainText("edited")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await open.tap()
+    await expect(page.getByLabel("Drawing name")).toHaveValue(board.name)
+    await expect(page.getByRole("button", { name: "Back to Excalidraw" })).toBeInViewport()
+    await expect(tabBar(page)).toHaveCount(0)
+  })
+
+  test("the server item picker stays a full screen through rotation and Back returns to the drawing", async ({
+    page,
+  }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    const add = page.getByRole("button", { name: "Add server item" })
+    const items = page.getByRole("dialog", { name: "Add from this server" })
+    await add.tap()
+    await expectPhoneScreen(items, "task", 390, 844)
+    await expect(add).toHaveCount(0)
+    for (const name of ["Host", "Deployments", "Databases"]) {
+      await expect(items.getByRole("heading", { name, exact: true })).toBeVisible()
+    }
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(items, "task", 844, 390)
+    await (await expectPhoneBack(items)).tap()
+    await expect(items).toHaveCount(0)
+    await expect(add).toBeFocused()
+    await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(0)
+    await add.tap()
+    await expectPhoneScreen(items, "task", 844, 390)
+    await items.getByRole("button", { name: /This server/ }).tap()
+    await expect(items).toHaveCount(0)
+    await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(1)
+  })
+
   test("New shares the title row and the first insertion clears only the prompt", async ({
     page,
   }) => {
@@ -901,7 +1066,8 @@ test.describe("drawing on a phone", () => {
     await expect(toolbar).toBeVisible()
     const before = await toolbar.boundingBox()
     await menu.getByRole("button", { name: /Add a project/ }).tap()
-    const items = page.getByRole("complementary", { name: "Server items" })
+    const items = page.getByRole("dialog", { name: "Add from this server" })
+    await expectPhoneScreen(items, "task", 390, 844)
     await items.getByRole("button", { name: /This server/ }).tap()
     await expect(items).toHaveCount(0)
     await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(1)
@@ -1037,34 +1203,40 @@ test("returning to a drawing waits for departing saves and keeps the acknowledge
   expect(board.puts.at(-1)?.revision).toBe(2)
 })
 
-test("the library is kept on the server, and a pack from the library site is added through it", async ({
-  page,
-}) => {
-  const board = await mockBoards(page)
-  const pack = "https://libraries.excalidraw.com/libraries/ops/racks.excalidrawlib"
-  const prompts: string[] = []
-  page.on("dialog", (dialog) => {
-    prompts.push(dialog.message())
-    void dialog.accept()
-  })
-  // The library site sends the pack back in the address; the token is
-  // another editor's, so this one asks before adding it.
-  await page.goto(`/excalidraw/1#addLibrary=${encodeURIComponent(pack)}&token=another-tab`)
-  await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
-  await expect.poll(() => board.fetched).toEqual([pack])
-  await expect.poll(() => board.library.revision).toBe(1)
-  expect(prompts).toHaveLength(1)
-  expect(board.library.libraryItems).toEqual([expect.objectContaining({ id: "rack" })])
-  // The hand-off leaves no trace, or a reload would add the pack again.
-  expect(new URL(page.url()).hash).toBe("")
+for (const width of [390, 1440]) {
+  test.describe(`Library import at ${width}px`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390 })
 
-  await page.reload()
-  await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
-  // Fixed wait for a non-event: the pack is not fetched again on a reload.
-  await page.waitForTimeout(1500)
-  expect(board.fetched).toHaveLength(1)
-  expect(board.library.revision).toBe(1)
-})
+    test("the library is kept on the server, and a pack from the library site is added through it", async ({
+      page,
+    }) => {
+      const board = await mockBoards(page)
+      const pack = "https://libraries.excalidraw.com/libraries/ops/racks.excalidrawlib"
+      const prompts: string[] = []
+      page.on("dialog", (dialog) => {
+        prompts.push(dialog.message())
+        void dialog.accept()
+      })
+      // The library site sends the pack back in the address; the token is
+      // another editor's, so this one asks before adding it.
+      await page.goto(`/excalidraw/1#addLibrary=${encodeURIComponent(pack)}&token=another-tab`)
+      await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
+      await expect.poll(() => board.fetched).toEqual([pack])
+      await expect.poll(() => board.library.revision).toBe(1)
+      expect(prompts).toHaveLength(1)
+      expect(board.library.libraryItems).toEqual([expect.objectContaining({ id: "rack" })])
+      // The hand-off leaves no trace, or a reload would add the pack again.
+      expect(new URL(page.url()).hash).toBe("")
+
+      await page.reload()
+      await expect(page.getByLabel("Drawing name")).toHaveValue("Untitled board")
+      // Fixed wait for a non-event: the pack is not fetched again on a reload.
+      await page.waitForTimeout(1500)
+      expect(board.fetched).toHaveLength(1)
+      expect(board.library.revision).toBe(1)
+    })
+  })
+}
 
 test("editors on one drawing see each other's changes and save by merging them", async ({
   page,

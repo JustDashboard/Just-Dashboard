@@ -39,7 +39,7 @@ export function ExternalServices({
   const sorted = newestFirst(checks)
   const services = approvedServices(vantages.filter((v) => !v.revokedAt))
   return (
-    <Panel plain aria-label="Approved services">
+    <Panel aria-label="Approved services">
       <PanelHeader title="Approved services" count={loading ? undefined : services.length} />
       <PanelBody>
         {!loading && services.length === 0 ? (
@@ -66,9 +66,9 @@ export function ExternalServices({
                   <ReadingLine
                     key={service.target}
                     mark={<WireHost size="sm" />}
-                    name={<span className="font-mono normal-case">{service.target}</span>}
+                    name={<span className="font-id normal-case">{service.target}</span>}
                     hint={
-                      <span className="font-mono">
+                      <span className="font-id">
                         {service.ports.map((port) => `:${port}`).join(" ")} ·{" "}
                         {service.families.map(familyWord).join(" ")}
                       </span>

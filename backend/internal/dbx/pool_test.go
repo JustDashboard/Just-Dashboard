@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -101,5 +102,62 @@ func TestConcurrentPoolRequestsShareOnePool(t *testing.T) {
 		if db != first {
 			t.Fatal("duplicate pools opened for the same connection")
 		}
+	}
+}
+
+func TestPoolReuseRequiresTheSameDriverAndDSN(t *testing.T) {
+	m := NewManager()
+	t.Cleanup(m.Shutdown)
+	root := t.TempDir()
+	first, second := filepath.Join(root, "first.db"), filepath.Join(root, "second.db")
+	a, err := m.Pool(t.Context(), 1, DriverSQLite, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Exec("CREATE TABLE only_in_first (value TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Pool(t.Context(), 1, DriverSQLite, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a == b {
+		t.Fatal("the second file was handed the first file's pool")
+	}
+	if _, err := b.Exec("CREATE TABLE only_in_first (value TEXT)"); err != nil {
+		t.Fatalf("the second pool opened the wrong file: %v", err)
+	}
+	if err := a.Ping(); err == nil {
+		t.Error("the previous pool was left open")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if db, err := m.Pool(ctx, 1, DriverSQLite, first); db != nil || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled caller reopened the previous file: %p, %v", db, err)
+	}
+	m.Discard(1, a)
+	if got, err := m.Pool(t.Context(), 1, DriverSQLite, second); err != nil || got != b {
+		t.Fatalf("the old caller displaced the replacement: %p, %v", got, err)
+	}
+	if db, err := m.Pool(t.Context(), 1, DriverRedis, second); db != nil || !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("different driver reused the SQLite pool: %p, %v", db, err)
+	}
+}
+
+func TestPoolReplacementDoesNotJoinAnUnrelatedHandshake(t *testing.T) {
+	m := NewManager()
+	t.Cleanup(m.Shutdown)
+	stalled := stalledPool(t, m, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	db, err := m.Pool(ctx, 1, DriverSQLite, ":memory:")
+	if err != nil {
+		t.Fatalf("replacement blocked by the old handshake: %v", err)
+	}
+	if err := <-stalled; !errors.Is(err, context.Canceled) {
+		t.Fatalf("old handshake returned %v", err)
+	}
+	if got, err := m.Pool(t.Context(), 1, DriverSQLite, ":memory:"); err != nil || got != db {
+		t.Fatalf("old handshake displaced the replacement: %p, %v", got, err)
 	}
 }

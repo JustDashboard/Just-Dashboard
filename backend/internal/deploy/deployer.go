@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/gitx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
@@ -52,9 +53,14 @@ func (d *Deployer) Inspect(ctx context.Context, p *Project) (*GitState, error) {
 	if _, err := os.Stat(filepath.Join(p.RepoPath, ".git")); err != nil {
 		return nil, fmt.Errorf("%s is not a git repository", p.RepoPath)
 	}
-	out, err := d.git(ctx, p.RepoPath, "status", "--porcelain=v2", "--branch")
-	if err == nil {
+	scan, cancel := gitx.StatusContext(ctx)
+	out, statusErr := d.git(scan, p.RepoPath, "status", "--porcelain=v2", "--branch")
+	cancel()
+	if statusErr == nil {
 		return gitStateOf(out), nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	// A deployment records the commit it starts from and then resets the
 	// index, so an index git cannot read is no reason not to know the commit.
@@ -64,6 +70,12 @@ func (d *Deployer) Inspect(ctx context.Context, p *Project) (*GitState, error) {
 	}
 	if out, err := d.git(ctx, p.RepoPath, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 		st.Ref = strings.TrimSpace(out)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if st.SHA == "" && st.Ref == "" {
+		return nil, statusErr
 	}
 	return st, nil
 }
@@ -269,7 +281,14 @@ func (d *Deployer) git(ctx context.Context, dir string, args ...string) (string,
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
-	_, err := hostexec.RunGroup(ctx, cmd, 5*time.Second)
+	grace := 5 * time.Second
+	if len(args) > 0 && args[0] == "status" {
+		// A scan may be stopped to read HEAD. Keep it off the index lock
+		// and don't spend the whole reserve waiting for it to stop.
+		cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0")
+		grace = 100 * time.Millisecond
+	}
+	_, err := hostexec.RunGroup(ctx, cmd, grace)
 	if err != nil {
 		return buf.String(), fmt.Errorf("git %s: %s", strings.Join(args, " "), strings.TrimSpace(buf.String()))
 	}

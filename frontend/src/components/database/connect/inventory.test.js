@@ -6,6 +6,7 @@ import {
   foundActionWords,
   foundShelves,
   instanceName,
+  hostAccountScope,
   hostInstance,
   instanceAddress,
   instanceHref,
@@ -480,5 +481,24 @@ describe("what the collectors left unsaid", () => {
     expect(scanNotes(scans)).toEqual(["6 directories were not scanned"])
     expect(scanningFiles(scans)).toBe(true)
     expect(scanningFiles([{ source: "files", ok: true, count: 1 }])).toBe(false)
+  })
+})
+
+describe("the privilege review at host sign-in", () => {
+  test("names the grants and the accounts the server actually changes", () => {
+    expect(hostAccountScope("postgres", true)).toContain("PostgreSQL superuser")
+    expect(hostAccountScope("mysql", true)).toContain("both localhost and 127.0.0.1")
+    expect(hostAccountScope("clickhouse", true)).toContain("grant option")
+    expect(hostAccountScope("mongodb", true)).toContain("root role in admin")
+    expect(hostAccountScope("redis", true)).toBe("")
+  })
+
+  test("narrowing the request does not promise to revoke an existing privilege", () => {
+    for (const driver of ["postgres", "mysql", "clickhouse", "mongodb"]) {
+      expect(hostAccountScope(driver, false)).toContain("Existing privileges stay")
+      expect(hostAccountScope(driver, false)).not.toContain("Server administrator")
+    }
+    expect(hostAccountScope("mysql", false)).toContain("both localhost and 127.0.0.1")
+    expect(hostAccountScope("mongodb", false)).toContain("Account in admin")
   })
 })

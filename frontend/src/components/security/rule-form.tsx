@@ -385,7 +385,7 @@ function RuleForm({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title={edit ? `Edit rule ${edit.number}` : "New firewall rule"}
       size="lg"
       description={
@@ -398,28 +398,30 @@ function RuleForm({
           {/* Long source ranges must wrap without pushing the submit button out of the dialog. */}
           <code
             className={cn(
-              "mr-auto min-w-0 rounded-md border border-hairline px-2 py-1 font-mono text-hint leading-relaxed break-words text-muted-foreground",
+              "mr-auto min-w-0 rounded-lg bg-surface-sunken px-3 py-1.5 font-mono text-hint wrap-anywhere text-muted-foreground @max-lg/overlay:basis-full",
               !ready && "opacity-0",
             )}
           >
             {edit ? `Rule ${edit.number}: ` : position ? `Position ${position}: ` : ""}
             {summary}
           </code>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          {onStage && !edit && (
-            <Button
-              variant="outline"
-              onClick={() => onStage(body, summary)}
-              disabled={!ready || busy}
-            >
-              Add to plan
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-2 @max-lg/overlay:w-full @max-sm/overlay:grid @max-sm/overlay:grid-cols-1">
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
             </Button>
-          )}
-          <Button onClick={submit} disabled={!ready || busy} pending={busy}>
-            {edit ? "Save changes" : "Add rule"}
-          </Button>
+            {onStage && !edit && (
+              <Button
+                variant="outline"
+                onClick={() => onStage(body, summary)}
+                disabled={!ready || busy}
+              >
+                Add to plan
+              </Button>
+            )}
+            <Button onClick={submit} disabled={!ready || busy} pending={busy}>
+              {edit ? "Save changes" : "Add rule"}
+            </Button>
+          </div>
         </>
       }
     >
@@ -461,7 +463,7 @@ function RuleForm({
                 Application profile
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="service" className="space-y-4 pt-3">
+            <TabsContent value="service" className="space-y-5 pt-3">
               <Field label="Service" htmlFor="rule-service" hint={chosen?.detail}>
                 <Select
                   value={preset}
@@ -503,7 +505,7 @@ function RuleForm({
                       setPreset("")
                     }}
                     placeholder="443, 8000:8010 or 80,443"
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
                 <Field label="Protocol" htmlFor="rule-protocol">
@@ -519,19 +521,6 @@ function RuleForm({
                 </Field>
               </FieldRow>
             </TabsContent>
-            <Field
-              label="Destination address"
-              htmlFor="rule-destination"
-              hint="Optional: only traffic to this address or network of the host"
-            >
-              <Input
-                id="rule-destination"
-                value={destination}
-                onChange={(event) => setDestination(event.target.value)}
-                placeholder="Any address of this host"
-                className="font-mono"
-              />
-            </Field>
             <TabsContent value="profile" className="pt-3">
               <Field
                 label="Application profile"
@@ -544,6 +533,20 @@ function RuleForm({
                 />
               </Field>
             </TabsContent>
+            <Field
+              label="Destination address"
+              htmlFor="rule-destination"
+              hint="Optional: only traffic to this address or network of the host"
+              className="mt-3"
+            >
+              <Input
+                id="rule-destination"
+                value={destination}
+                onChange={(event) => setDestination(event.target.value)}
+                placeholder="Any address of this host"
+                className="font-id"
+              />
+            </Field>
           </Tabs>
         </FormSection>
 
@@ -586,7 +589,7 @@ function RuleForm({
                   setFrom(event.target.value)
                 }}
                 placeholder="10.0.0.0/8 or 203.0.113.9"
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           )}
@@ -647,14 +650,14 @@ function ProfilePicker({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Application profile" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
           role="combobox"
           aria-label="Application profile"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className="w-full justify-between rounded-lg font-normal"
         >
           {value || (
             <span className="text-muted-foreground">Defined by the host&rsquo;s packages</span>
@@ -682,7 +685,7 @@ function ProfilePicker({
                   />
                   <span className="flex-1 truncate">{p.name}</span>
                   {p.ports.length > 0 && (
-                    <span className="font-mono text-micro text-muted-foreground">
+                    <span className="font-id text-micro text-muted-foreground">
                       {p.ports.join(" ")}
                     </span>
                   )}

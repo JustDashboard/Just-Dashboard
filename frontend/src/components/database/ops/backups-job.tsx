@@ -10,6 +10,7 @@ import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import { resultWords, transferKind, transferResult } from "@/components/database/ops/backups-model"
 import type { DbTransferResult } from "@/components/database/ops/backups-types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** How often a running job is read. It is one cheap read of memory on the server. */
 const EVERY_MS = 1000
@@ -153,7 +154,7 @@ export function TransferProgress({
       data-slot="transfer-progress"
       className="min-w-0 animate-rise space-y-2"
     >
-      <div className="relative rounded-xl">
+      <div className="relative">
         <JobConsole
           job={job}
           // The result line is the job's answer to the page, not output.
@@ -169,7 +170,7 @@ export function TransferProgress({
           // scrolled sideways each time the light passed down its right side.
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-group"
           >
             <BorderBeam size={96} duration={4} />
           </span>
@@ -178,7 +179,9 @@ export function TransferProgress({
       {!running && (produced || after) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           {produced && (
-            <FormNote className="min-w-0 flex-1 font-mono break-words">{produced}</FormNote>
+            <FormNote className="min-w-0 flex-1 font-id break-words">
+              <MonoValue value={produced} />
+            </FormNote>
           )}
           {after}
         </div>

@@ -2,11 +2,16 @@
 
 import * as React from "react"
 import { Check, ChevronRight } from "@/components/icons"
+import { DestinationHeader } from "@/components/ui/destination-header"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { PHONE_SCREEN } from "@/lib/breakpoints"
+import { usePhoneScreen } from "@/hooks/use-mobile"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import {
   menuDangerClasses,
+  menuFrameClasses,
   menuIndicatorClasses,
   menuItemClasses,
   menuLabelClasses,
@@ -17,7 +22,11 @@ import {
 import { keepMovedFocus, useOverlayOpening } from "@/components/ui/popover"
 import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
 
-const MenuContext = React.createContext<{ toggle: () => void; opens: number } | null>(null)
+const MenuContext = React.createContext<{
+  toggle: () => void
+  opens: number
+  open: boolean
+} | null>(null)
 
 function DropdownMenu({
   open,
@@ -33,7 +42,7 @@ function DropdownMenu({
     onOpenChange?.(next)
   }
   return (
-    <MenuContext.Provider value={{ toggle: () => change(!shown), opens }}>
+    <MenuContext.Provider value={{ toggle: () => change(!shown), opens, open: shown }}>
       <DropdownMenuPrimitive.Root
         data-slot="dropdown-menu"
         open={shown}
@@ -64,7 +73,8 @@ function DropdownMenuTrigger({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
   // A menu in a short viewport can cover its trigger. Opening on touch-down
   // lets the release pick the item under the finger. Wait for a completed
-  // tap instead. A scroll cancels it and mouse/keyboard keep Radix's handling.
+  // tap instead. A narrow mouse window has the same risk when a page list
+  // opens across its own trigger. Desktop menus keep Radix's handling.
   const menu = React.useContext(MenuContext)
   const tap = React.useRef(false)
   return (
@@ -73,7 +83,7 @@ function DropdownMenuTrigger({
       {...props}
       onPointerDownCapture={(event) => {
         onPointerDownCapture?.(event)
-        if (event.pointerType !== "touch") {
+        if (event.pointerType !== "touch" && !window.matchMedia(PHONE_SCREEN).matches) {
           tap.current = false
           return
         }
@@ -91,20 +101,165 @@ function DropdownMenuTrigger({
         const tapped = tap.current
         tap.current = false
         onClick?.(event)
-        if (tapped && !event.defaultPrevented && !props.disabled) menu?.toggle()
+        // Assistive activation can send just a click, with no pointer press.
+        if ((tapped || event.detail === 0) && !event.defaultPrevented && !props.disabled)
+          menu?.toggle()
       }}
     />
   )
 }
 
-function DropdownMenuContent({
+type MenuContentProps = React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
+  "data-phone-screen"?: "destinations"
+}
+
+type Level = { key: string; title: string; top: number }
+
+// A flyout beside an edge-to-edge list has nowhere to go. Keep one Radix
+// collection for roving focus and let the list render the selected level.
+export const DestinationPath = React.createContext<{
+  levels: Level[]
+  enter: (key: string, title: string) => void
+} | null>(null)
+
+type BranchProps = {
+  title: string
+  /** Use a stable key for a name that can change or repeat, such as a terminal title. */
+  branchKey?: string
+  trigger?: React.ReactNode
+  disabled?: boolean
+  className?: string
+  children: React.ReactNode
+}
+
+/** A direct child of the menu. Its choices replace the list on a phone. */
+function DropdownMenuBranch({
+  title,
+  branchKey = title,
+  trigger = title,
+  disabled,
+  className,
+  children,
+}: BranchProps) {
+  const path = React.useContext(DestinationPath)
+  if (!path) {
+    return (
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger disabled={disabled}>{trigger}</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className={className}>{children}</DropdownMenuSubContent>
+      </DropdownMenuSub>
+    )
+  }
+  const enter = (event: { preventDefault(): void }) => {
+    event.preventDefault()
+    if (!disabled) path.enter(branchKey, title)
+  }
+  return (
+    <DropdownMenuItem
+      disabled={disabled}
+      data-branch={branchKey}
+      aria-haspopup="menu"
+      onSelect={enter}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight") enter(event)
+      }}
+    >
+      {trigger}
+      <ChevronRight className="ml-auto size-4" />
+    </DropdownMenuItem>
+  )
+}
+
+/** Destinations and lists with several sections need room to scroll on a phone. */
+function DropdownMenuContent({ phoneTitle, ...props }: MenuContentProps & { phoneTitle?: string }) {
+  return phoneTitle ? <Destinations title={phoneTitle} {...props} /> : <MenuContent {...props} />
+}
+
+function Destinations({ title, children, ...props }: MenuContentProps & { title: string }) {
+  const menu = React.useContext(MenuContext)
+  const phone = usePhoneScreen()
+  const open = phone && Boolean(menu?.open)
+  const list = React.useRef<HTMLDivElement>(null)
+  const [levels, setLevels] = React.useState<Level[]>([])
+  const current = levels.at(-1)
+  // Resolve the open branch from this render. Saving its children on entry
+  // would keep an old choice or even a window that has since closed.
+  const branch =
+    current &&
+    React.Children.toArray(children).find(
+      (child): child is React.ReactElement<BranchProps> =>
+        React.isValidElement<BranchProps>(child) &&
+        child.type === DropdownMenuBranch &&
+        (child.props.branchKey ?? child.props.title) === current.key,
+    )
+  const heading = branch?.props.title ?? current?.title
+  const returning = React.useRef<Level | null>(null)
+  const enter = (key: string, title: string) => {
+    returning.current = null
+    setLevels([...levels, { key, title, top: list.current?.scrollTop ?? 0 }])
+  }
+  const back = (event?: { preventDefault(): void }) => {
+    if (!current) return
+    event?.preventDefault()
+    returning.current = current
+    setLevels(levels.slice(0, -1))
+  }
+  const surface = usePhoneOverlay(open, () => (current ? back() : menu?.toggle()))
+  if (!open && current) setLevels([])
+
+  React.useLayoutEffect(() => {
+    const body = list.current
+    const previous = returning.current
+    returning.current = null
+    if (!open || !body || (!current && !previous)) return
+    body.scrollTop = previous?.top ?? 0
+    const target = previous
+      ? body.querySelector<HTMLElement>(`[data-branch="${CSS.escape(previous.key)}"]`)
+      : body.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: "nearest" })
+  }, [open, current])
+
+  return (
+    <MenuContent
+      {...props}
+      aria-label={heading ?? props["aria-label"]}
+      onEscapeKeyDown={current ? back : props.onEscapeKeyDown}
+      onKeyDown={(event) => {
+        if (current && event.key === "ArrowLeft") back(event)
+        else props.onKeyDown?.(event)
+      }}
+      ref={phone ? surface : props.ref}
+      data-phone-screen={phone ? "destinations" : undefined}
+      className={cn(props.className, phone && "fixed flex min-w-0 flex-col overflow-hidden")}
+    >
+      {phone ? (
+        <>
+          <DestinationHeader
+            title={heading ?? title}
+            back={<DropdownMenuItem textValue="Back" onSelect={current ? back : undefined} />}
+          />
+          <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
+            <DestinationPath.Provider value={{ levels, enter }}>
+              {branch ? branch.props.children : children}
+            </DestinationPath.Provider>
+          </div>
+        </>
+      ) : (
+        children
+      )}
+    </MenuContent>
+  )
+}
+
+function MenuContent({
   className,
   sideOffset = 4,
   collisionPadding = 8,
   // An optional handler forwarded as undefined must keep the focus handoff.
   onCloseAutoFocus = keepMovedFocus,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+}: MenuContentProps) {
   const menu = React.useContext(MenuContext)
   return (
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
@@ -120,8 +275,9 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         collisionPadding={useCollisionPadding(collisionPadding)}
         className={cn(
-          menuSurfaceClasses,
-          "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
+          // As a phone's page it is opaque, like every other page there.
+          props["data-phone-screen"] ? `${menuFrameClasses} bg-ground` : menuSurfaceClasses,
+          "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width)",
           className,
         )}
         {...props}
@@ -274,11 +430,7 @@ function DropdownMenuSubTrigger({
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
-      className={cn(
-        menuItemClasses,
-        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover data-[state=open]:text-foreground",
-        className,
-      )}
+      className={cn(menuItemClasses, "data-[inset]:pl-8", className)}
       {...props}
     >
       {children}
@@ -292,22 +444,27 @@ function DropdownMenuSubContent({
   collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  // Out of its parent's glass: a blurred element holds its fixed children, so
+  // the submenu would be placed against the menu and clipped by it.
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="dropdown-menu-sub-content"
-      collisionPadding={useCollisionPadding(collisionPadding)}
-      className={cn(
-        menuSurfaceClasses,
-        "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
-        className,
-      )}
-      {...props}
-    />
+    <DropdownMenuPortal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="dropdown-menu-sub-content"
+        collisionPadding={useCollisionPadding(collisionPadding)}
+        className={cn(
+          menuSurfaceClasses,
+          "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width)",
+          className,
+        )}
+        {...props}
+      />
+    </DropdownMenuPortal>
   )
 }
 
 export {
   DropdownMenu,
+  DropdownMenuBranch,
   DropdownMenuPortal,
   DropdownMenuTrigger,
   DropdownMenuContent,

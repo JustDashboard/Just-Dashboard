@@ -1,9 +1,11 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useLocationHash } from "@/hooks/use-location-hash"
 import { useRouter, useSearchParams } from "next/navigation"
 import { get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import type { DNSTLSReport, DNSView, HostRecords } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
@@ -17,7 +19,6 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 
 import { useHubSession } from "@/components/network/hub-session"
@@ -43,13 +44,6 @@ import {
   type DNSViewKey,
   type LookupTool,
 } from "@/components/network/dns/views"
-
-const onHash = (changed: () => void) => {
-  window.addEventListener("hashchange", changed)
-  return () => window.removeEventListener("hashchange", changed)
-}
-const hashNow = () => window.location.hash
-const noHash = () => ""
 
 /**
  * Who answers this server's lookups, and how.
@@ -84,7 +78,7 @@ const noHash = () => ""
  */
 export function DNSPage() {
   const search = useSearchParams()
-  const hash = useSyncExternalStore(onHash, hashNow, noHash)
+  const hash = useLocationHash()
   const view = dnsViewOf(search.get("tab"), hash)
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -162,20 +156,6 @@ export function DNSPage() {
     [],
   )
 
-  // An anchor is scrolled to once its view has drawn it: the section a link
-  // names is not in the document until the first read lands.
-  const scrolled = useRef("")
-  useEffect(() => {
-    const id = hash.replace(/^#/, "")
-    // No anchor is the reader having moved on: the next arrival scrolls again.
-    if (!id) scrolled.current = ""
-    if (!id || scrolled.current === id) return
-    const target = document.getElementById(id)
-    if (!target) return
-    scrolled.current = id
-    target.scrollIntoView({ block: "start" })
-  }, [hash, view, data, hosts.data])
-
   // The command puts the caret in the name once the lookups are on screen:
   // the address changes first, and the view a render or two after it.
   const caret = useRef(false)
@@ -193,7 +173,11 @@ export function DNSPage() {
   }
   const requestService = (request: DNSServiceAsk) => {
     // A connection that exists is a page of its own.
-    if (request.kind === "connection") return router.push(engineHref(request.id))
+    if (request.kind === "connection") {
+      const href = engineHref(request.id)
+      if (!holdNavigation(href)) router.push(href)
+      return
+    }
     setServiceRequest({ ...request, nonce: (serviceRequest?.nonce ?? 0) + 1 })
     show("services")
   }
@@ -292,7 +276,14 @@ export function DNSPage() {
 
           <TabsContent value="settings" forceMount hidden={view !== "settings"} className={panel}>
             {opened.includes("settings") &&
-              (unread ?? <SettingsView view={data} hosts={hosts} onChanged={dns.refresh} />)}
+              (unread ?? (
+                <SettingsView
+                  view={data}
+                  hosts={hosts}
+                  onChanged={dns.refresh}
+                  onReveal={() => show("settings")}
+                />
+              ))}
           </TabsContent>
 
           <TabsContent value="services" forceMount hidden={view !== "services"} className={panel}>
@@ -354,7 +345,7 @@ function Identity({
       <IdentityHeader
         fallback={Globe}
         label="About the resolver"
-        title={failed ? "DNS" : <TextShimmer>Reading the resolver…</TextShimmer>}
+        title="DNS"
         state={
           failed ? (
             <Status tone="danger" label="Not read" />
@@ -368,7 +359,7 @@ function Identity({
           ) : (
             <span className={FACTS}>
               {/* On a line of the facts' own height, so the read fills it rather than growing it. */}
-              <span className="inline-flex h-4 items-center">
+              <span className="inline-flex h-lh items-center">
                 <Bar className="w-56" />
               </span>
             </span>
@@ -387,13 +378,11 @@ function Identity({
       mark={resolver.product}
       fallback={Globe}
       label="About the resolver"
-      title={resolver.path ? <span className="font-mono">{resolver.name}</span> : resolver.name}
+      title={resolver.path ? <span className="font-id">{resolver.name}</span> : resolver.name}
       state={<Status tone={resolver.state.tone} label={resolver.state.label} />}
       facts={
         <FactLine className={FACT_LINE}>
-          {resolver.address && (
-            <Fact className="font-mono text-foreground">{resolver.address}</Fact>
-          )}
+          {resolver.address && <Fact className="font-id text-foreground">{resolver.address}</Fact>}
           <Fact product={upstream.product}>{upstream.words}</Fact>
           {stats && <Fact className="numeric">{Math.round(stats.hitPercent)}% from cache</Fact>}
         </FactLine>

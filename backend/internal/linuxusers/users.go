@@ -117,6 +117,7 @@ type accountState struct {
 	rules  []SudoRule
 	policy SSHPolicy
 	shadow map[string]shadowEntry
+	today  int
 }
 
 func (s *Service) path(name string) string { return filepath.Join(s.etc, name) }
@@ -187,7 +188,7 @@ func (s *Service) read(ctx context.Context) (*accountState, error) {
 		}
 		return users[i].Username < users[j].Username
 	})
-	return &accountState{users: users, rules: rules, policy: policy, shadow: shadow}, nil
+	return &accountState{users: users, rules: rules, policy: policy, shadow: shadow, today: today}, nil
 }
 
 // List is every account on the host.

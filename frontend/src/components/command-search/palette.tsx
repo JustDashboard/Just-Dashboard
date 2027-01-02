@@ -13,7 +13,7 @@ import {
 } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
-import { holdNavigation } from "@/lib/link-guard"
+import { holdForOverlay, holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
@@ -37,7 +37,7 @@ import { databaseIdFrom } from "@/components/database/shell/routes"
 import { askAboutHref, isAssistantPage } from "@/components/assistant/agent/about"
 import { useSearchInventory } from "@/components/command-search/use-inventory"
 import { COMMAND_ICONS, KINDS, PAGE_PRODUCTS, ResultMark } from "@/components/command-search/marks"
-import { KEYCAP, Keycaps } from "@/components/command-search/keycaps"
+import { KEYCAP, Keycaps } from "@/components/keycaps"
 import {
   Preview,
   visited,
@@ -478,7 +478,8 @@ export default function Palette(props: PaletteProps) {
       })
     } else if (item.run) {
       close(false)
-      item.run()
+      // Sign out and page commands can leave without ever pushing a route.
+      if (!holdForOverlay()) item.run()
     }
   }
   const changeQuery = (value: string) => {
@@ -530,7 +531,7 @@ export default function Palette(props: PaletteProps) {
         }
       }}
     >
-      <div className="relative flex shrink-0 items-center border-b border-hairline pointer-coarse:sticky pointer-coarse:top-0 pointer-coarse:z-raised pointer-coarse:bg-popover">
+      <div className="relative flex shrink-0 items-center border-b border-hairline pointer-coarse:sticky pointer-coarse:top-0 pointer-coarse:z-raised pointer-coarse:bg-(--glass-menu-solid) phone-screen:bg-ground">
         <CommandInput
           ref={input}
           value={query}
@@ -570,19 +571,18 @@ export default function Palette(props: PaletteProps) {
               selected={current}
               size="md"
               key={scope}
-              className="pointer-coarse:h-11 pointer-coarse:min-w-11"
+              className={cn(
+                "pointer-coarse:h-11 pointer-coarse:min-w-11",
+                // A scope that found something stands out from the empty ones,
+                // which can still be pressed and so are not faded.
+                !!count && !current && "text-secondary-foreground",
+              )}
             >
               <button
                 type="button"
                 aria-pressed={current}
                 tabIndex={current ? 0 : -1}
                 onClick={() => chooseScope(scope)}
-                className={cn(
-                  // On the palette's raised sheet the chosen scope takes the next
-                  // step up, or it is a shade off the face the pointer draws.
-                  current && "bg-control-hover",
-                  count === 0 && !current && "opacity-45",
-                )}
               >
                 {label}
                 {!!count && (
@@ -602,12 +602,12 @@ export default function Palette(props: PaletteProps) {
         className={cn(
           // Above a landscape keyboard, keep a group label and one result
           // together. The scopes and footer can scroll past the search field.
-          "grid min-h-0 sm:h-[min(56svh,28rem)] pointer-coarse:min-h-24",
+          "grid min-h-0 sm:h-[min(56svh,28rem)] pointer-coarse:min-h-24 phone-screen:flex-1 phone-screen:auto-rows-fr",
           active && "lg:grid-cols-[minmax(0,1fr)_19rem]",
         )}
       >
         <CommandList
-          className="max-h-[min(58svh,30rem)] min-h-0 scroll-py-2 py-1.5 sm:max-h-none"
+          className="max-h-[min(58svh,30rem)] min-h-0 scroll-py-2 py-1.5 sm:max-h-none phone-screen:max-h-none"
           aria-label="Search results"
         >
           {visible.length === 0 && (
@@ -642,7 +642,7 @@ export default function Palette(props: PaletteProps) {
           {[...grouped].map(([kind, entries]) => (
             <CommandGroup
               key={kind}
-              className="px-2 py-0 [&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:items-baseline [&_[cmdk-group-heading]]:justify-between [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-hint"
+              className="px-2 py-0 concentric-2 [&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:items-baseline [&_[cmdk-group-heading]]:justify-between [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-hint"
               heading={
                 <>
                   {kind === "command" && entries.every((item) => !item.explicit)
@@ -660,12 +660,9 @@ export default function Palette(props: PaletteProps) {
                   value={item.id}
                   onSelect={() => choose(item)}
                   // The highlight is where the keyboard is, not what is
-                  // chosen, so it is the menus' hover fill (`CommandItem`'s
-                  // own). The selection fill here made "the arrows are on
-                  // this" look like "this is picked" in the one list where
-                  // nothing is.
+                  // chosen, so it is the menus' own (`CommandItem`'s).
                   className={cn(
-                    "group/result min-h-11 gap-3 rounded-md px-2.5 py-1 text-body sm:pointer-fine:min-h-9",
+                    "group/result min-h-11 gap-3 px-2.5 py-1 text-body sm:pointer-fine:min-h-9",
                     arrived.has(item.id) && "animate-rise",
                   )}
                 >
@@ -679,7 +676,7 @@ export default function Palette(props: PaletteProps) {
                       {item.previous && "Back to "}
                       {highlight(item.title, query, offered).map((run, i) =>
                         run.hit ? (
-                          <mark key={i} className="bg-transparent font-medium text-signal">
+                          <mark key={i} className="bg-transparent font-medium text-brand">
                             {run.text}
                           </mark>
                         ) : (
@@ -709,7 +706,7 @@ export default function Palette(props: PaletteProps) {
                   ) : item.href === currentHref ? (
                     <span className="text-hint text-muted-foreground">Current</span>
                   ) : (
-                    item.keys && <Keycaps keys={item.keys} className="max-sm:hidden" />
+                    item.keys && <Keycaps keys={item.keys} touch="show" className="max-sm:hidden" />
                   )}
                   <kbd
                     aria-hidden="true"

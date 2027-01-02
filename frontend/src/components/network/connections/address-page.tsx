@@ -46,6 +46,7 @@ import {
   parseAddress,
   type AddressTab,
 } from "@/components/network/connections/model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const BACK = { href: "/network/connections", label: "Connections" }
 
@@ -130,7 +131,7 @@ export function AddressPage() {
         action={
           <Link
             href="/network/connections"
-            className="text-body font-medium text-brand hover:underline"
+            className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
           >
             Back to the connections
           </Link>
@@ -232,8 +233,8 @@ function AddressMain({
   const command = mayBlock ? (
     <Button
       size="sm"
-      variant="destructive"
-      disabled={blocking || !blocksRead}
+      variant="danger"
+      disabled={!blocksRead}
       aria-label="Block at the firewall"
       onClick={() => setBlocking(true)}
     >
@@ -259,7 +260,13 @@ function AddressMain({
             block={block}
             oldest={oldestSocket(detail.data)}
             command={command}
-            menu={<VerbMenu verbs={lookups} label={`Actions for ${address}`} />}
+            menu={
+              <VerbMenu
+                verbs={lookups}
+                label={`Actions for ${address}`}
+                phoneTitle={`Tools for ${address}`}
+              />
+            }
           />
           <StaleNotice
             reading="network state"
@@ -367,12 +374,12 @@ function AddressIdentity({
       logo={
         <AddressMark
           address={address}
-          className="size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
+          className="size-10 rounded-tile-md [&_img]:size-6 [&_svg]:size-5"
         />
       }
       // An IPv6 address is longer than a phone's line: it breaks rather than
       // run under the command beside it.
-      title={<span className="min-w-0 font-mono break-all">{address}</span>}
+      title={<MonoValue value={address} className="min-w-0" />}
       facts={
         <>
           <Fact>{network.label}</Fact>

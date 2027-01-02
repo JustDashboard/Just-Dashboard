@@ -52,7 +52,7 @@ async function mockAsleep(page: Page) {
   const dashboard = await mockProject(page)
   let state: SleepStatus = asleep
   let woken = 0
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,

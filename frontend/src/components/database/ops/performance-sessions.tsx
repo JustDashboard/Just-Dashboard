@@ -10,7 +10,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Disclosure, FormFact } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
+import { TextLink } from "@/components/inline-link"
 import { Meter } from "@/components/meter"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
@@ -46,6 +47,7 @@ import {
 import { sessionHref } from "@/components/database/ops/performance-address"
 import { endSession, readChQueries } from "@/components/database/ops/performance-api"
 import {
+  FILTER_HEAD,
   FIT_COLUMN,
   Named,
   NoFigure,
@@ -65,6 +67,7 @@ import type {
   DbSessionStatus,
 } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 
 /**
@@ -141,17 +144,19 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
   }
 
   return (
-    <Panel plain aria-label="Sessions" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Sessions" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {stopping.dialog}
       <PanelHeader
         title="Sessions"
+        className={FILTER_HEAD}
         actions={
           <>
             <Stale poll={activity} />
             <SearchInput
               dense
               aria-label="Filter the sessions"
-              placeholder="Filter by account, application or statement"
+              placeholder="Filter sessions"
+              aria-description="Filter by session ID, account, application, database, client, statement or wait"
               value={filter}
               containerClassName="sm:w-72"
               onChange={(event) => setFilter(event.target.value)}
@@ -180,7 +185,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
           )
           return (
             <div className="animate-rise space-y-3 pt-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:flex-col max-sm:items-stretch">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:flex-col max-sm:flex-nowrap max-sm:items-stretch">
                 <ChipStrip aria-label="Sessions by state" role="group" className="sm:flex-1">
                   {SESSION_STATES.filter((entry) => counts[entry.id] > 0 || entry.id === state).map(
                     (entry) => (
@@ -196,20 +201,22 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
                   )}
                 </ChipStrip>
                 {longest && longest.seconds >= 1 && (
-                  <p className="text-hint text-muted-foreground">
+                  <TextLink
+                    face="onward"
+                    href={sessionHref(id, longest.pid, { state })}
+                    aria-label={`Longest statement ${duration(longest.seconds)}, open session ${longest.pid}`}
+                    className="min-h-6 max-w-full flex-wrap whitespace-normal max-sm:self-start pointer-coarse:min-h-11"
+                  >
                     Longest statement{" "}
-                    <button
-                      type="button"
-                      onClick={() => openSession(longest.pid)}
-                      aria-label={`${duration(longest.seconds)}: open session ${longest.pid}`}
+                    <span
                       className={cn(
-                        "numeric rounded-sm font-medium focus-ring hover:underline",
+                        "numeric",
                         longest.seconds >= THRESHOLDS.active ? "text-warning" : "text-foreground",
                       )}
                     >
                       {duration(longest.seconds)}
-                    </button>
-                  </p>
+                    </span>
+                  </TextLink>
                 )}
               </div>
 
@@ -315,7 +322,7 @@ function Waiting({
               type="button"
               onClick={() => onOpen(pid)}
               aria-label={`Open session ${pid}, which this one waits on`}
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
+              className="rounded-sm font-id text-foreground focus-ring hover:underline"
             >
               {pid}
             </button>
@@ -343,7 +350,7 @@ function Stops({
   const offered = stopsFor(session, stops)
   if (!offered.cancel && !offered.terminate) return null
   return (
-    <span className="flex items-center justify-end gap-0.5">
+    <PlainActions className="justify-end">
       {offered.cancel && (
         <IconAction
           label={`Cancel the statement of session ${session.pid}`}
@@ -357,7 +364,7 @@ function Stops({
           <Cross />
         </IconAction>
       )}
-    </span>
+    </PlainActions>
   )
 }
 
@@ -379,21 +386,25 @@ function SessionRows({
   const { known, queued, wide, onOpen } = tools
   if (!wide) {
     return (
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <CompactList>
         {sessions.map((session) => (
           // Three lines in every state: what a session waits on stands
           // beside its state, and one with no statement keeps the line.
-          <li key={session.pid} data-list-row="session" className="space-y-1.5 py-2.5">
-            <div className="flex h-6 min-w-0 items-center justify-between gap-3">
+          <li
+            key={session.pid}
+            data-list-row="session"
+            className={cn(COMPACT_ROW, "space-y-1.5 py-2.5")}
+          >
+            <div className="flex h-6 min-w-0 items-center justify-between gap-3 pointer-coarse:h-11">
               <span className="flex min-w-0 items-center gap-2 overflow-hidden">
                 <SessionState status={statusOf(session)} late={Boolean(concernOf(session))} />
                 {session.self && <Tag>this dashboard</Tag>}
                 <Waiting session={session} queued={queued} onOpen={onOpen} quiet />
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-xs">
+              <div className="flex shrink-0 items-center gap-2 text-xs">
                 <StateFigure session={session} />
                 <Stops session={session} {...tools} />
-              </span>
+              </div>
             </div>
             <button
               type="button"
@@ -403,7 +414,7 @@ function SessionRows({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <ClientTile session={session} known={known} />
-                <span className="font-mono text-muted-foreground">{session.pid}</span>
+                <span className="font-id text-muted-foreground">{session.pid}</span>
                 <Who session={session} />
               </span>
               {session.query ? (
@@ -414,7 +425,7 @@ function SessionRows({
             </button>
           </li>
         ))}
-      </ul>
+      </CompactList>
     )
   }
   return (
@@ -425,7 +436,7 @@ function SessionRows({
         <col className="w-14" />
         <col className="w-40" />
         <col />
-        <col className="w-[5.5rem]" />
+        <col className="w-[5.5rem] pointer-coarse:w-28" />
       </colgroup>
       <TableHeader className={continued ? "sr-only" : undefined}>
         <TableRow className="hover:bg-transparent">
@@ -458,7 +469,7 @@ function SessionRows({
                 <ClientTile session={session} known={known} />
                 <span className="min-w-0">
                   <Who session={session} />
-                  <span className="flex min-w-0 items-center gap-1.5 font-mono text-hint text-muted-foreground">
+                  <span className="flex min-w-0 items-center gap-1.5 font-id text-hint text-muted-foreground">
                     <span>{session.pid}</span>
                     {session.client && <span className="truncate">· {session.client}</span>}
                   </span>
@@ -534,7 +545,7 @@ function RunningQueries() {
       title: "Stop query",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{query.id}</span>,
+        name: <span className="font-id">{query.id}</span>,
         facts: (
           <>
             <FormFact label="As">{query.user}</FormFact>
@@ -558,7 +569,7 @@ function RunningQueries() {
     })
 
   return (
-    <Panel plain aria-label="Running queries" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Running queries" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {dialog}
       <PanelHeader title="Running queries" actions={<Stale poll={queries} />} />
       <Read
@@ -575,13 +586,13 @@ function RunningQueries() {
                 <EmptyNote>Nothing is running but this page&apos;s own read of the list.</EmptyNote>
               ) : width < TABLE_FROM ? (
                 // Drawn down where a table has no room: nothing is dropped.
-                <ul className="divide-y divide-hairline border-y border-hairline">
+                <CompactList>
                   {others.map((query) => (
-                    <li key={query.id} className="space-y-1.5 py-2.5 text-xs">
+                    <li key={query.id} className={cn(COMPACT_ROW, "space-y-1.5 py-2.5 text-xs")}>
                       <div className="flex min-w-0 items-center justify-between gap-3">
                         <span className="flex min-w-0 items-center gap-2">
                           <Named name={query.user} className="font-medium" />
-                          <span className="truncate font-mono text-hint text-muted-foreground">
+                          <span className="truncate font-id text-hint text-muted-foreground">
                             {[query.kind, query.clientName].filter(Boolean).join(" · ")}
                           </span>
                         </span>
@@ -604,7 +615,7 @@ function RunningQueries() {
                       </div>
                     </li>
                   ))}
-                </ul>
+                </CompactList>
               ) : (
                 <Table>
                   <TableHeader>
@@ -625,7 +636,7 @@ function RunningQueries() {
                       <TableRow key={query.id}>
                         <TableCell className="w-full max-w-0 py-2">
                           <StatementLine text={query.query} />
-                          <span className="block truncate font-mono text-hint text-muted-foreground">
+                          <span className="block truncate font-id text-hint text-muted-foreground">
                             {[query.kind, query.clientName, query.client]
                               .filter(Boolean)
                               .join(" · ")}

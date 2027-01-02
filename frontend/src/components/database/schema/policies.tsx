@@ -1,10 +1,10 @@
 "use client"
 
-import { useId, useState } from "react"
-import { Pencil, Plus, Trash } from "@/components/icons"
+import { Fragment, useId, useState } from "react"
+import { Pencil, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -31,7 +31,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog, type Risk } from "@/components/database/schema/change-dialog"
 import { qualified } from "@/components/database/schema/changes"
 import { notesFor, quoteName } from "@/components/database/schema/engine-notes"
-import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
+import { dropVerb, ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import {
   BLANK_POLICY,
   COMMAND_WORD,
@@ -57,6 +57,7 @@ import type {
   DbTableDetail,
   DdlAnswer,
 } from "@/components/database/schema/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A table's row-level security: whether the table filters its rows by who
@@ -119,8 +120,11 @@ export function testableRoles(roles: DbRole[] | undefined): string[] {
 }
 
 const NARROW = 640
-const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
-const CELL = "px-3 py-1 align-top first:pl-4 last:pr-4"
+const HEAD = "h-8 px-3"
+const CELL = "px-3 py-1 align-top"
+// The two expressions share the width the names leave and are cut there, so the
+// row's own commands never stand past the pane's edge.
+const EXPRESSION = "w-1/2 max-w-40 font-mono"
 
 /** What a policy applies to, in the words of the form: "Reading, permissive". */
 function appliesTo(policy: DbPolicy): string {
@@ -145,13 +149,14 @@ export function Policies({
   onEdit: (policy: DbPolicy) => void
   onDrop: (policy: DbPolicy) => void
 }) {
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < NARROW
+  const { rowRef: box, width, scale } = useColumnRoom()
+  const narrow = width > 0 && width < NARROW * scale
   const acts = mayChange
   const row = (policy: DbPolicy) =>
     acts ? (
       <VerbActions
-        dim={!narrow}
+        mode={narrow ? "plain" : "dim"}
+        menuLabel={`Actions for ${policy.name}`}
         className={ROW_ACTIONS}
         verbs={[
           {
@@ -161,17 +166,7 @@ export function Policies({
             inline: true,
             run: () => onEdit(policy),
           },
-          ...(mayDrop
-            ? [
-                {
-                  key: "drop",
-                  label: `Drop ${policy.name}`,
-                  icon: Trash,
-                  inline: true,
-                  run: () => onDrop(policy),
-                },
-              ]
-            : []),
+          ...(mayDrop ? [dropVerb(() => onDrop(policy))] : []),
         ]}
       />
     ) : null
@@ -187,7 +182,7 @@ export function Policies({
     <div ref={box} className="min-w-0 shrink-0">
       <section
         aria-label="Row-level security"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline px-4 py-3"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline p-3"
       >
         <Status
           tone={security.enabled ? "running" : "stopped"}
@@ -201,12 +196,13 @@ export function Policies({
           </Button>
         )}
         {security.exempt.length > 0 && (
-          <p className="flex basis-full flex-wrap items-center gap-1.5 text-hint text-muted-foreground">
-            No policy filters
-            {security.exempt.map((name) => (
-              <Tag key={name} mono>
-                {name}
-              </Tag>
+          <p className="basis-full text-hint wrap-anywhere text-muted-foreground">
+            No policy filters{" "}
+            {security.exempt.map((name, index) => (
+              <Fragment key={name}>
+                {index > 0 && ", "}
+                <span className="font-id text-foreground">{name}</span>
+              </Fragment>
             ))}
             : an administrator or a role that bypasses row-level security.
           </p>
@@ -214,17 +210,17 @@ export function Policies({
       </section>
 
       {security.policies.length === 0 ? (
-        <EmptyNote className="px-4 py-8">
+        <EmptyNote className="px-3 py-8">
           This table has no policy.
           {mayChange ? " Add one to say which rows a role may see and write." : ""}
         </EmptyNote>
       ) : narrow ? (
         <ul aria-label="Policies" className="divide-y divide-hairline border-b border-hairline">
           {security.policies.map((policy) => (
-            <li key={policy.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+            <li key={policy.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-xs font-medium break-all">{policy.name}</span>
+                  <MonoValue value={policy.name} className="text-body font-medium" />
                   <Tag>{policy.permissive ? "permissive" : "restrictive"}</Tag>
                 </div>
                 <p className="text-hint text-muted-foreground">
@@ -232,13 +228,13 @@ export function Policies({
                 </p>
                 {policy.using && (
                   <p className="font-mono text-xs break-words">
-                    <span className="text-muted-foreground">using </span>
+                    <span className="font-sans text-muted-foreground">using </span>
                     {policy.using}
                   </p>
                 )}
                 {policy.withCheck && (
                   <p className="font-mono text-xs break-words">
-                    <span className="text-muted-foreground">with check </span>
+                    <span className="font-sans text-muted-foreground">with check </span>
                     {policy.withCheck}
                   </p>
                 )}
@@ -266,30 +262,30 @@ export function Policies({
           <TableBody>
             {security.policies.map((policy) => (
               <TableRow key={policy.name} className="group">
-                <TableCell className={cn(CELL, "font-mono font-medium")}>{policy.name}</TableCell>
+                <TableCell className={cn(CELL, "font-id font-medium")}>{policy.name}</TableCell>
                 <TableCell className={CELL}>
                   <span className="flex flex-wrap items-center gap-x-2">
                     {appliesTo(policy)}
                     <Tag>{policy.permissive ? "permissive" : "restrictive"}</Tag>
                   </span>
                 </TableCell>
-                <TableCell className={cn(CELL, "font-mono")}>{who(policy)}</TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
+                <TableCell className={cn(CELL, "font-id")}>{who(policy)}</TableCell>
+                <TableCell className={cn(CELL, EXPRESSION)}>
                   {policy.using ? (
                     <span className="block truncate" title={policy.using}>
                       {policy.using}
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">none</span>
+                    <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
-                <TableCell className={cn(CELL, "max-w-80 font-mono")}>
+                <TableCell className={cn(CELL, EXPRESSION)}>
                   {policy.withCheck ? (
                     <span className="block truncate" title={policy.withCheck}>
                       {policy.withCheck}
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">none</span>
+                    <span className="font-sans text-muted-foreground">none</span>
                   )}
                 </TableCell>
                 {acts && <TableCell className={cn(CELL, "pl-0")}>{row(policy)}</TableCell>}
@@ -318,7 +314,7 @@ export function PoliciesPlaceholder({
     )
   }
   return (
-    <div aria-hidden className="space-y-3 px-4 py-4">
+    <div aria-hidden className="space-y-3 px-3 py-4">
       {[48, 72, 60].map((width) => (
         <Skeleton key={width} className="h-5" style={{ width: `${width}%` }} />
       ))}
@@ -438,7 +434,7 @@ function RolePicker({
             <FilterChip
               key={role}
               selected
-              className="font-mono"
+              className="font-id"
               aria-label={`${role}: press to take it out`}
               onClick={() => onChange(chosen.filter((one) => one !== role))}
             >
@@ -564,21 +560,26 @@ export function PolicyDialog({
           label="Start from"
           hint="Fills the form below. The statement is shown before it runs."
         >
-          <ChipStrip role="group" aria-label="Templates" bleed={false}>
+          <div
+            role="group"
+            aria-label="Templates"
+            className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4"
+          >
             {TEMPLATES.map((one) => (
               <FilterChip
                 key={one.id}
+                className="h-auto min-h-7 max-w-full text-left whitespace-normal"
                 selected={template?.id === one.id}
                 onClick={() => pick(one.id)}
               >
                 {one.label}
               </FilterChip>
             ))}
-          </ChipStrip>
+          </div>
         </Field>
       )}
       {chosen && template && (
-        <div className="space-y-3 rounded-md border border-hairline p-3">
+        <div className="space-y-3">
           <p className="text-hint text-muted-foreground">{chosen.says}</p>
           <div className="flex flex-wrap items-end gap-3">
             {chosen.needs.includes("column") && (
@@ -587,11 +588,11 @@ export function PolicyDialog({
                   value={template.inputs.column}
                   onValueChange={(column) => fill(chosen.id, { ...template.inputs, column })}
                   aria-label="Column the policy compares"
-                  className="h-8 font-mono text-xs"
+                  className="h-8 font-id"
                   placeholder="Choose"
                 >
                   {columns.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                    <SelectItem key={name} value={name} className="font-id">
                       {name}
                     </SelectItem>
                   ))}
@@ -604,7 +605,7 @@ export function PolicyDialog({
                   id={`${ids}-setting`}
                   autoComplete="off"
                   spellCheck={false}
-                  className="h-8 font-mono text-xs"
+                  className="font-id text-xs"
                   value={template.inputs.setting}
                   onChange={(event) =>
                     fill(chosen.id, { ...template.inputs, setting: event.target.value })
@@ -618,11 +619,11 @@ export function PolicyDialog({
                   value={template.inputs.role}
                   onValueChange={(role) => fill(chosen.id, { ...template.inputs, role })}
                   aria-label="Role the policy is for"
-                  className="h-8 font-mono text-xs"
+                  className="h-8 font-id"
                   placeholder="Choose"
                 >
                   {roles.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
+                    <SelectItem key={name} value={name} className="font-id">
                       {name}
                     </SelectItem>
                   ))}
@@ -641,7 +642,7 @@ export function PolicyDialog({
             id={`${ids}-name`}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono text-xs"
+            className="font-id text-xs"
             value={draft.name}
             onChange={(event) => edit({ name: event.target.value })}
           />

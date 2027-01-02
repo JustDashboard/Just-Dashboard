@@ -160,7 +160,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
       {/* Only while there is nothing to show: a poll that fails once the
           console is up must not take the transcript off the page. */}
       {overview.error && !data ? (
-        <ErrorState error={overview.error} onRetry={overview.refresh} />
+        <ErrorState what="the server console" error={overview.error} onRetry={overview.refresh} />
       ) : !data ? (
         // The pane's own outline, so the console lands where it was drawn.
         <Pane aria-hidden className={GAME_CONSOLE_HEIGHT}>
@@ -244,7 +244,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
               <div className="flex h-full min-h-40 items-center justify-center px-6 text-center text-body text-muted-foreground">
                 {data.console ? (
                   <p>
-                    Nothing sent yet. Try <span className="font-mono text-foreground">list</span> to
+                    Nothing sent yet. Try <span className="font-id text-foreground">list</span> to
                     see who is online.
                   </p>
                 ) : (
@@ -265,7 +265,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
 
           {can("service.control") && data.console ? (
             <form
-              className="shrink-0 space-y-2 border-t border-hairline bg-surface-header p-2"
+              className="shrink-0 space-y-2 p-2"
               onSubmit={(event) => {
                 event.preventDefault()
                 void send()
@@ -278,7 +278,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
                   {recent.map((entry) => (
                     <FilterChip
                       key={entry}
-                      className="font-mono"
+                      className="font-id"
                       onClick={() => {
                         setCommand(entry)
                         field.current?.focus()
@@ -291,7 +291,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
               )}
               <InputGroup>
                 <InputGroupAddon>
-                  <InputGroupText className="font-mono text-body text-brand">&gt;</InputGroupText>
+                  <InputGroupText className="font-mono text-body">&gt;</InputGroupText>
                 </InputGroupAddon>
                 <InputGroupInput
                   ref={field}
@@ -330,13 +330,13 @@ export function GameConsole({ projectId }: { projectId: number }) {
             </form>
           ) : (
             data.console && (
-              <div className="shrink-0 border-t border-hairline bg-surface-header px-3 py-2.5">
+              <div className="shrink-0 px-3 py-2.5">
                 <FormNote>Sending commands needs the service control capability.</FormNote>
               </div>
             )
           )}
 
-          <PaneFooter className="justify-between gap-x-4 text-hint text-muted-foreground">
+          <PaneFooter className="justify-between gap-x-4 text-hint text-muted-foreground pointer-coarse:py-3.5">
             <span className="numeric shrink-0">
               {plural(lines.length, "command")}
               {failed > 0 && <span className="text-warning"> · {failed} failed</span>}
@@ -357,7 +357,7 @@ export function GameConsole({ projectId }: { projectId: number }) {
 }
 
 /**
- * One command and what the game said back: the prompt in the brand with the
+ * One command and what the game said back: the prompt muted with the
  * clock time in the gutter, then the reply's lines numbered and coloured. A
  * command the game answered with a failure is washed amber where it sits, and
  * says its exit code as a state at the end of its line.
@@ -388,7 +388,7 @@ const Exchange = memo(function Exchange({
           {clock(line.at).slice(0, 5)}
         </time>
         <span className={cn("min-w-0 flex-1 font-medium text-foreground", flow)}>
-          <span className="text-brand select-none">&gt; </span>
+          <span className="text-muted-foreground select-none">&gt; </span>
           {line.command}
         </span>
         {failed && (

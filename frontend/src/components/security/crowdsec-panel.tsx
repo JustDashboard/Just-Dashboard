@@ -69,7 +69,7 @@ function CrowdSecMissing({ view, onChanged }: { view: CrowdSecView; onChanged: (
   if (view.container) {
     return (
       <Notice title="CrowdSec runs in a container" data-slot="crowdsec-container">
-        <span className="font-mono">{view.container}</span> runs crowdsecurity/crowdsec; this page
+        <span className="font-id">{view.container}</span> runs crowdsecurity/crowdsec; this page
         reads a CrowdSec installed on the host, and asks that container nothing.
       </Notice>
     )

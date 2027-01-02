@@ -10,7 +10,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
+import { Panel, PanelBody, PanelFooter } from "@/components/panel"
 import { FilterChoices } from "@/components/filter-choices"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
@@ -28,8 +29,10 @@ import type { DockerNetwork, DockerNetworkingInfo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { membersKnown } from "@/lib/docker-networks"
 import { useSessionState } from "@/lib/view-state"
-import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { NetworkRows, type NetworkRate } from "@/components/docker/network-table"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { ContainerNetworkRows, type Placement } from "@/components/docker/network-members"
 import { useContainersLive, useMemberCounts } from "@/components/docker/network-live"
 import { AttachDialog, PruneDialog, RemoveNetworkDialog } from "@/components/docker/network-dialogs"
@@ -107,6 +110,7 @@ const LENSES: { value: Exclude<Lens, "">; label: string; title: string; tone?: "
  * the network's own.
  */
 export function Networks() {
+  const { ref: inventoryRef, wide } = useInventoryLayout()
   const router = useRouter()
   const { can } = useAuth()
   const host = useHost()
@@ -385,6 +389,7 @@ export function Networks() {
           <ErrorState error={list.error} />
         ) : (
           <section
+            ref={inventoryRef}
             aria-label="Every network"
             className="min-w-0 space-y-4"
             inert={waiting}
@@ -402,7 +407,7 @@ export function Networks() {
             <Panel framed>
               <PanelBody flush>
                 {waiting ? (
-                  <NetworkRows loading />
+                  <NetworkRows wide={wide} loading />
                 ) : networks.length === 0 ? (
                   <EmptyState
                     icon={NetworkDevice}
@@ -431,6 +436,7 @@ export function Networks() {
                   />
                 ) : (
                   <NetworkRows
+                    wide={wide}
                     key={`${shelf}\u0000${query}`}
                     rows={visibleNetworks}
                     rates={rates}
@@ -447,13 +453,13 @@ export function Networks() {
                       <span className="numeric">
                         {visibleNetworks.length} of {networks.length} shown
                       </span>
-                      <span className="text-faint">·</span>
+                      <span className="text-faint max-sm:hidden">·</span>
                     </>
                   )}
                   <span>in use first, then unused, then Docker&apos;s own</span>
                   {traffic.now > 0 && (
                     <>
-                      <span className="text-faint">·</span>
+                      <span className="text-faint max-sm:hidden">·</span>
                       <span>traffic is each bridge&apos;s, every two seconds</span>
                     </>
                   )}
@@ -465,44 +471,49 @@ export function Networks() {
 
         {list.data && (
           <>
-            <Panel
-              // Framed: a table: the frame is the edge of its scroll (§2).
-              framed
+            <Section
+              grouped
               ref={containersPanel}
+              label="Containers"
               className="scroll-mt-4"
+              title="Containers"
+              // Narrow, the chips fill the head's line and the count would stand under them alone.
+              count={wide && containers.length}
+              strip={
+                <>
+                  <ChipStrip aria-label="Which containers" bleed={false} className={CHIPS_WRAP}>
+                    {LENSES.map(({ value, label, title, tone }) => {
+                      const count = lensCounts[value]
+                      if (count === 0 && lens !== value) return null
+                      return (
+                        <FilterChip
+                          key={value}
+                          selected={lens === value}
+                          title={title}
+                          onClick={() => setLens(lens === value ? "" : value)}
+                        >
+                          {tone && <StatusDot tone="warning" />}
+                          {label}
+                          <ChipCount className={cn(tone && "text-warning opacity-100")}>
+                            {count}
+                          </ChipCount>
+                        </FilterChip>
+                      )
+                    })}
+                  </ChipStrip>
+                  {focused && (
+                    <FilterChip
+                      selected
+                      aria-label={`Show containers on every network, not only ${focused.name}`}
+                      onClick={() => setOnNetwork("")}
+                    >
+                      on {focused.name}
+                      <Cross aria-hidden className="size-3" />
+                    </FilterChip>
+                  )}
+                </>
+              }
             >
-              <PanelHeader title="Containers" count={containers.length}>
-                <ChipStrip aria-label="Which containers" bleed={false} className={CHIPS_WRAP}>
-                  {LENSES.map(({ value, label, title, tone }) => {
-                    const count = lensCounts[value]
-                    if (count === 0 && lens !== value) return null
-                    return (
-                      <FilterChip
-                        key={value}
-                        selected={lens === value}
-                        title={title}
-                        onClick={() => setLens(lens === value ? "" : value)}
-                      >
-                        {tone && <StatusDot tone="warning" />}
-                        {label}
-                        <ChipCount className={cn(tone && "text-warning opacity-100")}>
-                          {count}
-                        </ChipCount>
-                      </FilterChip>
-                    )
-                  })}
-                </ChipStrip>
-                {focused && (
-                  <FilterChip
-                    selected
-                    aria-label={`Show containers on every network, not only ${focused.name}`}
-                    onClick={() => setOnNetwork("")}
-                  >
-                    on {focused.name}
-                    <Cross aria-hidden className="size-3" />
-                  </FilterChip>
-                )}
-              </PanelHeader>
               <PanelBody flush>
                 {containers.length === 0 ? (
                   <EmptyState
@@ -524,6 +535,7 @@ export function Networks() {
                   />
                 ) : (
                   <ContainerNetworkRows
+                    wide={wide}
                     key={`${onNetwork}\u0000${lens}\u0000${query}`}
                     rows={visibleContainers}
                     focused={onNetwork || undefined}
@@ -542,12 +554,12 @@ export function Networks() {
                     <span className="numeric">
                       {visibleContainers.length} of {containers.length} shown
                     </span>
-                    <span className="text-faint">·</span>
+                    <span className="text-faint max-sm:hidden">·</span>
                   </>
                 )}
                 <span>a network&apos;s name narrows the table to it</span>
               </PanelFooter>
-            </Panel>
+            </Section>
 
             <AttachDialog
               open={attachTo !== null}

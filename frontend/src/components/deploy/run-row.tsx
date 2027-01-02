@@ -27,7 +27,6 @@ import {
   shortRevision,
 } from "@/components/deploy/vocabulary"
 import { useNow } from "@/hooks/use-now"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 type RunSource = Pick<
   DeploymentSummary,
@@ -48,8 +47,8 @@ type RunSource = Pick<
  *
  * The readings at the right sit in fixed measures, so a column of runs is a
  * column: the state, how long it took (ticking while it goes), and when. On a
- * phone they go under the name instead — chosen once with a media query, as
- * the backup job card does, so each reading is in the document once.
+ * narrow column they go under the name instead. The list measures the room
+ * once for all of its rows, so every reading appears only once.
  *
  * A run in flight carries the stage it is at, in the run page's own bar with
  * the stage at work lit, so it reads the same wherever the run is listed.
@@ -71,7 +70,7 @@ export function RunRow({
   index,
   tags,
   actions,
-  wrapTitle,
+  width,
   slow,
   live,
 }: {
@@ -83,15 +82,16 @@ export function RunRow({
   index?: number
   tags?: React.ReactNode
   actions?: React.ReactNode
-  /** The Overview's one run can use the whole card when the text is enlarged. */
-  wrapTitle?: React.ComponentProps<typeof ChoiceRow>["wrapTitle"]
+  /** Available space in rem, including a narrower column beside pull requests. */
+  width: number
   /** It took far longer than most of the runs listed with it. */
   slow?: boolean
   /** The release this run made is the live one. */
   live?: boolean
 }) {
-  const wide = useBreakpoint("sm")
   const active = isActiveRun(run.state)
+  // The live stage and the release menu cost more than a completed run.
+  const wide = width >= (actions ? 56 : active ? 48 : 38)
   const now = useNow(1000, active)
   const subject = runSubject(run)
   // Under a status that already says it failed, the code names only where —
@@ -124,28 +124,51 @@ export function RunRow({
       verb={`Open ${runTitle(run)}`}
       href={`/deploy/${run.projectId}/runs/${run.id}`}
       busy={active}
-      wrapTitle={!wide && wrapTitle}
+      wrapTitle={!wide}
       index={index}
       leading={<RunActorMark run={run} remote={deployment.sourceRemote} />}
       title={
-        <span className="flex min-w-0 items-baseline gap-2 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-0">
+        <span className={cn("flex min-w-0 items-baseline gap-x-2", !wide && "flex-wrap")}>
           <span className="shrink-0 @max-3xs/choice:max-w-full">{runTitle(run)}</span>
           {subject && (
-            <span className="min-w-0 truncate font-normal text-muted-foreground @max-3xs/choice:line-clamp-3 @max-3xs/choice:whitespace-normal">
+            <span
+              className={cn(
+                "min-w-0 font-normal text-muted-foreground",
+                wide ? "truncate" : "wrap-anywhere whitespace-normal",
+              )}
+            >
               {subject}
             </span>
           )}
         </span>
       }
-      description={<Provenance run={run} deployment={deployment} release={release} wide={wide} />}
+      description={
+        <Provenance
+          run={run}
+          deployment={deployment}
+          release={release}
+          wide={wide}
+          face={!actions}
+        />
+      }
       trailing={
         wide ? (
           <>
-            {stage}
-            {tags}
-            <span className="flex w-28 min-w-0 flex-col">
+            {(stage || tags) && (
+              // Further from the state than the columns are from each other:
+              // "2 to fix" beside a green dot reads as one reading.
+              <span className="mr-2 flex items-center gap-2 empty:hidden">
+                {stage}
+                {tags}
+              </span>
+            )}
+            <span className="flex w-36 min-w-0 flex-col">
               {state}
-              {failure && <span className="truncate text-hint text-destructive">{failure}</span>}
+              {failure && (
+                <span title={failure} className="truncate text-hint text-destructive">
+                  {failure}
+                </span>
+              )}
             </span>
             <span
               title={slow ? SLOW : undefined}
@@ -156,7 +179,7 @@ export function RunRow({
             >
               {elapsed}
             </span>
-            <span className="numeric w-20 truncate text-right text-hint text-muted-foreground">
+            <span className="numeric w-22 text-right text-hint whitespace-nowrap text-muted-foreground">
               {when}
             </span>
           </>
@@ -212,11 +235,14 @@ function Provenance({
   deployment,
   release,
   wide,
+  face,
 }: {
   run: DeploymentEngineRun
   deployment: RunSource
   release?: Pick<DeploymentRelease, "sourceRevision">
   wide: boolean
+  /** Whether a narrow row has room for the commit author's face. */
+  face: boolean
 }) {
   const commit = runCommit(run)
   // Who wrote the commit, unless it is who ran it: one person is one mark in
@@ -234,7 +260,7 @@ function Provenance({
     case "git":
     case "local":
       return (
-        <FactLine nowrap className="@max-3xs/choice:*:flex-wrap">
+        <FactLine nowrap={wide} className="@max-3xs/choice:*:flex-wrap">
           <Fact>
             <span className="inline-flex max-w-full min-w-0 items-center gap-x-1.5 align-top @max-3xs/choice:flex-wrap @max-3xs/choice:gap-0.5">
               <BranchChip
@@ -242,15 +268,17 @@ function Provenance({
                 className="max-w-28 shrink-0 sm:max-w-40 @max-3xs/choice:max-w-full"
               />
               <ShortSha sha={shortRevision(runRevision(run, release))} />
+              {/* On a phone the author's face stands by their commit, without a
+                  dot of its own, so what started the run keeps the line.
+                  Beside a menu there is no room for it. */}
+              {author && !wide && face && <AuthorMark name={author} />}
             </span>
           </Fact>
-          {/* The author's square stays on a phone, as on the run page; only
-              the name goes. */}
-          {author && (
+          {author && wide && (
             <Fact>
               <span className="flex min-w-0 shrink items-center gap-1">
                 <AuthorMark name={author} />
-                {wide && <span className="truncate">{author}</span>}
+                <span className="truncate">{author}</span>
               </span>
             </Fact>
           )}

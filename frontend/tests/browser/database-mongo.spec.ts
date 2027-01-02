@@ -1,10 +1,21 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { expectPane } from "./phone-frame"
+import { expectTextFits } from "./text-fit"
 import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
-import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import {
+  expectCompactHead,
+  expectOnlyPane,
+  head,
+  headMenu,
+  paneBar,
+  showPane,
+} from "./database-workbench"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * MongoDB: documents behind a query bar, the aggregation builder with the
@@ -1787,6 +1798,140 @@ test.describe("aggregations", () => {
     await dialog.getByRole("button", { name: "Use these stages" }).click()
   }
 
+  test.describe("MongoDB object forms on touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+    for (const path of [DATA, QUERY, SCHEMA]) {
+      test(`collection kinds retain their own draft and send only the active view from ${path}`, async ({
+        page,
+      }) => {
+        const mongo = await mockMongo(page)
+        await page.goto(`${path}?db=${DB}&new=collection`)
+        const form = page.getByRole("dialog", { name: "New collection" })
+        await expectTextFits(form.getByText(DB, { exact: true }))
+        const kinds = form.getByRole("group", { name: "Kind of collection" })
+        const pick = (name: RegExp) => kinds.getByRole("button", { name }).tap()
+        await form.locator("#mongo-new-name").fill("paid_orders")
+        await pick(/^Capped/)
+        const max = form.locator("#mongo-new-max")
+        await max.fill("90")
+        await pick(/^Time series/)
+        await form.locator("#mongo-new-time").fill("recordedAt")
+        await form.locator("#mongo-new-expire").fill("bad")
+        const create = form.getByRole("button", { name: "Create collection" })
+        await expect(create).toBeDisabled()
+        await pick(/^Capped/)
+        await expect(max).toHaveValue("90")
+        await expect(create).toBeEnabled()
+        await pick(/^Collection/)
+        await form.getByText("More options", { exact: true }).tap()
+        await form.locator("#mongo-new-collation").fill('{"locale":"en"}')
+        await form.locator("#mongo-new-validator").fill("not JSON")
+        await expect(create).toBeDisabled()
+        await pick(/^View/)
+        await form.locator("#mongo-new-source").tap()
+        await page.getByRole("option", { name: "orders", exact: true }).tap()
+        await expect(form.locator("#mongo-new-name")).toHaveValue("paid_orders")
+        const submit = form.getByRole("button", { name: "Create view" })
+        await expectPressBox(submit)
+        await submit.tap()
+        await expect(form).toBeHidden()
+        expect(mongo.asked("POST /mongo/collections").map((r) => r.body)).toEqual([
+          { database: DB, collection: "paid_orders", viewOn: "orders", pipeline: "[]" },
+        ])
+      })
+    }
+
+    test("a field path and direction remain separate beside the index example", async ({
+      page,
+    }) => {
+      await mockMongo(page)
+      await page.goto(`${SCHEMA}?db=${DB}&collection=users&view=indexes`)
+      await page.getByRole("button", { name: "Create index" }).tap()
+      const form = page.getByRole("dialog", { name: "Create index" })
+      const path = form.getByLabel("Field 1", { exact: true })
+      const direction = form.getByLabel("How field 1 is indexed", { exact: true })
+      await expect(path).toHaveAccessibleDescription(/address.city/)
+      await expectTextFits(form.locator("#mongo-index-path-hint"))
+      await path.fill("shipping.address.postal_code")
+      await expectPressBox(direction)
+      const box = (await path.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual((await direction.boundingBox())!.y)
+      await direction.tap()
+      await page.keyboard.press("Escape")
+      await expect(path).toHaveValue("shipping.address.postal_code")
+    })
+  })
+
+  test.describe("pipeline controls on touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+    test("Save never runs a stage and all three result views keep the original limit", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        let copied = ""
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            writeText: async (text: string) => {
+              copied = text
+            },
+            readText: async () => copied,
+          },
+        })
+      })
+      const mongo = await mockMongo(page)
+      await page.goto(`${QUERY}?db=${DB}&collection=orders`)
+      await build(page, '[ { $match: { status: "paid" } } ]')
+      const builder = page.locator("[data-slot=mongo-pipeline]")
+      const saved = builder.getByRole("button", { name: /^Saved/ })
+      const save = builder.getByRole("button", { name: "Save", exact: true })
+      const run = builder.getByRole("button", { name: "Run", exact: true })
+      const explain = builder.getByRole("button", { name: "Explain", exact: true })
+      for (const button of [saved, save, explain, run]) await expectPressBox(button)
+      const edge = async (button: Locator) => {
+        const { width, height } = (await button.boundingBox())!
+        await button.tap({ position: { x: width / 2, y: height - 1 } })
+      }
+      await edge(saved)
+      await expect(page.getByRole("menu")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await edge(save)
+      const dialog = page.getByRole("dialog", { name: "Save pipeline" })
+      await expect(dialog.getByLabel("Name")).toBeFocused()
+      await dialog.getByLabel("Name").fill("Paid")
+      await dialog.getByLabel("Name").press("Enter")
+      await expect(dialog).toBeHidden()
+      await edge(save)
+      await expect(dialog.getByRole("button", { name: "Save over it" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      expect(mongo.asked("POST /aggregate")).toHaveLength(0)
+      expect(mongo.asked("POST /mongo/explain")).toHaveLength(0)
+      await run.tap()
+      const result = page.getByRole("region", { name: "Result of the run" })
+      const limit = result.getByText(/3 documents, and more past the limit of 100/)
+      for (const name of ["List", "JSON", "Table"]) {
+        await result
+          .getByRole("group", { name: "Result views" })
+          .getByRole("button", { name })
+          .tap()
+        await limit.scrollIntoViewIfNeeded()
+        await expectTextFits(limit)
+        if (name === "JSON") {
+          await result.getByRole("button", { name: "Copy", exact: true }).first().tap()
+          const copied = await page.evaluate(() => navigator.clipboard.readText())
+          expect(JSON.parse(copied)).toEqual(JSON.parse(ORDERS[0].canonical))
+        }
+      }
+      await result.getByLabel("Find in these rows").fill("paid")
+      await result.getByRole("button", { name: "Columns" }).tap()
+      await page.getByRole("menuitemcheckbox", { name: /^total/ }).tap()
+      await page.keyboard.press("Escape")
+      await expect(limit).toBeVisible()
+      await expect.poll(() => builder.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      expect(mongo.asked("POST /aggregate")).toHaveLength(1)
+    })
+  })
+
   test("each stage previews what the pipeline holds after it, from the stages up to it alone", async ({
     page,
   }) => {
@@ -2078,6 +2223,62 @@ test.describe("aggregations", () => {
   })
 })
 
+test.describe("phone command reference", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("search and Back preserve the draft and choosing a command only writes it", async ({
+    page,
+  }) => {
+    const mongo = await mockMongo(page)
+    await page.goto(`${QUERY}?db=${DB}&view=command`)
+    const prompt = page.getByRole("textbox", { name: "Command", exact: true })
+    const open = page.getByRole("button", { name: "Command reference" })
+    const reference = page.getByRole("dialog", { name: "Command reference" })
+    await expectPressBox(page.locator("[data-slot=page-view-picker]"))
+    await expectPressBox(open)
+    await prompt.fill("{ ping: 1 }")
+    await open.tap()
+    await expectPhoneScreen(reference, "task", 390, 844)
+    await reference.getByLabel("Find a command").fill("collStats")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(reference, "task", 844, 390)
+    await (await expectPhoneBack(reference)).tap()
+    await expect(open).toBeFocused()
+    await expect(prompt).toHaveValue("{ ping: 1 }")
+    await expectPressBox(page.locator("[data-slot=page-view-picker]"))
+    await expectPressBox(open)
+    await open.tap()
+    const chosen = reference.getByTitle("Write { collStats: 1 } into the prompt")
+    await expectPressBox(chosen)
+    await chosen.tap()
+    await expect(reference).toHaveCount(0)
+    await expect(prompt).toHaveValue("{ collStats: 1 }")
+    await expect(prompt).toBeFocused()
+    expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
+  })
+
+  test("readers can search the reference without gaining a prompt or a Run action", async ({
+    page,
+  }) => {
+    const mongo = await mockMongo(page, { reader: true })
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto(`${QUERY}?db=${DB}&view=command`)
+    const open = page.getByRole("button", { name: "Command reference" })
+    await expectPressBox(page.locator("[data-slot=page-view-picker]"))
+    await expectPressBox(open)
+    await open.tap()
+    const reference = page.getByRole("dialog", { name: "Command reference" })
+    await expectPhoneScreen(reference, "task", 320, 640)
+    await reference.getByLabel("Find a command").fill("collStats")
+    await expect(reference.getByRole("button", { name: /collStats/ })).toBeDisabled()
+    await (await expectPhoneBack(reference)).tap()
+    await expect(open).toBeFocused()
+    await expect(page.getByRole("textbox", { name: "Command", exact: true })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(0)
+    expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
+  })
+})
+
 test.describe("touch command reference", () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
   test("a reference row only writes the chosen command into the prompt", async ({ page }) => {
@@ -2319,9 +2520,64 @@ test.describe("performance", () => {
     await expect(slow).toHaveCount(1)
     await expect(slow).toContainText(`query ${DB}.orders`)
     await expect(slow).toContainText("1.8 s")
-    await slow.getByRole("button").click()
+    const operation = slow.getByRole("button")
+    await operation.click()
     await expect(page.getByText('{"find":"orders","filter":{"status":"paid"}}')).toBeVisible()
     await expect(page.getByText("sorted in memory")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(operation).toBeFocused()
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await operation.click()
+    const detail = page.getByRole("dialog", { name: "Slow operation", exact: true })
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByText("Slow operation", { exact: true })).toHaveCount(1)
+    await expect(detail).toContainText('{"find":"orders","filter":{"status":"paid"}}')
+    await expect(detail).toContainText("sorted in memory")
+    await detail.locator("[data-screen-close]").click()
+    await expect(operation).toBeFocused()
+  })
+
+  test("Tab and Shift+Tab return from Back when no profiler database is selected", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const mongo = await mockMongo(page, { rows: { 5: { database: "" } } })
+    await page.goto(`${PERFORMANCE}?view=slow`)
+    const database = page.getByRole("combobox", { name: "Database whose profiler is shown" })
+    await expect(database).toContainText("Choose a database")
+    await database.press("Enter")
+    const choices = page.getByRole("dialog", { name: "Profiler database" })
+    const first = choices.getByRole("option", { name: DB, exact: true })
+    const back = choices.getByRole("button", { name: "Back" })
+    await expect(first).toBeFocused()
+    for (const key of ["Tab", "Shift+Tab"]) {
+      await page.keyboard.press(key)
+      await expect(back).toBeFocused()
+      await page.keyboard.press(key)
+      await expect(first).toBeFocused()
+      await expect(choices.locator('[role="option"][data-state="checked"]')).toHaveCount(0)
+    }
+    await page.keyboard.press("Escape")
+    await expect(database).toBeFocused()
+    await expect(database).toContainText("Choose a database")
+    await expect(page).not.toHaveURL(/[?&]db=/)
+    expect(mongo.asked("PUT /mongo/profiler")).toHaveLength(0)
+  })
+
+  test("the phone profiler switches databases without writing settings", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const mongo = await mockMongo(page)
+    await page.goto(`${PERFORMANCE}?view=slow`)
+    const database = page.getByRole("combobox", { name: "Database whose profiler is shown" })
+    await expect(database).toContainText(DB)
+    await database.click()
+    const choices = page.getByRole("dialog", { name: "Profiler database" })
+    await expect(choices).toHaveAttribute("data-phone-screen", "destinations")
+    await choices.getByRole("option", { name: "reporting", exact: true }).click()
+    await expect(page).toHaveURL(/[?&]db=reporting(?:&|$)/)
+    await expect(page.getByText("The profiler of reporting is off")).toBeVisible()
+    expect(mongo.asked("PUT /mongo/profiler")).toHaveLength(0)
   })
 
   test("the profiler is an administrator's to set, and says what its two settings reach", async ({
@@ -2539,26 +2795,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      // The code editor draws its own cursors and scrollbars.
-      if (el.closest(".monaco-editor")) continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2604,7 +2840,7 @@ async function expectTheRules(page: Page, where_: string) {
   await page.waitForLoadState("networkidle")
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${where_}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${where_}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${where_}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${where_}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",
@@ -2872,8 +3108,7 @@ test("on a phone the collections and the open one are two panes of the MongoDB w
   await page.goto(`${DATA}?db=${DB}`)
   await expect(rail(page)).toBeVisible()
   await expect(paneBar(page).getByRole("button")).toHaveText(["Collections", "Documents"])
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  await expectPane(paneBar(page), rail(page))
 
   // With none open the other pane is what the database holds.
   await showPane(page, "Documents")
@@ -2887,6 +3122,9 @@ test("on a phone the collections and the open one are two panes of the MongoDB w
     .click()
   await expect(page.locator("[data-slot=mongo-documents]")).toBeVisible()
   await expect(rail(page)).toHaveCount(0)
+  await showPane(page, "Collections")
+  await expectOnlyPane(page)
+  await showPane(page, "Documents")
   await expect(paneBar(page).getByRole("button", { name: "Documents" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -3125,4 +3363,24 @@ test.describe("short touch Documents", () => {
       await expect(pane.getByRole("button", { name: "Find", exact: true })).toBeInViewport()
     })
   }
+})
+
+test("compact database breakdown keeps document counts, sizes and destinations together", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await mockMongo(page)
+  await page.goto(`${PERFORMANCE}?db=reporting`)
+  const list = page.getByRole("list", { name: "Database readings" })
+  const details = list.getByRole("button", { name: "Details for reporting" })
+  await expect(details).toContainText("Documents 40")
+  await expect(details).toContainText("selected")
+  expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await details.press("Enter")
+  await expect(page.getByRole("dialog")).toContainText("On disk")
+  await expect(page.getByRole("dialog")).toContainText("Indexes")
+  await page.keyboard.press("Escape")
+  await expect(details).toBeFocused()
+  await list.getByRole("button", { name: "Open reporting in Documents" }).click()
+  await expect(page).toHaveURL(/\/data\?.*db=reporting/)
 })

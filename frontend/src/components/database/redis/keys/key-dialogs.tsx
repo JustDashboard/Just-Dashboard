@@ -89,7 +89,7 @@ export function RenameDialog({
           value={to}
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
           onChange={(event) => setTo(event.target.value)}
         />
       </Field>
@@ -183,7 +183,7 @@ export function DuplicateDialog({
           value={to}
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
           onChange={(event) => setTo(event.target.value)}
         />
       </Field>
@@ -194,14 +194,14 @@ export function DuplicateDialog({
             onValueChange={(value) => setToDb(Number(value))}
             id="redis-copy-db"
             size="sm"
-            className="w-full font-mono"
+            className="w-full font-id"
             contentClassName="[--menu-limit:--spacing(72)]"
           >
             {Array.from({ length: Math.max(server.databases, toDb + 1) }, (_, n) => (
               <SelectItem
                 key={n}
                 value={String(n)}
-                className="font-mono"
+                className="font-id"
                 hint={n === redis.db ? "this database" : undefined}
               >
                 db{n}

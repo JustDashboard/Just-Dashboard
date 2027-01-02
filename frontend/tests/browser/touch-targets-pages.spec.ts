@@ -8,6 +8,7 @@ import { mockImages } from "./docker-images-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockLensLogs, PG } from "./logs-lens-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { mockOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
 import { mockServices } from "./services-fixture"
@@ -330,12 +331,14 @@ test.describe("under a finger at 390", () => {
     await expectTargets(page.locator("main [data-slot=panel-header]"), "block heads")
   })
 
-  test("the workbench view picker keeps a 44px target in a 40px toolbar", async ({ page }) => {
+  test("the workbench view picker keeps a full touch target in its strip", async ({ page }) => {
     await mockDatabases(page)
     await page.goto("/databases/4/query")
     const controls = page.locator("[data-page-views=workbench] [data-slot=page-view-controls]")
     await expect(controls.locator("[data-slot=page-view-picker]")).toBeVisible()
-    await expect(controls.locator("..")).toHaveCSS("height", "40px")
+    await expect(controls).toHaveCSS("height", "44px")
+    await expect(controls.locator("..")).toHaveCSS("height", "44px")
+    await expectPressBox(controls.locator("[data-slot=page-view-picker]"))
     expect(await smallTargets(controls, 44)).toEqual([])
     expect(await scrollersGrown(controls)).toEqual([])
   })
@@ -449,9 +452,11 @@ test.describe("under a finger at 390", () => {
     const button = page.getByRole("button", { name: "Filters", exact: true })
     await expectPressBox(button)
     await button.tap()
-    const menu = page.getByRole("menu", { name: "Site filters" })
-    await expect(menu.getByText("Sort sites")).toBeVisible()
-    await expect(menu.getByText("Filter sites")).toBeVisible()
+    const menu = page.getByRole("menu", { name: "Site filters", exact: true })
+    await expectPhoneScreen(menu, "destinations", 390, 844)
+    await expect(menu.getByText("Sort and filter sites", { exact: true })).toBeVisible()
+    await expect(menu.getByText("Sort sites", { exact: true })).toBeVisible()
+    await expect(menu.getByText("Filter sites", { exact: true })).toBeVisible()
     await expect.poll(() => smallTargets(menu, 44)).toEqual([])
     const name = menu.getByRole("menuitemradio", { name: "Name", exact: true })
     await expectPressBox(name)
@@ -465,7 +470,7 @@ test.describe("under a finger at 390", () => {
   // pressed as its face. The strip makes the room itself now, so each one is
   // its line's height in the layout, holds nothing more, and every chip in it
   // presses as 44px under a finger.
-  // Certificates scroll. Docker fits the two menu triggers on the first
+  // Certificates scroll. Docker fits both filters and Sort on the first
   // line and can wrap Clear onto a second line after a choice.
   for (const [path, mock, choices] of [
     ["/proxy/certificates", mockShowcase, []],
@@ -501,7 +506,8 @@ test.describe("under a finger at 390", () => {
       const rows = page.locator("main [data-slot$='-list'] [data-workspace-item]")
       if (choices.length) {
         await expect(rows.first()).toBeVisible()
-        await expect(strips.getByRole("button")).toHaveCount(2)
+        await expect(strips.getByRole("button")).toHaveCount(3)
+        await expect(strips.getByRole("button", { name: /^Sort by / })).toBeVisible()
       }
       await risen(page)
       await expect(strips.first()).toBeVisible()
@@ -582,7 +588,11 @@ test.describe("under a finger at 390", () => {
       const command = changes.getByRole("button", { name, exact: true })
       // A Button (the tooltip's trigger takes over its data-slot).
       await expect(command).toHaveAttribute("data-size", "xs")
-      await expect(command).toHaveAttribute("data-variant", "ghost")
+      // The one that destroys is red words on grey, as every such command is.
+      await expect(command).toHaveAttribute(
+        "data-variant",
+        name === "Discard all" ? "danger" : "ghost",
+      )
     }
     await expectTargets(changes, "changes panel")
   })
@@ -840,7 +850,7 @@ test("on a narrow window under a mouse, a wheel over a strip's gap scrolls it", 
 test.describe("under a finger at 820", () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
 
-  test("a one-line strip's chips press as 44px, and the bar keeps its height", async ({ page }) => {
+  test("a one-line strip's chips press as 44px, all of it inside the bar", async ({ page }) => {
     await mockLensLogs(page)
     await page.goto(`/logs?source=${encodeURIComponent(PG)}`)
     await risen(page)
@@ -859,7 +869,8 @@ test.describe("under a finger at 820", () => {
     expect(read.scrolls).toBe(true)
     expect(read.footprint).toBeCloseTo(28, 1)
     expect(read.grown).toBe(0)
-    expect(read.bar).toBeCloseTo(41, 0)
+    // At 40px the last of each press box lay over the row below the bar.
+    expect(read.bar).toBeCloseTo(44, 0)
     await expectTargets(strip, "lens chips")
     expect(await smallTargets(strip, 44), "lens chips under 44px").toEqual([])
   })
@@ -926,19 +937,40 @@ test.describe("landscape chip targets", () => {
   }) => {
     await mockWorkbench(page)
     await page.goto("/backups/new")
-    const strip = page.locator("main [data-chip-strip]").filter({ hasText: "Compose stacks" })
+    const strip = page.locator("main [data-chip-strip]").filter({
+      has: page.getByRole("button", { name: /^All/ }),
+    })
     await checkEdges(strip)
     const all = strip.getByRole("button", { name: /^All/ })
-    const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
-    expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
-    for (const [chip, offset] of [
-      [stacks, -21],
-      [all, 21],
-    ] as const) {
+    const type = strip.getByRole("button", { name: /^Source type/ })
+    const pressEdge = async (chip: Locator, offset: number) => {
       const box = (await chip.boundingBox())!
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + offset)
-      await expect(chip).toHaveAttribute("aria-pressed", "true")
     }
+    await pressEdge(type, -21)
+    await page.getByRole("menuitemradio", { name: /^Compose stacks/ }).tap()
+    await expect(type).toHaveAccessibleName("Source type: Compose stacks")
+    const sources = page
+      .getByRole("group", { name: "On this server" })
+      .getByRole("button", { name: /^Back up / })
+    await expect(sources).toHaveCount(2)
+    await sources.first().tap()
+    // A taller viewport replaces the compact menu with individual type chips.
+    // The selection must survive both presentations.
+    await page.setViewportSize({ width: 320, height: 740 })
+    const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
+    await expect(stacks).toHaveAttribute("aria-pressed", "true")
+    await expect(strip.getByRole("button", { name: /^Picked/ })).toBeVisible()
+    // Narrow enough that Compose stacks starts the second row.
+    await page.setViewportSize({ width: 700, height: 600 })
+    await checkEdges(strip)
+    expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
+    await pressEdge(all, 21)
+    await expect(all).toHaveAttribute("aria-pressed", "true")
+    await expect(sources).toHaveCount(13)
+    await pressEdge(stacks, -21)
+    await expect(stacks).toHaveAttribute("aria-pressed", "true")
+    await expect(sources).toHaveCount(2)
   })
 
   test("the backup editor keeps the full touch targets in a single row of filters", async ({

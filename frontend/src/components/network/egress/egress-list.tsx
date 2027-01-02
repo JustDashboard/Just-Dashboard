@@ -35,7 +35,7 @@ import {
   egressRowLine,
 } from "@/components/network/egress/reading"
 import { useEgressLinks, useEgressView } from "@/components/network/egress/use-egress"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useNetworkColumns } from "../use-network-columns"
 
 const TITLE = "Egress groups"
 
@@ -54,6 +54,7 @@ type FormState = { draft: EgressDraft; editing?: EgressGroup; key: number }
  * of a group is its own page (`egress-page.tsx`).
  */
 export function EgressListPage() {
+  const { ref, wide } = useNetworkColumns("md")
   const read = useEgressView()
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -119,9 +120,10 @@ export function EgressListPage() {
               }
             />
           ) : (
-            <ChoiceList aria-label="Egress groups">
+            <ChoiceList ref={ref} aria-label="Egress groups">
               {data.groups.map((group) => (
                 <EgressRow
+                  wide={wide}
                   key={group.id}
                   group={group}
                   running={data.running}
@@ -258,17 +260,18 @@ function LoadingCards() {
  * it at large text sizes so the affected group can still be identified.
  */
 function EgressRow({
+  wide,
   group,
   running,
   onChanged,
   onEdit,
 }: {
+  wide: boolean
   group: EgressGroup
   running?: EgressView["running"]
   onChanged: () => void
   onEdit: (group: EgressGroup) => void
 }) {
-  const wide = useBreakpoint("sm")
   const { simulation, simulating, verbs, dialog } = useEgressVerbs({
     group,
     running,
@@ -308,7 +311,7 @@ function EgressRow({
         busy={simulating}
         description={
           wide ? (
-            <span className="font-mono">{egressRowLine(group)}</span>
+            <span className="font-id">{egressRowLine(group)}</span>
           ) : (
             <>
               <span className={TONE_TEXT[carrying.tone]}>{carrying.label}</span>

@@ -22,7 +22,9 @@ func (s *Server) handleGitHubPullFiles(w http.ResponseWriter, r *http.Request) e
 	if page == 0 {
 		page = 1
 	}
-	data, err := s.modules.github.PullFiles(r.Context(), path, number, page, r.URL.Query().Get("head"))
+	q := r.URL.Query()
+	target := ghx.PullTarget{Repository: q.Get("repository"), Base: q.Get("base"), HeadSHA: q.Get("head")}
+	data, err := s.modules.github.PullFiles(r.Context(), path, number, page, target)
 	if err != nil {
 		return ghError(err)
 	}
@@ -42,7 +44,7 @@ func (s *Server) handleGitHubConversation(w http.ResponseWriter, r *http.Request
 	if page == 0 {
 		page = 1
 	}
-	data, err := s.modules.github.Conversation(r.Context(), path, number, page)
+	data, err := s.modules.github.Conversation(r.Context(), path, number, page, r.URL.Query().Get("repository"))
 	if err != nil {
 		return ghError(err)
 	}

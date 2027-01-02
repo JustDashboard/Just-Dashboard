@@ -6,6 +6,7 @@ import {
   DATABASE_NAME,
   ENVIRONMENT,
   PROVISION_PASSWORD,
+  databaseFileExample,
   freeName,
   suggestedName,
 } from "./rules"
@@ -80,4 +81,12 @@ describe("a generated password", () => {
     expect(generatePassword()).not.toBe(first)
     expect(generatePassword(12)).toHaveLength(12)
   })
+})
+
+test("the SQLite example names a path the server allows", () => {
+  expect(databaseFileExample(["/srv", "/home"])).toBe("/srv/myapp/data.db")
+  expect(databaseFileExample(["/mnt/db/"])).toBe("/mnt/db/myapp/data.db")
+  expect(databaseFileExample(["/"])).toBe("/myapp/data.db")
+  expect(databaseFileExample([])).toBeUndefined()
+  expect(databaseFileExample(undefined)).toBeUndefined()
 })

@@ -9,8 +9,14 @@
  * and the engines laid theirs over it. One width scale and one rule now.
  */
 
-/** Every database workbench's rail: the width it opens at, and how far it is dragged. */
-export const RAIL_SIZE = { base: 256, min: 200, max: 520 } as const
+/**
+ * Every database workbench's rail: the width it opens at, where its head still
+ * stands in one row (`RailHead` stacks at 16rem), and how far it is dragged.
+ */
+export const RAIL_SIZE = { base: 264, min: 200, max: 520 } as const
+
+/** Query's rail opens a step wider, so its four lists are named in one row. */
+export const QUERY_RAIL = { ...RAIL_SIZE, base: 296 } as const
 
 /** The least the work keeps beside a side column: under it, the column lies over the work. */
 export const WORK_BESIDE_SIDE = 480
@@ -24,13 +30,13 @@ export function clamp(value: number, min: number, max: number) {
  * wide: while the work keeps its floor. Before the frame is measured (one
  * render, never painted) the window answers.
  */
-export function sideBeside(frame: number, width: number, windowWide: boolean): boolean {
+export function sideBeside(frame: number, width: number, windowWide: boolean, scale = 1): boolean {
   if (frame <= 0) return windowWide
-  return frame - width >= WORK_BESIDE_SIDE
+  return frame - width >= WORK_BESIDE_SIDE * scale
 }
 
 /** The widest the column can be dragged to here: as far as leaves the work its floor. */
-export function sideMax(frame: number, size: { min: number; max: number }): number {
+export function sideMax(frame: number, size: { min: number; max: number }, scale = 1): number {
   if (frame <= 0) return size.max
-  return clamp(frame - WORK_BESIDE_SIDE, size.min, size.max)
+  return clamp(frame - WORK_BESIDE_SIDE * scale, size.min, size.max)
 }

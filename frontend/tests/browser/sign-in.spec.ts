@@ -169,6 +169,52 @@ test.describe("password actions on touch screens", () => {
     }
   })
 
+  test("a panned keyboard keeps Continue and Verify with the field in use", async ({ page }) => {
+    await mockSignIn(page, {
+      ...signedOut,
+      needsTotp: true,
+      user: { username: "ion", totpEnabled: true, mustChangePassword: false },
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/login")
+    await page.getByLabel("Username", { exact: true }).fill("ion")
+    const password = page.getByLabel("Password", { exact: true })
+    await password.fill("fixture")
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport, {
+        offsetTop: { configurable: true, value: 48 },
+        height: { configurable: true, value: 375 },
+      })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    const fits = async (label: string, action: string) => {
+      const control = page.getByLabel(label, { exact: true })
+      const button = page.getByRole("button", { name: action, exact: true })
+      await expect(control).toBeFocused()
+      await expect
+        .poll(async () => {
+          const field = await control.boundingBox()
+          const submit = await button.boundingBox()
+          return field && submit && field.y >= 48 && submit.y + submit.height <= 423
+        })
+        .toBe(true)
+      await expectPressBox(button)
+      return button
+    }
+    await (await fits("Password", "Continue")).tap()
+    const code = page.getByLabel("Verification code", { exact: true })
+    await code.fill("123456")
+    await fits("Verification code", "Verify")
+    await page.getByRole("button", { name: "Use a recovery code instead" }).tap()
+    const recovery = page.getByLabel("Recovery code", { exact: true })
+    await expect(recovery).toHaveValue("")
+    await recovery.fill("fixture-recovery")
+    await fits("Recovery code", "Verify")
+    await page.getByRole("button", { name: "Use your authenticator app instead" }).tap()
+    await expect(code).toHaveValue("")
+  })
+
   test("enlarged sign-in keeps recovery clear of the password", async ({ page }) => {
     await mockSignIn(page, signedOut)
     await page.setViewportSize({ width: 320, height: 770 })

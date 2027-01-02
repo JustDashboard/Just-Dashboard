@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { ArrowCircleUp, ArrowRight, CheckCircle, CrossCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
@@ -41,6 +42,7 @@ import { Spinner } from "@/components/loading"
  * was a second place for the two to disagree.
  */
 export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
+  const onVersion = usePathname() === "/dashboard"
   const { can } = useAuth()
   const { report, restarting, dismiss, outcome } = useSelfUpdate()
   const { openUpdate, dialog } = useUpdateDialog()
@@ -182,7 +184,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
               </p>
             </>
           ) : mode === "failed" ? (
-            <p className="line-clamp-3 font-mono text-hint leading-snug break-words text-destructive">
+            <p className="line-clamp-3 font-id text-hint leading-snug break-words text-destructive">
               {run?.error || "The updater stopped before the new version answered."}
             </p>
           ) : (
@@ -194,7 +196,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
         </BlurFade>
 
         <BlurFade delay={0.12} className="flex flex-col gap-2">
-          {mode === "available" && canInstall && (
+          {mode === "available" && canInstall && !onVersion && (
             <Button
               size="sm"
               className="h-auto min-h-8 w-full py-1 whitespace-normal has-[>svg]:px-1.5 pointer-coarse:min-h-10"

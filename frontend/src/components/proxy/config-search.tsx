@@ -82,14 +82,14 @@ export function EffectiveConfigView({
           placeholder={PLACEHOLDER[mode]}
           aria-label="Search what nginx loads"
           aria-invalid={result?.error ? true : undefined}
-          className="font-mono"
+          className="font-id"
         />
-        <Segments label="Search by" value={mode} options={MODES} onChange={setMode} />
+        <Segments label="Search by" scrollable value={mode} options={MODES} onChange={setMode} />
         <span className="flex items-center gap-1 sm:ml-auto">
           {config && !reading && (
             <Ago at={config.checkedAt} verb="read" className="text-hint text-muted-foreground" />
           )}
-          <Button size="xs" variant="ghost" onClick={readAgain} pending={reading}>
+          <Button size="xs" variant="outline" onClick={readAgain} pending={reading}>
             <RefreshClockwise />
             {reading ? "Reading…" : "Read again"}
           </Button>
@@ -207,7 +207,7 @@ function LoadOrder({
                   {index + 1}
                 </span>
               }
-              title={<span className="font-mono">{relativePath(open, root)}</span>}
+              title={<span className="font-id">{relativePath(open, root)}</span>}
               description={
                 file.target
                   ? `${plural(lines, "line")} · via ${relativePath(file.path, root)}`
@@ -240,7 +240,7 @@ function MatchRow({
       title={
         <span className="font-mono text-body font-normal">
           {match.text.slice(0, match.start)}
-          <mark className="rounded-sm bg-mark px-px text-foreground">
+          <mark className="rounded-xs bg-mark px-px text-foreground">
             {match.text.slice(match.start, match.end)}
           </mark>
           {match.text.slice(match.end)}
@@ -248,7 +248,7 @@ function MatchRow({
       }
       description={
         <>
-          <span className="font-mono">{where}</span>
+          <span className="font-id">{where}</span>
           {match.within && match.within.length > 0 && ` · ${match.within.join(" › ")}`}
         </>
       }

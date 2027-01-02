@@ -2,7 +2,7 @@
 
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
-import { Disclosure, Field, FieldRow } from "@/components/form"
+import { Disclosure, Field, FieldRow, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -113,13 +113,24 @@ export function CaptureCreate({
       title="Start a packet capture"
       size="lg"
       footer={
-        <Button
-          disabled={busy || !request || !native || Boolean(interfaces.error)}
-          pending={busy}
-          onClick={() => void submit()}
-        >
-          Start capture
-        </Button>
+        <>
+          {request && (
+            <FormNote className="mr-auto min-w-0 flex-1 basis-52 wrap-anywhere max-sm:basis-full">
+              Original bytes · {request.packets} packets · {request.seconds} s · {request.maxBytes}{" "}
+              B total · {request.snapshotLength} B per packet
+            </FormNote>
+          )}
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            disabled={busy || !request || !native || Boolean(interfaces.error)}
+            pending={busy}
+            onClick={() => void submit()}
+          >
+            Start capture
+          </Button>
+        </>
       }
     >
       <div className="space-y-4">
@@ -205,7 +216,7 @@ export function CaptureCreate({
               value={draft.source ?? ""}
               onChange={(event) => change("source", event.target.value)}
               disabled={busy}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Destination address" htmlFor="capture-destination" hint="Optional literal.">
@@ -214,7 +225,7 @@ export function CaptureCreate({
               value={draft.destination ?? ""}
               onChange={(event) => change("destination", event.target.value)}
               disabled={busy}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Port" htmlFor="capture-port" hint="Optional TCP or UDP.">

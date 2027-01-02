@@ -164,6 +164,9 @@ export function DeployVersionDialog({
         }}
       >
         <FormFacts>
+          <FormFact label="Target">
+            {project.detail.project.name} · {deployment.environmentName}
+          </FormFact>
           {branch && (
             <FormFact label="Follows">
               <BranchChip branch={branch} className="max-w-48" />
@@ -210,7 +213,7 @@ export function DeployVersionDialog({
               value={value}
               onChange={(event) => pick(event.target.value)}
               placeholder="v1.4.2"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
               aria-invalid={Boolean(error)}
@@ -228,10 +231,10 @@ export function DeployVersionDialog({
                 <ChoiceRow
                   verb={trimmed === branch ? `Use ${branch}, selected` : `Use ${branch}`}
                   onSelect={() => pick(branch)}
-                  className={cn(trimmed === branch && "bg-accent")}
+                  chosen={trimmed === branch}
                   leading={<ProductLogo size="sm" fallback={SourceBranch} />}
-                  title={<span className="font-mono">{branch}</span>}
-                  description="The branch it follows · builds its newest commit"
+                  title={<span className="font-id">{branch}</span>}
+                  description="Its branch · builds the newest commit"
                 />
               )}
               {picks.map(({ commit, run, release }) => {
@@ -250,7 +253,7 @@ export function DeployVersionDialog({
                     key={commit.sha}
                     verb={trimmed === commit.sha ? `${verb}, selected` : verb}
                     onSelect={() => pick(commit.sha)}
-                    className={cn(trimmed === commit.sha && "bg-accent")}
+                    chosen={trimmed === commit.sha}
                     leading={
                       commit.author ? (
                         <InitialsMark name={commit.author} size="sm" className="size-8" />

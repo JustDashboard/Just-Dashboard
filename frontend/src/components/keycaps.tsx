@@ -8,13 +8,13 @@ import { Switch } from "@/components/ui/switch"
 
 /**
  * One key as a cap: the shape every shortcut hint in the product draws. It is
- * set a step *into* whatever holds it (half the window's ground, lined at the
- * white line), so in a raised field like the rail's search it reads as a key
- * pressed into the face, as Just Hub draws it. Letters are in the sans: a cap
+ * set a step *into* whatever holds it (half the window's ground, with a faint
+ * line), so in a field or on glass it reads as a key pressed into the face.
+ * Letters are in the sans: a cap
  * reads as a key by its shape, not by a typewriter face.
  */
 export const KEYCAP =
-  "inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-line bg-ground/50 px-1 font-sans text-micro font-medium leading-none text-muted-foreground"
+  "inline-flex h-5 min-w-5 items-center justify-center rounded-check border border-hairline bg-ground/50 px-1 font-sans text-micro font-medium leading-none text-muted-foreground"
 
 /**
  * Keys drawn as a glyph rather than a letter: the arrows, Enter, and the
@@ -131,6 +131,16 @@ export function Keycaps({
           ))}
         </Fragment>
       ))}
+    </span>
+  )
+}
+
+/** An inline legend entry. A hidden shortcut leaves no label behind on touch. */
+export function KeyHint({ keys, children }: { keys: string; children: React.ReactNode }) {
+  return (
+    <span data-slot="key-hint" className="flex items-center gap-1.5 pointer-coarse:hidden">
+      <Keycaps keys={keys} />
+      {children}
     </span>
   )
 }

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { sharePercent } from "@/lib/format"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
@@ -37,7 +38,7 @@ export type RankItem = {
   value: React.ReactNode
   /** 0–1 of the whole, drawn as a percentage in the last column. */
   share?: number
-  /** One short reading beside the name; gives way before the name does. */
+  /** A reading beside the name. Use wrapHint when it must stay readable. */
   hint?: React.ReactNode
   /** What a press does, as its accessible name: it starts with or holds the row's name. */
   title?: string
@@ -74,10 +75,13 @@ export function RankList({
   items,
   className,
   emptyLabel = "Nothing yet",
+  wrapHint = false,
 }: {
   items: RankItem[]
   className?: string
   emptyLabel?: React.ReactNode
+  /** Give an essential hint a line below the name and let it wrap. */
+  wrapHint?: boolean
 }) {
   if (items.length === 0) {
     return <p className={cn("py-3 text-hint text-muted-foreground", className)}>{emptyLabel}</p>
@@ -105,9 +109,10 @@ export function RankList({
             key={item.key}
             data-slot="rank-row"
             className={cn(
-              "flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover pointer-coarse:has-[:is(a,button)]:h-11",
+              "flex min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover",
+              !wrapHint && "h-8 pointer-coarse:has-[:is(a,button)]:h-11",
               "@max-3xs/ranks:h-auto! @max-3xs/ranks:flex-wrap @max-3xs/ranks:justify-end @max-3xs/ranks:gap-x-1.5 @max-3xs/ranks:gap-y-0",
-              item.pressed && "bg-accent",
+              item.pressed && [rowChosen, "rounded-sm"],
             )}
           >
             <Name
@@ -127,8 +132,8 @@ export function RankList({
               // the pointer over it shows the box's.
               title={overlaid ? item.tip : item.title}
               className={cn(
-                "flex h-full min-w-0 flex-1 items-center gap-2 text-left",
-                "@max-3xs/ranks:h-6 @max-3xs/ranks:basis-full",
+                "flex min-w-0 flex-1 items-center gap-2 text-left @max-3xs/ranks:basis-full",
+                wrapHint ? "min-h-11 py-1.5" : "h-full @max-3xs/ranks:h-6",
                 pressable && "@max-3xs/ranks:pointer-coarse:min-h-[44px]",
                 overlaid ? "relative" : pressable && "focus-ring-inset",
               )}
@@ -145,12 +150,17 @@ export function RankList({
                   {item.mark}
                 </span>
               )}
-              {/* The name keeps its width and the hint gives way first, all of
+              {/* By default the name keeps its width and the hint gives way first, all of
                   it, before the name loses a character: a shared shrink cut an
                   address to "198.51.100…" for two pixels of caption on a phone.
                   A hint with too little room wraps onto a line the row does not
                   show, rather than standing as a one-letter stub. */}
-              <span className="flex h-4 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden">
+              <span
+                className={cn(
+                  "flex min-w-0 flex-1",
+                  wrapHint ? "flex-col" : "h-4 flex-wrap items-baseline gap-x-2 overflow-hidden",
+                )}
+              >
                 {/* A titled row's press says its name, so the name beside it
                     is hidden rather than read a second time after it, where
                     the title says every word of it. The hint is read after
@@ -161,13 +171,20 @@ export function RankList({
                   }
                   className={cn(
                     "max-w-full min-w-0 shrink-0 truncate text-xs leading-4",
-                    item.mono === false ? "font-medium" : "font-mono",
+                    item.mono === false ? "font-medium" : "font-id",
                   )}
                 >
                   {item.label}
                 </span>
                 {item.hint && (
-                  <span className="min-w-[6ch] flex-[1_1_6ch] truncate pr-px text-micro leading-4 text-muted-foreground">
+                  <span
+                    className={cn(
+                      "pr-px text-micro leading-4 text-muted-foreground",
+                      wrapHint
+                        ? "wrap-anywhere whitespace-normal"
+                        : "min-w-[6ch] flex-[1_1_6ch] truncate",
+                    )}
+                  >
                     {item.hint}
                   </span>
                 )}
@@ -231,11 +248,14 @@ export function RankSkeleton({
   rows = 5,
   className,
   pressable = true,
+  wrapHint = false,
 }: {
   rows?: number
   className?: string
   /** Reserve room for the coming controls. Set false for a list of readings only. */
   pressable?: boolean
+  /** Reserve the same second line as RankList's wrapHint. */
+  wrapHint?: boolean
 }) {
   return (
     <div
@@ -247,12 +267,17 @@ export function RankSkeleton({
         <div
           key={index}
           className={cn(
-            "flex h-8 items-center justify-between gap-3 px-2 @max-3xs/ranks:h-11",
-            pressable &&
+            "flex items-center justify-between gap-3 px-2",
+            wrapHint ? "h-11 @max-3xs/ranks:h-16" : "h-8 @max-3xs/ranks:h-11",
+            !wrapHint &&
+              pressable &&
               "pointer-coarse:h-11 @max-3xs/ranks:pointer-coarse:h-[calc(max(44px,1.5rem)+1.25rem)]",
           )}
         >
-          <Skeleton className="h-3" style={{ width: `${62 - ((index * 17) % 34)}%` }} />
+          <div className="space-y-1" style={{ width: `${62 - ((index * 17) % 34)}%` }}>
+            <Skeleton className="h-3" />
+            {wrapHint && <Skeleton className="h-3 w-3/4" />}
+          </div>
           <Skeleton className="h-3 w-12 shrink-0" />
         </div>
       ))}
@@ -411,7 +436,7 @@ export function SplitBar({
                   onClick={() => onPick(part.key)}
                   className={cn(
                     "-mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 focus-ring transition-colors hover:bg-row-hover",
-                    pressed && "bg-accent hover:bg-accent",
+                    pressed && [rowChosen, "rounded-sm"],
                   )}
                 >
                   {words}

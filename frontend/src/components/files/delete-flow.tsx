@@ -14,6 +14,7 @@ import {
   type TrashPlan,
 } from "@/components/files/trash"
 import { deleteOperation, type FileOperation } from "@/components/files/undo"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The most entries asked about before the confirmation opens; the rest are assumed trashable. */
 const CHECK_LIMIT = 100
@@ -114,7 +115,7 @@ export function useDeleteFlow({
             <ul className="mt-2 space-y-0.5">
               {refused.slice(0, 4).map((r) => (
                 <li key={r.entry.path} className="truncate">
-                  <span className="font-mono">{r.entry.name}</span>: {r.reason}
+                  <span className="font-id">{r.entry.name}</span>: {r.reason}
                 </li>
               ))}
               {refused.length > 4 && <li>and {refused.length - 4} more</li>}
@@ -140,7 +141,7 @@ export function useDeleteFlow({
           ? {
               mark: <FileIcon entry={single} className="size-6" />,
               name: single.name,
-              facts: <span className="font-mono break-all">{single.path}</span>,
+              facts: <MonoValue value={single.path} />,
             }
           : undefined,
         description,

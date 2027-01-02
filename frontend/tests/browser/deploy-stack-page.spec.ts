@@ -8,6 +8,7 @@ import {
   stackCatalogue,
   stackState,
 } from "./deploy-stack-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -38,6 +39,11 @@ test("a ready stack reads as a launcher: every app, what it is for, its address 
   await expect(page.locator("[data-slot='page']")).toHaveAttribute("data-register", "reading")
   await expect(page.getByRole("heading", { name: "Media server", exact: true })).toBeVisible()
   await expect(lead(page)).toContainText("Complete · v1.1.0")
+  const checks = lead(page).getByRole("button", { name: "5 checks passed" })
+  await expect(checks).toHaveAttribute("aria-expanded", "false")
+  await expect(facts(page)).toBeHidden()
+  await checks.click()
+  await expect(checks).toHaveAttribute("aria-expanded", "true")
   await expect(lead(page).locator("[data-slot='stack-summary']")).toHaveText(
     "Everything is set up and connected: a request in Seerr is searched for, downloaded and lands in Jellyfin.",
   )
@@ -285,10 +291,11 @@ test("the one next step is said in words and leads to the source picker, the blo
   await expect(actions.first()).toContainText(
     "Prowlarr · the stack is not ready until this is done",
   )
-  // The page's one next step: a link to the picker, in the brand's face.
+  // The page's one next step: a link to the picker, as a plain button, because
+  // the page's one blue command is the project's own.
   const next = actions.first().getByRole("link", { name: "Add a media source" })
   await expect(next).toHaveAttribute("href", "/deploy/7/stack/sources")
-  await expect(next).toHaveAttribute("data-variant", "default")
+  await expect(next).toHaveAttribute("data-variant", "outline")
   await expect(actions.nth(1)).toHaveAttribute("data-blocking", "false")
   await expect(actions.nth(1)).toContainText("Let people in to Seerr")
   await expect(actions.nth(1)).toContainText("optional")
@@ -471,9 +478,9 @@ test("a stack with apps that have no address offers to give them theirs, then li
     rows.filter({ hasText: "Jellyfin" }).getByRole("link", { name: /^Open/ }),
   ).toBeVisible()
 
-  // The page's one next step, so its command wears the brand.
+  // A plain button: the page's one blue command is the project's own, in its head.
   const give = step.getByRole("button", { name: "Give every app its address" })
-  await expect(give).toHaveAttribute("data-variant", "default")
+  await expect(give).toHaveAttribute("data-variant", "outline")
   await give.click()
   const dialog = page.getByRole("dialog", { name: "Give every app its address" })
   const names = dialog.getByRole("list", { name: "The addresses the apps get" })
@@ -580,7 +587,7 @@ test("addresses saved but not live are offered Deploy again, which links its run
     "have their addresses saved, but the release that was to publish them did not finish. Deploying again publishes them.",
   )
   const again = step.getByRole("button", { name: "Deploy again" })
-  await expect(again).toHaveAttribute("data-variant", "default")
+  await expect(again).toHaveAttribute("data-variant", "outline")
   await again.click()
   const dialog = page.getByRole("dialog", { name: "Publish the apps' addresses" })
   const names = dialog.getByRole("list", { name: "The addresses the apps get" })
@@ -785,6 +792,14 @@ test("the stack page is one column on a phone, with every row one height", async
   )
   expect(new Set(stepHeights).size).toBe(1)
   await page.screenshot({ path: "test-results/deploy-stack-action-390.png", fullPage: true })
+
+  const step = page.locator('li[data-status="done"]').getByRole("button").first()
+  await step.click()
+  const record = page.getByRole("dialog", { name: "Step details" })
+  await expectPhoneScreen(record, "task", 390, 844)
+  await expect(record).toContainText("Checked and unchanged")
+  await record.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(step).toBeFocused()
 })
 
 test("a stack's Overview leads with its address and folds its apps' names behind a press", async ({
@@ -871,11 +886,15 @@ test("a stack's Overview leads with its address and folds its apps' names behind
     true,
   )
   await more.click()
-  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveCount(7)
+  const screen = page.getByRole("dialog", { name: "Domains", exact: true })
+  await expectPhoneScreen(screen, "task", 390, 844)
+  await expect(screen.getByRole("listitem")).toHaveCount(7)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
   await page.screenshot({ path: "test-results/deploy-stack-overview-390.png" })
+  await screen.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(more).toBeFocused()
 })
 
 test("a step on another try says in its record what the last one met", async ({ page }) => {
@@ -912,9 +931,9 @@ test("a stack made before an app came with it offers to add the app, then links 
   await expect(step).toContainText(
     "The stack now comes with FlareSolverr. Adding it deploys the stack again with it beside the other apps; your library, settings, domains and login stay",
   )
-  // The page's one next step, so its command wears the brand.
+  // A plain button: the page's one blue command is the project's own, in its head.
   const add = step.getByRole("button", { name: "Add FlareSolverr" })
-  await expect(add).toHaveAttribute("data-variant", "default")
+  await expect(add).toHaveAttribute("data-variant", "outline")
   await add.click()
   const dialog = page.getByRole("dialog", { name: "Add FlareSolverr" })
   await expect(dialog.getByRole("list", { name: "The apps added" })).toContainText(

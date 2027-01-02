@@ -44,9 +44,9 @@ export function StackApps({
         one.name === service.container?.name || (one.service && one.service === service.name),
     )?.containerId
   return (
-    <Panel plain data-slot="stack-apps">
+    <Panel data-slot="stack-apps">
       <PanelHeader title="Apps" count={state.services.length} />
-      <PanelBody className="pt-3">
+      <PanelBody>
         <ChoiceList aria-label="Apps">
           {state.services.map((service) => {
             const id = service.container ? containerId(service) : undefined
@@ -83,11 +83,18 @@ export function StackApps({
                 verb={service.title}
                 leading={<ProductLogo id={serviceProduct(service)} size="sm" />}
                 title={service.title}
-                description={service.purpose}
+                description={
+                  <>
+                    <span className="max-sm:hidden">{service.purpose}</span>
+                    {/* What an app is for is cut to three words on a phone,
+                        where how it is doing is the line worth reading. */}
+                    <Status className="sm:hidden" tone={reading.tone} label={reading.label} />
+                  </>
+                }
                 trailing={
                   <>
                     <AppAddress reach={reach} />
-                    <span className="flex justify-end sm:w-28 sm:justify-start">
+                    <span className="flex w-28 max-sm:hidden">
                       <Status tone={reading.tone} label={reading.label} />
                     </span>
                     <span className="flex justify-end sm:w-20">
@@ -130,7 +137,7 @@ export function StackApps({
 function AppAddress({ reach }: { reach: ReturnType<typeof appReach> }) {
   if (reach.kind === "open")
     return (
-      <span className="max-w-56 truncate font-mono text-hint text-foreground max-md:hidden">
+      <span className="max-w-56 truncate font-id text-hint text-foreground max-md:hidden">
         {hostOf(reach.url)}
       </span>
     )
@@ -146,9 +153,9 @@ function AppAddress({ reach }: { reach: ReturnType<typeof appReach> }) {
 /** The apps' shape while the first read is in flight. */
 export function StackAppsSkeleton() {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Apps" />
-      <PanelBody className="pt-3">
+      <PanelBody>
         <ChoiceListSkeleton rows={4} />
       </PanelBody>
     </Panel>

@@ -59,7 +59,7 @@ export function TypeField({
 }) {
   const types = useColumnTypes()
   return (
-    <InputGroup className={cn(dense && "h-8 sm:h-8")}>
+    <InputGroup className={cn(dense && "pointer-fine:h-8")}>
       <InputGroupInput
         id={id}
         value={value}
@@ -69,7 +69,7 @@ export function TypeField({
         autoComplete="off"
         spellCheck={false}
         placeholder={types[0] ?? "type"}
-        className="font-mono text-xs"
+        className="font-id text-xs"
         onChange={(event) => onChange(event.target.value)}
       />
       {types.length > 0 && (
@@ -80,7 +80,7 @@ export function TypeField({
                 aria-label={
                   label ? `${label}: choose from the list` : "Choose a type from the list"
                 }
-                className="px-2"
+                className="px-2 pointer-coarse:min-w-[44px]"
               >
                 <ChevronDown className="size-3.5" />
               </InputGroupButton>
@@ -89,7 +89,8 @@ export function TypeField({
               {types.map((type) => (
                 <DropdownMenuItem
                   key={type}
-                  className={cn("font-mono text-xs", type === value && "bg-accent")}
+                  aria-current={type === value || undefined}
+                  className={cn("font-id", type === value && "glass-chosen")}
                   onSelect={() => onChange(type)}
                 >
                   {type}
@@ -130,7 +131,7 @@ export function ColumnChips({
           <FilterChip
             key={column}
             selected={at >= 0}
-            className="font-mono"
+            className="font-id"
             onClick={() =>
               onChange(at >= 0 ? chosen.filter((name) => name !== column) : [...chosen, column])
             }

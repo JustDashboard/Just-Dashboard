@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/docker/docker/client"
 )
@@ -570,6 +571,52 @@ func TestAListResolvesEachFolderOnce(t *testing.T) {
 	// Two each: a folder and its file, a project's folder and its file.
 	if limit := 2 * (folders + projects); calls > limit {
 		t.Fatalf("resolved %d paths for %d folders and %d projects, more than %d", calls, folders, projects, limit)
+	}
+}
+
+// The cache looks for includes after the project's argv has been checked.
+// The file at that path may already have changed hands.
+func TestDeclaredInputsRefuseAFileReplacedAfterValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want error
+	}{
+		{"oversized", ErrComposeTooLarge},
+		{"pipe", ErrComposeNotRegular},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, dir := labelledStack(t)
+			base, err := StackProject(st).composeBase()
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := st.ConfigFiles[1]
+			if tc.want == ErrComposeTooLarge {
+				if err := os.Truncate(path, maxComposeRead+1); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := syscall.Mkfifo(path, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := declaredInputs(dir, base)
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if !errors.Is(err, ErrComposeProject) || !errors.Is(err, tc.want) {
+					t.Fatalf("cache inspection: %v, want refusal for %v", err, tc.want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("cache inspection blocked on a replaced file")
+			}
+		})
 	}
 }
 

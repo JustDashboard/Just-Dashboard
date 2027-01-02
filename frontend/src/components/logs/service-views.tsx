@@ -42,12 +42,12 @@ export type ServiceFinds = {
 export function serviceViews(
   source: ServiceLogSource,
   finds: ServiceFinds,
-  { openLog, onQuery }: { openLog: OpenLog; onQuery?: (conn: DbFleetEntry, sql: string) => void },
+  { openLog, onQuery }: { openLog: OpenLog; onQuery?: (conn: DbFleetEntry) => void },
 ): ServiceLogsView[] {
   const views = kindViews(source)
   const database = finds.database
   if (database) {
-    views.push(databaseQueriesView(database, onQuery && ((sql) => onQuery(database, sql))))
+    views.push(databaseQueriesView(database, onQuery && (() => onQuery(database))))
   }
   const site = finds.site
   if (site) {

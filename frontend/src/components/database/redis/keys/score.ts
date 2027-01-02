@@ -20,3 +20,9 @@ export function parseScore(text: string): RedisScore | null {
 export function scoreText(score: RedisScore | undefined): string {
   return score === undefined ? "" : String(score)
 }
+
+/** The server accepts an exclusive bound "(10" too (dbx.redisScoreBoundRe). */
+export function validScoreBound(text: string): boolean {
+  const value = text.trim()
+  return !value || /^\(?(?:-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|[-+]?inf)$/.test(value)
+}

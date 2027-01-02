@@ -7,7 +7,7 @@ import { notify } from "@/lib/toast"
 import type { NetworkOverview, WGInterface, WGPeer, WGPeerCreated } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Modal } from "@/components/modal"
-import { Field, FieldRow } from "@/components/form"
+import { Field, FieldRow, FormNote } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import { useHubSession } from "@/components/network/hub-session"
 import { ClientConfig } from "@/components/network/vpn/client-config"
 import { peerHref } from "@/components/network/vpn/tunnel-reading"
+import { useDraftClose } from "../use-draft-close"
 
 const list = (raw: string) =>
   raw
@@ -55,14 +56,13 @@ export function AddPeer({
   const [error, setError] = useState<string>()
   const [made, setMade] = useState<WGPeerCreated>()
 
-  const reset = () => {
-    setName("")
-    setShare("")
-    setRemote("")
-    setEndpoint("")
-    setError(undefined)
-    setMade(undefined)
-  }
+  const { dismiss, dialog } = useDraftClose({
+    name: `${name.trim() || `this ${kind}`} on ${tunnel.name}`,
+    dirty: Boolean(name || share || remote || endpoint || fullTunnel !== tunnel.exitNode),
+    busy,
+    close: () => onOpenChange(false),
+  })
+  const networks = [tunnel.subnet, tunnel.families?.ipv6.subnet].filter(Boolean).join(", ")
   const ready = name.trim() && (kind === "device" || list(remote).length > 0)
   const submit = async () => {
     setBusy(true)
@@ -91,10 +91,7 @@ export function AddPeer({
   return (
     <Modal
       open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next)
-        if (!next) reset()
-      }}
+      onOpenChange={(next) => !next && (made ? onOpenChange(false) : dismiss())}
       size="lg"
       title={
         made
@@ -113,7 +110,7 @@ export function AddPeer({
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         ) : (
           <>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            <Button variant="outline" onClick={dismiss} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={submit} disabled={!ready || busy} pending={busy}>
@@ -138,6 +135,10 @@ export function AddPeer({
         </div>
       ) : (
         <div className="flex flex-col gap-5">
+          <FormNote className="wrap-anywhere">
+            Tunnel <span className="font-id text-foreground">{tunnel.name}</span>
+            {networks && <span className="font-id"> · {networks}</span>}
+          </FormNote>
           <Field
             label="Name"
             htmlFor="peer-name"
@@ -186,7 +187,7 @@ export function AddPeer({
                   value={remote}
                   placeholder="192.168.1.0/24"
                   onChange={(event) => setRemote(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field
@@ -199,7 +200,7 @@ export function AddPeer({
                   value={endpoint}
                   placeholder="office.example.net:51820"
                   onChange={(event) => setEndpoint(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>
@@ -218,7 +219,7 @@ export function AddPeer({
               value={share}
               placeholder={localNetworks[0] ?? "10.0.4.0/24"}
               onChange={(event) => setShare(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           {error && (
@@ -228,6 +229,7 @@ export function AddPeer({
           )}
         </div>
       )}
+      {dialog}
     </Modal>
   )
 }

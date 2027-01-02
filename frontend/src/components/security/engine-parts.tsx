@@ -31,7 +31,7 @@ export function engineFacts(
     <Fact key={fact.key}>
       <span
         data-fact={fact.key}
-        className={cn(fact.mono && "font-mono", fact.tone === "warning" && "text-warning")}
+        className={cn(fact.mono && "font-id", fact.tone === "warning" && "text-warning")}
       >
         {fact.text}
       </span>
@@ -124,7 +124,7 @@ function InstallSteps({ hint }: { hint: EngineInstallHint }) {
         <ol className="flex min-w-0 flex-col gap-1.5">
           {(hint.commands ?? []).map((command) => (
             <li key={command} className="flex min-w-0 items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1 font-mono text-hint">
+              <code className="min-w-0 flex-1 truncate rounded-lg bg-surface-sunken px-3 py-1.5 font-mono text-hint">
                 {command}
               </code>
               <CopyButton text={command} label={`Copy ${command}`} />

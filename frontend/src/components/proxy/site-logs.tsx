@@ -151,7 +151,7 @@ export function SiteLogs({
 
   return (
     <Pane className={PANE_SIZE}>
-      <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
+      <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline px-3">
         <ViewTabs
           mode="navigation"
           size="md"
@@ -192,12 +192,15 @@ export function SiteLogs({
           markers={[]}
           renderInline={
             errors
-              ? (entry) =>
+              ? (entry, _window, remember) =>
                   entry.status >= 500 ? (
                     <FailedRequestLines
                       entry={entry}
                       errors={errors}
-                      onOpen={() => openAround(entry)}
+                      onOpen={() => {
+                        remember()
+                        openAround(entry)
+                      }}
                     />
                   ) : undefined
               : undefined
@@ -304,7 +307,13 @@ export function FailedRequestLines({
       }}
       empty={PROXY_SILENT}
       action={
-        <Button size="xs" variant="ghost" className="h-6 px-1.5" onClick={onOpen}>
+        <Button
+          size="xs"
+          variant="ghost"
+          className="h-auto min-h-6 max-w-full px-1.5 text-left whitespace-normal pointer-coarse:min-h-[44px]"
+          data-inspection-action="error-log"
+          onClick={onOpen}
+        >
           <ClockRewind className="size-3" />
           Open in {logName(errors)}
         </Button>
@@ -441,6 +450,7 @@ function SiteErrors({
           : k.events.reduce((n, event) => n + (byEvent.get(event) ?? 0), 0),
     }))
   }, [kinds, certificates, allRes, certRes])
+  // Until the count is known, and if it never comes, the chip is its word.
   const total = allRes && allRes.matched + (certRes?.matched ?? 0)
 
   // The search the lines on screen are: the chosen kind's, or the whole
@@ -515,25 +525,25 @@ function SiteErrors({
       columns={lensFor(errors.lens)?.columns}
       renderDetail={renderDetail}
       leading={
-        total !== undefined && (
-          <>
-            <FilterChip selected={!chosen} onClick={() => onKindChange("")}>
-              All <ChipCount>{total.toLocaleString()}</ChipCount>
-            </FilterChip>
-            {counts
-              .filter((k) => k.count > 0 || k.id === chosen?.id)
-              .map((k) => (
-                <FilterChip
-                  key={k.id}
-                  selected={chosen?.id === k.id}
-                  onClick={() => onKindChange(chosen?.id === k.id ? "" : k.id)}
-                >
-                  {k.label}
-                  <ChipCount>{k.count.toLocaleString()}</ChipCount>
-                </FilterChip>
-              ))}
-          </>
-        )
+        // The toolbar starts 4px before the edge the views above it start on.
+        <span className="flex shrink-0 items-center gap-1 pl-1">
+          <FilterChip selected={!chosen} onClick={() => onKindChange("")}>
+            All
+            {total !== undefined && <ChipCount>{total.toLocaleString()}</ChipCount>}
+          </FilterChip>
+          {counts
+            .filter((k) => k.count > 0 || k.id === chosen?.id)
+            .map((k) => (
+              <FilterChip
+                key={k.id}
+                selected={chosen?.id === k.id}
+                onClick={() => onKindChange(chosen?.id === k.id ? "" : k.id)}
+              >
+                {k.label}
+                {total !== undefined && <ChipCount>{k.count.toLocaleString()}</ChipCount>}
+              </FilterChip>
+            ))}
+        </span>
       }
       status={
         shown ? (

@@ -22,7 +22,7 @@ import { openerOf } from "@/hooks/use-focus-return"
 
 /** Where focus lands when the control that opened a form is no longer on the page. */
 const NEAREST = [
-  '[data-slot="schema-browser"] [role="tab"][aria-selected="true"]',
+  '[role="tab"][aria-selected="true"]',
   '[data-slot="schema-rail"] a[aria-current="page"]',
   '[data-slot="schema-rail"] button',
 ]
@@ -36,6 +36,7 @@ export function currentOpener(): HTMLElement | null {
 
 /** How long a surface that is closing is waited for, and how long the keyboard is watched after. */
 const WAIT = { closing: 12, watching: 20, every: 100 }
+let pending: AbortController | undefined
 
 /**
  * Gives the keyboard back to `to` once no dialog or menu is on screen.
@@ -48,31 +49,52 @@ const WAIT = { closing: 12, watching: 20, every: 100 }
  * is put on the nearest thing still standing.
  */
 export function returnFocus(to: HTMLElement | null) {
-  const lost = () => {
-    const held = document.activeElement
-    return !held || held === document.body || held === document.documentElement
-  }
+  pending?.abort()
+  const watch = new AbortController()
+  pending = watch
+  const stop = () => watch.abort()
+  const options = { capture: true, signal: watch.signal }
+  const path = window.location.pathname
+  const frame = document.querySelector('[data-slot="schema-browser"]')
+  let recipient = to
+
+  // A later menu can open and close between ticks. Its focus is briefly on
+  // body before the menu returns it to its own button. Leave it that handoff.
+  document.addEventListener("pointerdown", stop, options)
+  document.addEventListener("keydown", stop, options)
+  window.addEventListener("popstate", stop, options)
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      if (event.target !== recipient) stop()
+    },
+    options,
+  )
+
   const takes = (el: HTMLElement | null | undefined): el is HTMLElement =>
     Boolean(el?.isConnected) && !el!.matches(":disabled")
   const place = () => {
-    const target = takes(to)
+    recipient = takes(to)
       ? to
-      : NEAREST.map((selector) => document.querySelector<HTMLElement>(selector)).find(takes)
-    target?.focus({ preventScroll: true })
+      : (NEAREST.map((selector) => frame?.querySelector<HTMLElement>(selector)).find(takes) ?? null)
+    recipient?.focus({ preventScroll: true })
   }
   let waited = 0
   let watched = 0
   const tick = () => {
-    // A surface that is closing is still in the page for its last frames; one
-    // that stays is another surface, and the keyboard is its own.
+    if (watch.signal.aborted) return
+    if (path !== window.location.pathname || (frame && !frame.isConnected)) return stop()
+    // Only the original closing animation may hold up the first return.
     if (document.querySelector(SURFACE)) {
-      waited += 1
-      if (waited <= WAIT.closing) window.setTimeout(tick, WAIT.every / 2)
+      if (watched || ++waited > WAIT.closing) return stop()
+      window.setTimeout(tick, WAIT.every / 2)
       return
     }
-    if (lost()) place()
-    watched += 1
-    if (watched < WAIT.watching) window.setTimeout(tick, WAIT.every)
+    const held = document.activeElement
+    if (!held || held === document.body || held === document.documentElement) place()
+    else if (held !== recipient) return stop()
+    if (++watched >= WAIT.watching) return stop()
+    window.setTimeout(tick, WAIT.every)
   }
   window.setTimeout(tick, 0)
 }
@@ -101,6 +123,10 @@ export function useSurfaceFocusReturn(open: boolean, find?: () => HTMLElement | 
   })
   useEffect(() => {
     if (!open) return
-    return () => returnFocus(finder.current?.() ?? from)
+    pending?.abort()
+    const path = window.location.pathname
+    return () => {
+      if (path === window.location.pathname) returnFocus(finder.current?.() ?? from)
+    }
   }, [open, from])
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { FormNote, FormSection, FormSections } from "@/components/form"
 import { Status } from "@/components/status-dot"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
@@ -7,14 +8,11 @@ import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save
 /**
  * The shape every deployment settings page is drawn in.
  *
- * A settings page used to be a stack of framed cards — a title strip, the
- * form, a footer holding Save — on the argument that a stack of things you
- * fill in one at a time reads best as bordered boxes. It was the last place
- * in the product where the whole page was containers, and it was the wrong
- * shape for a page that *is* a form: §7 sets such a page as one column of
- * sections divided by hairlines, each head over its fields carrying what the
- * section currently is as data, and Configuration and the account's Security
- * page read the same way.
+ * One centred column of groups, one to a section, each with its head at the
+ * top carrying what the section currently is as data. Configuration and the
+ * account's Security page read the same way. No group has a Save of its own:
+ * the page has one, so a section is what belongs together and never a card
+ * to be finished on its own.
  *
  * The pieces, outermost first:
  *
@@ -45,6 +43,7 @@ import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save
 export function SettingForm({
   name,
   onSave,
+  saveLast,
   dirty = false,
   changes = 0,
   saving = false,
@@ -59,10 +58,16 @@ export function SettingForm({
 }: {
   name: string
   onSave: () => Promise<boolean>
+  /** A write that leaves this page must wait for every other edited form to succeed. */
+  saveLast?: boolean
   dirty?: boolean
   changes?: number
   saving?: boolean
-  /** Holds the bar's Save while a field is out of range. */
+  /**
+   * Holds the bar's Save while a field cannot be saved. The bar names the
+   * first control the form marks as wrong (`Field`'s `error`, or `data-fault`
+   * where the control is not drawn as wrong) and goes to it when pressed.
+   */
   invalid?: boolean
   canEdit: boolean
   onDiscard?: () => void
@@ -71,33 +76,36 @@ export function SettingForm({
   /** A refusal that belongs to the whole form rather than to one field. */
   error?: React.ReactNode
   /**
-   * Why the bar's Save is held while nothing in the form is wrong: said in
-   * the bar in place of "a value is out of range".
+   * Why the bar's Save is held while no field in the form is wrong: said in
+   * the bar in place of the field to fix. A held draft stays on the bar
+   * for Discard and the leave guard even if the form has become read-only.
    */
   held?: string
   children: React.ReactNode
 }) {
+  const [form, setForm] = useState<HTMLFormElement | null>(null)
   const saveAll = useSaveBarEntry(
-    canEdit,
-    { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held },
-    { save: onSave, discard: onDiscard },
+    canEdit || (dirty && Boolean(held)),
+    { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held, form },
+    { save: onSave, discard: onDiscard, saveLast },
   )
   return (
     <form
+      ref={setForm}
       aria-label={name}
       onSubmit={(event) => {
         event.preventDefault()
         void saveAll?.()
       }}
-      className="min-w-0 py-8 first:pt-0 last:pb-0"
+      className="min-w-0"
     >
       <FormSections>{children}</FormSections>
       {error && (
-        <FormNote tone="danger" role="alert" className="settings-column mt-6 animate-rise">
+        <FormNote tone="danger" role="alert" className="mt-3 animate-rise px-5">
           {error}
         </FormNote>
       )}
-      {note && <FormNote className="settings-column mt-6">{note}</FormNote>}
+      {note && <FormNote className="mt-3 px-5">{note}</FormNote>}
     </form>
   )
 }
@@ -116,6 +124,7 @@ export function SettingForm({
  */
 export function SettingSection({
   id,
+  sectionPending,
   title,
   state,
   status,
@@ -126,6 +135,8 @@ export function SettingSection({
 }: {
   /** A scroll target, for a link from elsewhere into this section. */
   id?: string
+  /** Keep a section link waiting while the initial reads can still move its heading. */
+  sectionPending?: boolean
   title: React.ReactNode
   state?: React.ReactNode
   status?: React.ReactNode
@@ -138,6 +149,7 @@ export function SettingSection({
     <FormSection
       aside
       id={id}
+      sectionPending={sectionPending}
       data-slot="setting"
       className={className}
       title={tone === "danger" ? <span className="text-destructive">{title}</span> : title}

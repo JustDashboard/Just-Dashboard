@@ -22,6 +22,7 @@ import { Row, RowList } from "@/components/row-list"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { VerbMenu } from "@/components/verbs"
 
 type Link = NonNullable<AccountLinkStatus["link"]>
 
@@ -132,15 +133,24 @@ export function ScopeSection({
     <Section
       title="Scope"
       className={className}
-      actions={<span className="text-xs text-muted-foreground">Now {scopeName(scope)}</span>}
+      actions={
+        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>Now {scopeName(scope)}</span>
+          {draft !== scope && <span className="text-foreground">Proposed {scopeName(draft)}</span>}
+        </span>
+      }
     >
       <ScopeCards value={draft} onChange={setPick} disabled={busy} />
       {draft !== scope && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={apply} pending={busy}>
+          <Button
+            className="h-auto min-h-(--control-h) max-w-full py-2 wrap-anywhere whitespace-normal"
+            onClick={apply}
+            pending={busy}
+          >
             Change to {scopeName(draft)}
           </Button>
-          <Button variant="ghost" onClick={() => setPick(null)} disabled={busy}>
+          <Button variant="outline" onClick={() => setPick(null)} disabled={busy}>
             Discard
           </Button>
         </div>
@@ -166,14 +176,14 @@ export function Keys({
 }) {
   return (
     <Section title="Keys" className={className}>
-      <DetailList ruled labelWidth="fixed" size="body">
+      <DetailList ruled stackOnNarrow labelWidth="fixed" size="body">
         {fingerprint && (
-          <Detail label="This server" mono className="break-words">
+          <Detail label="This server" code className="break-words">
             {fingerprint}
           </Detail>
         )}
         {siteKeys.map((key) => (
-          <Detail key={key.kid} label={keyLabel} mono className="break-words">
+          <Detail key={key.kid} label={keyLabel} code className="break-words">
             {key.fingerprint}
             <span className="block text-hint text-muted-foreground">
               {key.notAfter ? `${key.kid} · valid until ${calendarDate(key.notAfter)}` : key.kid}
@@ -185,35 +195,14 @@ export function Keys({
   )
 }
 
-/**
- * Sync now and Unlink, for the identity line: the two things done to a link that exists.
- *
- * Unlinking also releases this server's just-dashboard.com address on the site, so when
- * deployments use it the confirmation names them: their names stop resolving.
- */
-export function LinkActions({
-  site,
-  owner,
-  appDomain,
-  onSync,
-  onUnlink,
-}: {
-  site: string
-  owner: string
-  /** The address this server holds, and the deployment names under it. */
-  appDomain?: { hostname: string; usedBy: AppDomainUse[] }
-  onSync: () => Promise<AccountLinkStatus>
-  onUnlink: () => Promise<void>
-}) {
-  const { confirm, dialog } = useConfirm()
+/** The site sends a heartbeat and the hub a report. Each interprets its own reply. */
+export function LinkSync({ onSync }: { onSync: () => Promise<void> }) {
   const [syncing, setSyncing] = useState(false)
 
   const sync = async () => {
     setSyncing(true)
     try {
-      const next = await onSync()
-      if (next.link?.lastError) notify.error(`Could not reach ${site}`, next.link.lastError)
-      else notify.success(`Heartbeat sent to ${site}`)
+      await onSync()
     } catch (err) {
       notify.error("Could not sync", errorMessage(err))
     } finally {
@@ -221,6 +210,31 @@ export function LinkActions({
     }
   }
 
+  return (
+    <Button variant="outline" size="sm" onClick={sync} pending={syncing}>
+      <RefreshClockwise />
+      Sync now
+    </Button>
+  )
+}
+
+/**
+ * Unlinking also releases this server's just-dashboard.com address on the site, so when
+ * deployments use it the confirmation names them: their names stop resolving.
+ */
+export function LinkMenu({
+  site,
+  owner,
+  appDomain,
+  onUnlink,
+}: {
+  site: string
+  owner: string
+  /** The address this server holds, and the deployment names under it. */
+  appDomain?: { hostname: string; usedBy: AppDomainUse[] }
+  onUnlink: () => Promise<void>
+}) {
+  const { confirm, dialog } = useConfirm()
   const askUnlink = () =>
     confirm({
       title: "Unlink this server",
@@ -236,8 +250,11 @@ export function LinkActions({
               </p>
               <ul aria-label="Names that stop resolving" className="space-y-0.5">
                 {appDomain.usedBy.map((use) => (
-                  <li key={`${use.environmentId}-${use.hostname}`} className="min-w-0 truncate">
-                    <span className="font-mono">{use.hostname}</span>
+                  <li
+                    key={`${use.environmentId}-${use.hostname}`}
+                    className="min-w-0 wrap-anywhere"
+                  >
+                    <span className="font-id">{use.hostname}</span>
                     <span className="text-muted-foreground">
                       {" "}
                       · {use.project} · {use.environment}
@@ -262,15 +279,10 @@ export function LinkActions({
   return (
     <>
       {dialog}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={sync} pending={syncing}>
-          <RefreshClockwise />
-          Sync now
-        </Button>
-        <Button variant="outline" size="sm" className="text-destructive" onClick={askUnlink}>
-          Unlink
-        </Button>
-      </div>
+      <VerbMenu
+        label={`More actions for ${site}`}
+        verbs={[{ key: "unlink", label: "Unlink", danger: true, run: askUnlink }]}
+      />
     </>
   )
 }

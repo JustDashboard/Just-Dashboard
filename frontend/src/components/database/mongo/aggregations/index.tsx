@@ -53,7 +53,7 @@ function Aggregations(workbench: Workbench) {
       views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
       value={view}
       onValueChange={(next) => select({ view: next === "pipeline" ? null : next })}
-      className="border-b border-hairline bg-surface-header px-1.5"
+      className="border-b border-hairline px-1.5 max-sm:px-3"
       rootClassName="min-h-0 flex-1"
     >
       <TabsContent

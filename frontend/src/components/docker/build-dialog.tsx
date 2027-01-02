@@ -6,10 +6,10 @@ import { notify } from "@/lib/toast"
 import { get } from "@/lib/api"
 import type { GitRepo } from "@/lib/types"
 import { RunConsole, useRunConsole } from "@/components/docker/run-console"
-import { FormNote } from "@/components/form"
+import { Field } from "@/components/form"
+import { tagError } from "./images"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 
 import { Modal } from "@/components/modal"
@@ -55,7 +55,9 @@ export function BuildDialog({
     return () => controller.abort()
   }, [open])
 
+  const invalid = tagError(tag)
   const build = async () => {
+    if (runner.running || !dir.trim() || !tag.trim() || invalid) return
     const code = await runner.run("/docker/images/build", {
       dir,
       tag,
@@ -92,7 +94,7 @@ export function BuildDialog({
           </Button>
           <Button
             onClick={build}
-            disabled={runner.running || !dir.trim() || !tag.trim()}
+            disabled={runner.running || !dir.trim() || !tag.trim() || Boolean(invalid)}
             pending={runner.running}
           >
             <Wrench className="size-4" />
@@ -102,16 +104,18 @@ export function BuildDialog({
       }
     >
       <div className="space-y-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="build-dir" className="text-xs">
-            Directory
-          </Label>
+        <Field
+          label="Directory"
+          htmlFor="build-dir"
+          hint="Choose a known repository or enter a directory on this server. The build sees the entire directory. Exclude large folders like node_modules with .dockerignore."
+        >
           <Input
             id="build-dir"
             value={dir}
             spellCheck={false}
+            disabled={runner.running}
             list="build-repos"
-            className="font-mono text-xs"
+            className="font-id text-xs"
             placeholder="/srv/my-app"
             onChange={(e) => setDir(e.target.value)}
           />
@@ -122,49 +126,50 @@ export function BuildDialog({
               </option>
             ))}
           </datalist>
-          <FormNote>
-            The repositories the git panel knows about are suggested here. The build sees this whole
-            directory, so a large one with node_modules in it is a slow build — a .dockerignore is
-            what fixes that.
-          </FormNote>
-        </div>
+        </Field>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="build-tag" className="text-xs">
-              Name the result
-            </Label>
+        <div className="grid gap-3 @md/overlay:grid-cols-2">
+          <Field label="Name the result" htmlFor="build-tag" error={invalid}>
             <Input
               id="build-tag"
               value={tag}
               spellCheck={false}
-              className="font-mono text-xs"
+              disabled={runner.running}
+              className="font-id text-xs"
               placeholder="my-app:latest"
               onChange={(e) => setTag(e.target.value)}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="build-file" className="text-xs">
-              Dockerfile
-            </Label>
+          </Field>
+          <Field label="Dockerfile" htmlFor="build-file">
             <Input
               id="build-file"
               value={dockerfile}
               spellCheck={false}
-              className="font-mono text-xs"
+              disabled={runner.running}
+              className="font-id text-xs"
               placeholder="Dockerfile"
               onChange={(e) => setDockerfile(e.target.value)}
             />
-          </div>
+          </Field>
         </div>
 
-        <div className="flex flex-wrap gap-4">
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <Switch checked={pull} onCheckedChange={setPull} aria-label="Pull base images" />
+        <div className="flex flex-wrap gap-4 pointer-coarse:gap-y-0">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
+            <Switch
+              disabled={runner.running}
+              checked={pull}
+              onCheckedChange={setPull}
+              aria-label="Pull base images"
+            />
             Fetch newer base images first
           </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <Switch checked={noCache} onCheckedChange={setNoCache} aria-label="Ignore the cache" />
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
+            <Switch
+              disabled={runner.running}
+              checked={noCache}
+              onCheckedChange={setNoCache}
+              aria-label="Ignore the cache"
+            />
             Ignore the build cache
           </label>
         </div>

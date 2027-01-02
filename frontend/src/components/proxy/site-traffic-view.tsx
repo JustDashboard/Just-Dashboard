@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -33,7 +33,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { ChartPanel } from "@/components/chart-panel"
 import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
 import { HUE } from "@/components/live-figure"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { RankList, RankSkeleton, SplitBar } from "@/components/rank-list"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -46,7 +46,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { ProductGlyph } from "@/components/product-logo"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { WireMark } from "@/components/wire/wire"
 import { RouteGlyph } from "@/components/proxy/site-marks"
 import { Segments } from "@/components/segments"
 import { EngineSetup } from "@/components/proxy/engine-setup"
@@ -128,6 +127,7 @@ function TrafficPage() {
   const vhosts = useProxyRead("vhosts")
   const ports = useProxyRead("ports")
 
+  const views = useRef<HTMLDivElement>(null)
   const [tab, setTabState] = useState<TrafficTab>(() => trafficTab(params))
   const [site, setSiteState] = useState(() => params.get("site") ?? "")
   // The view and the site it is narrowed to are in the address, so a link to
@@ -144,7 +144,12 @@ function TrafficPage() {
   }, [])
   const setTab = (next: string) => {
     const chosen: TrafficTab = next === "errors" ? "errors" : "sites"
+    if (chosen === tab) return
     setTabState(chosen)
+    // The tab can be just above the fold, leaving all its results below it.
+    // Land on the strip with the site and period directly under it. A link
+    // or a background poll must never move the reader.
+    requestAnimationFrame(() => views.current?.scrollIntoView({ block: "start" }))
     write({ tab: chosen, site })
   }
   const setSite = (next: string) => {
@@ -256,7 +261,7 @@ function TrafficPage() {
           under the reader; a host with no nginx has no error log to tab to. */}
       {sites?.length === 0 && nginx ? (
         // No site has nothing to rank: nginx's own log is all there is.
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Error log" />
           <PanelBody>
             <ErrorsView
@@ -270,7 +275,7 @@ function TrafficPage() {
           </PanelBody>
         </Panel>
       ) : !status || nginx ? (
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <Tabs ref={views} value={tab} onValueChange={setTab} className="scroll-mt-20 gap-0">
           <ViewTabList
             label="Traffic views"
             value={tab}
@@ -355,7 +360,10 @@ function identityFacts({
       )}
       <Fact>last hour</Fact>
       <Fact>
-        <Link href="/proxy/sites" className="rounded-sm hover:text-foreground hover:underline">
+        <Link
+          href="/proxy/sites"
+          className="rounded-sm focus-ring hover:text-foreground hover:underline"
+        >
           {plural(hour.sites, "site")}
         </Link>
       </Fact>
@@ -394,11 +402,7 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
   return (
     <ReadingLines>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.net}>
-            <Globe aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.net} glyph={Globe} />}
         name="Requests"
         hint={
           hour
@@ -421,13 +425,9 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
       <ReadingLine
         mark={
           hour && tone !== "default" ? (
-            <WireMark size="md" tone={tone === "danger" ? "danger" : "warning"}>
-              <Warning aria-hidden />
-            </WireMark>
+            <ReadingMark tone={tone} glyph={Warning} />
           ) : (
-            <WireMark size="md">
-              <CheckCircle aria-hidden className="text-muted-foreground" />
-            </WireMark>
+            <ReadingMark glyph={CheckCircle} />
           )
         }
         name="Failing"
@@ -452,14 +452,11 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
       </ReadingLine>
       <ReadingLine
         mark={
-          <WireMark
-            size="md"
-            {...(latencyTone(slow?.p95) === "warning"
-              ? { tone: "warning" as const }
-              : { hue: "var(--chart-3)" })}
-          >
-            <Stopwatch aria-hidden />
-          </WireMark>
+          <ReadingMark
+            tone={latencyTone(slow?.p95) === "warning" ? "warning" : undefined}
+            hue="var(--chart-3)"
+            glyph={Stopwatch}
+          />
         }
         name="Response time"
         hint={
@@ -483,11 +480,7 @@ function HourReadings({ hour }: { hour: EdgeHour | undefined }) {
         )}
       </ReadingLine>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue="var(--chart-2)">
-            <ArrowUp aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue="var(--chart-2)" glyph={ArrowUp} />}
         name="Served"
         hint={
           !hour
@@ -521,7 +514,6 @@ function HourChart({ hour }: { hour: EdgeHour | undefined }) {
   )
   return (
     <ChartPanel
-      plain
       title="Requests"
       actions={
         // Held while the hour is read, so the title line keeps its height.
@@ -533,7 +525,8 @@ function HourChart({ hour }: { hour: EdgeHour | undefined }) {
               <Fact className={cn(hour.failed > 0 && "text-destructive")}>
                 {hour.failed.toLocaleString()} failed
               </Fact>
-              <Fact>a point a minute, every site</Fact>
+              {/* The first to give way, so the two counts are read whole. */}
+              <Fact className="shrink-[999]!">a point a minute, every site</Fact>
             </FactLine>
           ) : (
             "\u00a0"
@@ -587,7 +580,6 @@ function NothingToCount({
   const one = sites.length === 1 ? sites[0] : undefined
   return (
     <OverviewEmpty
-      tone="warning"
       mark={<EmptyMark product="nginx-static" fallback={Globe} corner={Logs} tone="warning" />}
       title="No access log to read"
       action={
@@ -651,7 +643,7 @@ function SitesView({
     return (
       <div className="space-y-3" data-slot="traffic-sites">
         <SplitBar parts={[]} label="Requests this hour by site" />
-        <RankSkeleton rows={4} />
+        <RankSkeleton rows={4} wrapHint />
       </div>
     )
   }
@@ -659,26 +651,34 @@ function SitesView({
   const rows = busiestSites(sites)
   const readings = new Map(sites.map((s) => [s.site, s]))
   const lanes = rows.filter((r) => r.share !== undefined && r.share > 0).slice(0, LANES.length)
-  const lane = new Map(lanes.map((r, i) => [r.key, LANES[i]]))
+  const lane = new Map<string, string>(lanes.map((r, i) => [r.key, LANES[i]]))
   const laned = lanes.reduce((n, r) => n + (readings.get(r.key)?.requests ?? 0), 0)
   const whole = sites.reduce((n, s) => n + (s.status === "available" ? s.requests : 0), 0)
+  // The ranked rows are the visible legend. Name each non-empty slice for
+  // readers who cannot match its colour to the corresponding rows.
+  const remaining = "var(--muted-foreground)"
+  const parts = lanes.map((row) => ({
+    key: row.key,
+    label: byName.get(row.key)?.serverNames?.[0] ?? row.label,
+    count: readings.get(row.key)?.requests ?? 0,
+    color: lane.get(row.key)!,
+  }))
+  if (whole > laned)
+    parts.push({ key: "rest", label: "Other sites", count: whole - laned, color: remaining })
   return (
     <div className="space-y-3" data-slot="traffic-sites">
       {/* Nothing logged is nothing to share out: the card above says why. */}
       {whole > 0 && (
         <SplitBar
-          label="Requests this hour by site"
-          parts={[
-            ...lanes.map((r) => ({
-              key: r.key,
-              count: readings.get(r.key)?.requests ?? 0,
-              color: lane.get(r.key)!,
-            })),
-            { key: "rest", count: whole - laned, color: "var(--muted-foreground)" },
-          ]}
+          label={[
+            "Requests this hour by site",
+            ...parts.map((part) => `${part.label} ${part.count}`),
+          ].join(", ")}
+          parts={parts}
         />
       )}
       <RankList
+        wrapHint
         items={rows.map((row) => {
           const reading = readings.get(row.key)!
           const vhost = byName.get(row.key)
@@ -686,9 +686,13 @@ function SitesView({
           const label = vhost?.serverNames?.[0] ?? row.label
           return {
             key: row.key,
-            label,
+            label: <span className="wrap-anywhere whitespace-normal">{label}</span>,
             mono: false,
-            swatch: lane.get(row.key) ?? "var(--meter-track)",
+            swatch:
+              lane.get(row.key) ??
+              (reading.requests > 0 && reading.status === "available"
+                ? remaining
+                : "var(--meter-track)"),
             mark: <SiteGlyph reading={reading} backend={backend} />,
             value: row.value,
             share: row.share,
@@ -757,6 +761,7 @@ function ErrorsView({
         </Select>
         <Segments
           label="Error log window"
+          scrollable
           value={range}
           options={ERROR_WINDOWS}
           onChange={onRange}

@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { Archive, LockClosed } from "@/components/icons"
-import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
+import { bytes, calendarDate, clockMinute, plural, relativeTime, timestamp } from "@/lib/format"
 import { FormNote } from "@/components/form"
+import { Panel } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -18,6 +19,7 @@ import {
   type CatalogueArchive,
   type ImportSelection,
 } from "@/components/backups/import-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The catalogue: who took the archives, which job, and each archive with where it stands. */
 export function CatalogueView({
@@ -40,7 +42,9 @@ export function CatalogueView({
   return (
     <div className="space-y-5" data-testid="backup-catalogue">
       <div className="space-y-1">
-        <p className="font-mono text-body break-all">{catalogue.destination}</p>
+        <p className="font-id text-body wrap-anywhere">
+          <MonoValue value={catalogue.destination} />
+        </p>
         <p className="numeric text-hint text-muted-foreground">
           {catalogue.archives === 0
             ? "No archives another server wrote"
@@ -101,12 +105,10 @@ export function CatalogueView({
           className="space-y-3"
         >
           <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-1.5">
-            <h2 className="text-title font-semibold tracking-tight wrap-anywhere">
-              {originTitle(origin)}
-            </h2>
+            <h2 className="text-title font-semibold wrap-anywhere">{originTitle(origin)}</h2>
             {origin.id && (
               <span
-                className="font-mono text-hint text-muted-foreground"
+                className="font-id text-hint text-muted-foreground"
                 title={`Install ${origin.id}`}
               >
                 install {origin.id.slice(0, 8)}
@@ -139,16 +141,18 @@ export function CatalogueView({
                     </Button>
                   )}
                 </div>
-                <RowList>
-                  {job.archives.map((archive) => (
-                    <ArchiveRow
-                      key={archive.key}
-                      archive={archive}
-                      disabled={reading}
-                      onReview={() => onSelect({ origin, job, archive })}
-                    />
-                  ))}
-                </RowList>
+                <Panel>
+                  <RowList>
+                    {job.archives.map((archive) => (
+                      <ArchiveRow
+                        key={archive.key}
+                        archive={archive}
+                        disabled={reading}
+                        onReview={() => onSelect({ origin, job, archive })}
+                      />
+                    ))}
+                  </RowList>
+                </Panel>
               </div>
             )
           })}
@@ -168,6 +172,10 @@ function ArchiveRow({
   onReview: () => void
 }) {
   const state = archiveState(archive)
+  // The run list's own words for the same moment; the seconds are in the tip.
+  const name = archive.startedAt
+    ? `${calendarDate(archive.startedAt)} ${clockMinute(archive.startedAt)}`
+    : archive.name
   const facts = [
     contentsWords(archive.contents),
     bytes(archive.bytes),
@@ -189,8 +197,13 @@ function ArchiveRow({
         )
       }
       title={
-        <span className="numeric wrap-anywhere whitespace-normal" title={archive.key}>
-          {archive.startedAt ? timestamp(archive.startedAt) : archive.name}
+        <span
+          className="numeric wrap-anywhere whitespace-normal"
+          title={
+            archive.startedAt ? `${timestamp(archive.startedAt)} · ${archive.key}` : archive.key
+          }
+        >
+          {name}
         </span>
       }
       subtitle={
@@ -202,20 +215,20 @@ function ArchiveRow({
         </span>
       }
       trailing={
-        <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+        // The way in says that it can be imported; the rest say why they can't.
+        state.state === "importable" ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            aria-label={`Review the archive of ${name}`}
+            onClick={onReview}
+          >
+            Review
+          </Button>
+        ) : (
           <Status tone={state.tone} label={state.label} />
-          {state.state === "importable" && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={disabled}
-              aria-label={`Review the archive of ${archive.startedAt ? timestamp(archive.startedAt) : archive.name}`}
-              onClick={onReview}
-            >
-              Review
-            </Button>
-          )}
-        </span>
+        )
       }
     />
   )

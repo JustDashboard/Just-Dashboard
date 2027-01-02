@@ -48,13 +48,21 @@ export interface Panes {
  * the reader last gave the two side columns; `pinned` whether the reader
  * keeps the rail shown.
  */
-export function arrange(frame: number, rail: number, inspector: number, pinned: boolean): Panes {
+export function arrange(
+  frame: number,
+  rail: number,
+  inspector: number,
+  pinned: boolean,
+  scale = 1,
+): Panes {
   const railWidth = clamp(rail, RAIL.min, RAIL.max)
   const wanted = clamp(inspector, INSPECTOR.min, INSPECTOR.max)
-  const railMode = frame - railWidth >= ROWS_BESIDE_RAIL ? "beside" : "over"
+  const gridFloor = ROWS_BESIDE_RAIL * scale
+  const panelFloor = ROWS_BESIDE_PANEL * scale
+  const railMode = frame - railWidth >= gridFloor ? "beside" : "over"
   const taken = railMode === "beside" && pinned ? railWidth : 0
-  const beside = frame - taken - ROWS_BESIDE_PANEL
-  const alone = frame - ROWS_BESIDE_PANEL
+  const beside = frame - taken - panelFloor
+  const alone = frame - panelFloor
   const mode = beside >= INSPECTOR.min ? "beside" : alone >= INSPECTOR.min ? "alone" : "over"
   const room = mode === "beside" ? beside : alone
   return {
@@ -64,8 +72,8 @@ export function arrange(frame: number, rail: number, inspector: number, pinned: 
     // The rail is not dragged past where the row panel beside it would have to go.
     railMax:
       mode === "beside"
-        ? clamp(frame - ROWS_BESIDE_PANEL - INSPECTOR.min, RAIL.min, RAIL.max)
-        : clamp(frame - ROWS_BESIDE_RAIL, RAIL.min, RAIL.max),
+        ? clamp(frame - panelFloor - INSPECTOR.min, RAIL.min, RAIL.max)
+        : clamp(frame - gridFloor, RAIL.min, RAIL.max),
     inspectorMax: mode === "over" ? INSPECTOR.max : clamp(room, INSPECTOR.min, INSPECTOR.max),
   }
 }

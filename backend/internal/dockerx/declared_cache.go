@@ -1,7 +1,6 @@
 package dockerx
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,8 +33,9 @@ const (
 
 // declaredInputs identifies the files compose reads for a project, as they are
 // now, from the arguments it is called with. ok is false for a project that
-// reads more than those.
-func declaredInputs(dir string, base []string) (stamp string, ok bool) {
+// reads more than those. A refused file stops the command even when an
+// earlier file already ruled out caching.
+func declaredInputs(dir string, base []string) (stamp string, ok bool, err error) {
 	var b strings.Builder
 	write := func(path string) {
 		fi, err := os.Stat(path)
@@ -46,19 +46,24 @@ func declaredInputs(dir string, base []string) (stamp string, ok bool) {
 		fmt.Fprintf(&b, "%s %d %d %d\n", path, fi.ModTime().UnixNano(), fi.Size(), inodeOf(fi))
 	}
 	write(filepath.Join(dir, ".env"))
+	ok = true
 	for i := 0; i+1 < len(base); i++ {
 		switch base[i] {
 		case "--env-file":
 			write(base[i+1])
 		case "-f":
-			content, err := os.ReadFile(base[i+1])
-			if err != nil || bytes.Contains(content, []byte("include")) || bytes.Contains(content, []byte("extends")) {
-				return "", false
+			// A file can grow or be replaced after composeBase checked it.
+			content, err := ReadComposeFile(base[i+1])
+			if err != nil {
+				return "", false, fmt.Errorf("%w: %w", ErrComposeProject, err)
+			}
+			if strings.Contains(content, "include") || strings.Contains(content, "extends") {
+				ok = false
 			}
 			write(base[i+1])
 		}
 	}
-	return b.String(), true
+	return b.String(), ok, nil
 }
 
 func inodeOf(fi os.FileInfo) uint64 {

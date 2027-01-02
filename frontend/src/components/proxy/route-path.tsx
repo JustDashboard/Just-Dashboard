@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils"
 import { ChoiceList } from "@/components/choice-row"
 import { ArrowRight } from "@/components/icons"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** Keep both ends visible: a route is hard to read when squeezed into one truncated sentence. */
 export function RoutePath({
@@ -17,16 +18,20 @@ export function RoutePath({
   return (
     <dl
       data-slot="proxy-route"
-      className="grid min-w-0 grid-cols-1 items-start gap-3 border-y border-hairline py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+      className="grid min-w-0 grid-cols-1 items-start gap-3 py-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
     >
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{sourceLabel}</dt>
-        <dd className="font-mono text-body leading-relaxed break-all">{source}</dd>
+        <dd className="font-id text-body wrap-anywhere">
+          {typeof source === "string" ? <MonoValue value={source} /> : source}
+        </dd>
       </div>
       <ArrowRight aria-hidden className="mt-6 hidden size-4 text-muted-foreground sm:block" />
       <div className="min-w-0 space-y-1.5">
         <dt className="text-hint text-muted-foreground">{destinationLabel}</dt>
-        <dd className="font-mono text-body leading-relaxed break-all">{destination}</dd>
+        <dd className="font-id text-body wrap-anywhere">
+          {typeof destination === "string" ? <MonoValue value={destination} /> : destination}
+        </dd>
       </div>
     </dl>
   )

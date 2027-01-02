@@ -70,6 +70,10 @@ const pidsSeries: Series[] = [
   { key: "pids", label: "Processes", color: HUE.load, peakKey: "pidsPeak" },
 ]
 
+/** Two charts under one heading: their own names are a step below it. */
+const CHART_PAIR =
+  "grid gap-8 lg:grid-cols-2 [&>*]:min-w-0 [&_[data-slot=panel-header]_h2]:text-body"
+
 // Module constants, because `ChartPanel` is memoised on its props (§10).
 const formatPercent = (v: number) => percent(v)
 const formatBytes = (v: number) => bytes(v)
@@ -143,9 +147,11 @@ export function RuntimeUsage({
   // Pausing holds the rows the charts were drawn from while the socket keeps
   // filling the window behind them, as on Metrics; a recorded range has nothing
   // moving to pause, so choosing one drops the hold.
-  const [frozen, setFrozen] = useState<ContainerRow[] | null>(null)
-  if (frozen && !streaming) setFrozen(null)
-  const rows = frozen ?? usage.rows
+  // Keep the picker mounted when the service changes so it retains keyboard
+  // focus. A paused frame belongs only to the service it was captured from.
+  const [frozen, setFrozen] = useState<{ containerId: string; rows: ContainerRow[] } | null>(null)
+  if (frozen && (!streaming || frozen.containerId !== containerId)) setFrozen(null)
+  const rows = frozen?.rows ?? usage.rows
 
   const scales = useContainerScales(rows, limit, streaming)
   const hostEvents = usage.events
@@ -210,8 +216,13 @@ export function RuntimeUsage({
         title="Resources"
         actions={
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            {picker && <div className="min-w-0 max-sm:w-full">{picker}</div>}
-            <span className="numeric text-hint text-muted-foreground">{span}</span>
+            {picker && (
+              <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+                {picker}
+              </div>
+            )}
+            {/* A phone's range picker, on the next line, says it already. */}
+            <span className="numeric text-hint text-muted-foreground max-sm:sr-only">{span}</span>
             {/* The range has its own Live stop, so a live feed needs no status
                 word beside it; the status stays for what the range cannot say. */}
             {!(running && feed.live) && (
@@ -226,7 +237,7 @@ export function RuntimeUsage({
               {streaming && (
                 <IconAction
                   label={frozen ? "Resume live feed" : "Pause live feed"}
-                  onClick={() => setFrozen(frozen ? null : usage.rows)}
+                  onClick={() => setFrozen(frozen ? null : { containerId, rows: usage.rows })}
                 >
                   {frozen ? <Play /> : <Pause />}
                 </IconAction>
@@ -242,7 +253,6 @@ export function RuntimeUsage({
                   Export CSV
                 </Button>
               ) : null}
-              <RangePicker controls={controls} ranges={usage.ranges} />
               {!roomy && (
                 <VerbMenu
                   label="More resource actions"
@@ -257,6 +267,7 @@ export function RuntimeUsage({
                   ]}
                 />
               )}
+              <RangePicker controls={controls} ranges={usage.ranges} />
             </div>
           </div>
         }
@@ -274,7 +285,12 @@ export function RuntimeUsage({
           note="History is not being recorded on this server. Set JD_METRICS_RETENTION to keep it."
         />
       ) : usage.error && !history ? (
-        <ErrorState retryable error={usage.error} onRetry={usage.refresh} />
+        <ErrorState
+          what="the resource history"
+          retryable
+          error={usage.error}
+          onRetry={usage.refresh}
+        />
       ) : (
         <>
           <Stale
@@ -284,9 +300,8 @@ export function RuntimeUsage({
             onRetry={usage.refresh}
           />
           <Section title="Processor and memory">
-            <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
+            <div className={CHART_PAIR}>
               <ChartPanel
-                plain
                 title="Utilisation"
                 actions={busy}
                 rows={rows}
@@ -301,7 +316,6 @@ export function RuntimeUsage({
                 height={190}
               />
               <ChartPanel
-                plain
                 title="Memory"
                 rows={rows}
                 series={memSeries}
@@ -322,10 +336,9 @@ export function RuntimeUsage({
             <Section
               title={hasNetwork && hasDisk ? "Network and disk" : hasNetwork ? "Network" : "Disk"}
             >
-              <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
+              <div className={CHART_PAIR}>
                 {hasNetwork && (
                   <ChartPanel
-                    plain
                     title="Throughput"
                     rows={rows}
                     series={netSeries}
@@ -341,7 +354,6 @@ export function RuntimeUsage({
                 )}
                 {hasDisk && (
                   <ChartPanel
-                    plain
                     title="Disk throughput"
                     rows={rows}
                     series={diskSeries}
@@ -360,9 +372,8 @@ export function RuntimeUsage({
           )}
 
           <Section title="Processes and data moved">
-            <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
+            <div className={CHART_PAIR}>
               <ChartPanel
-                plain
                 title="Processes"
                 rows={rows}
                 series={pidsSeries}
@@ -631,14 +642,14 @@ function DataMoved({ stats, running }: { stats?: ContainerStats; running: boolea
     1,
   )
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Data moved"
         actions={<span className="text-hint text-muted-foreground">since it started</span>}
       />
       <PanelBody className="flex flex-1 flex-col group-data-[plain]/panel:px-0">
         {stats ? (
-          <ul className="flex flex-1 flex-col justify-around gap-5">
+          <ul className="flex flex-col gap-5">
             {rows.map((row) => (
               <li key={row.name} className="min-w-0 space-y-1.5">
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">

@@ -14,7 +14,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { IdentityHeader } from "@/components/identity-header"
-import { Modal } from "@/components/modal"
 import { Page, PageContext } from "@/components/page"
 import { ProductGlyph } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -29,12 +28,13 @@ import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
 import { ArchivedTunnels } from "@/components/network/vpn/archive"
 import { usePeers } from "@/components/network/vpn/peers"
 import { WireGuardSetup } from "@/components/network/vpn/setup"
-import { Headscale, TailscaleBlock, TailscaleMissing } from "@/components/network/vpn/tailscale"
+import { Headscale, TailscaleBlock } from "@/components/network/vpn/tailscale"
 import { TunnelExit } from "@/components/network/vpn/tunnel-exit"
 import {
   IdentitySkeleton,
   TunnelIdentity,
   useTunnelControl,
+  SECTION_IDENTITY,
 } from "@/components/network/vpn/tunnel-identity"
 import { PEERS_DRAWN, TunnelPeers, TunnelPeersWaiting } from "@/components/network/vpn/tunnel-peers"
 import { tailnetState } from "@/components/network/vpn/tunnel-reading"
@@ -158,7 +158,7 @@ function NetworkVPNContent() {
   const failed = !data && Boolean(vpn.error)
 
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page" onReveal={() => show("tailscale")}>
       <Page rise>
         <PageContext eyebrow="Network" title="VPN" />
         <div className="flex min-w-0 flex-col gap-6">
@@ -220,14 +220,9 @@ function NetworkVPNContent() {
                   hidden={view !== "tailscale"}
                   className={PANEL}
                 >
-                  {opened.includes("tailscale") &&
-                    (data.tailscale.error ? (
-                      <Notice title="Tailscale could not be read">{data.tailscale.error}</Notice>
-                    ) : !data.tailscale.installed ? (
-                      <TailscaleMissing onInstalled={vpn.refresh} />
-                    ) : (
-                      <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
-                    ))}
+                  {opened.includes("tailscale") && (
+                    <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
+                  )}
                 </TabsContent>
 
                 {headscale && (
@@ -278,7 +273,6 @@ function Identity({
     return (
       <IdentityHeader
         fallback={LockClosed}
-        className="border-b-0 pb-0"
         label="About the VPNs"
         title="VPN"
         state={failed ? <Status tone="danger" label="Not read" /> : <IdentityStateLoading />}
@@ -300,7 +294,6 @@ function Identity({
   return (
     <IdentityHeader
       fallback={LockClosed}
-      className="border-b-0 pb-0"
       label="About the VPNs"
       title="VPN"
       state={<Status tone={reading.tone} label={reading.label} />}
@@ -337,14 +330,14 @@ function Waiting({ view }: { view: VPNViewKey }) {
   if (view === "wireguard")
     return (
       <section aria-label="WireGuard" aria-busy className="flex min-w-0 flex-col gap-6">
-        <IdentitySkeleton mark="wireguard" />
+        <IdentitySkeleton mark="wireguard" className={SECTION_IDENTITY} />
         <TunnelPeersWaiting />
       </section>
     )
   if (view === "log") return <LoadingRows rows={6} />
   return (
     <section aria-label={VPN_VIEW_NAME[view]} aria-busy className="flex min-w-0 flex-col gap-6">
-      <IdentitySkeleton mark={view} />
+      <IdentitySkeleton mark={view} className={SECTION_IDENTITY} />
       <LoadingRows rows={4} />
     </section>
   )
@@ -389,6 +382,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
         <>
           <IdentityHeader
             label="About WireGuard"
+            className={SECTION_IDENTITY}
             slot="tunnel-identity"
             mark="wireguard"
             fallback={LockClosed}
@@ -397,14 +391,14 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
             facts={
               <>
                 <Fact>
-                  <span className="font-mono">{wireguard.package || "wireguard-tools"}</span>{" "}
+                  <span className="font-id">{wireguard.package || "wireguard-tools"}</span>{" "}
                   installed
                 </Fact>
                 {wireguard.kernel && <Fact>in this kernel</Fact>}
               </>
             }
           />
-          <Panel plain className="settings-column">
+          <Panel className="settings-column">
             <PanelHeader title="Set up a tunnel" />
             <PanelBody>
               <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
@@ -423,17 +417,15 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
           />
         ))
       )}
-      {wireguard.installed && wireguard.interfaces.length > 0 && (
-        <Modal
-          open={creating || Boolean(initialReservationId)}
-          onOpenChange={(open) => (open ? setCreating(true) : closeCreation())}
-          title="Create WireGuard tunnel"
-          description="WireGuard validates and creates its native tunnel. Selected shared plans recheck current ownership and overlap."
-          size="lg"
-        >
-          <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
-        </Modal>
-      )}
+      {wireguard.installed &&
+        wireguard.interfaces.length > 0 &&
+        (creating || initialReservationId) && (
+          <WireGuardSetup
+            initialReservationId={initialReservationId}
+            onCreated={created}
+            onCancel={closeCreation}
+          />
+        )}
       {peers.sheets}
     </section>
   )
@@ -472,6 +464,7 @@ function TunnelBlock({
         onAdd={onAdd ? add : undefined}
         onCreate={onCreate}
         linked
+        className={SECTION_IDENTITY}
       />
       <TunnelPeers tunnel={tunnel} max={PEERS_DRAWN} remember={first} />
       <TunnelExit tunnel={tunnel} control={control} />

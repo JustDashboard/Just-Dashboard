@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { iso, json, mockHost, now, user } from "./host-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * The host's Alerts page under Metrics: rules over the machine's own readings,
@@ -221,6 +222,10 @@ test("the page says what is watched, leads with what fires and says what it cann
   const firing = page.getByRole("region", { name: "Firing" })
   await expect(firing.getByText("It exited with code 1.")).toBeVisible()
   await expect(firing.getByRole("button", { name: "Mute shop-api-1" })).toBeVisible()
+  await expect(firing.getByRole("link", { name: "shop-api-1" })).toHaveAttribute(
+    "href",
+    "/docker/containers/shop-api-1",
+  )
   await expect(page.getByRole("list", { name: "Alert history" })).toContainText("told 1 channel")
 
   // A rule that cannot be judged says so, rather than looking quiet.
@@ -237,6 +242,80 @@ test("the page says what is watched, leads with what fires and says what it cann
   await page.getByRole("button", { name: "Edit Container down" }).click()
   const form = page.getByRole("dialog", { name: "Edit alert" })
   await expect(form.getByLabel("Down for")).toHaveValue("2")
+})
+
+test("mutes keep live readings in order and a failed refresh keeps the last complete list", async ({
+  page,
+}) => {
+  await mockHost(page)
+  const live = everyState.subjects[0]
+  const reading = (name: string, state: string, muted: boolean) => ({
+    ...live,
+    subject: name,
+    label: name,
+    state,
+    muted,
+  })
+  let stale = false
+  await page.route("**/api/v1/system/alerts", (route) =>
+    stale
+      ? route.fulfill({ status: 503, json: { error: { message: "Could not refresh" } } })
+      : json(route, {
+          ...everyState,
+          subjects: [
+            reading("starting", "pending", true),
+            live,
+            reading("stopped", "firing", true),
+            reading("restarted", "quiet", true),
+          ],
+          history: [
+            {
+              ...live,
+              id: 89,
+              ruleId: 87,
+              kind: "retired_check",
+              event: "host.alert.recovered",
+              createdAt: iso(now),
+              delivered: 1,
+              failed: 0,
+            },
+          ],
+        }),
+  )
+  await page.route("**/api/v1/deploy/notifications", (route) => json(route, [slack]))
+  await page.route("**/api/v1/system/alerts/mutes", async (route) => {
+    stale = true
+    await json(route, {})
+  })
+  await page.goto("/metrics/alerts")
+  const active = page.getByRole("list", { name: "Firing", exact: true }).getByRole("listitem")
+  await expect(active).toContainText(["shop-api-1", "stopped", "starting"])
+  await expect(identity(page)).toContainText("1 firing")
+  await expect(identity(page)).not.toContainText("holding")
+  const history = page.getByRole("list", { name: "Alert history" })
+  await expect(history).toContainText("retired_check (rule removed)")
+  await expect(history).toContainText("Resolved")
+  const muted = page.getByRole("list", { name: "Muted", exact: true })
+  await expect(muted.getByRole("listitem")).toHaveCount(1)
+  const change = page.waitForRequest("**/api/v1/system/alerts/mutes")
+  const refused = page.waitForResponse(
+    (response) => response.status() === 503 && response.url().endsWith("/system/alerts"),
+  )
+  await muted.getByRole("button", { name: "Unmute restarted" }).click()
+  expect((await change).postDataJSON()).toEqual({ ruleId: 1, subject: "restarted", muted: false })
+  await refused
+  await expect(muted).toContainText("restarted")
+  await expect(active).toContainText(["shop-api-1", "stopped", "starting"])
+  await expect(history).toContainText("retired_check (rule removed)")
+
+  // At double text the mark and Mute used to squeeze the name to a column one letter wide.
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.addStyleTag({ content: "html { font-size: 200% }" })
+  const first = active.first()
+  const name = first.getByText("shop-api-1", { exact: true })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((node) => node.getClientRects().length)).toBeLessThanOrEqual(2)
+  expect(await first.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
 })
 
 test("a channel no rule tells says so on its own row", async ({ page }) => {
@@ -450,6 +529,43 @@ test("with no rule the page offers what can be watched, a name and one fact each
   await expect(
     page.getByRole("region", { name: "Recently told" }).locator("[data-slot=empty-state]"),
   ).toContainText("Nothing told yet")
+})
+
+test.describe("host alert states on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  test("no rules, watching and firing lead to different actions", async ({ page }) => {
+    await mockHost(page)
+    const watching = { ...nothing, rules: [everyState.rules[0]] }
+    const firing = { ...watching, subjects: everyState.subjects }
+    let state: object = nothing
+    await page.route("**/api/v1/system/alerts", (route) => json(route, state))
+    await page.route("**/api/v1/deploy/notifications", (route) => json(route, [slack]))
+    await page.goto("/metrics/alerts")
+    const issues = page.getByRole("region", { name: "Firing" })
+    const add = identity(page).getByRole("button", { name: "Add rule" })
+    await expect(identity(page)).toContainText("No rules")
+    await expect(issues).toContainText("No rules yet")
+    await expectPressBox(add)
+
+    state = watching
+    await page.reload()
+    await expect(identity(page)).toContainText("Watching")
+    await expect(issues).toContainText("Nothing is firing")
+    await expect(page.getByRole("region", { name: "What the rules watch" })).toContainText(
+      "1 rule, all quiet",
+    )
+
+    state = firing
+    await page.reload()
+    await expect(identity(page)).toContainText("1 firing")
+    const resource = issues.getByRole("link", { name: "shop-api-1" })
+    const mute = issues.getByRole("button", { name: "Mute shop-api-1" })
+    await resource.scrollIntoViewIfNeeded()
+    await expectPressBox(resource)
+    await expectPressBox(mute)
+    await resource.tap()
+    await expect(page).toHaveURL(/\/docker\/containers\/shop-api-1$/)
+  })
 })
 
 test("an account that is not an administrator is told so, and the server is not asked", async ({

@@ -91,9 +91,9 @@ export function ActionsDispatchDialog({
     >
       <div className="space-y-4" data-slot="github-dispatch">
         <Field label="Branch" htmlFor="dispatch-ref">
-          <Select value={ref} onValueChange={setRef} id="dispatch-ref" className="w-full font-mono">
+          <Select value={ref} onValueChange={setRef} id="dispatch-ref" className="w-full font-id">
             {refs.map((name) => (
-              <SelectItem key={name} value={name} className="font-mono">
+              <SelectItem key={name} value={name} className="font-id">
                 {name}
               </SelectItem>
             ))}
@@ -103,7 +103,7 @@ export function ActionsDispatchDialog({
           const id = `dispatch-${input.name}`
           const label = (
             <>
-              <span className="font-mono">{input.name}</span>
+              <span className="font-id">{input.name}</span>
               {input.required && <span className="text-destructive"> *</span>}
             </>
           )

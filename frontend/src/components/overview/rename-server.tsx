@@ -28,13 +28,14 @@ export function useRenameServer(host: HostInfo | undefined) {
       title: "Rename this server",
       label: "Name",
       initial: current,
+      requireChange: true,
       verb: "Rename",
       mono: true,
       refusal: "The server was not renamed",
       validate: serverNameProblem,
       hint: tailnet ? (
         <>
-          On your tailnet it stays <span className="font-mono text-foreground">{tailnet}</span>, so
+          On your tailnet it stays <span className="font-id text-foreground">{tailnet}</span>, so
           this dashboard&apos;s address keeps working.
         </>
       ) : (

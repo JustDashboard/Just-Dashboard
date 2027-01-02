@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { del, post, ApiError } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -157,9 +157,12 @@ export function ResolverSettings({
   onOutcome: (outcome: ResolverOutcome | undefined) => void
 }) {
   const { can } = useAuth()
-  const base = baseline(view)
+  // A stopped resolver can report empty lists. Keep comparing a pending
+  // clear with its last running values until it recovers or we discard it.
+  const [lastRunning, setLastRunning] = useState<DNSView>()
+  const base = baseline(readOnly && lastRunning ? lastRunning : view)
   const [edits, setEdits] = useState<Partial<Draft>>({})
-  const [refused, setRefused] = useState<string>()
+  const [refused, setRefused] = useState<{ view: DNSView; message: string }>()
   const [planError, setPlanError] = useState<string>()
   const [planning, setPlanning] = useState(false)
   const [verificationNames, setVerificationNames] = useState("")
@@ -215,15 +218,25 @@ export function ResolverSettings({
   }
   const changes = Object.values(changed).filter(Boolean).length
   const dirty = changes > 0
+  const retain = dirty ? (readOnly ? lastRunning : view) : undefined
+  if (retain !== lastRunning) setLastRunning(retain)
   // Applying and resetting are destructive routes: an administrator's session
   // narrowed to less was offered both and refused by the server.
   const blocked = !can("system.admin")
     ? "Changing the host resolver requires an administrator."
     : !can("destructive")
       ? "An administrator with destructive permission can change the host resolver."
-      : (readOnly ?? refused)
+      : (readOnly ?? (refused?.view === view ? refused.message : undefined))
   const canEdit = !blocked
   const invalid = Boolean(serversError || fallbackError)
+  // A plan or its confirmation can outlive the permission to apply it.
+  const permission = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      permission.current++
+    },
+    [canEdit],
+  )
 
   const finish = (applied: DNSApplied) => {
     onOutcome({ kind: "applied", applied })
@@ -231,7 +244,10 @@ export function ResolverSettings({
     onChanged()
   }
   const refuse = (err: unknown) => {
-    if (err instanceof ApiError && err.code === "network_read_only") setRefused(err.message)
+    if (!(err instanceof ApiError) || err.code !== "network_read_only") return false
+    // The next successful reading can show that resolved has restarted.
+    setRefused({ view, message: err.message })
+    return true
   }
 
   const body = {
@@ -249,18 +265,19 @@ export function ResolverSettings({
   // dialog promises to check is exactly what the change will be held to.
   const save = async (): Promise<boolean> => {
     if (!dirty || invalid || !canEdit || planning) return false
+    const attempt = permission.current
     setPlanning(true)
     setPlanError(undefined)
     let plan: DNSVerification
     try {
       plan = await post<DNSVerification>("/network/dns/verification-plan", body)
     } catch (err) {
-      refuse(err)
-      setPlanError(err instanceof Error ? err.message : String(err))
+      if (!refuse(err)) setPlanError(err instanceof Error ? err.message : String(err))
       return false
     } finally {
       setPlanning(false)
     }
+    if (attempt !== permission.current) return false
     return new Promise<boolean>((resolve) => {
       const done = (saved: boolean) => {
         settle.current = undefined
@@ -277,7 +294,7 @@ export function ResolverSettings({
               certificate renewals and this dashboard included. A wrong one breaks all of them at
               once.
             </p>
-            <p className="font-mono text-xs break-all text-muted-foreground">
+            <p className="font-id text-xs wrap-anywhere text-muted-foreground">
               {servers.length > 0
                 ? servers.join("  ")
                 : clear.includes("servers")
@@ -301,11 +318,18 @@ export function ResolverSettings({
           </>
         ),
         action: async () => {
+          if (attempt !== permission.current) {
+            done(false)
+            return "reported"
+          }
           try {
             finish(await post<DNSApplied>("/network/dns/", body))
             done(true)
           } catch (err) {
-            refuse(err)
+            if (refuse(err)) {
+              done(false)
+              return "reported"
+            }
             const verification =
               err instanceof ApiError && err.code === "dns_upstream_unreachable"
                 ? refusedVerification(err.body)
@@ -360,8 +384,10 @@ export function ResolverSettings({
         saving={planning}
         invalid={invalid}
         canEdit={canEdit}
+        held={!canEdit ? "The resolver is read-only" : undefined}
         onDiscard={() => {
           setEdits({})
+          setVerificationNames("")
           setPlanError(undefined)
         }}
         applies="immediately"
@@ -376,7 +402,7 @@ export function ResolverSettings({
           state={
             view.managed.exists ? (
               <>
-                set here in <span className="font-mono">{view.managed.path}</span>
+                set here in <span className="font-id">{view.managed.path}</span>
               </>
             ) : (
               "the host's own settings"
@@ -395,7 +421,7 @@ export function ResolverSettings({
           {canEdit && (
             <div>
               <p className="mb-2 text-body font-medium">Ask a public resolver</p>
-              <ChoiceGrid columns="compact" className="xl:grid-cols-3">
+              <ChoiceGrid columns="compact" className="max-sm:grid-cols-1 xl:grid-cols-3">
                 {view.presets.map((preset) => (
                   <ProductCard
                     key={preset.id}
@@ -431,7 +457,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               aria-invalid={Boolean(serversError)}
               onChange={(event) => edit({ servers: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder={"1.1.1.1#cloudflare-dns.com\n1.0.0.1#cloudflare-dns.com"}
             />
           </Field>
@@ -457,7 +483,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               aria-invalid={Boolean(fallbackError)}
               onChange={(event) => edit({ fallback: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder="192.168.1.53#resolver.home.arpa"
             />
           </Field>
@@ -480,7 +506,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
               placeholder="~. lan.example.net"
             />
           </Field>
@@ -564,7 +590,7 @@ export function ResolverSettings({
                   setPlanError(undefined)
                 }}
                 placeholder={"nas.home.arpa\ngit.corp.example"}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </SettingSection>
@@ -606,7 +632,8 @@ function Choice({
         options={options}
         onChange={onChange}
         disabled={disabled}
-        fill
+        // "When supported" is three times "Off": even shares ran it into its neighbour on a phone.
+        fill="auto"
         className="sm:max-w-md"
       />
       {/* The one line changes its words, never its height. */}
@@ -678,7 +705,7 @@ export function ResolverOutcomeNote({ outcome }: { outcome: ResolverOutcome }) {
           className="text-body"
           label={
             <>
-              Verified: <span className="font-mono">{applied.via}</span> resolved in{" "}
+              Verified: <span className="font-id">{applied.via}</span> resolved in{" "}
               <span className="numeric">{Math.round(applied.millis ?? 0)}</span> ms
             </>
           }

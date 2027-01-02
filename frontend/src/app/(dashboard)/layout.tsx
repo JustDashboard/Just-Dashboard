@@ -9,10 +9,11 @@ import { IconAction } from "@/components/icon-action"
 import { CompactViews } from "@/components/tabs"
 import { EXTRA_VIEWS } from "@/lib/features"
 import { AppSidebar } from "@/components/shell/app-sidebar"
+import { PhoneFoot, PhoneHead } from "@/components/shell/tab-bar"
 import { Logo, LogoStacked } from "@/components/logo"
 import { tabTitle } from "@/components/shell/nav"
 import { useTabName } from "@/components/shell/tab-title"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { CommandPaletteProvider, useCommandPalette } from "@/components/shell/command-palette"
 import { MagnifyingGlass } from "@/components/icons"
 import { Sweep } from "@/components/loading"
@@ -22,10 +23,15 @@ import { WorkspaceCommandsProvider } from "@/components/workspace/commands"
 import { NetworkChangeConfirmation } from "@/components/network/change-confirmation"
 import { HeldSessionsHost, HeldSessionsProvider } from "@/components/remote-desktop/held-sessions"
 import { AgentDock } from "@/components/assistant/agent/dock"
+import { SessionActions } from "@/components/dock"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
+import { cn } from "@/lib/utils"
 import { signInAddress } from "@/lib/sign-in-return"
 import { waitingReason } from "@/lib/session-probe"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
+import { focusHeading } from "@/hooks/use-focus-return"
+import { SectionLinks } from "./section-links"
 
 /**
  * The page's name in the tab is what tells a row of dashboard tabs apart. This
@@ -39,8 +45,8 @@ import { ServerSwitcher } from "@/components/hub-link/server-switcher"
  * tabs on two containers read differently (`tabTitle`, `components/shell/tab-title.tsx`).
  *
  * The hub link's provider sits above the title because a linked server names
- * itself in the tab, and above the shell because the rail, the phone's strip
- * and the palette all draw the hub from it. Unlinked it asks nothing and gives
+ * itself in the tab, and above the shell because the rail, the narrow window's
+ * strip and the palette all draw the hub from it. Unlinked it asks nothing and gives
  * nothing, and every one of them is what it was.
  *
  * The name in the tab is this server's own host name, the Overview's title,
@@ -67,7 +73,6 @@ function TabTitle() {
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const { status, loading, stalled, sessionEnded } = useAuth()
-  const hub = useShellHub()
   const router = useRouter()
 
   // Redirecting here is a convenience, not a security control: every API call
@@ -105,7 +110,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       <SidebarProvider
         desktopCollapsible={false}
         style={{ "--sidebar-width": "15.5rem" } as React.CSSProperties}
-        className="bg-ground"
+        className="glass-ground"
       >
         {/* One poll of the dashboard's own version for the whole shell: the
           sidebar notice and the Updates page are on screen together, and the
@@ -122,77 +127,26 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <HeldSessionsProvider>
               <CommandPaletteProvider>
                 <SkipToContent />
+                <SectionLinks />
                 {/* Owns the metrics socket for the whole shell, so the Overview and
               Metrics charts keep filling while you are on another page. Renders
               nothing. */}
                 <MetricsStream />
                 <AppSidebar />
-                {/* From `md` up the page is a sheet laid on the window: inset 8px
-              from its top, right and foot, with its own edge and corners,
-              while the rail stays on the window's ground beside it. The eye
-              always knows where the work is, and the navigation steps back
-              (Just Hub's frame). A phone has no room to spare for a margin,
-              so there the sheet is the screen. */}
-                <div className="relative flex h-svh w-full min-w-0 flex-1 flex-col overflow-hidden bg-background md:my-2 md:mr-2 md:h-[calc(100svh-1rem)] md:rounded-xl md:border md:border-line">
-                  {/* The bar that used to run across the top of every page is gone
-              (git history has it, as `components/top-bar.tsx`). It carried a
-              breadcrumb every page already states in its own header. Below
-              `xl` the rail is a sheet with nothing left to open it, so this
-              one strip stays: the trigger, and the name of the product it
-              belongs to — or, on a server linked to a hub, the server it is,
-              which is the switcher to the others.
-
-              It stands beside `<main>`. It is the narrow window’s banner,
-              as the rail's head is the desk's, and a screen reader asked for
-              the main content used to be handed the product's name first.
-
-              Each control has a finger's 44px box in a 48px strip. The
-              status bar takes its own space above it, inside the shell's
-              height, so a full-height workspace still fits below. Keep the
-              same control size after rotation, when the strip can be wide
-              enough to leave its compact layout even at double text. */}
-                  <header className="@container/app-strip shrink-0 bg-ground pt-safe xl:hidden">
-                    <div className="flex h-12 items-center gap-0.5 border-b px-1 @max-2xs/app-strip:compact-toolbar pointer-coarse:[@media(height<30rem)]:compact-toolbar">
-                      <SidebarTrigger
-                        aria-haspopup="dialog"
-                        className="size-11 text-muted-foreground"
-                      />
-                      {hub ? (
-                        <ServerSwitcher hub={hub} strip />
-                      ) : (
-                        <Logo className="h-full @max-2xs/app-strip:[&>.numeric]:sr-only" />
-                      )}
-                      {/* A phone has no ⌘K and the rail's search field is inside
-                        a closed sheet, so search had no way in at all here. */}
-                      <div className="ml-auto flex items-center">
-                        <div data-slot="session-actions" className="flex items-center" />
-                        <MobileSearch />
-                      </div>
-                    </div>
-                  </header>
-                  <SidebarInset id={CONTENT_ID} className="min-h-0 overflow-hidden">
-                    {/* The scroll lives here rather than on the document, which lets a
-              page ask for the remaining height (`<Page fill>`) instead of
-              growing past the viewport. */}
-                    <div
-                      data-workspace-shell-scroll
-                      className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
-                    >
-                      {/* A folder coloured in Files is that colour on every page
+                <PageArea>
+                  {/* A folder coloured in Files is that colour on every page
                   that draws it, not only on the one that coloured it. */}
-                      <NetworkChangeConfirmation />
-                      <CompactViews.Provider
-                        value={status.user?.hiddenSections?.includes(EXTRA_VIEWS) ?? false}
-                      >
-                        <SavedFolderColours>{children}</SavedFolderColours>
-                      </CompactViews.Provider>
-                      <HeldSessionsHost />
-                      {/* The way back to a conversation with the assistant, from
-                      whatever page a shortcut of its led to. */}
-                      <AgentDock />
-                    </div>
-                  </SidebarInset>
-                </div>
+                  <NetworkChangeConfirmation />
+                  <CompactViews.Provider
+                    value={status.user?.hiddenSections?.includes(EXTRA_VIEWS) ?? false}
+                  >
+                    <SavedFolderColours>{children}</SavedFolderColours>
+                  </CompactViews.Provider>
+                  <HeldSessionsHost />
+                  {/* The way back to a conversation with the assistant, from
+                  whatever page a shortcut of its led to. */}
+                  <AgentDock />
+                </PageArea>
               </CommandPaletteProvider>
             </HeldSessionsProvider>
           </NavScopeProvider>
@@ -202,19 +156,80 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   )
 }
 
-function MobileSearch() {
+/**
+ * The page beside the rail, on the window's own ground: no edge, no corners and
+ * no second ground around it, so a workbench runs to the window and a page's
+ * groups are the first surfaces the eye meets.
+ *
+ * Where the rail is a drawer, something else has to lead to it: a phone's tab
+ * bar, which floats over the page, or on a wider screen the strip above it. The
+ * page keeps its place in the tree through all three, so turning a phone or
+ * narrowing a window never starts it again.
+ */
+function PageArea({ children }: { children: React.ReactNode }) {
+  const { isMobile } = useSidebar()
+  const phone = usePhoneScreen() && isMobile
+  return (
+    <div
+      className={cn(
+        "relative flex h-svh w-full min-w-0 flex-1 flex-col overflow-hidden",
+        // The window's own figures, for a page that counts from its own foot
+        // instead (`FRAME_FOOT`).
+        "[--shell-occupied:var(--bottom-occupied,0px)] [--shell-safe:var(--safe-bottom)] [--shell-stack:var(--bottom-stack,0px)]",
+        phone && "pt-safe",
+      )}
+    >
+      {isMobile && (phone ? <PhoneHead /> : <Strip />)}
+      <SidebarInset id={CONTENT_ID} className="min-h-0 overflow-hidden">
+        {/* Keep absolute form inputs and screen reader text in this
+            scrolling pane. If they extend the outer main, a section link
+            can scroll both boxes and leave a blank area below the page. */}
+        <div
+          data-workspace-shell-scroll
+          className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
+          {children}
+        </div>
+      </SidebarInset>
+      {phone && <PhoneFoot />}
+    </div>
+  )
+}
+
+/**
+ * A narrow window's banner, as the rail's head is the desk's: the way into the
+ * drawer, the product, or, on a server linked to a hub, the server it is, which
+ * is the switcher to the others, and the search that is otherwise inside the
+ * closed drawer. It stands beside `<main>`: a screen reader asked for the main
+ * content is not handed the product's name first.
+ *
+ * Each control has a finger's 44px box in a strip of 48px, whose words alone grow
+ * with the reader's text, and the status bar takes its own space above it, inside
+ * the shell's height, so a full-height workspace still fits below.
+ */
+function Strip() {
+  const hub = useShellHub()
   const palette = useCommandPalette()
   return (
-    <IconAction
-      variant="ghost"
-      size="icon"
-      label="Search"
-      aria-haspopup="dialog"
-      className="size-11 text-muted-foreground [&_svg:not([class*='size-'])]:size-4"
-      onClick={(event) => palette.open(event.currentTarget)}
-    >
-      <MagnifyingGlass className="size-4" />
-    </IconAction>
+    <header className="shrink-0 pt-safe">
+      <div className="flex h-12 compact-toolbar items-center gap-0.5 px-1">
+        <SidebarTrigger aria-haspopup="dialog" className="size-11 text-muted-foreground" />
+        {hub ? <ServerSwitcher hub={hub} strip /> : <Logo className="h-full" />}
+        <div className="ml-auto flex items-center">
+          <SessionActions />
+          <IconAction
+            variant="ghost"
+            size="icon"
+            label="Search"
+            aria-haspopup="dialog"
+            className="size-11 text-muted-foreground"
+            onClick={(event) => palette.open(event.currentTarget)}
+          >
+            <MagnifyingGlass className="size-4" />
+          </IconAction>
+        </div>
+      </div>
+    </header>
   )
 }
 
@@ -226,7 +241,7 @@ const CONTENT_ID = "content"
  * itself. A keyboard had no way round the rail, so reaching a page's first
  * control was a walk through all of it on every navigation (WCAG 2.4.1).
  *
- * Out of sight above the window until the keyboard is on it, then a popover
+ * Out of sight above the window until the keyboard is on it, then a capsule
  * at the window's corner over whatever is there. It moves the focus rather than the address:
  * a `#content` left in the URL would be carried into every link copied from
  * the page.
@@ -248,14 +263,13 @@ function SkipToContent() {
         const target = main?.querySelector<HTMLElement>("h1") ?? main
         if (!target) return
         event.preventDefault()
-        target.tabIndex = -1
-        target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true })
-        target.focus()
+        focusHeading(target)
+        target.scrollIntoView({ block: "nearest" })
       }}
       // Held above the window's edge rather than clipped to a pixel, so it is
       // its real size when the focus brings it down: a finger's height, since
       // a phone with a keyboard attached reaches it too.
-      className="fixed top-2 left-2 z-overlay inline-flex h-11 -translate-y-16 items-center rounded-md border bg-popover px-4 text-body font-medium text-popover-foreground shadow-md focus-ring focus:translate-y-0"
+      className="fixed top-2 left-2 z-overlay inline-flex h-11 -translate-y-16 items-center glass-menu rounded-full px-4 text-body font-medium focus-ring focus:translate-y-0"
     >
       Skip to content
     </a>
@@ -276,7 +290,7 @@ function SkipToContent() {
  */
 function ShellSplash({ waiting }: { waiting?: string }) {
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-ground">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 glass-ground">
       <div className="flex flex-col items-center gap-2.5">
         <LogoStacked className="h-18" />
         <Sweep rounded label="Starting the dashboard" className="h-0.5 w-24" />

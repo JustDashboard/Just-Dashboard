@@ -200,7 +200,13 @@ export function useStreamDraft({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- body and timed follow from the listed fields; stream is the one the form opened on
   }, [open, readOnly, spec, access, idle, connect])
 
+  // Never silently remove encryption, an allow-list of trusted proxies
+  // or TLS routes to make an edited transport pass validation.
+  const tcpOnly =
+    spec.protocol !== "tcp" &&
+    (spec.tls || spec.upstreamTls || spec.acceptProxy || Boolean(spec.routes?.length))
   const incomplete =
+    tcpOnly ||
     !spec.name ||
     !spec.listen ||
     spec.listenEnd === 0 ||
@@ -232,6 +238,7 @@ export function useStreamDraft({
    * lands on that field. Resolves with what the server did, or undefined.
    */
   const save = async (): Promise<StreamResult | undefined> => {
+    if (busy || readOnly || incomplete) return
     setBusy(true)
     setRefused(null)
     try {
@@ -289,6 +296,7 @@ export function useStreamDraft({
     timed,
     preset,
     pickPreset,
+    tcpOnly,
     preview,
     previewError,
     refused,
@@ -439,7 +447,7 @@ function StreamNotices({ draft, onRaw }: { draft: StreamDraft; onRaw: () => void
       {stream && !stream.managed && !readOnly && (
         <FormNote>
           Written by hand. Saving rewrites it in the dashboard&rsquo;s layout and keeps the original
-          as <code className="font-mono">{stream.name}.conf.bak</code>.
+          as <code className="font-id">{stream.name}.conf.bak</code>.
         </FormNote>
       )}
     </>
@@ -479,6 +487,7 @@ function StreamFields({
           hint={STREAM_PRESETS.find((p) => p.id === draft.preset)?.hint}
         >
           <Select
+            autoFocus
             value={draft.preset}
             onValueChange={draft.pickPreset}
             className="w-full"
@@ -511,9 +520,10 @@ function StreamFields({
         <Input
           id="stream-name"
           value={spec.name}
+          data-fault={!spec.name || undefined}
           onChange={(e) => edit({ name: e.target.value }, "spec.name")}
           placeholder="postgres-replica"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       </Field>
 
@@ -538,14 +548,16 @@ function StreamFields({
           <Input
             id="stream-listen"
             value={spec.listen || ""}
+            data-fault={!spec.listen || undefined}
             inputMode="numeric"
             onChange={(e) => edit({ listen: Number(e.target.value) || 0 }, "spec.listen")}
             placeholder="5432"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field label="Protocol">
           <Segments
+            size="field"
             label="Protocol"
             fill
             value={spec.protocol}
@@ -559,6 +571,25 @@ function StreamFields({
         </Field>
       </FieldRow>
 
+      {draft.tcpOnly && (
+        <Notice
+          tone="warning"
+          title="This draft uses TCP-only settings"
+          data-fault="Protocol"
+          tabIndex={-1}
+        >
+          Switch back to TCP or turn off the following before saving:{" "}
+          {[
+            spec.tls && "serving TLS",
+            spec.upstreamTls && "TLS to the backend",
+            spec.acceptProxy && "accepting the PROXY header",
+            !!spec.routes?.length && "routing by TLS name",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          .
+        </Notice>
+      )}
       <StreamListen
         spec={spec}
         addresses={status.addresses ?? []}
@@ -679,7 +710,7 @@ function StreamFields({
             onChange={(e) => draft.setIdle(e.target.value)}
             placeholder="10m"
             aria-invalid={draft.idleSeconds === null || undefined}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -694,7 +725,7 @@ function StreamFields({
             onChange={(e) => draft.setConnect(e.target.value)}
             placeholder="60s"
             aria-invalid={draft.connectSeconds === null || undefined}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -711,7 +742,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ maxConnPerIp: positive(e.target.value) })}
             placeholder="No cap"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -731,7 +762,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ maxConnTotal: positive(e.target.value) })}
             placeholder="No cap"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -748,7 +779,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ uploadRate: positive(e.target.value) })}
             placeholder="No limit"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -762,7 +793,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ downloadRate: positive(e.target.value) })}
             placeholder="No limit"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -771,7 +802,7 @@ function StreamFields({
 
   const listenState = `${protocolLabel(spec.protocol)} ${spec.listen || "—"}${spec.listenEnd ? `-${spec.listenEnd}` : ""}`
   const forwardState = (
-    <span className="font-mono">
+    <span className="font-id">
       {spec.servers ? `${spec.servers.length} servers` : spec.upstream || "nowhere yet"}
     </span>
   )
@@ -879,7 +910,17 @@ export function StreamForm({
       bodyClassName="flex min-h-0 flex-1 flex-col gap-4 p-4"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">{saveWords(draft)}</span>
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
+            {saveWords(draft)}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={draft.busy}
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
           <Button
             size="sm"
             onClick={() => void save()}
@@ -898,7 +939,9 @@ export function StreamForm({
         </fieldset>
         <PreviewWarnings draft={draft} />
       </div>
-      {!draft.readOnly && <StreamPreviewPane draft={draft} className="min-h-48 flex-1" />}
+      {!draft.readOnly && (
+        <StreamPreviewPane draft={draft} className="min-h-48 flex-1 rounded-lg" />
+      )}
     </SidePanel>
   )
 }
@@ -934,7 +977,7 @@ export function StreamSettings({
   }
   return (
     <SaveBarProvider>
-      <div data-slot="stream-settings" className="settings-column space-y-8 pb-(--form-foot)">
+      <div data-slot="stream-settings" className="settings-column space-y-3.5 pb-(--form-foot)">
         <div className="space-y-4 empty:hidden">
           <StreamNotices draft={draft} onRaw={onRaw} />
         </div>
@@ -951,7 +994,26 @@ export function StreamSettings({
           // A file the form cannot keep says so above it, with the file to hand.
           note={draft.locked ? undefined : saveWords(draft)}
         >
-          <fieldset disabled={draft.readOnly} className="contents">
+          {dirty && (
+            <p data-slot="stream-review" className="text-hint wrap-anywhere">
+              <span className="font-medium">
+                {protocolLabel(draft.spec.protocol)} {draft.spec.listen || "—"}
+                {draft.spec.listenEnd ? `–${draft.spec.listenEnd}` : ""}
+              </span>
+              {" · "}
+              {draft.access.defaultAllow
+                ? draft.access.rules.length
+                  ? "Open with exceptions"
+                  : "Open to anyone"
+                : draft.access.rules.some((rule) => rule.action === "allow")
+                  ? "Restricted"
+                  : "No clients allowed"}
+              {" · "}
+              <span className="font-id">{draft.spec.upstream || "No destination yet"}</span>
+            </p>
+          )}
+          {/* The gap between its sections is its own: the form's reaches its children only. */}
+          <fieldset disabled={draft.readOnly} className="min-w-0 space-y-3.5">
             <StreamFields
               draft={draft}
               section={(title, state, children) => (
@@ -962,10 +1024,7 @@ export function StreamSettings({
             />
           </fieldset>
           {!draft.readOnly && (
-            <SettingSection
-              title="The file"
-              state={<span className="font-mono">{stream.path}</span>}
-            >
+            <SettingSection title="The file" state={<span className="font-id">{stream.path}</span>}>
               <div className="space-y-3">
                 <PreviewWarnings draft={draft} />
                 <StreamPreviewPane draft={draft} className="h-72" />

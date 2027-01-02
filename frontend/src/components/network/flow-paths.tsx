@@ -34,7 +34,7 @@ export function FlowPaths({
 }) {
   const shown = flows.edges.slice(0, limit)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Paths in use"
         count={
@@ -85,7 +85,7 @@ export function FlowPaths({
                     ))}
                     <Tag>{TRANSLATION_WORD[edge.translation]}</Tag>
                   </span>
-                  <span className="w-full truncate font-mono text-hint text-muted-foreground">
+                  <span className="w-full truncate font-id text-hint text-muted-foreground">
                     {edge.path.join(" → ")}
                   </span>
                 </li>

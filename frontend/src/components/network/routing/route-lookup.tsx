@@ -96,7 +96,7 @@ export function TargetField({
         value={question.target}
         onChange={(event) => onChange({ ...question, target: event.target.value })}
         placeholder="IP address or network"
-        className="font-mono placeholder:font-sans"
+        className="font-id placeholder:font-sans"
         containerClassName="sm:w-80"
         spellCheck={false}
         autoCapitalize="none"
@@ -104,20 +104,20 @@ export function TargetField({
         clearable
         clearLabel="Clear the target"
       />
-      <Popover>
+      <Popover phoneTitle="Route filters">
         <PopoverTrigger asChild>
           <Button
             type="button"
             variant="outline"
             size="icon-sm"
-            aria-label="Source and mark"
+            aria-label="Filters, source and mark"
             className={cn(
-              "max-sm:size-10 @max-3xs/decision:min-h-11 @max-3xs/decision:w-auto! @max-3xs/decision:px-3",
-              set && "border-border-strong bg-accent",
+              "@max-2xl/decision:min-h-11 @max-2xl/decision:w-auto! @max-2xl/decision:px-2",
+              set && "bg-chosen",
             )}
           >
             <SettingsSliders aria-hidden />
-            <span className="hidden @max-3xs/decision:inline">Source and mark</span>
+            <span className="hidden @max-2xl/decision:inline">Filters</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="space-y-3">
@@ -127,7 +127,7 @@ export function TargetField({
               value={question.source}
               onChange={(event) => onChange({ ...question, source: event.target.value })}
               placeholder="Whichever the kernel picks"
-              className="font-mono text-xs"
+              className="font-id text-xs"
               spellCheck={false}
             />
           </Field>
@@ -137,7 +137,7 @@ export function TargetField({
               value={question.mark}
               onChange={(event) => onChange({ ...question, mark: event.target.value })}
               placeholder="0x80000"
-              className="font-mono text-xs"
+              className="font-id text-xs"
               spellCheck={false}
             />
           </Field>
@@ -148,7 +148,7 @@ export function TargetField({
 }
 
 const mono =
-  "font-mono text-foreground break-all pointer-coarse:inline-block pointer-coarse:max-w-full"
+  "font-id text-foreground wrap-anywhere pointer-coarse:inline-block pointer-coarse:max-w-full"
 
 // A touch target has its own column beside both lines of a short answer.
 // The words can wrap there without the icon adding another 44px line.
@@ -181,7 +181,7 @@ export function AnswerLine({
     <p
       aria-live="polite"
       data-slot="route-answer"
-      className="flex min-h-10 min-w-0 flex-wrap content-start items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground sm:min-h-5 pointer-coarse:min-h-11 pointer-coarse:flex-nowrap pointer-coarse:gap-x-0"
+      className="flex min-h-10 min-w-0 flex-wrap content-start items-center gap-x-1 gap-y-1 text-xs text-muted-foreground sm:min-h-5 pointer-coarse:min-h-11 pointer-coarse:flex-nowrap pointer-coarse:gap-x-0"
     >
       {!typed ? (
         <Replies routing={routing} family={family} />

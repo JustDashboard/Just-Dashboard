@@ -19,6 +19,7 @@ import { Globe } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import type { LogWindow } from "@/components/logs/service-logs"
 import { Pane } from "@/components/panel"
+import { SourceLabel } from "@/components/logs/source-facts"
 import { ViewTabs } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import type { ChartMarker } from "@/components/deploy/request-chart"
@@ -118,19 +119,9 @@ export function RecordColumn({
   className?: string
 }) {
   return (
-    <Pane
-      flush
-      className={cn(
-        "min-h-0 flex-1",
-        // On a phone the record is one pane the height of the window, and
-        // the chart over the rows left two of them in view. The rows are
-        // what Requests is for; the chart is on Insights, where it scrolls.
-        view === "requests" && "max-md:[&_[data-slot=request-chart]]:hidden",
-        className,
-      )}
-    >
-      <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
-        <div className="flex shrink-0 items-center pr-1">{leading}</div>
+    <Pane flush className={cn("min-h-0 flex-1", className)}>
+      <div className="flex min-h-10 shrink-0 items-stretch px-3">
+        <div className="flex shrink-0 items-center">{leading}</div>
         <ViewTabs
           mode="navigation"
           size="md"
@@ -163,13 +154,48 @@ export function RecordColumn({
 export function RecordIdentity({
   record,
   aside,
+  short,
 }: {
   record: RequestRecord
   aside?: React.ReactNode
+  short?: boolean
 }) {
+  const facts = (
+    <>
+      <Fact>
+        <Tag>{record.deployment ? "deployment" : "nginx site"}</Tag>
+      </Fact>
+      {record.detail && (
+        <Fact
+          className={cn("min-w-0 font-id", short ? "wrap-anywhere" : "truncate")}
+          title={record.detail}
+        >
+          {record.detail}
+        </Fact>
+      )}
+      {record.figure && (
+        <Fact>
+          <span
+            className={cn(
+              "numeric whitespace-nowrap",
+              record.tone === "danger" && "text-destructive",
+              record.tone === "warning" && "text-warning",
+            )}
+            title="Requests a minute over the last hour"
+          >
+            {record.figure}
+          </span>
+        </Fact>
+      )}
+    </>
+  )
   return (
     <IdentityHeader
-      className="animate-rise pb-4"
+      className={
+        short
+          ? "shrink-0 animate-rise gap-y-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          : "animate-rise pb-4 max-md:pb-0"
+      }
       mark={record.product}
       logo={
         record.deployment && (
@@ -177,33 +203,8 @@ export function RecordIdentity({
         )
       }
       fallback={Globe}
-      title={record.label}
-      facts={
-        <>
-          <Fact>
-            <Tag>{record.deployment ? "deployment" : "nginx site"}</Tag>
-          </Fact>
-          {record.detail && (
-            <Fact className="min-w-0 truncate font-mono" title={record.detail}>
-              {record.detail}
-            </Fact>
-          )}
-          {record.figure && (
-            <Fact>
-              <span
-                className={cn(
-                  "numeric whitespace-nowrap",
-                  record.tone === "danger" && "text-destructive",
-                  record.tone === "warning" && "text-warning",
-                )}
-                title="Requests a minute over the last hour"
-              >
-                {record.figure}
-              </span>
-            </Fact>
-          )}
-        </>
-      }
+      title={short ? <SourceLabel label={record.label}>{facts}</SourceLabel> : record.label}
+      facts={short ? undefined : facts}
       aside={aside}
     />
   )
@@ -270,7 +271,7 @@ function DeploymentRecord({ record, view, query, onQueryChange, openLog }: Recor
   const id = deployment.id
   const environment = deployment.environmentId
   const detail = usePoll(
-    (signal) => get<ProjectDetail>(`/deploy/${id}`, undefined, signal),
+    (signal) => get<ProjectDetail>(`/deploy/${id}`, { log: false }, signal),
     60_000,
     [id],
   )
@@ -327,6 +328,7 @@ function DeploymentRecord({ record, view, query, onQueryChange, openLog }: Recor
       query={query}
       onQueryChange={onQueryChange}
       markers={markers}
+      recordDetails
       outputFor={(entry) => {
         const answer = answering(entry)
         return answer && "container" in answer
@@ -365,16 +367,17 @@ function SiteRecord({ record, view, query, onQueryChange, openLog }: RecordProps
       markers={[]}
       renderInline={
         errors
-          ? (entry) =>
+          ? (entry, _window, remember) =>
               entry.status >= 500 ? (
                 <FailedRequestLines
                   entry={entry}
                   errors={errors}
                   // The error log beside the access log, on the minute around
                   // the failure, narrowed to this site where the log is shared.
-                  onOpen={() =>
+                  onOpen={() => {
+                    remember()
                     openLog(errors.source, { ...around(entry.time), fields: errors.fields })
-                  }
+                  }}
                 />
               ) : undefined
           : undefined

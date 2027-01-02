@@ -391,7 +391,7 @@ function Hit({ text, needle }: { text: string; needle: string }) {
   for (const [at, end] of hitRanges(text, needle)) {
     if (at > from) parts.push(text.slice(from, at))
     parts.push(
-      <mark key={at} className="rounded-sm bg-mark px-px text-foreground">
+      <mark key={at} className="rounded-xs bg-mark px-px text-foreground">
         {text.slice(at, end)}
       </mark>,
     )

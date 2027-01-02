@@ -93,7 +93,7 @@ export function ContainerShellTab({
             {/* On a phone the run-as choice already names the account, and
                 the two squeezed each other to a letter. */}
             <span
-              className={cn("min-w-0 truncate font-mono text-xs", !imageRoot && "max-sm:hidden")}
+              className={cn("min-w-0 truncate font-id text-xs", !imageRoot && "max-sm:hidden")}
               title={`${account} inside ${detail.name}, not the host`}
             >
               <span className={cn("font-medium", root ? "text-warning" : "text-foreground")}>
@@ -102,23 +102,27 @@ export function ContainerShellTab({
               <span className="text-muted-foreground">@{detail.name}</span>
             </span>
             <span
-              className="min-w-0 truncate font-mono text-xs text-muted-foreground max-sm:hidden"
+              className="min-w-0 truncate font-id text-xs text-muted-foreground max-sm:hidden"
               title="Where the shell starts"
             >
               {detail.workingDir || "/"}
             </span>
             {!imageRoot && (
-              <Segments
-                label="Run as"
-                size="inline"
-                className="mr-1 ml-auto shrink-0"
-                value={asRoot ? "root" : "default"}
-                onChange={(value) => setAsRoot(value === "root")}
-                options={[
-                  { value: "default", label: imageUser.split(":")[0], mono: true },
-                  { value: "root", label: "root", mono: true },
-                ]}
-              />
+              // The inline track is shorter than its touch targets. Reserve
+              // the whole press before the terminal actions wrap below it.
+              <div className="mr-1 ml-auto flex min-w-0 items-center pointer-coarse:min-h-11">
+                <Segments
+                  activation="manual"
+                  label="Run as"
+                  size="inline"
+                  value={asRoot ? "root" : "default"}
+                  onChange={(value) => setAsRoot(value === "root")}
+                  options={[
+                    { value: "default", label: imageUser.split(":")[0], mono: true },
+                    { value: "root", label: "root", mono: true },
+                  ]}
+                />
+              </div>
             )}
           </>
         }
@@ -131,7 +135,7 @@ export function ContainerShellTab({
                 size="xs"
                 variant="ghost"
                 aria-label={`Run ${command}`}
-                className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
+                className="h-6 shrink-0 px-2 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
                 onClick={() => actions.current?.run(command)}
               >
                 {command}

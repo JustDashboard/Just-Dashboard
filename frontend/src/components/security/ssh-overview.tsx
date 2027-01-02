@@ -63,7 +63,7 @@ export function SSHOverview({
     title: found.title,
     // The title is the whole of it: no second sentence to open.
     detail: found.title,
-    meta: found.at ? <span className="truncate font-mono">{found.at}</span> : undefined,
+    meta: found.at ? <span className="truncate font-id">{found.at}</span> : undefined,
     action: found.setting
       ? { label: "Change", onClick: () => onSetting(found.setting!) }
       : found.href

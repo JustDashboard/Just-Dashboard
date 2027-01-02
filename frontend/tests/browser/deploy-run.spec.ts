@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import {
   deployment,
+  healthyOperations,
   json,
   mockProject,
   now,
@@ -665,6 +666,14 @@ test("a cancelled run says why it stopped, and one never claimed was only queued
 
 test("a finished run's release can be rolled back to from its own page", async ({ page }) => {
   await mockProject(page)
+  const reread = Promise.withResolvers<void>()
+  const environments: (string | null)[] = []
+  await page.route("**/api/v1/deploy/7/operations*", async (route) => {
+    environments.push(new URL(route.request().url()).searchParams.get("environment"))
+    if (environments.length === 1) return json(route, healthyOperations)
+    await reread.promise
+    return json(route, { ...healthyOperations, releaseId: 19 })
+  })
   const retained = { state: "succeeded" as const, releaseId: 19, endedAt: now }
   await page.route("**/api/v1/deploy/7/runs/84", (route) => json(route, snapshot(retained)))
   await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
@@ -677,7 +686,19 @@ test("a finished run's release can be rolled back to from its own page", async (
   await page.getByRole("menuitem", { name: /Roll back to this release/ }).click()
   const dialog = page.getByRole("dialog", { name: "Roll back to release #1" })
   await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText("api-production · Production")
+  const domains = dialog.getByRole("region", { name: "Domains" })
+  await expect(domains).toContainText("api.example.test")
   await expect(dialog.getByRole("button", { name: "Roll back", exact: true })).toBeEnabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await page.getByRole("button", { name: "More actions for Deployment #1", exact: true }).click()
+  await page.getByRole("menuitem", { name: /Roll back to this release/ }).click()
+  await expect.poll(() => environments).toEqual(["12", "12"])
+  await expect(domains).toHaveText("Domains not confirmed")
+  const answered = page.waitForResponse("**/api/v1/deploy/7/operations*")
+  reread.resolve()
+  await answered
+  await expect(domains).toHaveText("Domains not confirmed")
 })
 
 test("a run links to its fixed comparison, which can return directly to that run", async ({
@@ -845,7 +866,7 @@ test("a Stop that succeeded reads as stopped and offers Start, not as a deploy t
     .filter((step) => ["start_candidate", "record_release", "notify"].includes(step.key))
     .map((step) => ({ ...step, state: "passed" as const, endedAt: now }))
   let readProject = { stopped: true, lastRun: { ...run, ...stop } }
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() === "GET"
       ? json(route, {
           project,
@@ -952,7 +973,7 @@ test("the success block waits for the project read, so it never flashes Supersed
   const gate = new Promise<void>((resolve) => {
     releaseProject = resolve
   })
-  await page.route("**/api/v1/deploy/7", async (route) => {
+  await page.route("**/api/v1/deploy/7?log=false", async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     await gate
     await route.fallback()
@@ -993,8 +1014,13 @@ test("is responsive from 390 to 1280 wide with no sideways scroll", async ({ pag
       .locator("[data-workspace-shell-scroll]")
       .evaluate((node) => node.scrollHeight <= node.clientHeight)
   expect(await still()).toBe(true)
-  const foot = (await bar.boundingBox())!
-  expect(foot.y + foot.height).toBeCloseTo(900, 0)
+  // The panes are picked between the header and the pane: the screen's foot is
+  // the app's own tab bar.
+  const strip = (await bar.boundingBox())!
+  const header = (await page.locator('[data-slot="run-identity"]').boundingBox())!
+  const search = (await page.getByRole("textbox", { name: "Search build logs" }).boundingBox())!
+  expect(strip.y).toBeGreaterThanOrEqual(header.y + header.height)
+  expect(strip.y + strip.height).toBeLessThanOrEqual(search.y)
 
   await bar.getByRole("button", { name: "Steps" }).click()
   await page
@@ -1312,7 +1338,7 @@ test.describe("short touch run", () => {
     const bar = page.getByRole("navigation", { name: "Deployment" })
     const summary = bar.getByRole("button", { name: "Summary" })
     await expect(summary).toBeInViewport()
-    const labels = bar.locator("button > span:last-child")
+    const labels = bar.getByRole("button")
     await expect(labels).toHaveText(["Logs", "Steps", "Step details", "Summary"])
     expect(
       await labels.evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth)),

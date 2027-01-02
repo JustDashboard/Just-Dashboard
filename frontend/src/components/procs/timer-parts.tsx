@@ -9,7 +9,6 @@ import { duration, relativeTime } from "@/lib/format"
 import { journalSource } from "@/lib/log/sources"
 import {
   calendarToCron,
-  countdown,
   describeTimer,
   execCommand,
   longClock,
@@ -30,16 +29,18 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { Well } from "@/components/panel"
 import { unitProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import { Section } from "@/components/section"
 import { Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { unitRunsView } from "@/components/procs/unit-runs"
 import { KIND } from "@/components/procs/schedule-band"
 import {
   ScheduleSummary,
-  SheetSection,
   WeekStrip,
+  ScheduleInstant,
   WhenItRuns,
 } from "@/components/procs/schedule-sheet"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const DAY = 24 * 3600_000
 
@@ -119,7 +120,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
     () => timerRuns({ ...timer, randomDelay: delay }, minute, minute + 7 * DAY, zone),
     [timer, delay, minute, zone],
   )
-  const next = timer.next ? new Date(timer.next).getTime() : undefined
+  const confirmed = timer.next ? new Date(timer.next).getTime() : undefined
   const started = micro(run, "ExecMainStartTimestampMonotonic")
   const exited = micro(run, "ExecMainExitTimestampMonotonic")
   const took = started > 0 && exited >= started ? (exited - started) / 1e6 : undefined
@@ -127,14 +128,14 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
   const failed = Boolean(result && result !== "success")
   const status = run?.ExecMainStatus
   const stopped = timer.activeState !== "active"
+  const next = !stopped && confirmed !== undefined && confirmed > now ? confirmed : undefined
 
   return (
-    <div className="flex animate-rise flex-col pb-2">
+    <div className="flex animate-rise flex-col gap-8 pb-6">
       <ScheduleSummary
-        flush
         sentence={sentence ?? <span className="text-muted-foreground">Reading the timer…</span>}
         expression={triggers.length > 0 ? triggers.map((t) => t.spec).join(" · ") : undefined}
-        facts={[zone && `${zone} time`]}
+        facts={[zone ? `${zone} time` : "Browser time (server time zone unknown)"]}
         notice={
           stopped ? (
             <Notice title="Stopped">
@@ -148,20 +149,16 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
       {/* When it next runs, how the last run went and how long it took, as
           reading lines: they were three `StatTile`s, and a schedule's page
           carries no row of tiles (§15 pass 2). */}
-      <ReadingLines data-testid="schedule-readings" className="border-t border-hairline pt-1">
+      <ReadingLines reflow data-testid="schedule-readings">
         <ReadingLine
           mark={<ReadingMark glyph={Clock} hue={KIND.timer.color} />}
           name="Next run"
           hint={
-            next !== undefined
-              ? longClock(next, zone)
-              : stopped
-                ? "the timer is stopped"
-                : "nothing scheduled"
+            next !== undefined ? undefined : stopped ? "the timer is stopped" : "nothing scheduled"
           }
         >
-          {next !== undefined && next > now ? (
-            <span className="numeric">In {countdown(next - now)}</span>
+          {next !== undefined ? (
+            <ScheduleInstant at={next} zone={zone} />
           ) : (
             <NoReading>Not scheduled</NoReading>
           )}
@@ -214,36 +211,38 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
         </ReadingLine>
       </ReadingLines>
 
-      <SheetSection flush title="When it runs">
-        <WhenItRuns
-          times={runs.times}
-          dense={runs.dense}
-          zone={zone}
-          empty={stopped ? "Not while the timer is stopped." : "systemd has nothing scheduled."}
-          week={
-            weekly ? (
-              <WeekStrip
-                schedule={weekly}
-                timeZone={zone}
-                color={KIND.timer.color}
-                spread={spread}
-                className={cn(stopped && "opacity-50")}
-              />
-            ) : undefined
-          }
-        />
-        {delay && (
-          <p className="mt-4 text-hint leading-relaxed text-muted-foreground">
-            {next !== undefined && !stopped && "Only the next run has a confirmed start time. "}
-            systemd can delay each run by up to {spanWords(delay)} at random.
-            {weekly && Boolean(spread) && " Shading shows when each run could start."}
-          </p>
-        )}
-      </SheetSection>
+      {(weekly || stopped || (props && runs.times.length > 1) || delay || !next) && (
+        <Section title="When it runs">
+          <WhenItRuns
+            times={stopped || !props ? [] : runs.times}
+            next={next}
+            dense={runs.dense}
+            zone={zone}
+            empty={stopped ? "Not while the timer is stopped." : "systemd has nothing scheduled."}
+            week={
+              weekly ? (
+                <WeekStrip
+                  schedule={weekly}
+                  timeZone={zone}
+                  color={KIND.timer.color}
+                  spread={spread}
+                  className={cn(stopped && "opacity-50")}
+                />
+              ) : undefined
+            }
+          />
+          {delay && (
+            <p className="mt-4 text-hint leading-relaxed text-muted-foreground">
+              {next !== undefined && !stopped && "Only the next run has a confirmed start time. "}
+              systemd can delay each run by up to {spanWords(delay)} at random.
+              {weekly && Boolean(spread) && " Shading shows when each run could start."}
+            </p>
+          )}
+        </Section>
+      )}
 
       {timer.activates && (
-        <SheetSection
-          flush
+        <Section
           title="Command"
           actions={
             command && (
@@ -257,7 +256,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
           }
         >
           {command ? (
-            <Well className="max-h-48 text-xs leading-relaxed break-all whitespace-pre-wrap">
+            <Well className="max-h-48 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
               <ShellWords command={command} />
             </Well>
           ) : service.data ? (
@@ -267,10 +266,10 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
           ) : (
             <LoadingRows rows={1} />
           )}
-        </SheetSection>
+        </Section>
       )}
 
-      <SheetSection flush title="Details">
+      <Section title="Details">
         <DetailList stackOnNarrow className="gap-y-2.5">
           {(timer.description || run?.Description) && (
             <Detail label="What it is">{timer.description || run?.Description}</Detail>
@@ -279,7 +278,7 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
             {timer.activates ? (
               <Link
                 href={`/processes/services/${encodeURIComponent(timer.activates)}`}
-                className="font-mono hover:underline"
+                className="font-id hover:underline"
               >
                 {timer.activates}
               </Link>
@@ -297,14 +296,14 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
             <Detail label="Unit file">
               <Link
                 href={`/files?path=${encodeURIComponent(props.FragmentPath)}`}
-                className="font-mono break-all hover:underline"
+                className="font-id wrap-anywhere hover:underline"
               >
-                {props.FragmentPath}
+                <MonoValue value={props.FragmentPath} />
               </Link>
             </Detail>
           )}
         </DetailList>
-      </SheetSection>
+      </Section>
     </div>
   )
 }

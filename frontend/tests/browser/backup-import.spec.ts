@@ -51,6 +51,29 @@ test.describe("saved destinations on a touch phone", () => {
   })
 })
 
+for (const width of [1280, 390]) {
+  test(`changing the import destination forgets the archive selection at ${width}px`, async ({
+    page,
+  }) => {
+    const state = await mockImport(page)
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/backups/import")
+    const flow = importPage(page)
+    await flow.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }).click()
+    await flow.getByRole("button", { name: "Review all 2" }).click()
+    await expect(flow.getByRole("button", { name: "Import 2 archives" })).toBeEnabled()
+    await flow.getByRole("button", { name: "Back", exact: true }).click()
+    await flow.getByRole("button", { name: "Change destination" }).click()
+    await flow.getByRole("button", { name: "Read Amazon S3 offsite" }).click()
+    await expect(flow.locator("[aria-current=step]")).toHaveText("Archives")
+    await expect(flow.getByRole("button", { name: /^Import \d+ archive/ })).toHaveCount(0)
+    await expect(flow.getByRole("button", { name: "Review all 2" })).toBeEnabled()
+    expect(state.catalogueBodies).toHaveLength(2)
+    expect(state.catalogueBodies[1]).not.toEqual(state.catalogueBodies[0])
+    expect(state.importBodies).toEqual([])
+  })
+}
+
 test("a fresh server reads a destination's catalogue, grouped by server and job, and imports a job's history", async ({
   page,
 }) => {
@@ -74,7 +97,7 @@ test("a fresh server reads a destination's catalogue, grouped by server and job,
   await expect(old).toContainText("App files")
   await expect(old).toContainText("2 archives · 785.8 MB")
   await expect(old).toContainText("1 path · 1 volume")
-  await expect(old).toContainText("can import")
+  await expect(old.getByRole("button", { name: /^Review the archive of/ })).toHaveCount(2)
   await expect(old).toContainText("Postgres nightly")
   await expect(old).toContainText("2 database dumps")
   await expect(old).toContainText("needs its key")

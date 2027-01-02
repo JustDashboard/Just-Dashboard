@@ -39,9 +39,11 @@ type Section = {
  * diff for.
  */
 export function DiffTools({
+  active,
   repoPath,
   status,
 }: {
+  active: boolean
   repoPath: string
   status: { data?: GitStatus | null; loading: boolean; error?: Error }
 }) {
@@ -69,7 +71,7 @@ export function DiffTools({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature stands in for the list's contents
     [repoPath, signature],
   )
-  const diffs = usePoll(fetchDiffs, 0, [repoPath, signature])
+  const diffs = usePoll(fetchDiffs, 0, [repoPath, signature], { enabled: active })
 
   const sections = useMemo<Section[]>(
     () =>
@@ -124,7 +126,7 @@ export function DiffTools({
         )
       ) : (
         <>
-          <div className="flex min-h-9 shrink-0 items-center gap-3 border-b border-hairline px-3">
+          <div className="flex min-h-9 shrink-0 items-center gap-3 px-3 pointer-coarse:py-2">
             <span className="numeric text-xs text-foreground">{plural(files.length, "file")}</span>
             <span className="numeric text-xs font-medium text-success">+{totals.additions}</span>
             <span className="numeric text-xs font-medium text-destructive">
@@ -134,7 +136,11 @@ export function DiffTools({
             <IconAction label="Unfold every file" className="size-7" onClick={() => setAll(true)}>
               <ChevronDoubleDown />
             </IconAction>
-            <IconAction label="Fold every file" className="size-7" onClick={() => setAll(false)}>
+            <IconAction
+              label="Fold every file"
+              className="size-7 pointer-coarse:ml-1"
+              onClick={() => setAll(false)}
+            >
               <ChevronDoubleUp />
             </IconAction>
           </div>
@@ -201,7 +207,7 @@ function FileSection({
         aria-expanded={open}
         onClick={onToggle}
         title={change.from ? `${change.from} → ${change.path}` : change.path}
-        className="sticky top-0 z-raised flex w-full min-w-0 items-center gap-2 bg-card px-3 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+        className="sticky top-0 z-raised flex w-full min-w-0 items-center gap-2 bg-card px-3 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
       >
         <ChevronDown
           aria-hidden
@@ -212,13 +218,13 @@ function FileSection({
         />
         <span
           className={cn(
-            "w-3 shrink-0 font-mono text-xs font-semibold",
+            "w-3 shrink-0 font-id text-xs font-semibold",
             LETTER[letter] ?? "text-muted-foreground",
           )}
         >
           {letter}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+        <span className="min-w-0 flex-1 truncate font-id text-xs">
           <span className="text-muted-foreground">{dir}</span>
           <span className={cn("text-foreground", letter === "D" && "line-through")}>{name}</span>
         </span>
@@ -230,7 +236,9 @@ function FileSection({
         )}
       </button>
       {open && (
-        <div className="min-w-0 border-t border-hairline bg-surface-sunken">
+        // Its own stack, so a diff's pinned line numbers pass under the row that is
+        // pinned above them.
+        <div className="isolate min-w-0 bg-surface-sunken">
           {loading ? (
             <LoadingRows className="p-3" rows={3} />
           ) : !staged && !unstaged ? (

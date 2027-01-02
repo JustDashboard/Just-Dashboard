@@ -7,6 +7,7 @@ import {
   DNS_SERVICE_BASE,
   readDNSRecords,
   type DNSChangeRequest,
+  type DNSNativeGroup,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
 import {
@@ -20,6 +21,7 @@ import {
   type DNSRecordAction,
   type DNSRecordErrors,
 } from "@/lib/network/dns-service-policy"
+import { Group } from "@/components/panel"
 import { INLINE_LINK } from "@/components/inline-link"
 import { Field } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
@@ -87,6 +89,64 @@ function FormErrors({
   )
 }
 
+type SelectableGroup = DNSNativeGroup & { id: number }
+
+// Only the provider's numeric ID can be sent back. Zero is the default Pi-hole group.
+function selectableGroups(view: DNSServiceView): SelectableGroup[] {
+  return (
+    view.snapshot?.filterGroups.filter(
+      (group): group is SelectableGroup => group.id !== undefined,
+    ) ?? []
+  )
+}
+
+function GroupChoices({
+  id,
+  groups,
+  selected,
+  setSelected,
+  disabled,
+}: {
+  id: string
+  groups: SelectableGroup[]
+  selected: number[]
+  setSelected: React.Dispatch<React.SetStateAction<number[]>>
+  disabled: boolean
+}) {
+  return groups.map((group) => (
+    <label
+      key={group.id}
+      htmlFor={`${id}-group-${group.id}`}
+      className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md py-2 text-body"
+    >
+      <Checkbox
+        id={`${id}-group-${group.id}`}
+        checked={selected.includes(group.id)}
+        disabled={disabled}
+        onCheckedChange={(checked) =>
+          setSelected((prior) =>
+            checked
+              ? prior.includes(group.id)
+                ? prior
+                : [...prior, group.id]
+              : prior.filter((value) => value !== group.id),
+          )
+        }
+      />
+      <span className="min-w-0 break-words">
+        {group.name} · ID {group.id}
+        <span className="block text-hint text-muted-foreground">
+          {group.enabled === undefined
+            ? "Native group enabled state unreported"
+            : group.enabled
+              ? "Native group enabled"
+              : "Native group disabled"}
+        </span>
+      </span>
+    </label>
+  ))
+}
+
 function DomainFilterForm({
   action,
   view,
@@ -100,7 +160,7 @@ function DomainFilterForm({
   const [groups, setGroups] = useState<number[]>([])
   const [errors, setErrors] = useState<DNSDomainFilterErrors>({})
   const memberships = view.connection.engine === "pihole" && action === "filter_add"
-  const nativeGroups = view.snapshot?.filterGroups.filter((group) => group.id !== undefined) ?? []
+  const nativeGroups = selectableGroups(view)
   const groupProblem =
     memberships && view.snapshot?.appClientEvidence.state !== "configured"
       ? "Refresh the native group inventory before reviewing a domain filter."
@@ -190,40 +250,15 @@ function DomainFilterForm({
           aria-describedby={errors.groups ? `${id}-groups-error` : undefined}
         >
           <legend className="text-body font-medium">Filter group memberships</legend>
-          {nativeGroups.map((group) => (
-            <label
-              key={group.id}
-              htmlFor={`${id}-group-${group.id}`}
-              className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md py-2 text-body"
-            >
-              <Checkbox
-                id={`${id}-group-${group.id}`}
-                checked={groups.includes(group.id!)}
-                disabled={Boolean(held) || busy}
-                onCheckedChange={(checked) =>
-                  setGroups((prior) =>
-                    checked
-                      ? prior.includes(group.id!)
-                        ? prior
-                        : [...prior, group.id!]
-                      : prior.filter((value) => value !== group.id),
-                  )
-                }
-              />
-              <span className="min-w-0 break-words">
-                {group.name} · ID {group.id}
-                <span className="block text-hint text-muted-foreground">
-                  {group.enabled === undefined
-                    ? "Native group enabled state unreported"
-                    : group.enabled
-                      ? "Native group enabled"
-                      : "Native group disabled"}
-                </span>
-              </span>
-            </label>
-          ))}
+          <GroupChoices
+            id={id}
+            groups={nativeGroups}
+            selected={groups}
+            setSelected={setGroups}
+            disabled={Boolean(held) || busy}
+          />
           {unavailableGroups.map((groupId) => (
-            <div key={groupId} className="min-w-0 space-y-2 rounded-md border p-3">
+            <Group key={groupId} className="space-y-2">
               <p className="text-body break-words">
                 Selected group ID {groupId} is absent from the current native inventory.
               </p>
@@ -239,7 +274,7 @@ function DomainFilterForm({
               >
                 Remove unavailable group ID {groupId}
               </Button>
-            </div>
+            </Group>
           ))}
           <p className="text-hint text-muted-foreground">
             {groups.length
@@ -394,7 +429,7 @@ function RecordForm({
                     key={`${index}-${record.fingerprint}`}
                     className="min-w-0 space-y-2 py-3 text-body"
                   >
-                    <p className="font-mono break-all">
+                    <p className="font-id wrap-anywhere">
                       {record.name} · {record.type} →{" "}
                       {record.value ?? "Native value outside this control"} · TTL {record.ttl}s ·{" "}
                       {record.disabled ? "Disabled" : "Enabled"}
@@ -447,7 +482,7 @@ function RecordForm({
             disabled={Boolean(problem) || busy}
             maxLength={253}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? `${id}-name-error` : undefined}
           />
@@ -482,7 +517,7 @@ function RecordForm({
             disabled={Boolean(problem) || busy}
             maxLength={64}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             aria-invalid={Boolean(errors.value)}
             aria-describedby={errors.value ? `${id}-value-error` : undefined}
           />
@@ -526,7 +561,7 @@ function ClientGroupsForm({ view, problem, busy, onStage }: Props) {
     view.snapshot?.clients.flatMap((client) =>
       client.addresses.filter(dnsClientAddress).map((address) => ({ address, client })),
     ) ?? []
-  const nativeGroups = view.snapshot?.filterGroups.filter((group) => group.id !== undefined) ?? []
+  const nativeGroups = selectableGroups(view)
   const fields = {
     address: { label: "Existing Pi-hole client", id: `${id}-address` },
     groups: { label: "Native groups", id: `${id}-groups` },
@@ -583,38 +618,13 @@ function ClientGroupsForm({ view, problem, busy, onStage }: Props) {
         aria-describedby={errors.groups ? `${id}-groups-error` : undefined}
       >
         <legend className="text-body font-medium">Native groups</legend>
-        {nativeGroups.map((group) => (
-          <label
-            key={group.id}
-            htmlFor={`${id}-group-${group.id}`}
-            className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md py-2 text-body"
-          >
-            <Checkbox
-              id={`${id}-group-${group.id}`}
-              checked={groups.includes(group.id!)}
-              disabled={Boolean(problem) || busy || !address}
-              onCheckedChange={(checked) =>
-                setGroups((prior) =>
-                  checked
-                    ? prior.includes(group.id!)
-                      ? prior
-                      : [...prior, group.id!]
-                    : prior.filter((value) => value !== group.id),
-                )
-              }
-            />
-            <span className="min-w-0 break-words">
-              {group.name} · ID {group.id}
-              <span className="block text-hint text-muted-foreground">
-                {group.enabled === undefined
-                  ? "Native enabled state unspecified"
-                  : group.enabled
-                    ? "Enabled"
-                    : "Disabled"}
-              </span>
-            </span>
-          </label>
-        ))}
+        <GroupChoices
+          id={id}
+          groups={nativeGroups}
+          selected={groups}
+          setSelected={setGroups}
+          disabled={Boolean(problem) || busy || !address}
+        />
         {!nativeGroups.length && (
           <p className="text-body text-muted-foreground">
             No existing native groups in this reading.

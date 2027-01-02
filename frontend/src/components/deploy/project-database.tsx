@@ -167,7 +167,7 @@ export function ProjectDatabase({
               disabled={connecting !== undefined}
               onChange={(event) => setVariable(event.target.value)}
               aria-invalid={!valid}
-              className="font-mono"
+              className="font-id"
             />
             <Segments
               presets
@@ -240,7 +240,7 @@ export function ProjectDatabase({
                         unusableReason(connection)
                           ? `Cannot be opened: ${unusableReason(connection)}`
                           : address(connection) && (
-                              <span className="font-mono">{address(connection)}</span>
+                              <span className="font-id">{address(connection)}</span>
                             )
                       }
                       trailing={

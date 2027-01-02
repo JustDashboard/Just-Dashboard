@@ -188,7 +188,7 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
         <ViewTabs
           mode="buttons"
           label="How the value is read"
-          className="-ml-3 self-stretch"
+          className="self-stretch"
           value={view}
           onValueChange={setPicked}
           views={[
@@ -313,7 +313,7 @@ export function StringEditor({ redis, name, meta, epoch, onChanged }: KeyEditorP
         />
       )}
 
-      <PaneFooter className="gap-x-4 gap-y-1 text-hint text-muted-foreground">
+      <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
         <span className="numeric">
           {binary
             ? "Bytes, not text"

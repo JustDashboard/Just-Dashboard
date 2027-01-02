@@ -35,7 +35,7 @@ export function SourceFacts({ source }: { source: Omit<LogSource, "rotated"> }) 
       <Tag>{KIND_TAG[source.kind]}</Tag>
       {source.status && <Status state={source.status} className="shrink-0 text-hint" />}
       {source.path && (
-        <span className="hidden min-w-0 truncate font-mono @4xl:block" title={source.path}>
+        <span className="hidden min-w-0 truncate font-id @4xl:block" title={source.path}>
           {source.path}
         </span>
       )}
@@ -100,40 +100,13 @@ export function SourceIdentity({
     <IdentityHeader
       className={
         short
-          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
-          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:border-b-0 max-md:pb-0"
+          ? "shrink-0 animate-rise gap-y-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:pb-0"
       }
       mark={source.product}
       logo={stack ? <ProductLogos ids={imageProducts(stack)} size="md" /> : undefined}
       fallback={kindIcon(source.kind)}
-      title={
-        phone ? (
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="flex h-11 max-w-full min-w-0 items-center gap-1 rounded-md text-left focus-ring-inset"
-                aria-label={`Source details for ${source.label}`}
-              >
-                <span className="truncate">{source.label}</span>
-                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              aria-label="Source details"
-              className="w-80 space-y-2 text-body"
-            >
-              <p className="font-medium wrap-anywhere">{source.label}</p>
-              <div className="flex min-w-0 flex-col items-start gap-2 text-muted-foreground">
-                {facts}
-              </div>
-            </PopoverContent>
-          </Popover>
-        ) : (
-          source.label
-        )
-      }
+      title={phone ? <SourceLabel label={source.label}>{facts}</SourceLabel> : source.label}
       facts={summary.map((fact, i) => (
         <Fact key={i}>{fact}</Fact>
       ))}
@@ -193,7 +166,7 @@ function sourceFacts(source: ServiceLogSource, hasSize: boolean, full: boolean) 
     source.path && (
       <span
         key="path"
-        className={full ? "max-w-full font-mono wrap-anywhere" : "min-w-0 truncate font-mono"}
+        className={full ? "max-w-full font-id wrap-anywhere" : "min-w-0 truncate font-id"}
         title={source.path}
       >
         {source.path}
@@ -216,4 +189,33 @@ function sourceFacts(source: ServiceLogSource, hasSize: boolean, full: boolean) 
       </span>
     ),
   ].filter(Boolean)
+}
+
+/** The selected source stays legible in a short workbench. Its full name
+ * and the facts that would have taken a second line are one press away. */
+export function SourceLabel({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Popover phoneTitle="Source details">
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex h-11 max-w-full min-w-0 items-center gap-1 rounded-md text-left focus-ring-inset"
+          aria-label={`Source details for ${label}`}
+        >
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label="Source details"
+        className="w-80 space-y-2 text-body"
+      >
+        <p className="font-medium wrap-anywhere">{label}</p>
+        <div className="flex min-w-0 flex-col items-start gap-2 text-muted-foreground">
+          {children}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }

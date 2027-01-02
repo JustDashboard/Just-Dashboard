@@ -6,7 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { Plus, Trash } from "@/components/icons"
 import { ExcalidrawGlyph } from "@/components/boards/glyphs"
 import { ApiError, del, get, post } from "@/lib/api"
-import type { Board, BoardPreview, BoardResource, BoardSummary } from "@/lib/board/boards"
+import type { Board, BoardResource, BoardSummary } from "@/lib/board/boards"
 import { plural, relativeTime } from "@/lib/format"
 import type { DbFleet, DbFleetEntry, DeploymentFleet, DeploymentSummary } from "@/lib/types"
 import { notify } from "@/lib/toast"
@@ -39,10 +39,9 @@ const SEARCH_FROM = 7
  * A reading page (§16). It opens the way the Overview opens on the machine:
  * the product it is, as its own mark, with a line of facts where four stat
  * tiles stood — a count of drawings in a 24px figure said nothing a glance at
- * the cards below did not. Each card is a drawing to enter, so it carries the
- * lit edge of a thing you take; its picture is the drawing, sketched in as it
- * lands, and the things on this server it links to are drawn as themselves
- * under it.
+ * the cards below did not. Each card is a drawing to enter: its picture is the
+ * drawing, sketched in as it lands, and the things on this server it links to
+ * are drawn as themselves under it.
  */
 export function DrawingList() {
   const router = useRouter()
@@ -93,7 +92,7 @@ export function DrawingList() {
           <DrawingPreview
             preview={board.preview}
             sketch={false}
-            className="h-10 w-16 shrink-0 overflow-hidden rounded-md border"
+            className="h-10 w-16 shrink-0 overflow-hidden rounded-md"
           />
         ),
         name: board.name,
@@ -136,12 +135,7 @@ export function DrawingList() {
             <ListSkeleton />
           ) : boards.length === 0 ? (
             <EmptyState
-              mark={
-                <DrawingPreview
-                  preview={SKETCH}
-                  className="aspect-video w-full max-w-sm overflow-hidden rounded-lg border border-hairline"
-                />
-              }
+              icon={ExcalidrawGlyph}
               title="Start your first drawing"
               description="An endless canvas in Excalidraw’s hand: sketch how this server fits together, drop in cards that open its projects and databases, paste in screenshots. Everything is saved here, on this server."
               className="py-10"
@@ -224,7 +218,7 @@ function ListSkeleton() {
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
           <li key={index}>
-            <Skeleton className="h-66 rounded-xl" />
+            <Skeleton className="h-66 rounded-group" />
           </li>
         ))}
       </ul>
@@ -302,12 +296,7 @@ function DrawingCard({
         onOpen={onOpen}
         href={`/excalidraw/${board.id}`}
         title={board.name}
-        media={
-          <DrawingPreview
-            preview={board.preview}
-            className="h-48 w-full overflow-hidden rounded-t-xl border-b border-hairline"
-          />
-        }
+        media={<DrawingPreview preview={board.preview} className="h-48 w-full overflow-hidden" />}
         subtitle={
           <p className="mt-1 truncate text-xs text-muted-foreground">
             {count > 0 && (
@@ -336,7 +325,7 @@ function LinkedLine({ resources, linked }: { resources: BoardResource[]; linked:
   if (resources.length === 0) return null
   const named = resources.map((r) => nameOf(r, linked))
   return (
-    <div className="flex min-w-0 items-center gap-2 border-t border-hairline px-3.5 py-2 text-xs text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 px-3.5 pb-3 text-xs text-muted-foreground">
       <span className="flex shrink-0 items-center gap-1">
         {resources.slice(0, 5).map((r) => (
           <ResourceGlyph key={`${r.kind}:${r.id ?? ""}`} resource={r} linked={linked} />
@@ -378,124 +367,4 @@ export function listOf(names: string[]) {
       : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
   }
   return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`
-}
-
-/**
- * What an empty page shows in place of a drawing: a small one, in Excalidraw's
- * palette and hand, of what the editor is for here — this server, a project
- * it runs and the database under it, joined by arrows.
- */
-const SKETCH: BoardPreview = {
-  background: "#ffffff",
-  count: 9,
-  resources: [],
-  elements: [
-    {
-      type: "rectangle",
-      x: 0,
-      y: 40,
-      w: 220,
-      h: 110,
-      stroke: "#1971c2",
-      fill: "#a5d8ff",
-      round: true,
-    },
-    {
-      type: "text",
-      x: 0,
-      y: 77,
-      w: 220,
-      h: 36,
-      text: "this server",
-      fontSize: 28,
-      fontFamily: 5,
-      textAlign: "center",
-      stroke: "#1971c2",
-    },
-    {
-      type: "rectangle",
-      x: 380,
-      y: -40,
-      w: 200,
-      h: 90,
-      stroke: "#2f9e44",
-      fill: "#b2f2bb",
-      fillStyle: "hachure",
-      round: true,
-    },
-    {
-      type: "text",
-      x: 380,
-      y: -12,
-      w: 200,
-      h: 34,
-      text: "storefront",
-      fontSize: 26,
-      fontFamily: 5,
-      textAlign: "center",
-      stroke: "#2f9e44",
-    },
-    { type: "ellipse", x: 380, y: 140, w: 200, h: 100, stroke: "#e8590c", fill: "#ffd8a8" },
-    {
-      type: "text",
-      x: 380,
-      y: 173,
-      w: 200,
-      h: 34,
-      text: "postgres",
-      fontSize: 26,
-      fontFamily: 5,
-      textAlign: "center",
-      stroke: "#e8590c",
-    },
-    {
-      type: "arrow",
-      x: 228,
-      y: 80,
-      w: 144,
-      h: 76,
-      stroke: "#1e1e1e",
-      round: true,
-      endArrow: true,
-      points: [
-        [0, 0],
-        [70, -50],
-        [144, -76],
-      ],
-    },
-    {
-      type: "arrow",
-      x: 228,
-      y: 120,
-      w: 144,
-      h: 70,
-      stroke: "#1e1e1e",
-      round: true,
-      endArrow: true,
-      strokeStyle: "dashed",
-      points: [
-        [0, 0],
-        [72, 50],
-        [144, 70],
-      ],
-    },
-    {
-      type: "freedraw",
-      x: 10,
-      y: 196,
-      w: 200,
-      h: 18,
-      stroke: "#e03131",
-      strokeWidth: 2,
-      points: [
-        [0, 6],
-        [30, 0],
-        [60, 10],
-        [95, 2],
-        [130, 12],
-        [165, 3],
-        [200, 9],
-      ],
-    },
-  ],
 }

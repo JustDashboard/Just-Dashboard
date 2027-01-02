@@ -1,4 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
+import { heldResponse } from "./progress-recording"
+import { watchGitPane } from "./git-layout"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The Git page's claims, checked in a browser.
@@ -209,6 +213,14 @@ test("the list answers what is waiting before the rows are read", async ({ page 
   await page.goto("/git")
   await expect(page.getByRole("heading", { name: "Git" })).toBeVisible()
 
+  // The page opens on its name line: what waits, how many and where, one command.
+  const line = page.getByRole("region", { name: "About Local Git" })
+  await expect(line.locator("[data-slot=identity-state]")).toHaveText("1 uncommitted, 1 behind")
+  await expect(line.locator("[data-slot=identity-facts]")).toContainText("2 repositories")
+  await expect(line.locator("[data-slot=identity-facts]")).toContainText("under /srv")
+  await expect(line.getByRole("button", { name: "Add repository", exact: true })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Rescan", exact: true })).toBeVisible()
+
   // The readings are on the chips, which is where the four stat tiles went:
   // each one names a state and carries its count, and pressing it is how the
   // answer is acted on. A state nothing is in gets no chip at all.
@@ -281,7 +293,7 @@ test("open pull requests sit on the card and open the checkout on them", async (
       {
         path: "/srv/web",
         repository: "acme/web",
-        pulls: [pr(20, "Fix the header")],
+        pulls: [{ ...pr(20, "Fix the header"), url: "https://github.com/acme/web/pull/20" }],
         deployments: [{ projectId: 5, name: "web", environmentId: 10 }],
       },
     ],
@@ -596,6 +608,64 @@ test("discarding a file uses ordinary confirmation", async ({ page }) => {
 test.describe("changed files on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
+  for (const width of [320, 360, 390, 430]) {
+    test(`the repository filters keep every press box and the shelf stays put at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 925 })
+      await mockGit(page, undefined, [
+        app,
+        lib,
+        { ...lib, path: "/srv/web", name: "web", remote: "https://github.com/acme/web.git" },
+      ])
+      const summary = await heldResponse(
+        page,
+        "/git/pull-requests",
+        {
+          available: true,
+          repos: [
+            {
+              path: app.path,
+              repository: "acme/app",
+              pulls: [pr(12, "Add caching"), pr(13, "Fix login")],
+              deployments: [],
+            },
+          ],
+        },
+        200,
+        "GET",
+      )
+      await page.goto("/git")
+      const group = page.getByRole("group", { name: "Repository filters" })
+      const all = group.getByRole("button", { name: "All 3" })
+      const pull = group.getByRole("button", { name: /^Pull requests/ })
+      const appCard = page.locator('[data-workspace-item="/srv/app"]')
+      await expect(pull).toBeDisabled()
+      await expect(appCard).toBeVisible()
+      await all.focus()
+      await expectPressBox(all)
+      const before = await Promise.all([appCard.boundingBox(), pull.boundingBox()])
+      summary.release()
+      await expect(pull).toHaveAccessibleName("Pull requests 1")
+      await expect(all).toBeFocused()
+      expect((await appCard.boundingBox())!.y).toBe(before[0]!.y)
+      expect(await pull.boundingBox()).toEqual(before[1])
+      // The filters are one line that scrolls sideways, as over every list, so
+      // each chip is asked for its press box once it has been swiped into view.
+      for (const chip of await group.getByRole("button").all()) {
+        await chip.scrollIntoViewIfNeeded()
+        await expectPressBox(chip)
+      }
+      await pull.tap()
+      await expect(page.getByRole("button", { name: "lib", exact: true })).toHaveCount(0)
+      await all.scrollIntoViewIfNeeded()
+      const box = (await all.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+      await expect(all).toHaveAttribute("aria-pressed", "true")
+      await expect(page.getByRole("button", { name: "lib", exact: true })).toBeVisible()
+    })
+  }
+
   test("the edge of Stage still stages, and only the file menu can ask to delete", async ({
     page,
   }) => {
@@ -709,6 +779,7 @@ test("a blocked pull offers to give folders back, then to stash, instead of an e
 
   await dialog.getByRole("button", { name: "Stash and pull" }).click()
   await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Pull( \d+)?$/ })).toBeFocused()
   expect(pulls).toEqual(["/git/pull", "/git/pull/own", "/git/pull/stash"])
   // The server works out again what is in the way; the page sends no paths.
   expect(bodies.every((body) => body === "")).toBe(true)
@@ -863,7 +934,7 @@ test("the four views fit the strip at 1440 with the default column", async ({ pa
 
 /**
  * The design system's structural rules, on both faces of the page: every
- * icon-only control carries an accessible name, and nothing is a filled pill.
+ * icon-only control carries an accessible name, and nothing is a coloured pill.
  */
 for (const path of ["/git", "/git?repo=%2Fsrv%2Fapp"] as const) {
   test(`${path} labels its icon-only controls and draws no pill`, async ({ page }) => {
@@ -890,21 +961,7 @@ for (const path of ["/git", "/git?repo=%2Fsrv%2Fapp"] as const) {
     })
     expect(unnamed, `unlabelled icon-only controls on ${path}`).toEqual([])
 
-    const pills = await page.evaluate(() => {
-      const bad: string[] = []
-      for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-        const s = getComputedStyle(el)
-        const r = parseFloat(s.borderTopLeftRadius)
-        const h = el.getBoundingClientRect().height
-        if (!h || h > 32 || r < h / 2) continue
-        const filled =
-          s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-        const text = (el.textContent ?? "").trim()
-        if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-      }
-      return bad
-    })
-    expect(pills, `fully rounded filled chips on ${path}`).toEqual([])
+    expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
   })
 }
 
@@ -928,4 +985,104 @@ test("workspace: Git retains its commit draft and walks changed files without a 
   await page.keyboard.press("Escape")
   await expect(rows.nth(1)).toBeFocused()
   await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "false")
+})
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(
+    "workspace first paint holds the loaded column widths · " + reducedMotion,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await mockGit(page)
+      const hold = await heldResponse(
+        page,
+        "/git/",
+        { available: true, repos: [app, lib] },
+        200,
+        "GET",
+      )
+      await page.goto("/git?repo=%2Fsrv%2Fapp")
+      await expect.poll(hold.calls).toBeGreaterThan(0)
+      const stable = await watchGitPane(page, "[data-slot=git-preview]")
+      hold.release()
+      await stable()
+    },
+  )
+
+  test(
+    "a direct pull keeps its identity, distinguishes empty files and preserves the address · " +
+      reducedMotion,
+    async ({ page }) => {
+      await page.emulateMedia({ reducedMotion })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await mockGit(page)
+      const hold = await heldResponse(
+        page,
+        "/git/github/pulls/12",
+        pr(12, "Add caching"),
+        200,
+        "GET",
+      )
+      const address = "/git?repo=%2Fsrv%2Fapp&pull=12"
+      await page.goto(address)
+      const pane = page.locator("[data-slot=git-preview]")
+      const before = pane.getByText("#12", { exact: true })
+      await expect(before).toBeVisible()
+      const x = (await before.boundingBox())!.x
+      hold.release()
+      await expect(pane.getByText("Add caching", { exact: true })).toBeVisible()
+      await expect(pane.getByText("#12", { exact: true })).toBeVisible()
+      expect(
+        Math.abs((await pane.getByText("#12", { exact: true }).boundingBox())!.x - x),
+      ).toBeLessThanOrEqual(1)
+      await pane.getByRole("tab", { name: /Files changed/ }).click()
+      await expect(pane).toContainText("No changed files on this revision.")
+      await page.reload()
+      await expect(page).toHaveURL(address)
+      await expect(pane.getByText("Add caching", { exact: true })).toBeVisible()
+    },
+  )
+}
+
+test("Discard all identifies the checkout, the staged work and whether untracked files remain", async ({
+  page,
+}) => {
+  const seen = await mockGit(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  const panel = page.locator("[data-slot=changes-panel]")
+  for (const [action, consequence] of [
+    ["Discard tracked changes", "Untracked files are left alone."],
+    ["Discard everything", "Untracked files are deleted as well."],
+  ] as const) {
+    await panel.getByRole("button", { name: "Discard all", exact: true }).click()
+    await page.getByRole("menuitem", { name: action }).click()
+    const dialog = page.getByRole("dialog", { name: action })
+    await expect(dialog).toContainText("/srv/app")
+    await expect(dialog).toContainText("staged and unstaged")
+    await expect(dialog).toContainText("main")
+    await expect(dialog).toContainText(consequence)
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  }
+  expect(seen.some((r) => r.path === "/git/reset")).toBe(false)
+})
+
+test("Commit from the keyboard waits for the first request to finish", async ({ page }) => {
+  await mockGit(page)
+  const held = await heldResponse(
+    page,
+    "/git/commit",
+    { command: "git commit", ok: true, output: "Done." },
+    200,
+    "POST",
+  )
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  const field = page.getByRole("textbox", { name: "Commit message", exact: true })
+  await field.fill("Fix the checkout")
+  await field.press("Control+Enter")
+  await expect.poll(held.calls).toBe(1)
+  await expect(page.getByRole("button", { name: "Commit", exact: true })).toBeDisabled()
+  await field.press("Control+Enter")
+  held.release()
+  await expect(field).toHaveValue("")
+  expect(held.calls()).toBe(1)
 })

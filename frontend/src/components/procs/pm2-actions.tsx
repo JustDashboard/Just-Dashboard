@@ -182,7 +182,6 @@ export function usePM2Verbs({
         label: "Restart",
         icon: RefreshClockwise,
         inline: controlBar,
-        danger: true,
         run: () =>
           confirm({
             title: "Restart worker",

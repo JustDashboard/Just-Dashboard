@@ -1,16 +1,19 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useId, useLayoutEffect, useReducer, useRef, useState } from "react"
 import { Router } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { CopyValue } from "@/components/copy"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Field, FieldRow, FormNote } from "@/components/form"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -24,9 +27,11 @@ import {
 } from "@/components/database/ops/settings-address-model"
 import { maskedDsn, readDsn } from "@/components/database/ops/settings-dsn"
 import { usePendingReport } from "@/components/database/ops/settings-pending"
+import { settingsAddress } from "@/components/database/ops/settings-pending-model"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Answer = { ok: boolean; words: string }
 
@@ -41,8 +46,13 @@ type Answer = { ok: boolean; words: string }
 export function AddressSection() {
   const { id } = useDatabase()
   const { can } = useAuth()
-  // The draft is one connection's: another database's page starts clean.
-  return can("system.admin") ? <AddressForm key={id} /> : <AddressReading />
+  // Only the address editor starts over. The labels beside it can have their own edits.
+  const [revision, reset] = useReducer((n: number) => n + 1, 0)
+  return can("system.admin") ? (
+    <AddressForm key={`${id}:${revision}`} reset={reset} />
+  ) : (
+    <AddressReading />
+  )
 }
 
 /** Dials the connection as it is saved, and says what answered. */
@@ -86,12 +96,6 @@ function SavedAnswer({ answer }: { answer: Answer | undefined }) {
   )
 }
 
-const addressState = (conn: DbConnection) => (
-  <span className="font-mono wrap-anywhere">
-    {conn.port ? `${conn.host}:${conn.port}` : conn.database}
-  </span>
-)
-
 /** The address for a role that reads it: its facts, and Test. */
 function AddressReading() {
   const { conn } = useDatabase()
@@ -100,7 +104,6 @@ function AddressReading() {
     <SettingSection
       id="address"
       title="Address"
-      state={addressState(conn)}
       actions={
         <Button
           size="sm"
@@ -153,12 +156,15 @@ type Tested = { dsn: string; answer: DbTestResponse }
  * way round it, for a server that is not answering now. A save that is
  * refused leaves the fields as they were typed.
  */
-function AddressForm() {
-  const { id, conn, engine, status } = useDatabase()
+function AddressForm({ reset }: { reset: () => void }) {
+  const { id, conn, engine, status, addressSaved, awaitingAddress } = useDatabase()
   const { refresh } = useDatabases()
   const field = useId()
   const file = engine.can("fileBased")
   const saved = useSavedTest()
+  const [row, setRow] = useState(conn)
+  const address = settingsAddress(conn)
+  const changed = settingsAddress(row) !== address
   const [stored, setStored] = useState<string>()
   // The string the fields are laid over: the saved one, until the whole string is retyped.
   const [base, setBase] = useState<string>()
@@ -172,20 +178,34 @@ function AddressForm() {
   const [testing, setTesting] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [saving, setSaving] = useState(false)
+  const locked = saving || changed
   const [refusal, setRefusal] = useState<string>()
   const reading = useRef<Promise<string | undefined>>(undefined)
+  const revision = useRef(0)
+  useLayoutEffect(() => {
+    // Neither a late string nor a successful dial may authorize a write to a new address.
+    const next = revision.current + 1
+    return () => {
+      revision.current = next
+      reading.current = undefined
+    }
+  }, [address])
 
   /** The saved string, read once and only when a change needs it. */
   const ask = () => {
+    if (stored !== undefined) return Promise.resolve(stored)
     if (reading.current) return reading.current
-    if (conn.broken) return Promise.resolve(undefined)
+    if (conn.broken || changed) return Promise.resolve(undefined)
+    const started = revision.current
     reading.current = get<{ url: string }>(`/databases/${id}/url`, { target: "host" })
       .then((answer) => {
+        if (started !== revision.current) return undefined
         setStored(answer.url)
         setBase(answer.url)
         return answer.url
       })
       .catch((err) => {
+        if (started !== revision.current) return undefined
         // A string that cannot be read is replaced whole.
         setUnread(errorMessage(err))
         setShape("whole")
@@ -194,11 +214,17 @@ function AddressForm() {
     return reading.current
   }
 
-  const row = { host: conn.host, port: conn.port, user: conn.user, database: conn.database }
   const draft = addressDraft({ stored, base, shape, edits, whole, row })
   const { parts, dsn, dirty, changes } = draft
-  const passed = tested?.dsn === dsn && tested.answer.ok ? tested.answer : undefined
-  const failed = tested?.dsn === dsn && !tested.answer.ok ? tested.answer.error : undefined
+  // The list can still show the previous row just after Save. Once the new
+  // address is accepted, forget the entire clean editor, including its cached
+  // string. A draft stays with its original address until it is discarded.
+  useLayoutEffect(() => {
+    if (changed && !awaitingAddress && !dirty && !saving) reset()
+  }, [changed, awaitingAddress, dirty, saving, reset])
+  const result = !changed && tested?.dsn === dsn ? tested.answer : undefined
+  const passed = result?.ok ? result : undefined
+  const failed = !result?.ok ? result?.error : undefined
 
   const set = (patch: AddressEdits) => {
     setEdits((held) => ({ ...held, ...patch }))
@@ -226,12 +252,16 @@ function AddressForm() {
   }
 
   const test = async () => {
+    if (changed) return
     if (!dirty) return saved.test()
+    const started = revision.current
     setTesting(true)
     setRefusal(undefined)
     try {
       const string = await target()
-      if (string) setTested({ dsn: string, answer: await dial(string) })
+      if (!string || started !== revision.current) return
+      const answer = await dial(string)
+      if (started === revision.current) setTested({ dsn: string, answer })
     } finally {
       setTesting(false)
     }
@@ -239,18 +269,28 @@ function AddressForm() {
 
   const save = async (untested = false) => {
     if (!dirty) return true
+    if (locked) return false
+    const started = revision.current
     setSaving(true)
     setRefusal(undefined)
     try {
       const string = await target()
-      if (!string) return false
+      if (!string || started !== revision.current) return false
       if (!untested && !(tested?.dsn === string && tested.answer.ok)) {
         const answer = await dial(string)
+        if (started !== revision.current) return false
         setTested({ dsn: string, answer })
         if (!answer.ok) return false
       }
-      await put<DbConnection>(`/databases/${id}`, { dsn: string })
-      reading.current = Promise.resolve(string)
+      const updated = await put<DbConnection>(`/databases/${id}`, { dsn: string })
+      if (started !== revision.current) {
+        refresh()
+        status.refresh()
+        return false
+      }
+      addressSaved(updated)
+      reading.current = undefined
+      setRow(updated)
       setStored(string)
       setBase(string)
       setEdits({})
@@ -264,7 +304,7 @@ function AddressForm() {
       status.refresh()
       return true
     } catch (err) {
-      setRefusal(errorMessage(err))
+      if (started === revision.current) setRefusal(errorMessage(err))
       return false
     } finally {
       setSaving(false)
@@ -286,10 +326,12 @@ function AddressForm() {
     setRefusal(undefined)
     setUnfielded(false)
     if (next === "whole") {
+      const started = revision.current
       setSwitching(true)
       // The whole string is what the fields have made of it, every time.
       const string = await target()
       setSwitching(false)
+      if (started !== revision.current) return
       setWhole(string)
       setShape("whole")
       return
@@ -312,6 +354,7 @@ function AddressForm() {
 
   usePendingReport("address", {
     edits: dirty ? [{ name: "Address", state: "changed" }] : [],
+    ready: !saving,
   })
 
   return (
@@ -322,6 +365,7 @@ function AddressForm() {
       changes={changes}
       saving={saving}
       invalid={draft.empty}
+      held={changed ? "These edits belong to a different address" : undefined}
       canEdit
       applies="immediately"
       onDiscard={discard}
@@ -330,14 +374,13 @@ function AddressForm() {
       <SettingSection
         id="address"
         title="Address"
-        state={addressState(conn)}
         status={settingStatus({ dirty, refused: dirty && Boolean(refusal || failed) })}
         actions={
           <Button
             size="sm"
             variant="outline"
             pending={testing || saved.testing}
-            disabled={saving}
+            disabled={locked}
             onClick={() => void test()}
           >
             <Router />
@@ -350,7 +393,7 @@ function AddressForm() {
           {dirty ? (
             passed ? (
               <span className="flex animate-rise" data-slot="test-result">
-                <Status tone="running" label={`Answered: ${passed.version}`} />
+                <Status tone="running" label={`Draft · Answered: ${passed.version}`} />
               </span>
             ) : (
               failed && (
@@ -393,10 +436,11 @@ function AddressForm() {
 
         {!file && (
           <Segments
+            activation="manual"
             scrollable
             label="How the address is edited"
             value={shape}
-            disabled={switching || saving}
+            disabled={switching || locked}
             onChange={(next) => void reshape(next)}
             options={[
               { value: "fields", label: "Fields" },
@@ -419,6 +463,7 @@ function AddressForm() {
           >
             <Input
               id={`${field}-whole`}
+              readOnly={locked}
               // A connection string is a password with an address round it.
               type="password"
               value={whole}
@@ -428,7 +473,7 @@ function AddressForm() {
                 setUnfielded(false)
               }}
               placeholder={engine.dsnExample}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -441,9 +486,11 @@ function AddressForm() {
           >
             <Input
               id={`${field}-database`}
+              readOnly={locked}
               value={value("database")}
+              data-fault={draft.empty || undefined}
               onChange={(event) => set({ database: event.target.value })}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -455,18 +502,20 @@ function AddressForm() {
                 label="Hosts"
                 info="This string names several servers. Edit them in the whole string."
               >
-                <p className="rounded-md bg-surface-sunken px-3 py-2 font-mono text-xs wrap-anywhere">
-                  {parts.hosts}
-                </p>
+                <Well plain className="font-id wrap-anywhere">
+                  <MonoValue value={parts.hosts} />
+                </Well>
               </Field>
             ) : (
               <FieldRow columns={3}>
                 <Field label="Host" htmlFor={`${field}-host`} className="sm:col-span-2">
                   <Input
                     id={`${field}-host`}
+                    readOnly={locked}
                     value={value("host")}
+                    data-fault={draft.empty || undefined}
                     onChange={(event) => set({ host: event.target.value })}
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     spellCheck={false}
                   />
@@ -474,10 +523,11 @@ function AddressForm() {
                 <Field label="Port" htmlFor={`${field}-port`}>
                   <Input
                     id={`${field}-port`}
+                    readOnly={locked}
                     value={value("port")}
                     onChange={(event) => set({ port: event.target.value.replace(/[^0-9]/g, "") })}
                     placeholder={engine.defaultPort}
-                    className="font-mono"
+                    className="font-id"
                     inputMode="numeric"
                     autoComplete="off"
                   />
@@ -488,9 +538,10 @@ function AddressForm() {
               <Field label="Account" htmlFor={`${field}-user`}>
                 <Input
                   id={`${field}-user`}
+                  readOnly={locked}
                   value={value("user")}
                   onChange={(event) => set({ user: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -502,11 +553,12 @@ function AddressForm() {
               >
                 <Input
                   id={`${field}-password`}
+                  readOnly={locked}
                   type="password"
                   value={edits.password ?? ""}
                   onChange={(event) => set({ password: event.target.value })}
                   placeholder={parts && !parts.password ? "none saved" : "unchanged"}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="new-password"
                 />
               </Field>
@@ -515,9 +567,10 @@ function AddressForm() {
               <Field label={engine.databaseField} htmlFor={`${field}-database`}>
                 <Input
                   id={`${field}-database`}
+                  readOnly={locked}
                   value={value("database")}
                   onChange={(event) => set({ database: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -530,8 +583,8 @@ function AddressForm() {
                   data-slot="kept-options"
                   title={parts?.options.join(" ")}
                   className={cn(
-                    "flex h-11 items-center truncate rounded-md bg-surface-sunken px-3 text-xs sm:h-9",
-                    parts?.options.length ? "font-mono" : "text-muted-foreground",
+                    "flex h-11 items-center truncate rounded-lg bg-surface-sunken px-3 text-xs sm:h-9",
+                    parts?.options.length ? "font-id" : "text-muted-foreground",
                   )}
                 >
                   <span className="truncate">
@@ -547,15 +600,15 @@ function AddressForm() {
           </>
         )}
 
-        {/* One line in every state: what will be saved once it is known, and until then why it is not shown. */}
-        {shape === "fields" && !file && base !== undefined && dsn ? (
-          <FormNote className="truncate font-mono" data-slot="connection-preview">
-            {maskedDsn(dsn)}
+        {shape === "fields" && !file && base !== undefined && dirty && dsn ? (
+          <FormNote className="wrap-anywhere">
+            Draft{" "}
+            <span className="font-id" data-slot="connection-preview">
+              {maskedDsn(dsn)}
+            </span>
           </FormNote>
         ) : (
-          <FormNote className="truncate">
-            The string is sealed on the server, and read back only to change it.
-          </FormNote>
+          <FormNote>The string is sealed on the server, and read back only to change it.</FormNote>
         )}
       </SettingSection>
     </SettingForm>
@@ -592,33 +645,41 @@ function AddressFacts() {
       stackOnNarrow
       aria-label="How the dashboard reaches it"
       data-slot="address-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="Signs in as">
         {conn.user ? (
-          <span className="font-mono">{conn.user}</span>
+          <span className="font-id">{conn.user}</span>
         ) : file ? (
           "Opens the file"
         ) : engine.kind === "keyvalue" ? (
           // A key–value server asked with no user name signs its client in as its default user.
-          <span className="font-mono">default</span>
+          <span className="font-id">default</span>
         ) : (
           "No account"
         )}
       </Detail>
-      <Detail label={file ? "File" : "Server"} className="wrap-anywhere">
-        <span className="font-mono">
-          {file ? conn.database : `${conn.host}:${conn.port || engine.defaultPort}`}
-        </span>
-        <span className={cn("text-muted-foreground", broken && "text-destructive")}>
-          {" "}
-          · {version} · {file ? "a file on this server" : answer}
+      <Detail label={file ? "Saved file" : "Saved endpoint"} className="wrap-anywhere">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+          {file && conn.database ? (
+            <CopyValue value={conn.database} label="Copy saved file path" wrap="anywhere" />
+          ) : !file && conn.host ? (
+            <span className="font-id">
+              {conn.host}:{conn.port || engine.defaultPort}
+            </span>
+          ) : (
+            "Unavailable"
+          )}
+          <span className={cn("text-muted-foreground", broken && "text-destructive")}>
+            {version} ·{" "}
+            <span className="whitespace-nowrap">{file ? "a file on this server" : answer}</span>
+          </span>
         </span>
       </Detail>
       {!file && (
         <Detail label={engine.databaseField}>
           <span className="flex flex-wrap items-center gap-x-2">
-            <span className="font-mono wrap-anywhere">
+            <span className="font-id wrap-anywhere">
               {conn.database ? (numbered ? `db ${conn.database}` : conn.database) : "none named"}
             </span>
             {conn.environment && <EnvironmentTag environment={conn.environment} />}

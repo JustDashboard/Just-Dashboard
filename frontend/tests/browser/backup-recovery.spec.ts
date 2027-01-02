@@ -501,6 +501,41 @@ test("a backup job dumps saved databases natively and a run restores one into a 
   ])
 })
 
+for (const files of [true, false]) {
+  test(`${files ? "file" : "database"} restore keeps the target after cancelling final review`, async ({
+    page,
+  }) => {
+    const api = await mockBackups(page, true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/backups/5?run=8")
+    await runMenu(page, files ? /Restore files/ : /Restore database/)
+    const form = page.getByRole("dialog", {
+      name: files ? "Restore files from run 8" : "Restore a database from run 8",
+    })
+    const field = form.getByRole("textbox", {
+      name: files ? "Destination directory" : "Target database",
+    })
+    const value = files ? "/srv/" + "long-directory-".repeat(7) : "shop_drill"
+    await field.fill(value)
+    const next = form.getByRole("button", { name: "Continue" })
+    await expect(next).toHaveAttribute("data-variant", "default")
+    await next.click()
+    const review = page.getByRole("dialog", {
+      name: files ? "Restore into a directory" : "Restore shop-db into shop_drill",
+    })
+    await expect(review).toContainText(value)
+    await expect(
+      review.getByRole("button", { name: files ? "Restore" : "Restore database", exact: true }),
+    ).toHaveAttribute("data-variant", "destructive")
+    await review.getByRole("button", { name: "Cancel" }).click()
+    await expect(field).toHaveValue(value)
+    await expect(next).toBeFocused()
+    await form.getByRole("button", { name: "Cancel" }).click()
+    await expect(page.getByRole("button", { name: "More actions for run 8" })).toBeFocused()
+    expect(api.restores()).toEqual([])
+  })
+}
+
 // A deployment's data-aware rollback hands the reader here with the dump a
 // release's data point names (`?run=&restore=`): that run's database restore
 // opens with the dump chosen, behind its own confirmation as ever.

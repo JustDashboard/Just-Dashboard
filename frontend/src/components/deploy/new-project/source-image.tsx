@@ -279,7 +279,7 @@ export function SourceImage({
                       title={stack.name}
                       description={
                         <span className="flex items-center gap-1">
-                          <span className="truncate font-mono">{stack.configFiles[0]}</span>
+                          <span className="truncate font-id">{stack.configFiles[0]}</span>
                           {stack.configFiles.length > 1 && (
                             <span className="shrink-0">+{stack.configFiles.length - 1} more</span>
                           )}
@@ -358,10 +358,7 @@ export function SourceImage({
       </FlowPanel>
 
       {/* Keep the focus ring clear of the registry column's scrollbar. */}
-      <Panel
-        plain
-        className="min-w-0 xl:-mx-3 xl:-my-1 xl:min-h-0 xl:overflow-y-auto xl:px-3 xl:py-1"
-      >
+      <Panel className="min-w-0 xl:-mx-3 xl:-my-1 xl:min-h-0 xl:overflow-y-auto xl:px-3 xl:py-1">
         <PanelHeader className="xl:mt-3.5" title="Pull from a registry" />
         <PanelBody>
           <form
@@ -389,7 +386,7 @@ export function SourceImage({
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="font-mono"
+                  className="font-id"
                 />
               </InputGroup>
             </Field>
@@ -467,7 +464,7 @@ function ImageRow({
       // A long registry path used to hide the only difference between two
       // versions. Give the tag first claim on the line, then the repository.
       title={
-        <span className="flex min-w-0 font-mono @max-3xs/choice:inline">
+        <span className="flex min-w-0 font-id @max-3xs/choice:inline">
           <span className="flex min-w-0 @max-3xs/choice:inline">
             {path && (
               <span className="hidden truncate text-muted-foreground sm:inline">{path}</span>
@@ -491,7 +488,7 @@ function ImageRow({
       description={
         <>
           <span className="sm:hidden">
-            {path && <span className="font-mono">{path.slice(0, -1)} · </span>}
+            {path && <span className="font-id">{path.slice(0, -1)} · </span>}
             {bytes(image.size)}
             {usage && " · "}
           </span>

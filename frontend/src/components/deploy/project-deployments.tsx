@@ -54,7 +54,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { useProject } from "@/components/deploy/project-context"
 import {
   deploymentURL,
-  hostOf,
   isActiveRun,
   isRetryable,
   runDurationSeconds,
@@ -69,6 +68,7 @@ import { RollbackDialog } from "@/components/deploy/rollback-dialog"
 import { useReleaseWatch } from "@/components/deploy/release-watch"
 import { watchOpen } from "@/components/deploy/rollback-watch-model"
 import { PromoteDialog } from "@/components/deploy/promote-dialog"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { RunRow } from "@/components/deploy/run-row"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
 import { releaseVerbs, runVerbs, type RunVerbKey } from "@/components/deploy/run-verbs"
@@ -244,6 +244,71 @@ function useRunHistory(
   return { environmentRuns, exhausted, loadingOlder, loadOlder, rememberRun }
 }
 
+/** The same preview names label the environment picker and identify a run in it. */
+function useHistoryEnvironments() {
+  const project = useProject()
+  const previews = usePoll(
+    (signal) =>
+      get<DeploymentPreview[]>(`/deploy/${project.projectId}/previews`, undefined, signal),
+    30000,
+    [project.projectId],
+    { enabled: project.normalized && !project.archived },
+  )
+
+  const environments = useMemo(() => {
+    const labels = new Map<number, string>()
+    labels.set(project.environmentId, project.environment === "staging" ? "Staging" : "Production")
+    for (const preview of previews.data ?? []) {
+      if (!labels.has(preview.environmentId)) {
+        labels.set(preview.environmentId, `PR ${preview.providerRef}`)
+      }
+    }
+    for (const run of project.runs) {
+      if (!labels.has(run.environmentId))
+        labels.set(run.environmentId, `Environment ${run.environmentId}`)
+    }
+    return [...labels.entries()].map(([id, label]) => ({ id, label }))
+  }, [project.environmentId, project.environment, previews.data, project.runs])
+  return { environments, previews: previews.data }
+}
+
+/**
+ * The fleet's rule: a state nothing is in gets no chip, unless it is the one
+ * chosen, and a Failed with runs in it is red.
+ */
+function StatusChips({
+  counts,
+  filter,
+  onChange,
+}: {
+  counts: Record<StatusFilter, number>
+  filter: StatusFilter
+  onChange: (next: StatusFilter) => void
+}) {
+  return (
+    <ChipStrip role="group" aria-label="Deployment status">
+      {STATUS_FILTERS.map((entry) =>
+        entry.key === "all" || counts[entry.key] > 0 || filter === entry.key ? (
+          <FilterChip
+            key={entry.key}
+            selected={filter === entry.key}
+            aria-controls="deployment-history-results"
+            onClick={() => onChange(entry.key)}
+            className={cn(
+              counts[entry.key] > 0 &&
+                entry.key === "failed" &&
+                "text-destructive hover:text-destructive",
+            )}
+          >
+            {entry.label}
+            <ChipCount>{counts[entry.key]}</ChipCount>
+          </FilterChip>
+        ) : null,
+      )}
+    </ChipStrip>
+  )
+}
+
 /**
  * The project's release history: runs in progress and filtered history
  * before the delivery figures.
@@ -272,6 +337,7 @@ function useRunHistory(
  */
 export function ProjectDeployments() {
   const project = useProject()
+  const [column, width] = useColumnWidth("rem")
   const router = useRouter()
   const { can } = useAuth()
   const { deployment, project: record } = project.detail
@@ -321,28 +387,7 @@ export function ProjectDeployments() {
     setFilter(next)
   }
 
-  const previews = usePoll(
-    (signal) =>
-      get<DeploymentPreview[]>(`/deploy/${project.projectId}/previews`, undefined, signal),
-    30000,
-    [project.projectId],
-    { enabled: project.normalized && !project.archived },
-  )
-
-  const environments = useMemo(() => {
-    const labels = new Map<number, string>()
-    labels.set(project.environmentId, project.environment === "staging" ? "Staging" : "Production")
-    for (const preview of previews.data ?? []) {
-      if (!labels.has(preview.environmentId)) {
-        labels.set(preview.environmentId, `PR ${preview.providerRef}`)
-      }
-    }
-    for (const run of project.runs) {
-      if (!labels.has(run.environmentId))
-        labels.set(run.environmentId, `Environment ${run.environmentId}`)
-    }
-    return [...labels.entries()].map(([id, label]) => ({ id, label }))
-  }, [project.environmentId, project.environment, previews.data, project.runs])
+  const { environments, previews } = useHistoryEnvironments()
   // A pull request's preview came through the forge that holds the repository.
   const forge = gitProviderProduct(hostProduct(deployment.sourceRemote))
 
@@ -446,14 +491,6 @@ export function ProjectDeployments() {
     }
   }
 
-  const domains = useMemo(() => {
-    const observed = project.operations?.domains.domains.map((domain) => domain.hostname)
-    if (observed && observed.length > 0) return observed
-    const url = deploymentURL(deployment.endpoint)
-    const host = url && hostOf(url)
-    return host ? [host] : []
-  }, [project.operations, deployment.endpoint])
-
   const deployCurrent = async (run: DeploymentEngineRun) => {
     press(run, { verb: "deploy", word: "Starting…" })
     const request = deployWithCurrentSettings(run, deployment, driftOf(run))
@@ -501,7 +538,7 @@ export function ProjectDeployments() {
     if (run.environmentId === project.environmentId) {
       return { preview: false, liveReleaseId: deployment.liveReleaseId, url }
     }
-    const preview = previews.data?.find((entry) => entry.environmentId === run.environmentId)
+    const preview = previews?.find((entry) => entry.environmentId === run.environmentId)
     return { preview: true, liveReleaseId: preview?.liveReleaseId, url: previewURL(preview) }
   }
   const verbsFor = (run: DeploymentEngineRun, busy?: RunVerbKey) => {
@@ -566,7 +603,7 @@ export function ProjectDeployments() {
       />
 
       <div ref={list} className="scroll-mt-6">
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Deployments"
             actions={
@@ -596,34 +633,19 @@ export function ProjectDeployments() {
               </>
             }
           />
-          {/* The fleet's rule: a state nothing is in gets no chip, unless it
-              is the one chosen, and a Failed with runs in it is red. */}
           <PanelToolbar>
-            <ChipStrip role="group" aria-label="Deployment status">
-              {STATUS_FILTERS.map((entry) =>
-                entry.key === "all" || counts[entry.key] > 0 || filter === entry.key ? (
-                  <FilterChip
-                    key={entry.key}
-                    selected={filter === entry.key}
-                    aria-controls="deployment-history-results"
-                    onClick={() => changeFilter(entry.key)}
-                    className={cn(
-                      counts[entry.key] > 0 &&
-                        entry.key === "failed" &&
-                        "text-destructive hover:text-destructive",
-                    )}
-                  >
-                    {entry.label}
-                    <ChipCount>{counts[entry.key]}</ChipCount>
-                  </FilterChip>
-                ) : null,
-              )}
-            </ChipStrip>
+            <StatusChips counts={counts} filter={filter} onChange={changeFilter} />
           </PanelToolbar>
-          <div ref={results} id="deployment-history-results">
-            <PanelBody flush className="pt-4">
+          <div ref={results} id="deployment-history-results" className="pt-3">
+            <PanelBody ref={column} flush>
               {project.runsLoading && runs.length === 0 ? (
                 <LoadingPanel rows={5} plain />
+              ) : project.runsError ? (
+                <ErrorState
+                  what="the deployments"
+                  error={project.runsError}
+                  onRetry={project.refresh}
+                />
               ) : project.runs.length === 0 ? (
                 <ProjectEmpty
                   title="No deployments yet"
@@ -639,7 +661,7 @@ export function ProjectDeployments() {
                   </Button>
                 </ProjectEmpty>
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-7">
                   {groups.map((group) => (
                     <div key={group.label} className="space-y-2.5">
                       {/* A day's count beside its date reads as part of it
@@ -668,6 +690,7 @@ export function ProjectDeployments() {
                           return (
                             <RunRow
                               key={run.id}
+                              width={width}
                               run={run}
                               deployment={source}
                               release={release}
@@ -755,10 +778,11 @@ export function ProjectDeployments() {
         onOpenChange={(open) => setRollback((current) => ({ ...current, open }))}
         projectId={project.projectId}
         environmentId={project.environmentId}
+        target={`${record.name} · ${deployment.environmentName}`}
         liveRelease={project.liveRelease}
         releases={project.releases}
         runs={project.runs}
-        domains={domains}
+        domains={project.rollbackDomains}
         remote={deployment.sourceRemote}
         initialReleaseId={rollback.releaseId}
       />
@@ -767,6 +791,7 @@ export function ProjectDeployments() {
           open={promote.open}
           onOpenChange={(open) => setPromote((current) => ({ ...current, open }))}
           projectId={project.projectId}
+          projectName={record.name}
           productionId={project.production.id}
           stagingId={project.staging.id}
           remote={deployment.sourceRemote}
@@ -832,13 +857,13 @@ function LegacyRecovery({
     [projectId],
   )
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Recovery" />
       <PanelBody flush>
         {commits.loading && !commits.data ? (
           <LoadingRows rows={3} className="py-4" />
         ) : commits.error ? (
-          <ErrorState error={commits.error} />
+          <ErrorState what="the commits" error={commits.error} onRetry={commits.refresh} />
         ) : commits.data && commits.data.length === 0 ? (
           <EmptyNote>No recoverable commits were found.</EmptyNote>
         ) : (

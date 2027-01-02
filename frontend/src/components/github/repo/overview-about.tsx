@@ -79,7 +79,10 @@ function About() {
               <a
                 href={repo.homepage}
                 rel="noopener noreferrer"
-                className="min-w-0 truncate rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+                className={cn(
+                  "min-h-6 min-w-0 content-center truncate text-body font-medium pointer-coarse:min-h-11",
+                  INLINE_LINK,
+                )}
               >
                 {repo.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")}
               </a>
@@ -113,9 +116,9 @@ function About() {
               <a
                 href={repo.parent.htmlUrl}
                 rel="noopener noreferrer"
-                className="block truncate rounded-sm font-mono focus-ring hover:underline"
+                className="hit-area block rounded-sm font-id focus-ring hover:underline"
               >
-                {repo.parent.fullName}
+                <span className="block truncate">{repo.parent.fullName}</span>
               </a>
             </Detail>
           )}
@@ -140,7 +143,7 @@ function About() {
 }
 
 /** The checkout's row, its ghost's and every other state's too. */
-const CHECKOUT_ROW = "flex h-10 min-w-0 items-center gap-2"
+const CHECKOUT_ROW = "flex min-h-10 min-w-0 items-center gap-2 pointer-coarse:min-h-11"
 
 /**
  * Where the repository is on this server: one checkout's folder, opening it
@@ -195,9 +198,9 @@ function OnThisServer({
             <Link
               href={localGitHref(shown.path)}
               title={shown.worktree ? `A worktree of ${shown.main}` : shown.path}
-              className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
+              className="hit-area min-w-0 rounded-sm font-id text-body focus-ring hover:underline"
             >
-              {shown.path}
+              <span className="block truncate">{shown.path}</span>
             </Link>
             <BranchChip branch={shown.branch} detached={shown.detached} className="shrink-0" />
             {shown.dirty && shown.changes > 0 && (
@@ -213,8 +216,8 @@ function OnThisServer({
 }
 
 // Reserve the loaded measure in every state. The bar and gap take five
-// steps, each language four, and the gaps between stacked rows one each.
-const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-19"
+// steps, each language four, and the gap between the stacked rows one.
+const LANGUAGES_BOX = "flex h-9 min-w-0 flex-col justify-between @max-3xs/languages:h-14"
 
 /**
  * What it is written in: GitHub's bar in Linguist's colours, and under it
@@ -240,10 +243,10 @@ function Languages() {
             <LanguageBar languages={shares} className="h-2" />
             <LanguageList
               languages={shares}
-              max={3}
+              max={2}
               className={cn(
-                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-3 @max-3xs/languages:gap-y-1",
-                "@max-3xs/languages:[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
+                "@max-3xs/languages:grid @max-3xs/languages:grid-flow-col @max-3xs/languages:grid-cols-main-end @max-3xs/languages:grid-rows-2 @max-3xs/languages:gap-y-1",
+                "[&_.whitespace-nowrap]:truncate @max-3xs/languages:[&>span>.numeric]:ml-auto",
               )}
             />
           </>

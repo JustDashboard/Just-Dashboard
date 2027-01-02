@@ -28,6 +28,8 @@ const localSwitches = {
   "files/quick-open": ["Search mode"],
   "git/clone-dialog": ["Repository source"],
   "git/conflict-preview": ["Conflict versions"],
+  // Both panes describe one open request and keep its review draft.
+  "git/forge-preview": ["Views of #"],
   "git/github-panel": ["GitHub"],
   "git/github-review": ["Views of #", "Comment"],
   "git/repo-workspace": ["Repository views"],
@@ -40,6 +42,8 @@ const localSwitches = {
   "proxy/site-logs": ["Log view"],
   "proxy/site-traffic-view": ["Traffic views"],
   "security/rule-form": ["TabsList"],
+  // The phone's way between the product's places, not between a page's views.
+  "shell/tab-bar": ["Link"],
   "terminal/workspace-tools": ["ViewControl"],
 }
 

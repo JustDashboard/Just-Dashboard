@@ -13,6 +13,7 @@ import { useHost } from "@/hooks/use-metrics"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
+import { INLINE_LINK } from "@/components/inline-link"
 import { PackageConsole, usePackageConsole } from "@/components/packages/package-operations"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
@@ -45,6 +46,7 @@ import {
   needsOf,
 } from "@/components/packages/package-views"
 import { decodeSegment } from "@/lib/route-params"
+import { cn } from "@/lib/utils"
 
 const BACK = { href: "/packages", label: "Packages" }
 
@@ -281,7 +283,7 @@ function PackageMain({
                 <Button size="sm" variant="outline" asChild>
                   <Link href={`/packages?q=${encodeURIComponent(name)}`}>Search for it</Link>
                 </Button>
-                <Link href="/packages" className="text-body font-medium text-brand hover:underline">
+                <Link href="/packages" className={cn("text-body font-medium", INLINE_LINK)}>
                   Back to the packages
                 </Link>
               </div>
@@ -352,15 +354,16 @@ function PackageMain({
           <IdentityHeader
             label={`About ${name}`}
             slot="package-identity"
-            className="border-b-0 pb-0"
+            // The usual one-line facts may omit anything too long for a phone.
+            // Both halves of an update are part of the decision.
+            className="max-sm:[&_[data-slot=fact-line]]:h-auto! max-sm:[&_[data-slot=fact-line]]:basis-full max-sm:[&_[data-slot=fact-line]>span]:flex-nowrap max-sm:[&_[data-slot=identity-facts]]:h-auto"
             logo={
               <ProductLogo
                 id={packageProduct(name)}
                 fallback={sectionGlyph(detail?.section ?? row?.section)}
-                className="size-10 rounded-lg [&_img]:size-6"
               />
             }
-            title={<span className="min-w-0 truncate font-mono">{name}</span>}
+            title={<span className="min-w-0 truncate font-id">{name}</span>}
             state={
               !detail ? (
                 <TextShimmer className="text-body">Reading the package…</TextShimmer>
@@ -413,7 +416,10 @@ function PackageMain({
             menu={verbs.length > 0 && <VerbMenu verbs={verbs} label={`Actions on ${name}`} />}
             facts={
               <>
-                <Fact className="max-sm:overflow-x-auto">
+                <Fact
+                  priority
+                  className="max-sm:min-w-0! max-sm:shrink-0 max-sm:whitespace-normal!"
+                >
                   {detail ? (
                     <PackageVersions
                       from={
@@ -423,7 +429,7 @@ function PackageMain({
                       }
                       to={upgradable}
                       security={security}
-                      className="text-foreground max-sm:whitespace-nowrap"
+                      className="block max-w-full text-foreground"
                     />
                   ) : (
                     <span>&nbsp;</span>

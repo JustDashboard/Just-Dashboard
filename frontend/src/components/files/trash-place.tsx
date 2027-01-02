@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { TRASH_ROUTE } from "@/components/files/trash"
 
@@ -14,13 +15,13 @@ import { TRASH_ROUTE } from "@/components/files/trash"
  */
 export function TrashPlace({ active }: { active?: boolean }) {
   return (
-    <div className="mt-auto border-t border-hairline pt-2">
+    <div className="mt-auto pt-2">
       <Link
         href={TRASH_ROUTE}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex h-8 items-center gap-2.5 rounded-md px-2 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11",
-          active && "bg-accent font-medium text-accent-foreground hover:bg-accent",
+          "flex h-8 items-center gap-2.5 rounded-lg px-2 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11",
+          active && cn(rowChosen, "font-medium"),
         )}
       >
         <Trash aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />

@@ -30,7 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { firewallProduct } from "@/components/network/firewall-words"
-import { gatewayState } from "@/components/network/gateway/evidence"
+import { entryAdmission, gatewayState } from "@/components/network/gateway/evidence"
 import { ForwardList, ForwardSheet } from "@/components/network/gateway/forwards"
 import { ProxyHandoffs } from "@/components/network/gateway/handoffs"
 import { NATList, NATSheet } from "@/components/network/gateway/nat"
@@ -125,15 +125,44 @@ export default function NetworkGatewayPage() {
       : []),
     { key: "refresh", label: "Refresh", icon: RefreshClockwise, run: gateway.refresh },
   ]
+  const entries = view && entryAdmission(view)
   const state = view && gatewayState(view)
   const inForce = (enabled: boolean) => enabled && Boolean(view?.loaded)
   const made = view?.nat.filter((n) => n.owner).length ?? 0
+  // Keep admission and its warnings ahead of counts. On a phone the same
+  // evidence screen carries every fact the one-line header has to leave off.
+  const warnings = Object.entries(entries ?? {}).flatMap(([family, counts]) => {
+    const readings = [
+      counts.absent && `${counts.absent} missing`,
+      counts.unreadable && `${counts.unreadable} unreadable`,
+      counts.unsupported && `${counts.unsupported} unsupported`,
+    ].filter(Boolean)
+    return readings.length ? [`${family} entry admission · ${readings.join(", ")}`] : []
+  })
+  const forwarding = view && (
+    <>
+      <span className={!view.forwarding.ipv4 && entries?.IPv4.active ? "text-warning" : undefined}>
+        IPv4 {view.forwarding.ipv4 ? "forwarding" : "not forwarding"}
+      </span>
+      {" · "}
+      <span className={!view.forwarding.ipv6 && entries?.IPv6.active ? "text-warning" : undefined}>
+        IPv6 {view.forwarding.ipv6 ? "forwarding" : "off"}
+      </span>
+    </>
+  )
+  const forwardCount =
+    view &&
+    `${view.forwards.filter((f) => inForce(f.enabled)).length} of ${plural(view.forwards.length, "forward")}`
+  const natCount =
+    view &&
+    `${view.nat.filter((n) => inForce(n.enabled)).length} of ${view.nat.length} NAT${made > 0 ? ` · ${made} made by the VPN page` : ""}`
 
   return (
     <Page rise>
       <PageContext title="Gateway" />
       <IdentityHeader
         label="About the gateway"
+        oneLine
         mark={firewallProduct(view?.capability.firewall)}
         fallback={ArrowLeftRight}
         title="Gateway"
@@ -150,42 +179,38 @@ export default function NetworkGatewayPage() {
         }
         facts={
           view ? (
-            <FactLine className={FACT_LINE}>
-              <Fact data-testid="gateway-forwarding">
-                <span
-                  className={
-                    !view.forwarding.ipv4 && view.forwards.length + view.nat.length > 0
-                      ? "text-warning"
-                      : undefined
-                  }
+            <FactLine>
+              <Fact priority>
+                <PolicyEvidence
+                  view={view}
+                  onRepair={admission.offered ? admission.repair : undefined}
                 >
-                  IPv4 {view.forwarding.ipv4 ? "forwarding" : "not forwarding"}
-                </span>
-                {" · "}
-                IPv6 {view.forwarding.ipv6 ? "forwarding" : "off"}
+                  <p>{forwarding}</p>
+                  {warnings.map((warning) => (
+                    <p key={warning} className="text-warning">
+                      {warning}
+                    </p>
+                  ))}
+                  <p className="numeric">
+                    {forwardCount} · {natCount}
+                  </p>
+                </PolicyEvidence>
               </Fact>
-              <Fact className="numeric">
-                {view.forwards.filter((f) => inForce(f.enabled)).length} of{" "}
-                {plural(view.forwards.length, "forward")}
-              </Fact>
-              <Fact className="numeric">
-                {view.nat.filter((n) => inForce(n.enabled)).length} of {view.nat.length} NAT
-                {made > 0 && ` · ${made} made by the VPN page`}
-              </Fact>
+              {warnings.map((warning) => (
+                <Fact key={warning} className="numeric text-warning">
+                  {warning}
+                </Fact>
+              ))}
               <Fact>
-                {/* Its trigger is an inline box: held to the line's top, as a run of the old line was. */}
-                <span className="inline-flex max-w-full min-w-0 align-top">
-                  <PolicyEvidence
-                    view={view}
-                    onRepair={admission.offered ? admission.repair : undefined}
-                  />
-                </span>
+                <span data-testid="gateway-forwarding">{forwarding}</span>
               </Fact>
+              <Fact className="numeric">{forwardCount}</Fact>
+              <Fact className="numeric">{natCount}</Fact>
             </FactLine>
           ) : failed ? (
             <span>The gateway could not be read.</span>
           ) : (
-            <span className={FACTS}>
+            <span className="flex w-full min-w-0">
               <Skeleton className="my-0.5 h-3 w-80 max-w-full" />
             </span>
           )
@@ -214,7 +239,7 @@ export default function NetworkGatewayPage() {
         <ErrorState error={gateway.error!} onRetry={gateway.refresh} />
       ) : (
         <>
-          <Panel plain>
+          <Panel>
             <PanelHeader title="Port forwards">
               <Carried
                 count={view?.forwards.length}
@@ -241,11 +266,11 @@ export default function NetworkGatewayPage() {
             </PanelBody>
           </Panel>
 
-          <Panel plain>
+          <Panel>
             <PanelHeader
               title="NAT"
-              // The counter help reaches 14px above its line and Share reaches 6px below.
-              className="pointer-coarse:gap-y-5"
+              // The counter help reaches 14px above its line and under it, Share 6px.
+              className="pointer-coarse:mb-1 pointer-coarse:gap-y-5"
               actions={
                 admin && (
                   <Button
@@ -317,16 +342,6 @@ export default function NetworkGatewayPage() {
 }
 
 /**
- * The line of facts as one block. On a phone it wraps, so it holds two lines
- * of room there from the start and the sections under it do not move when
- * the read lands.
- */
-const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-9"
-
-/** The same room once the facts are read: a `FactLine` lays itself out. */
-const FACT_LINE = "max-sm:min-h-9 [&>span]:gap-y-1"
-
-/**
  * A section's own total, at the far end of its title line: how many entries,
  * what they have carried since the table was loaded and, where the server
  * keeps it, in all across reloads. What the counters are and what they miss
@@ -362,7 +377,12 @@ function Carried({
         <>
           <span className="truncate">
             {count} · {compactCount(packets ?? 0)} packets · {bytes(carried ?? 0)} since load
-            {since && ` · ${compactCount(all)} since ${calendarDate(since)}`}
+            {since && (
+              <span className="max-sm:hidden">
+                {" "}
+                · {compactCount(all)} since {calendarDate(since)}
+              </span>
+            )}
           </span>
           {view?.counters && view.loaded && (
             <Explain label="About these counters">
@@ -370,7 +390,8 @@ function Carried({
               {view.counters.observedAt
                 ? `, last recorded ${relativeTime(view.counters.observedAt)}`
                 : ", not yet recorded"}
-              . Totals carry across reloads. {view.counters.gap}
+              . {since && `${compactCount(all)} packets since ${calendarDate(since)}. `}
+              Totals carry across reloads. {view.counters.gap}
             </Explain>
           )}
         </>

@@ -187,7 +187,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
       ) : (
         !overview.error && <GameIdentitySkeleton />
       )}
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Players"
           actions={
@@ -208,7 +208,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
         />
         <PanelBody>
           {players.error && !players.data ? (
-            <ErrorState error={players.error} onRetry={players.refresh} />
+            <ErrorState what="the players" error={players.error} onRetry={players.refresh} />
           ) : !players.data ? (
             <LoadingRows rows={3} />
           ) : !players.data.supported ? (
@@ -231,7 +231,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
                   {address && (
                     <>
                       {" "}
-                      at <span className="font-mono text-foreground">{address}</span>
+                      at <span className="font-id text-foreground">{address}</span>
                     </>
                   )}
                   .
@@ -246,7 +246,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
                   <Row
                     key={name}
                     className={cn(
-                      "group transition-colors hover:bg-row-hover @max-3xs/players:gap-1",
+                      "group @max-3xs/players:gap-1",
                       arrived.has(name) && "animate-rise",
                     )}
                     leading={<PlayerFace name={name} blueprintId={blueprintId} />}

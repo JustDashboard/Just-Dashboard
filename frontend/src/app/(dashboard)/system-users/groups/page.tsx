@@ -6,7 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { Plus, Trash, Users } from "@/components/icons"
 import { InitialsMark } from "@/components/user-avatar"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { DimActions } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
@@ -14,8 +14,8 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
 import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import {
-  ChoiceRowsWaiting,
   GroupMark,
   NewGroupDialog,
   REACH_INK,
@@ -40,6 +40,7 @@ import { plural } from "@/lib/format"
 import type { SystemGroup } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 const BACK = { href: "/system-users", label: "System users" }
@@ -69,7 +70,8 @@ function SystemGroups() {
   const router = useRouter()
   const search = useSearchParams()
   const { confirm, dialog } = useConfirm()
-  const wide = useBreakpoint("xl")
+  const [measure, fits] = useComparisonTable(57)
+  const wide = useBreakpoint("xl") && fits
   const [showSystem, setShowSystem] = useViewState("system-groups.show-system", false)
   const [query, setQuery] = useSessionState("system-groups.query", "")
   const [scope, setScope] = useSessionState<GroupScope>("system-groups.scope", "all")
@@ -124,20 +126,16 @@ function SystemGroups() {
         state={
           data ? (
             figures.reachRoot > 0 ? (
-              <button
-                type="button"
-                onClick={() => setScope(scope === "root" ? "all" : "root")}
-                aria-label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
-                aria-pressed={scope === "root"}
-                // A flex box, so the line is the height of the words in it
-                // and not of a button's own line box around them.
-                className="flex rounded-sm focus-ring"
+              <VerdictButton
+                onPress={() => setScope(scope === "root" ? "all" : "root")}
+                label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
+                pressed={scope === "root"}
               >
                 <Status
                   tone="warning"
                   label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root`}
                 />
-              </button>
+              </VerdictButton>
             ) : (
               <Status verdict="ok" label="none reaches root" />
             )
@@ -171,7 +169,7 @@ function SystemGroups() {
       {error && !data ? (
         <ReadFailed error={error} onRetry={refresh} />
       ) : (
-        <Panel plain>
+        <Panel>
           <PanelToolbar>
             <SearchInput
               value={query}
@@ -203,8 +201,8 @@ function SystemGroups() {
               System groups
             </FilterChip>
           </PanelToolbar>
-          <PanelBody flush className="pt-3">
-            {loading && !data && <ChoiceRowsWaiting />}
+          <PanelBody ref={measure} flush>
+            {loading && !data && <ChoiceListSkeleton rows={4} lines={2} />}
             {data && rows.length === 0 && (
               <EmptyState
                 mark={<GroupFaces />}
@@ -266,16 +264,24 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
   const people = groupPeople(group)
   return (
     <ChoiceRow
+      wrapTitle
       href={groupHref(group.name)}
       verb={`Open ${group.name}`}
       leading={<GroupMark group={group} />}
-      title={<span className="font-mono">{group.name}</span>}
+      title={<span className="font-id">{group.name}</span>}
       description={
         // A block each, so the line is one height whichever face it is set in.
         wide || !reach.label ? (
-          <span className="numeric block truncate font-mono">gid {group.gid}</span>
+          <span className="numeric block truncate">gid {group.gid}</span>
         ) : (
-          <span className={cn("block truncate", REACH_INK[reach.tone])}>{reach.label}</span>
+          <span
+            className={cn(
+              "block truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
+              REACH_INK[reach.tone],
+            )}
+          >
+            {reach.label}
+          </span>
         )
       }
       trailing={
@@ -284,7 +290,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
             <span
               data-slot="group-gives"
               title={reach.text || undefined}
-              className={cn("w-88 truncate", REACH_INK[reach.tone])}
+              className={cn("w-102 truncate", REACH_INK[reach.tone])}
             >
               {reach.text || <span className="text-faint">Nothing by itself</span>}
             </span>
@@ -297,10 +303,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
               ) : (
                 <>
                   {people.slice(0, 3).map((member) => (
-                    <span
-                      key={member}
-                      className="inline-flex shrink-0 items-center gap-1 font-mono"
-                    >
+                    <span key={member} className="inline-flex shrink-0 items-center gap-1 font-id">
                       <InitialsMark name={member} size="xs" />
                       {member}
                     </span>

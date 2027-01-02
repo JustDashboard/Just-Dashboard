@@ -56,7 +56,7 @@ export function DiagnosticList({
                 <span className="min-w-0 break-words">{d.message}</span>
               </p>
               {d.file && (
-                <p className="font-mono text-hint break-all text-muted-foreground">
+                <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                   {d.file}
                   {d.line ? `:${d.line}` : ""}
                 </p>
@@ -74,10 +74,7 @@ export function DiagnosticList({
             )}
           </div>
           {d.claims && d.claims.length > 0 && (
-            <ul
-              aria-label="Sites that claim this name"
-              className="space-y-1.5 border-l border-hairline pl-3"
-            >
+            <ul aria-label="Sites that claim this name" className="space-y-1.5 pl-3">
               {d.claims.map((claim, index) => (
                 <Claim
                   key={index}
@@ -122,13 +119,13 @@ function Claim({
         <span className={claim.ignored ? "font-medium text-warning" : "text-muted-foreground"}>
           {claim.ignored ? "ignored in" : "served by"}
         </span>{" "}
-        <span className="font-mono break-all text-muted-foreground">
+        <span className="font-id wrap-anywhere text-muted-foreground">
           {claim.file}:{claim.line}
         </span>
         {claim.nameFile && (
           <span className="block text-muted-foreground">
             server_name in{" "}
-            <span className="font-mono break-all">
+            <span className="font-id wrap-anywhere">
               {claim.nameFile}:{claim.nameLine}
             </span>
           </span>

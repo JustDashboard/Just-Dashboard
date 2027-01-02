@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Key, Layers } from "@/components/icons"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { useViewState } from "@/lib/view-state"
 import { useConfirm } from "@/components/confirm-dialog"
 import { PaneBar } from "@/components/phone-panes"
@@ -20,6 +19,7 @@ import { useRedis } from "@/components/database/redis/use-redis"
 import {
   NOTICE_ON_A_WORKBENCH,
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
@@ -59,8 +59,7 @@ export function RedisKeys() {
   // The rail beside the key where the frame has room for both, and over it
   // where it has not: a phone shows the keys until one is opened, then the
   // key. The rule and the widths are every database workbench's.
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const column = useSideColumn("databases.redis.rail", frameWidth)
+  const { frame, column } = useSideColumn("databases.redis.rail")
   const wide = column.beside
   const [railShown, setRailShown] = useViewState(`databases.${id}.redis.rail`, true)
   // On a phone the frame shows one pane at a time, with a bar at its foot:
@@ -122,7 +121,7 @@ export function RedisKeys() {
             mark={<EngineMark engine={engine} />}
             title="A sentinel holds no keys"
             description={server.data?.notice}
-            className="min-h-0 flex-1 border-0"
+            className="min-h-0 flex-1"
           />
         </WorkbenchFrame>
       ) : (
@@ -172,40 +171,43 @@ export function RedisKeys() {
               />
             </WorkbenchSide>
           )}
-          {selected !== undefined ? (
-            <KeyPane
-              // A key is one editor's worth of state: another key starts clean.
-              // By the database the address names, not the one on screen: that
-              // one is learned from the server a moment after the key opens,
-              // and a pane that started again then would read the key twice —
-              // the second time after its own first read had reset the key's
-              // idle clock.
-              key={`${redis.target.db ?? "own"}:${JSON.stringify(selected)}`}
-              redis={redis}
-              name={selected}
-              confirm={confirm}
-              onRail={refresh}
-              onOpen={open}
-              onClose={() => {
-                close()
-                refresh()
-              }}
-            />
-          ) : (
-            <Keyspace
-              redis={redis}
-              walk={walk}
-              onNamespace={(pattern) => {
-                select({ pattern })
-                if (!wide) setRailOver(true)
-                else setRailShown(true)
-              }}
-            />
-          )}
+          <WorkbenchMain covered={!wide && railVisible}>
+            {selected !== undefined ? (
+              <KeyPane
+                // A key is one editor's worth of state: another key starts clean.
+                // By the database the address names, not the one on screen: that
+                // one is learned from the server a moment after the key opens,
+                // and a pane that started again then would read the key twice —
+                // the second time after its own first read had reset the key's
+                // idle clock.
+                key={`${redis.target.db ?? "own"}:${JSON.stringify(selected)}`}
+                redis={redis}
+                name={selected}
+                confirm={confirm}
+                onRail={refresh}
+                onOpen={open}
+                onClose={() => {
+                  close()
+                  refresh()
+                }}
+              />
+            ) : (
+              <Keyspace
+                redis={redis}
+                walk={walk}
+                onNamespace={(pattern) => {
+                  select({ pattern })
+                  if (!wide) setRailOver(true)
+                  else setRailShown(true)
+                }}
+              />
+            )}
+          </WorkbenchMain>
         </WorkbenchFrame>
       )}
       {canWrite && (
         <NewKeyDialog
+          key={`${id}:${db ?? "configured"}`}
           redis={redis}
           open={creating}
           onOpenChange={setCreating}

@@ -44,14 +44,27 @@ function draftOf(policy: RehearsalPolicy): RehearsalDraft {
   }
 }
 
-/** The bounds the server holds the terms to (`validateRehearsalPolicy`). */
-function policyOf(draft: RehearsalDraft): RehearsalPolicy | string {
+/** What is outside the bounds the server holds the terms to (`validateRehearsalPolicy`). */
+function problemsOf(draft: RehearsalDraft) {
   const minutes = Number(draft.restoreMinutes)
   const size = Number(draft.maxBackupMb)
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 360)
-    return "The restore limit is between 1 and 360 minutes."
-  if (!Number.isInteger(size) || size < 1 || size > 1_048_576)
-    return "The size limit is between 1 MB and 1 TB."
+  return {
+    restoreMinutes:
+      !Number.isInteger(minutes) || minutes < 1 || minutes > 360
+        ? "The restore limit is between 1 and 360 minutes."
+        : undefined,
+    maxBackupMb:
+      !Number.isInteger(size) || size < 1 || size > 1_048_576
+        ? "The size limit is between 1 MB and 1 TB."
+        : undefined,
+  }
+}
+
+function policyOf(draft: RehearsalDraft): RehearsalPolicy | string {
+  const problem = Object.values(problemsOf(draft)).find(Boolean)
+  if (problem) return problem
+  const minutes = Number(draft.restoreMinutes)
+  const size = Number(draft.maxBackupMb)
   return {
     enabled: draft.enabled,
     connectionId: Number(draft.connectionId) || 0,
@@ -106,6 +119,10 @@ export function RehearsalForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const parsed = policyOf(value)
+  const problems = problemsOf(value)
+  // A value out of bounds is said under its field, and the head keeps the
+  // terms in force. Switched off, the fields are folded away: the head says it.
+  const said = typeof parsed === "string" && value.enabled ? saved : parsed
 
   const tasks = configuration.build.releaseTasks ?? []
   const shellTask = tasks.find((task) => task.runner !== "image")
@@ -153,7 +170,7 @@ export function RehearsalForm({
         max={max}
         value={value[field]}
         readOnly={!canEdit}
-        className="font-mono"
+        className="font-id"
         onChange={(event) => patch({ [field]: event.target.value })}
       />
       <InputGroupAddon align="inline-end">
@@ -182,7 +199,7 @@ export function RehearsalForm({
         title="Migration rehearsal"
         state={
           <FactsLine
-            line={typeof parsed === "string" ? parsed : rehearsalPolicyLine(parsed)}
+            line={typeof said === "string" ? said : rehearsalPolicyLine(said)}
             about="How a rehearsal works"
           >
             Before they run against production, the release tasks run against a copy restored from
@@ -254,6 +271,7 @@ export function RehearsalForm({
                   label="Restore limit"
                   htmlFor="rehearsal-restore"
                   info="How long restoring the copy may take before the rehearsal counts as unavailable. Each release task keeps its own timeout against the copy, the same as against production."
+                  error={problems.restoreMinutes}
                 >
                   {number("rehearsal-restore", "restoreMinutes", "minutes", 360)}
                 </Field>
@@ -261,6 +279,7 @@ export function RehearsalForm({
                   label="Largest backup restored"
                   htmlFor="rehearsal-size"
                   info="A dump larger than this, or a base backup that unpacks to more, is not restored; the copy needs that much free disk for as long as the rehearsal runs."
+                  error={problems.maxBackupMb}
                 >
                   {number("rehearsal-size", "maxBackupMb", "MB", 1_048_576)}
                 </Field>

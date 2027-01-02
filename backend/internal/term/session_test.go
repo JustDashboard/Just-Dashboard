@@ -3,7 +3,6 @@ package term
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -155,24 +154,7 @@ func cwdSession(t *testing.T) (*Manager, *Session, <-chan []byte) {
 
 func cwdSessionWithShell(t *testing.T, shell string) (*Manager, *Session, <-chan []byte) {
 	t.Helper()
-	m := heldManager(t, t.TempDir())
-	type holderProcess struct {
-		cmd  *exec.Cmd
-		done <-chan error
-	}
-	var holders []holderProcess
-	m.SetHolderLauncherForTest(m.holders, func(_ context.Context, _, socket string) error {
-		cmd := exec.Command(os.Args[0])
-		cmd.Env = append(os.Environ(), "JD_TEST_HOLDER="+socket)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		if err := cmd.Start(); err != nil {
-			return err
-		}
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
-		holders = append(holders, holderProcess{cmd, done})
-		return nil
-	})
+	m := ownedHeldManager(t)
 	if shell != "" {
 		m.shell = shell
 	}
@@ -185,28 +167,6 @@ func cwdSessionWithShell(t *testing.T, shell string) (*Manager, *Session, <-chan
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, sess := range m.List() {
-			m.Kill(context.Background(), sess.ID)
-		}
-		m.Shutdown()
-		// This fixture owns detached holders; transport close alone is not
-		// a shutdown acknowledgement. Stop them directly and wait for shell
-		// reaping, including history writes, before TempDir removes HOME.
-		for _, holder := range holders {
-			holder.cmd.Process.Signal(syscall.SIGTERM)
-			select {
-			case err := <-holder.done:
-				if err != nil {
-					t.Errorf("CWD fixture holder exited: %v", err)
-				}
-			case <-time.After(10 * time.Second):
-				holder.cmd.Process.Kill()
-				<-holder.done
-				t.Error("CWD fixture holder did not exit after hangup")
-			}
-		}
-	})
 	sess, err := m.Create(context.Background(), CreateOptions{Rows: 24, Cols: 120})
 	if err != nil {
 		t.Fatal(err)

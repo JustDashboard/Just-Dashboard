@@ -20,13 +20,18 @@ const PAGES: { name: string; path: string; ready: string | RegExp; phone?: RegEx
   { name: "the overview", path: "/proxy", ready: /^up \d/ },
   { name: "Alerts", path: "/proxy/alerts", ready: "No rules on" },
   { name: "Streams", path: "/proxy/streams", ready: /forwards?$/, phone: /2 open to anyone$/ },
-  { name: "Ports", path: "/proxy/ports", ready: /listening$/ },
+  { name: "Ports", path: "/proxy/ports", ready: /listening$/, phone: /3 internet-facing$/ },
   { name: "Certificates", path: "/proxy/certificates", ready: /certificates?$/ },
   { name: "the TLS report", path: "/proxy/tls?domain=app.example.com", ready: /^grade / },
   { name: "TLS for every site", path: "/proxy/tls?view=fleet", ready: /names?$/ },
   { name: "the request tester", path: "/proxy/tls?tool=request", ready: "Nothing sent" },
   { name: "Traffic", path: "/proxy/traffic", ready: "last hour" },
-  { name: "Configuration", path: "/proxy/config", ready: /folders?$/, phone: /7 read, 3 not$/ },
+  {
+    name: "Configuration",
+    path: "/proxy/config",
+    ready: /folders?, including links$/,
+    phone: /7 unique files read, 3 unread$/,
+  },
   { name: "Tunnel", path: "/proxy/tunnel", ready: /edge connections?$/ },
 ]
 

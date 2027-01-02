@@ -50,7 +50,9 @@ function CopyStep({ label, text }: { label: string; text: string }) {
         <Copy />
         {label}
       </Button>
-      <code className="min-w-0 font-mono text-hint break-all text-muted-foreground">{text}</code>
+      <code className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
+        {text}
+      </code>
     </span>
   )
 }

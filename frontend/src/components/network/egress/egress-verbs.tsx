@@ -92,6 +92,7 @@ export function useEgressVerbs({
     confirm({
       title: on ? `Enable ${group.name}` : `Disable ${group.name}`,
       confirmLabel: on ? "Enable" : "Disable",
+      tone: on ? "command" : undefined,
       description: on ? (
         <p>
           {egressPolicySummary(group.policy)} leaves the main table for{" "}

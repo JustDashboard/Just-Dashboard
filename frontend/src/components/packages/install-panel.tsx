@@ -203,7 +203,7 @@ export function InstallPanel({
       {!needle && (
         <div className="grid min-w-0 gap-8 lg:grid-cols-2">
           {SUGGESTIONS.map((group) => (
-            <Panel plain key={group.title}>
+            <Panel key={group.title}>
               <PanelHeader title={group.title} />
               <PanelBody flush>
                 <ChoiceList aria-label={group.title}>
@@ -240,7 +240,7 @@ export function InstallPanel({
         />
       )}
       {shown.length > 0 && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Search results"
             count={
@@ -313,7 +313,7 @@ function InstallResult({
       className="pointer-coarse:min-h-16"
       busy={running}
       leading={<PackageMark name={result.name} />}
-      title={<span className="font-mono">{result.name}</span>}
+      title={<span className="font-id">{result.name}</span>}
       verb={result.name}
       description={result.summary || "No description published"}
       href={packageHref(result.name)}
@@ -321,7 +321,7 @@ function InstallResult({
         <span className="flex min-w-0 items-center gap-3">
           {result.version && (
             <span
-              className="hidden max-w-40 truncate font-mono text-hint text-muted-foreground sm:block"
+              className="hidden max-w-40 truncate font-id text-hint text-muted-foreground sm:block"
               title={result.version}
             >
               {result.version}

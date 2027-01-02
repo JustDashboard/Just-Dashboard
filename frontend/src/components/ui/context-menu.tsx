@@ -71,11 +71,7 @@ function ContextMenuSubTrigger({
     <ContextMenuPrimitive.SubTrigger
       data-slot="context-menu-sub-trigger"
       data-inset={inset}
-      className={cn(
-        menuItemClasses,
-        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover data-[state=open]:text-foreground",
-        className,
-      )}
+      className={cn(menuItemClasses, "data-[inset]:pl-8", className)}
       {...props}
     >
       {children}
@@ -89,17 +85,20 @@ function ContextMenuSubContent({
   collisionPadding = 8,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
+  // Out of its parent's glass, as a dropdown's submenu is.
   return (
-    <ContextMenuPrimitive.SubContent
-      data-slot="context-menu-sub-content"
-      collisionPadding={useCollisionPadding(collisionPadding)}
-      className={cn(
-        menuSurfaceClasses,
-        "max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width) origin-(--radix-context-menu-content-transform-origin)",
-        className,
-      )}
-      {...props}
-    />
+    <ContextMenuPortal>
+      <ContextMenuPrimitive.SubContent
+        data-slot="context-menu-sub-content"
+        collisionPadding={useCollisionPadding(collisionPadding)}
+        className={cn(
+          menuSurfaceClasses,
+          "max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width)",
+          className,
+        )}
+        {...props}
+      />
+    </ContextMenuPortal>
   )
 }
 
@@ -124,7 +123,7 @@ function ContextMenuContent({
         }}
         className={cn(
           menuSurfaceClasses,
-          "max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width) origin-(--radix-context-menu-content-transform-origin)",
+          "max-h-(--radix-context-menu-content-available-height) max-w-(--radix-context-menu-content-available-width)",
           className,
         )}
         {...props}

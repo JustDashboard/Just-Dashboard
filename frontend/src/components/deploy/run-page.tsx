@@ -1,10 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import {
-  ArrowLeft,
   ArrowUpRight,
   External,
   Link as LinkGlyph,
@@ -19,7 +17,7 @@ import { previewURL } from "@/lib/pull-requests"
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import type {
   DeploymentEngineRun,
   DeploymentEnvironment,
@@ -29,9 +27,8 @@ import type {
   DeploymentRunSettingsDrift,
   DeploymentRunSnapshot,
   DeploymentRunsPage,
-  DeploymentSummary,
 } from "@/lib/types"
-import type { ProjectDetail } from "@/components/deploy/project-context"
+import { notFound, type ProjectDetail } from "@/components/deploy/project-context"
 import { Page, PageContext } from "@/components/page"
 import { RunPanes, type RunStop } from "@/components/deploy/run-panes"
 import { useBelow, useShortTouch } from "@/lib/breakpoints"
@@ -47,7 +44,6 @@ import { Button } from "@/components/ui/button"
 import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
 import {
   deploymentURL,
-  hostOf,
   isActiveRun,
   isCancellable,
   isRetryable,
@@ -79,7 +75,40 @@ import {
   runPlanIsStale,
 } from "@/components/deploy/failure-cause"
 import { RollbackDialog } from "@/components/deploy/rollback-dialog"
+import { matchingDeployment, rollbackDomains } from "@/components/deploy/rollback-domains"
+import { useDeploymentReading } from "@/components/deploy/use-deployment-reading"
 import { RestoreDataDialog, RunDataCopies } from "@/components/deploy/data-copies"
+
+/** The page before its run has been read, and when it cannot be. */
+function RunUnread({
+  route,
+  read,
+  valid,
+}: {
+  route: { id: string; run: string }
+  read: PollState<DeploymentRunSnapshot>
+  valid: boolean
+}) {
+  return (
+    <Page>
+      <PageContext
+        back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
+        title={read.loading ? `Deployment #${route.run}` : "Deployment unavailable"}
+      />
+      {read.loading && <LoadingPanel rows={7} plain />}
+      {!valid && <Notice title="This address names no deployment" />}
+      {read.error && (
+        // A run that is gone says so in its own words; any other failed read
+        // is named, so it offers another try.
+        <ErrorState
+          what={notFound(read.error) ? undefined : "this deployment"}
+          error={read.error}
+          onRetry={read.refresh}
+        />
+      )}
+    </Page>
+  )
+}
 
 /**
  * The deployment's own destination — a breadcrumb back to the project, not a
@@ -128,7 +157,7 @@ export function RunPage() {
   // of the transcript.
   const [selectedStepId, setSelectedStepId] = useState<number>()
   const [inspectedStepId, setInspectedStepId] = useState<number>()
-  // On a phone the run is one pane at a time, picked on a bar at the foot:
+  // On a phone the run is one pane at a time, picked in the row under the head:
   // stacked, the build logs were a box 600px tall scrolling inside the page,
   // with the steps and the picked step's record under it.
   const phone = useBelow("lg")
@@ -156,24 +185,15 @@ export function RunPage() {
     [projectId],
     { enabled: validIds },
   )
-  const stagingId = environmentList.data?.find(
-    (environment) =>
-      environment.kind === "staging" && environment.id === snapshot?.run.environmentId,
-  )?.id
-  // The project is read separately, on its own poll, purely to answer "is
-  // this run's release still the one live today" — the run itself never
-  // changes once it exists, but the project's live release does.
-  const project = usePoll(
-    (signal) =>
-      get<ProjectDetail>(
-        `/deploy/${projectId}`,
-        stagingId ? { environment: stagingId } : undefined,
-        signal,
-      ),
-    5000,
-    [projectId, stagingId],
-    { enabled: validIds },
+  const environment = environmentList.data?.find(
+    (entry) => entry.id === snapshot?.run.environmentId,
   )
+  const stagingId = environment?.kind === "staging" ? environment.id : undefined
+  // Follow the project's live release separately. The run already supplies its own log.
+  const project = useDeploymentReading<ProjectDetail>(`/deploy/${projectId}`, stagingId, 5000, {
+    enabled: validIds,
+    log: false,
+  })
   // Worth asking once the run has a release to place — the one it made, the
   // one it is making, or the one it rolls back to:
   // resolving a release id to the number an operator recognises ("release
@@ -182,11 +202,17 @@ export function RunPage() {
   // A pull request's preview is an environment of its own, with its own live
   // release and address: read against production's, a preview that went live
   // said "Superseded" and offered nowhere to visit.
-  const forPreview = Boolean(
-    snapshot &&
-    project.data &&
-    snapshot.run.environmentId !== project.data.deployment.environmentId,
-  )
+  const deployment = project.data?.deployment
+  const runDeployment =
+    snapshot?.run.projectId === projectId
+      ? matchingDeployment(
+          project.data,
+          projectId,
+          snapshot.run.environmentId,
+          stagingId ? "staging" : "production",
+        )
+      : undefined
+  const forPreview = Boolean(snapshot && deployment && !runDeployment)
   const previews = usePoll(
     (signal) => get<DeploymentPreview[]>(`/deploy/${projectId}/previews`, undefined, signal),
     10000,
@@ -215,9 +241,8 @@ export function RunPage() {
         ),
     },
   )
-  // Rolling back from here reads what the Deployments page already holds:
-  // the runs that made each release, for their commits, and the domains that
-  // move — asked for only once the dialog is open.
+  // The project pages already hold the runs and current routes. Read them
+  // here only while reviewing a rollback, afresh on each open or cutover.
   const rollbackRuns = usePoll(
     (signal) =>
       get<DeploymentRunsPage>(
@@ -229,16 +254,14 @@ export function RunPage() {
     [projectId, snapshot?.run.environmentId],
     { enabled: validIds && rollbackOpen },
   )
-  const operations = usePoll(
-    (signal) =>
-      get<DeploymentOperations>(
-        `/deploy/${projectId}/operations`,
-        stagingId ? { environment: stagingId } : undefined,
-        signal,
-      ),
+  const operations = useDeploymentReading<DeploymentOperations>(
+    `/deploy/${projectId}/operations`,
+    runDeployment?.environmentId,
     0,
-    [projectId, stagingId],
-    { enabled: validIds && rollbackOpen },
+    {
+      enabled: validIds && rollbackOpen && !project.error && !!runDeployment?.liveReleaseId,
+      liveReleaseId: runDeployment?.liveReleaseId,
+    },
   )
   // Whether the settings have moved on since a run that can be retried: then
   // a retry replays what failed, and the page offers the current settings
@@ -292,33 +315,7 @@ export function RunPage() {
     wasActive.current = activeNow
   }, [runState, runOperation, refreshProject])
 
-  if (initial.loading && !snapshot) {
-    return (
-      <Page>
-        <PageContext
-          back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
-          title={`Deployment #${route.run}`}
-        />
-        <LoadingPanel rows={7} plain />
-      </Page>
-    )
-  }
-  if (initial.error || !snapshot) {
-    return (
-      <Page>
-        <PageContext
-          back={{ href: `/deploy/${route.id}/deployments`, label: "Deployments" }}
-          title="Deployment unavailable"
-        />
-        {initial.error && <ErrorState error={initial.error} />}
-        <Button variant="outline" size="sm" asChild className="w-fit">
-          <Link href={`/deploy/${projectId}`}>
-            <ArrowLeft className="size-3.5" /> Back to deployment
-          </Link>
-        </Button>
-      </Page>
-    )
-  }
+  if (initial.error || !snapshot) return <RunUnread route={route} read={initial} valid={validIds} />
 
   const run = snapshot.run
   const active = isActiveRun(run.state)
@@ -326,7 +323,6 @@ export function RunPage() {
   // draft flow entirely, and its one `legacy_pipeline` step is how that run is
   // told apart from a release this engine planned.
   const legacy = attempts.some((step) => step.key === "legacy_pipeline")
-  const deployment = project.data?.deployment
   const preview = previews.data?.find((entry) => entry.environmentId === run.environmentId)
   const liveReleaseId = forPreview ? preview?.liveReleaseId : deployment?.liveReleaseId
   const url = forPreview ? previewURL(preview) : deploymentURL(deployment?.endpoint)
@@ -833,10 +829,14 @@ export function RunPage() {
         onOpenChange={setRollbackOpen}
         projectId={projectId}
         environmentId={run.environmentId}
+        target={rollbackTarget(run, project.data, environment)}
         liveRelease={liveRelease}
         releases={releases.data ?? []}
         runs={rollbackRuns.data?.runs ?? [run]}
-        domains={rollbackDomains(operations.data, deployment)}
+        domains={rollbackDomains(
+          project.confirmed && runDeployment?.liveReleaseId,
+          operations.confirmed,
+        )}
         remote={deployment?.sourceRemote}
         initialReleaseId={release?.id}
       />
@@ -852,16 +852,18 @@ export function RunPage() {
   )
 }
 
-/** The hostnames that move with the live release: what the proxy serves, else the endpoint's. */
-function rollbackDomains(
-  operations: DeploymentOperations | undefined,
-  deployment: DeploymentSummary | undefined,
+function rollbackTarget(
+  run: DeploymentEngineRun,
+  project: ProjectDetail | undefined,
+  environment?: DeploymentEnvironment,
 ) {
-  const observed = operations?.domains.domains.map((domain) => domain.hostname) ?? []
-  if (observed.length > 0) return observed
-  const url = deploymentURL(deployment?.endpoint)
-  const host = url && hostOf(url)
-  return host ? [host] : []
+  // A staging run can arrive before the environment list. Never borrow
+  // production's name for a run that belongs to another environment.
+  const summary = project?.deployment
+  const name =
+    environment?.name ??
+    (summary?.environmentId === run.environmentId ? summary.environmentName : undefined)
+  return `${project?.project.name ?? `Project #${run.projectId}`} · ${name || `Environment #${run.environmentId}`}`
 }
 
 function numberOf(value: unknown) {

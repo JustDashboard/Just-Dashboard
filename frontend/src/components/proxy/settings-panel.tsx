@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react"
 import { RefreshClockwise, Warning } from "@/components/icons"
 import { ApiError, errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -22,6 +22,13 @@ import { SettingForm, SettingSection, settingStatus } from "@/components/setting
 import { relativePath } from "@/components/proxy/config-tree"
 import { refusalOf } from "@/components/proxy/engine-lifecycle"
 import { RefusedConfig } from "@/components/proxy/config-search"
+import {
+  initialOf,
+  normal,
+  reconcileDrafts,
+  settingChanges,
+  type SettingDrafts,
+} from "@/components/proxy/settings-drafts"
 
 /** The directives by what they decide, in the order the page reads them. */
 const SECTIONS: { title: string; names: string[] }[] = [
@@ -33,15 +40,6 @@ const SECTIONS: { title: string; names: string[] }[] = [
   { title: "TLS", names: ["ssl_protocols"] },
   { title: "Workers", names: ["worker_connections"] },
 ]
-
-/** What a field starts at: the value nginx loads, or empty for a default no file sets. */
-function initialOf(setting: ProxySetting): string {
-  return setting.set || setting.choices ? setting.value : ""
-}
-
-function normal(value: string) {
-  return value.trim().replace(/\s+/g, " ")
-}
 
 type Preview = { value: string; edits?: ProxySettingEdit[]; error?: string }
 
@@ -57,22 +55,41 @@ type Preview = { value: string; edits?: ProxySettingEdit[]; error?: string }
  * It was a list with a Change button per row and a dialog per change.
  */
 export function ConfigSettingsView({
+  ref,
   root,
   onOpen,
   onChanged,
 }: {
+  ref: Ref<() => void>
   root: string
   onOpen: (path: string, line?: number) => void
   onChanged: () => void
 }) {
   const admin = useAuth().can("system.admin")
-  const settings = usePoll((signal) => get<ProxySettings>("/proxy/settings", undefined, signal), 0)
+  // An unchanged response may reuse the same report. Give each completed
+  // read its own identity so even that response releases the save bar.
+  const settings = usePoll(
+    (signal) =>
+      get<ProxySettings>("/proxy/settings", undefined, signal).then((report) => ({ report })),
+    0,
+  )
   const refusal = refusalOf(settings.error)
-  const report = settings.error ? undefined : settings.data
+  const report = settings.data?.report
+  // usePoll keeps its previous answer during a refresh. Hold Save until
+  // that answer has been replaced, including when a failed read is retried.
+  const answer = settings.error ?? settings.data
+  const [readingFrom, setReadingFrom] = useState<typeof answer>()
+  const readAgain = () => {
+    setReadingFrom(answer)
+    settings.refresh()
+  }
+  // The page can refresh this view after a raw save or restore while its
+  // drafts are still mounted, without reading settings on other views.
+  useImperativeHandle(ref, () => readAgain)
 
   return (
-    <SaveBarProvider>
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+    <SaveBarProvider guard="view">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         {refusal ? (
           <RefusedConfig
             refusal={refusal}
@@ -81,22 +98,20 @@ export function ConfigSettingsView({
             what="With nothing it would load, its settings cannot be read."
           />
         ) : settings.error ? (
-          <ErrorState error={settings.error} onRetry={settings.refresh} />
+          <ErrorState error={settings.error} onRetry={readAgain} />
         ) : !report ? (
           <LoadingRows rows={7} />
-        ) : (
+        ) : null}
+        {report && (
           <>
             <SettingsForm
-              key={report.settings.map((s) => `${s.name}=${s.value}@${s.file}:${s.line}`).join("|")}
               report={report}
               root={root}
-              reading={settings.loading}
-              onReadAgain={settings.refresh}
+              reading={readingFrom === answer}
+              stale={Boolean(settings.error)}
+              onReadAgain={readAgain}
               onOpen={onOpen}
-              onSaved={() => {
-                settings.refresh()
-                onChanged()
-              }}
+              onSaved={onChanged}
             />
             {/* What nginx answers a Host it has no site for: an engine
                 setting, so it is here and saved by the same bar, not a
@@ -113,6 +128,7 @@ function SettingsForm({
   report,
   root,
   reading,
+  stale,
   onReadAgain,
   onOpen,
   onSaved,
@@ -120,32 +136,46 @@ function SettingsForm({
   report: ProxySettings
   root: string
   reading: boolean
+  stale: boolean
   onReadAgain: () => void
   onOpen: (path: string, line?: number) => void
   onSaved: () => void
 }) {
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [previous, setPrevious] = useState(report)
+  const [drafts, setDrafts] = useState<SettingDrafts>({})
   const [reload, setReload] = useState(true)
   const [saving, setSaving] = useState(false)
   const [refused, setRefused] = useState<ProxyValidation>()
   const [previews, setPreviews] = useState<Record<string, Preview>>({})
 
+  // Reconcile before the bar can register changes against a different reading.
+  if (previous !== report) {
+    setPrevious(report)
+    setDrafts(reconcileDrafts(drafts, previous, report))
+    setPreviews({})
+    setRefused(undefined)
+  }
+
   const byName = useMemo(
     () => new Map(report.settings.map((setting) => [setting.name, setting])),
     [report.settings],
   )
-  const changes = report.settings
-    .filter((setting) => {
-      const draft = drafts[setting.name]
-      return draft !== undefined && normal(draft) !== normal(initialOf(setting))
-    })
-    .map((setting) => ({ name: setting.name, value: normal(drafts[setting.name]) }))
-  const empty = changes.filter((change) => change.value === "").map((change) => change.name)
+  const { changes, conflicts, missing } = settingChanges(drafts, report)
+  const count = changes.length + missing.size
+  const empty = changes.some((change) => change.value === "")
   const refusedPreview = changes.some((change) => {
     const preview = previews[change.name]
     return preview?.value === change.value && preview.error
   })
-  const changeKey = JSON.stringify(changes)
+  const held = reading
+    ? "Reading nginx settings before saving"
+    : stale
+      ? "Read nginx settings again before saving"
+      : missing.size
+        ? "Read the missing settings again or discard the edits"
+        : undefined
+  const invalid = empty || refusedPreview || conflicts.size > 0
+  const changeKey = JSON.stringify(stale || reading ? [] : changes)
 
   // Each changed directive's line, previewed on its own so a refusal lands
   // under the field it is about. A preview answers the value it was asked
@@ -161,12 +191,13 @@ function SettingsForm({
           { changes: [change] },
           { signal: controller.signal },
         )
-          .then((res) =>
+          .then((res) => {
+            if (controller.signal.aborted) return
             setPreviews((was) => ({
               ...was,
               [change.name]: { value: change.value, edits: res.edits },
-            })),
-          )
+            }))
+          })
           .catch((err: unknown) => {
             if (controller.signal.aborted) return
             setPreviews((was) => ({
@@ -180,10 +211,10 @@ function SettingsForm({
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [changeKey])
+  }, [changeKey, report])
 
   const save = async () => {
-    if (changes.length === 0 || empty.length > 0) return false
+    if (changes.length === 0 || invalid || held || saving) return false
     setSaving(true)
     setRefused(undefined)
     try {
@@ -210,6 +241,7 @@ function SettingsForm({
         // Written and tested before the reload was tried, so it is on disk
         // even though nginx is not serving it yet.
         notify.warning("Written, not reloaded", { description: errorMessage(err) })
+        setDrafts({})
         onSaved()
         return true
       }
@@ -246,10 +278,11 @@ function SettingsForm({
     <SettingForm
       name="nginx settings"
       canEdit
-      dirty={changes.length > 0}
-      changes={changes.length}
+      dirty={count > 0}
+      changes={count}
       saving={saving}
-      invalid={empty.length > 0 || refusedPreview}
+      invalid={invalid}
+      held={held}
       applies={reload ? "immediately" : "next-reload"}
       onSave={save}
       onDiscard={() => {
@@ -268,13 +301,31 @@ function SettingsForm({
         )
       }
     >
-      <div className="flex min-w-0 items-center justify-between gap-3 pb-6 text-hint text-muted-foreground">
-        <span>As nginx loads them</span>
-        <Button size="xs" variant="ghost" onClick={onReadAgain} pending={reading}>
+      <div className="flex min-w-0 items-center justify-between gap-3 pb-1 text-hint text-muted-foreground">
+        <span>{stale ? "Showing the last successful reading" : "As nginx loads them"}</span>
+        {/* Enter in a field submits the bar's Save without also pressing Read again. */}
+        <button type="submit" hidden tabIndex={-1} aria-label="Save" />
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          onClick={onReadAgain}
+          pending={reading}
+          disabled={saving}
+        >
           <RefreshClockwise />
           {reading ? "Reading…" : "Read again"}
         </Button>
       </div>
+      {missing.size > 0 && (
+        <Notice tone="warning" title="Some edited settings are missing from this reading">
+          {[...missing].map((name) => (
+            <p key={name} className="font-mono wrap-anywhere">
+              {name} {drafts[name].value}
+            </p>
+          ))}
+        </Notice>
+      )}
       {sections.map((section) => {
         const dirty = section.settings.some((setting) =>
           changes.some((change) => change.name === setting.name),
@@ -288,11 +339,11 @@ function SettingsForm({
           >
             <div className="space-y-6">
               {section.settings.map((setting) => {
-                const draft = drafts[setting.name] ?? initialOf(setting)
+                const draft = drafts[setting.name]?.value ?? initialOf(setting)
                 const value = normal(draft)
                 const changed = changes.some((change) => change.name === setting.name)
                 const preview = previews[setting.name]
-                const shown = changed && preview?.value === value ? preview : undefined
+                const shown = !stale && changed && preview?.value === value ? preview : undefined
                 return (
                   <SettingField
                     key={setting.name}
@@ -300,13 +351,23 @@ function SettingsForm({
                     report={report}
                     root={root}
                     value={draft}
+                    saving={saving}
+                    conflict={conflicts.has(setting.name)}
                     error={
                       changed && value === ""
                         ? `Give it a value; nginx's default is ${setting.default}.`
                         : shown?.error
                     }
                     edits={shown?.edits}
-                    onChange={(next) => setDrafts((was) => ({ ...was, [setting.name]: next }))}
+                    onChange={(next, resolve) =>
+                      setDrafts((was) => ({
+                        ...was,
+                        [setting.name]: {
+                          base: resolve ? setting : (was[setting.name]?.base ?? setting),
+                          value: next,
+                        },
+                      }))
+                    }
                     onOpen={onOpen}
                   />
                 )
@@ -333,6 +394,8 @@ function SettingField({
   report,
   root,
   value,
+  saving,
+  conflict,
   error,
   edits,
   onChange,
@@ -342,9 +405,11 @@ function SettingField({
   report: ProxySettings
   root: string
   value: string
+  saving: boolean
+  conflict: boolean
   error?: string
   edits?: ProxySettingEdit[]
-  onChange: (value: string) => void
+  onChange: (value: string, resolve?: boolean) => void
   onOpen: (path: string, line?: number) => void
 }) {
   const id = `setting-${setting.name}`
@@ -354,7 +419,7 @@ function SettingField({
       type="button"
       onClick={() => onOpen(file, setting.line)}
       aria-label={`Open ${relativePath(file, root)} at line ${setting.line}`}
-      className="truncate rounded-sm font-mono text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
+      className="truncate rounded-sm font-id text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
     >
       {relativePath(file, root)}:{setting.line}
     </button>
@@ -372,7 +437,7 @@ function SettingField({
   return (
     <div className="min-w-0 space-y-3">
       <Field
-        label={<span className="font-mono">{setting.name}</span>}
+        label={<span className="font-id">{setting.name}</span>}
         htmlFor={id}
         info={info}
         trailing={where}
@@ -388,6 +453,7 @@ function SettingField({
             id={id}
             label={setting.name}
             value={value}
+            disabled={saving}
             options={setting.choices.map((choice) => ({
               value: choice,
               label: choice,
@@ -399,14 +465,38 @@ function SettingField({
           <Input
             id={id}
             value={value}
+            readOnly={saving}
             placeholder={setting.set ? undefined : setting.value}
             onChange={(event) => onChange(event.target.value)}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
         )}
       </Field>
+      {conflict && (
+        <Notice
+          data-fault={setting.name}
+          tone="warning"
+          title={`${setting.name} changed on the server`}
+        >
+          The latest reading shows <code className="font-mono wrap-anywhere">{setting.value}</code>.
+          Keeping your draft replaces it on Save.
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => onChange(value, true)}>
+              Keep my draft
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onChange(initialOf(setting), true)}
+            >
+              Use current value
+            </Button>
+          </div>
+        </Notice>
+      )}
       {edits?.map((edit) => (
         <EditPreview key={`${edit.file}:${edit.line}`} edit={edit} root={root} />
       ))}
@@ -421,10 +511,10 @@ function EditPreview({ edit, root }: { edit: ProxySettingEdit; root: string }) {
     <div className="min-w-0 animate-rise space-y-2">
       <p className="text-hint text-muted-foreground">
         {edit.created ? "Creates " : edit.before ? "Changes " : "Adds to "}
-        <span className="font-mono text-foreground">{name}</span>
+        <span className="font-id text-foreground">{name}</span>
         {edit.created ? "" : `, line ${edit.line}`}
       </p>
-      <Well className="font-mono text-xs break-all whitespace-pre-wrap">
+      <Well className="wrap-anywhere whitespace-pre-wrap">
         {edit.before &&
           edit.before.split("\n").map((line, i) => (
             <div key={`b${i}`} className="text-destructive">

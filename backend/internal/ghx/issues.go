@@ -92,6 +92,23 @@ func (s *Service) ListIssues(ctx context.Context, dir, nameWithOwner, state stri
 // serves the two. The body travels on stdin, never in argv: it is the
 // operator's prose, and prose has no business being a command argument.
 func (s *Service) CommentIssue(ctx context.Context, dir, nameWithOwner string, number int, body string) error {
+	return s.commentIssue(ctx, dir, DefaultHost, nameWithOwner, number, body)
+}
+
+// CommentCheckoutIssue covers plain comments on issues and pull requests.
+// Neither depends on the head commit, but the repository must still match.
+func (s *Service) CommentCheckoutIssue(ctx context.Context, dir, repository string, number int, body string) (*Repo, error) {
+	if repository == "" {
+		return nil, fmt.Errorf("the repository is required")
+	}
+	repo, err := s.checkoutRepository(ctx, dir, repository)
+	if err != nil {
+		return nil, err
+	}
+	return repo.Repo, s.commentIssue(ctx, dir, repo.host, repo.NameWithOwner, number, body)
+}
+
+func (s *Service) commentIssue(ctx context.Context, dir, host, nameWithOwner string, number int, body string) error {
 	if !s.Available() {
 		return ErrNotInstalled
 	}
@@ -106,5 +123,5 @@ func (s *Service) CommentIssue(ctx context.Context, dir, nameWithOwner string, n
 		return fmt.Errorf("a comment of at most 60,000 bytes is required")
 	}
 	endpoint := fmt.Sprintf("repos/%s/issues/%d/comments", nameWithOwner, number)
-	return s.apiJSON(ctx, dir, DefaultHost, endpoint, map[string]string{"body": body}, nil)
+	return s.apiJSON(ctx, dir, host, endpoint, map[string]string{"body": body}, nil)
 }

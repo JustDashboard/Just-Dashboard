@@ -299,7 +299,7 @@ function Picture({ image, missingNote }: { image: LightboxImage; missingNote: st
         <p
           role="status"
           data-slot="lightbox-note"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-black/70 px-2.5 py-1 text-hint text-white/80"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-hint text-white/80"
         >
           {image.placeholder ? missingNote : "This image could not be opened."}
         </p>

@@ -23,7 +23,7 @@ import { bytes, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { FormFact } from "@/components/form"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { PanelHeader } from "@/components/panel"
@@ -45,7 +45,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
-import { rowObjectKind } from "@/components/database/data/kinds"
+import { ROW_OBJECT_KINDS, rowObjectKind } from "@/components/database/data/kinds"
 import { TableDefinition } from "@/components/database/data/structure"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
@@ -84,7 +84,7 @@ import {
 } from "@/components/database/schema/policies"
 import { dropPolicyRequest } from "@/components/database/schema/policy"
 import { RoleTester } from "@/components/database/schema/role-test"
-import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
+import { dropVerb, ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import { TriggerDialog } from "@/components/database/schema/program-forms"
 import { triggerFunctions } from "@/components/database/schema/programs"
 import { selectStatement } from "@/components/database/schema/select"
@@ -106,6 +106,7 @@ import type {
   SchemaObject,
 } from "@/components/database/schema/types"
 import { useDestroy } from "@/components/database/schema/use-destroy"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Form =
   | { type: "add-column" }
@@ -123,8 +124,6 @@ type Form =
   | { type: "replace-view" }
   | { type: "add-trigger" }
 
-const TOUCH = "max-sm:h-8"
-
 /**
  * Keep one tabs root when the rail is resized or the phone rotates. Switching
  * the whole root to pageViews would remount the open form and lose its draft.
@@ -138,9 +137,9 @@ function TableReadings({
   onView: (view: TableViewId) => void
   children: React.ReactNode
 }) {
-  const [frame, width] = useColumnWidth()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   const { layout } = usePageViewLayout("workbench")
-  const picker = width > 0 && width < NARROW
+  const picker = width > 0 && width < NARROW * scale
   return (
     <Tabs
       ref={frame}
@@ -178,11 +177,11 @@ function TableSummary({ data, compact }: { data?: DbTableDetail; compact?: boole
     </div>
   )
   if (!compact) {
-    return <div className="shrink-0 border-b border-hairline px-4 py-3">{facts}</div>
+    return <div className="shrink-0 border-b border-hairline p-3">{facts}</div>
   }
   if (!data) return null
   return (
-    <Popover>
+    <Popover phoneTitle={`Details of ${data.name}`}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost">
           Details
@@ -263,6 +262,7 @@ export function TableView({
     (engine.can("schemas") || !catalog || (data?.schema ?? schema) === catalog.defaultSchema)
   const mayWrite = can("service.control") && !readOnly && changeable
   const mayDestroy = can("destructive") && !readOnly && changeable
+  const mayTrigger = isTable && mayWrite && mayDestroy && has("triggers")
 
   const triggers = useMemo(
     () =>
@@ -444,7 +444,16 @@ export function TableView({
         mark={<GroupGlyph group={group} />}
         prefix={(data?.schema ?? schema) || undefined}
         name={name}
-        kind={data?.type && data.type !== "table" ? <Tag>{data.type}</Tag> : undefined}
+        identityClassName={
+          isTable
+            ? undefined
+            : "flex-wrap @max-lg/object:[&_h2]:flex-wrap @max-lg/object:[&_h2>span]:max-w-full @max-lg/object:[&_h2>span]:whitespace-normal @max-lg/object:[&_h2>span]:wrap-anywhere"
+        }
+        kind={
+          data?.type && data.type !== "table" ? (
+            <Tag>{isTable ? data.type : ROW_OBJECT_KINDS[kind].label}</Tag>
+          ) : undefined
+        }
         verbs={
           !missing && (
             <>
@@ -458,7 +467,6 @@ export function TableView({
       {missing ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-6">
           <EmptyState
-            className="border-0"
             title={`No table or view called ${name}`}
             description={`${schema || `This ${engine.nouns.container}`} has nothing of that name. It may have been renamed or dropped since the link was made.`}
             action={
@@ -488,80 +496,51 @@ export function TableView({
           {!shortTouch && <TableSummary data={data} />}
 
           {/* Give the actions their own line only when they cannot fit beside the chooser. */}
-          <div className="@container/strip shrink-0 border-b border-hairline px-1.5">
+          <div className="@container/strip shrink-0 border-b border-hairline px-1.5 max-sm:px-3">
             <div className="flex min-h-10 flex-wrap items-center max-sm:min-h-11 pointer-coarse:min-h-11">
               <ViewTabList
                 label={`Readings of ${name}`}
                 value={open}
                 views={views}
-                className="max-w-full min-w-0 border-b-0"
+                className="max-w-full min-w-0"
               />
               {data && (
-                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5">
+                <div className="ml-auto flex max-w-full flex-wrap items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
-                    <Button
-                      size="xs"
-                      className={TOUCH}
-                      onClick={() => setForm({ type: "add-column" })}
-                    >
+                    <Button size="sm" onClick={() => setForm({ type: "add-column" })}>
                       <Plus />
                       Add column
                     </Button>
                   )}
                   {open === "indexes" && isTable && mayWrite && has("createIndex") && (
-                    <Button
-                      size="xs"
-                      className={TOUCH}
-                      onClick={() => setForm({ type: "add-index" })}
-                    >
+                    <Button size="sm" onClick={() => setForm({ type: "add-index" })}>
                       <Plus />
                       Add index
                     </Button>
                   )}
                   {open === "keys" && mayWrite && (
-                    <>
-                      {(has("uniqueConstraints") || has("checkConstraints")) && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          aria-label="Add constraint"
-                          className={TOUCH}
-                          onClick={() => setForm({ type: "add-constraint" })}
-                        >
-                          <Plus />
-                          {/* The strip is one line: the verb goes before the tabs do. */}
-                          <span className="@max-4xl/strip:hidden">Add constraint</span>
-                          <span className="@4xl/strip:hidden">Constraint</span>
-                        </Button>
-                      )}
-                      {has("foreignKeys") && (
-                        <Button
-                          size="xs"
-                          aria-label="Add foreign key"
-                          className={TOUCH}
-                          onClick={() => setForm({ type: "add-foreign-key" })}
-                        >
-                          <Plus />
-                          <span className="@max-4xl/strip:hidden">Add foreign key</span>
-                          <span className="@4xl/strip:hidden">Foreign key</span>
-                        </Button>
-                      )}
-                    </>
+                    <KeyCommands
+                      constraint={has("uniqueConstraints") || has("checkConstraints")}
+                      foreign={has("foreignKeys")}
+                      onConstraint={() => setForm({ type: "add-constraint" })}
+                      onForeign={() => setForm({ type: "add-foreign-key" })}
+                    />
                   )}
                   {open === "policies" && mayPolicy && security.data && (
-                    <Button
-                      size="xs"
-                      className={TOUCH}
-                      onClick={() => setForm({ type: "add-policy" })}
-                    >
+                    <Button size="sm" onClick={() => setForm({ type: "add-policy" })}>
                       <Plus />
                       Add policy
                     </Button>
                   )}
+                  {open === "triggers" && catalog && mayTrigger && (
+                    <Button size="sm" onClick={() => setForm({ type: "add-trigger" })}>
+                      <Plus />
+                      New trigger
+                    </Button>
+                  )}
                   {open === "definition" && kind === "view" && mayWrite && has("views") && (
                     <Button
-                      size="xs"
-                      className={TOUCH}
+                      size="sm"
                       disabled={replace?.supported === false}
                       onClick={() => setForm({ type: "replace-view" })}
                     >
@@ -666,11 +645,7 @@ export function TableView({
                       target.kind === "primary key" ? "Drop primary key" : `Drop ${target.kind}`,
                     subject: {
                       name: target.name,
-                      facts: (
-                        <FormFact label="On" mono>
-                          {full}
-                        </FormFact>
-                      ),
+                      facts: <KeyFacts detail={data} {...target} />,
                     },
                     sentence:
                       target.kind === "foreign key"
@@ -724,20 +699,11 @@ export function TableView({
                 <PoliciesPlaceholder error={security.error} onRetry={security.refresh} />
               )
             ) : open === "triggers" ? (
-              <Triggers
-                triggers={triggers}
-                read={catalog !== undefined}
-                word={word}
-                onNew={
-                  mayWrite && mayDestroy && has("triggers") && isTable
-                    ? () => setForm({ type: "add-trigger" })
-                    : undefined
-                }
-              />
+              <Triggers triggers={triggers} read={catalog !== undefined} word={word} />
             ) : open === "definition" ? (
               <>
                 {kind === "view" && replace?.supported === false && mayWrite && (
-                  <p className="shrink-0 border-b border-hairline px-4 py-2 text-hint text-muted-foreground">
+                  <p className="shrink-0 border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
                     {replace.reason}
                   </p>
                 )}
@@ -878,7 +844,7 @@ function Split({ data, indexes }: { data: number; indexes: number }) {
 function TableSkeleton() {
   // The coming silhouette: a header line and rows of a name, a type and a mark.
   return (
-    <div aria-hidden className="space-y-3.5 p-4">
+    <div aria-hidden className="space-y-3.5 px-3 py-4">
       <Skeleton className="h-2.5 w-64 max-w-full" />
       {["w-24", "w-32", "w-20", "w-28", "w-36", "w-24"].map((width, index) => (
         <div key={index} className="flex items-center gap-6">
@@ -895,7 +861,7 @@ function TableSkeleton() {
 function Limits({ lines }: { lines: string[] }) {
   if (lines.length === 0) return null
   return (
-    <div className="space-y-1 px-4 py-3 text-hint leading-relaxed text-muted-foreground">
+    <div className="space-y-1 p-3 text-hint leading-relaxed text-muted-foreground">
       {lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
@@ -905,8 +871,8 @@ function Limits({ lines }: { lines: string[] }) {
 
 /** Below this the columns of a table are read down, a column to a block, instead of across. */
 const NARROW = BREAKPOINTS.sm
-const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
-const CELL = "px-3 py-1 first:pl-4 last:pr-4"
+const HEAD = "h-8 px-3"
+const CELL = "px-3 py-1"
 const ACTION_SPACE = "block size-6 pointer-coarse:size-11"
 
 function Columns({
@@ -965,9 +931,7 @@ function Columns({
           },
         ]
       : []),
-    ...(droppable
-      ? [{ key: "drop", label: "Drop…", icon: Trash, danger: true, run: () => onDrop(column) }]
-      : []),
+    ...(droppable ? [dropVerb(() => onDrop(column))] : []),
   ]
 
   return (
@@ -1003,8 +967,8 @@ function Indexes({
   const dropsKeys = engine.capabilities.ddlOperations.includes("uniqueConstraints")
   // Across while there is room for the columns, down when there is not: one
   // shape, chosen by the width the reading is given, with every verb in reach.
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < NARROW
+  const { rowRef: box, width, scale } = useColumnRoom()
+  const narrow = width > 0 && width < NARROW * scale
 
   type Index = DbTableDetail["indexes"][number]
   const over = (index: Index) => (
@@ -1031,34 +995,27 @@ function Indexes({
       <span aria-hidden className={ACTION_SPACE} />
     ) : (
       <VerbActions
-        dim={!narrow}
+        mode={narrow ? "plain" : "dim"}
+        menuLabel={`Actions for ${index.name}`}
         className={ROW_ACTIONS}
-        verbs={[
-          {
-            key: "drop",
-            label: `Drop ${index.name}`,
-            icon: Trash,
-            inline: true,
-            run: () => onDrop(index),
-          },
-        ]}
+        verbs={[dropVerb(() => onDrop(index))]}
       />
     ))
 
   return (
     <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
       {detail.indexes.length === 0 ? (
-        <EmptyNote className="px-4 py-10">
+        <EmptyNote className="px-3 py-10">
           No index. Every read of this {rowObjectKind(detail.type) === "table" ? "table" : "view"}{" "}
           scans it.
         </EmptyNote>
       ) : narrow ? (
         <ul aria-label="Indexes" className="divide-y divide-hairline border-b border-hairline">
           {detail.indexes.map((index) => (
-            <li key={index.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+            <li key={index.name} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-xs font-medium break-all">{index.name}</span>
+                  <MonoValue value={index.name} className="text-body font-medium" />
                   {kind(index)}
                 </div>
                 <p className="font-mono text-xs break-words" title={index.definition}>
@@ -1095,7 +1052,7 @@ function Indexes({
           <TableBody>
             {detail.indexes.map((index) => (
               <TableRow key={index.name} className="group">
-                <TableCell className={cn(CELL, "font-mono font-medium")}>{index.name}</TableCell>
+                <TableCell className={cn(CELL, "font-id font-medium")}>{index.name}</TableCell>
                 <TableCell className={cn(CELL, "max-w-96 font-mono")}>
                   <span className="block truncate" title={index.definition}>
                     {over(index)}
@@ -1117,7 +1074,7 @@ function Indexes({
         </Table>
       )}
       {droppable && dropsKeys && detail.indexes.some((index) => index.constraint) && (
-        <p className="px-4 pt-3 text-hint text-muted-foreground">
+        <p className="px-3 pt-3 text-hint text-muted-foreground">
           An index that enforces a key or a constraint is dropped with it, under Keys &amp;
           constraints.
         </p>
@@ -1128,6 +1085,71 @@ function Indexes({
 }
 
 type KeyKind = "primary key" | "foreign key" | "unique" | "check" | "exclusion"
+
+function KeyCommands({
+  constraint,
+  foreign,
+  onConstraint,
+  onForeign,
+}: {
+  constraint: boolean
+  foreign: boolean
+  onConstraint: () => void
+  onForeign: () => void
+}) {
+  if (!foreign && !constraint) return null
+  return (
+    <>
+      <Button size="sm" onClick={foreign ? onForeign : onConstraint}>
+        <Plus />
+        {foreign ? "Add foreign key" : "Add constraint"}
+      </Button>
+      {foreign && constraint && (
+        <VerbMenu
+          label="More key actions"
+          verbs={[{ key: "constraint", label: "Add constraint", icon: Plus, run: onConstraint }]}
+        />
+      )}
+    </>
+  )
+}
+
+function KeyFacts({ detail, kind, name }: { detail: DbTableDetail; kind: KeyKind; name: string }) {
+  const table = qualified(detail.schema, detail.name)
+  const key = kind === "foreign key" && detail.foreignKeys.find((key) => key.name === name)
+  if (key) {
+    return (
+      <>
+        <FormFact label="From" mono>
+          {table} ({key.columns.join(", ")})
+        </FormFact>
+        <FormFact label="References" mono>
+          {qualified(key.refSchema ?? detail.schema, key.refTable)} ({key.refColumns.join(", ")})
+        </FormFact>
+        {key.onDelete && <FormFact label="On delete">{key.onDelete}</FormFact>}
+        {key.onUpdate && <FormFact label="On update">{key.onUpdate}</FormFact>}
+      </>
+    )
+  }
+  const rule = detail.constraints.find((entry) => entry.name === name && entry.type === kind)
+  const columns = kind === "primary key" ? detail.primaryKey : rule?.columns
+  return (
+    <>
+      <FormFact label="On" mono>
+        {table}
+      </FormFact>
+      {rule?.definition ? (
+        <FormFact label="Definition" mono>
+          {rule.definition}
+        </FormFact>
+      ) : columns?.length ? (
+        <FormFact label="Columns" mono>
+          {columns.join(", ")}
+        </FormFact>
+      ) : null}
+    </>
+  )
+}
 
 function Keys({
   detail,
@@ -1154,23 +1176,16 @@ function Keys({
     exclusion: mayDrop && operations.includes("uniqueConstraints"),
   }
   const acts = Object.values(drops).some(Boolean)
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < NARROW
+  const { rowRef: box, width, scale } = useColumnRoom()
+  const narrow = width > 0 && width < NARROW * scale
   // A key this role cannot drop keeps the button's height, as the rows beside it do.
   const drop = (kind: KeyKind, name: string) =>
     drops[kind] && name !== "" ? (
       <VerbActions
-        dim={!narrow}
+        mode={narrow ? "plain" : "dim"}
+        menuLabel={`Actions for ${name}`}
         className={ROW_ACTIONS}
-        verbs={[
-          {
-            key: "drop",
-            label: `Drop ${name}`,
-            icon: Trash,
-            inline: true,
-            run: () => onDrop({ kind, name }),
-          },
-        ]}
+        verbs={[dropVerb(() => onDrop({ kind, name }))]}
       />
     ) : (
       acts && <span aria-hidden className={ACTION_SPACE} />
@@ -1252,7 +1267,7 @@ function Keys({
   return (
     <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
       {entries.length === 0 ? (
-        <EmptyNote className="px-4 py-10">
+        <EmptyNote className="px-3 py-10">
           No key and no constraint: nothing tells this table&rsquo;s rows apart, and nothing checks
           them.
         </EmptyNote>
@@ -1262,10 +1277,10 @@ function Keys({
           className="divide-y divide-hairline border-b border-hairline"
         >
           {entries.map((entry) => (
-            <li key={entry.id} className="group flex items-start gap-2 py-2 pr-2 pl-4">
+            <li key={entry.id} className="group flex items-start gap-2 py-2 pr-2 pl-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono text-xs font-medium break-all">{entry.name}</span>
+                  <span className="font-id text-body font-medium wrap-anywhere">{entry.name}</span>
                   {entry.kind}
                 </div>
                 <div className="font-mono text-xs break-words" title={entry.title}>
@@ -1293,7 +1308,7 @@ function Keys({
           <TableBody>
             {entries.map((entry) => (
               <TableRow key={entry.id} className="group">
-                <TableCell className={cn(CELL, "font-mono font-medium")}>{entry.name}</TableCell>
+                <TableCell className={cn(CELL, "font-id font-medium")}>{entry.name}</TableCell>
                 <TableCell className={CELL}>{entry.kind}</TableCell>
                 <TableCell className={cn(CELL, "max-w-[40rem] font-mono")}>
                   {typeof entry.definition === "string" ? (
@@ -1318,7 +1333,7 @@ function Keys({
             level={3}
             title="Referenced by"
             count={detail.referencedBy.length}
-            className="px-4 pb-2"
+            className="px-3 pb-2"
           />
           <ul className="divide-y divide-hairline border-b border-hairline">
             {detail.referencedBy.map((reference) => (
@@ -1328,15 +1343,15 @@ function Keys({
                     ...tableParams(reference.schema ?? detail.schema, reference.table),
                     view: "keys",
                   })}
-                  className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
+                  className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                 >
                   <GroupGlyph group="tables" />
-                  <span className="font-mono text-xs font-medium">
+                  <span className="font-id text-body font-medium">
                     {reference.schema && reference.schema !== detail.schema
                       ? `${reference.schema}.${reference.table}`
                       : reference.table}
                   </span>
-                  <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate font-id text-xs text-muted-foreground">
                     ({reference.columns.join(", ")}) → ({reference.refColumns.join(", ")})
                   </span>
                   {reference.onDelete && reference.onDelete !== "NO ACTION" && (
@@ -1359,45 +1374,32 @@ function Triggers({
   triggers,
   read,
   word,
-  onNew,
 }: {
   triggers: SchemaObject[]
   /** The catalogue that lists them has been read. */
   read: boolean
   word: string
-  /** Asks for the form that makes a trigger on this table, where the role and the engine allow one. */
-  onNew?: () => void
 }) {
   const { href } = useDatabase()
   if (!read) return <TableSkeleton />
-  const add = onNew && (
-    <div className="flex shrink-0 justify-end border-b border-hairline px-4 py-1.5">
-      <Button size="xs" variant="outline" className={TOUCH} onClick={onNew}>
-        <Plus />
-        New trigger
-      </Button>
-    </div>
-  )
   if (triggers.length === 0) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {add}
-        <EmptyNote className="px-4 py-10">No trigger fires on this {word}.</EmptyNote>
+        <EmptyNote className="px-3 py-10">No trigger fires on this {word}.</EmptyNote>
       </div>
     )
   }
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      {add}
       <ul className="divide-y divide-hairline border-b border-hairline">
         {triggers.map((trigger) => (
           <li key={trigger.name}>
             <Link
               href={href("schema", objectParams(trigger))}
-              className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
+              className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
             >
               <GroupGlyph group="triggers" />
-              <span className="font-mono text-xs font-medium">{trigger.name}</span>
+              <span className="font-id text-body font-medium">{trigger.name}</span>
               {trigger.detail && (
                 <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {trigger.detail}

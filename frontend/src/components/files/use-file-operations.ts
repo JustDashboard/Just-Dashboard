@@ -202,7 +202,7 @@ export function useFileOperations(ctx: OperationsContext) {
   }
 
   const pathHint = (value: string) =>
-    createElement("span", { className: "font-mono break-all" }, joinPath(path ?? "/", value || "…"))
+    createElement("span", { className: "font-id break-all" }, joinPath(path ?? "/", value || "…"))
 
   const rename = (entry: FileEntry) =>
     prompt({
@@ -340,7 +340,7 @@ export function useFileOperations(ctx: OperationsContext) {
         /^https?:\/\/\S+$/i.test(v.trim()) ? undefined : "A link starts with http:// or https://.",
       hint: createElement(
         "span",
-        { className: "font-mono break-all" },
+        { className: "font-id break-all" },
         `The server downloads it into ${path ?? "/"}`,
       ),
       onSubmit: async (url) => {

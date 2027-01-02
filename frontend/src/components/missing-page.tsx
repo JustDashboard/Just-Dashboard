@@ -6,6 +6,7 @@ import { ArrowRight } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { nearestPage } from "@/components/missing-page-model"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * An address no page claims: the page opens on what happened and the address
@@ -22,12 +23,13 @@ export function MissingPage() {
     <div
       data-slot="empty-state"
       data-kind="missing-page"
+      data-identity=""
       className="mx-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-8 pt-2 text-center lg:pt-8"
     >
       <div className="w-full min-w-0 space-y-2">
-        <p className="text-2xl leading-tight font-semibold tracking-tight">Page not found</p>
-        <p className="mx-auto max-w-md font-mono text-sm leading-relaxed break-all text-muted-foreground">
-          {pathname}
+        <p className="text-page font-bold">Page not found</p>
+        <p className="mx-auto max-w-md font-id text-sm wrap-anywhere text-muted-foreground">
+          <MonoValue value={pathname} />
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">

@@ -8,6 +8,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Disclosure } from "@/components/form"
 import { Meter } from "@/components/meter"
 import { Detail, DetailList } from "@/components/detail-list"
+import { FILE_FACTS } from "@/components/database/ops/fact-columns"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -72,7 +73,7 @@ export function PartsView() {
   }, [partitions])
 
   return (
-    <Panel plain aria-label="Parts">
+    <Panel aria-label="Parts">
       <PanelHeader title="Partitions and parts" actions={<Stale poll={parts} />}>
         {parts.data?.truncated && (
           <TitleAside>
@@ -101,7 +102,7 @@ export function PartsView() {
                       selected={table === name}
                       onClick={() => setTable(table === name ? "" : name)}
                     >
-                      <span className="font-mono">{name}</span>
+                      <span className="font-id">{name}</span>
                       <ChipCount>{count.toLocaleString()}</ChipCount>
                     </FilterChip>
                   ))}
@@ -110,7 +111,7 @@ export function PartsView() {
               <PanelBody flush className={cn("@container", FIT_COLUMN)}>
                 {shown.length === 0 ? (
                   <EmptyNote>
-                    No table of <span className="font-mono">{data.database}</span> has a part yet:
+                    No table of <span className="font-id">{data.database}</span> has a part yet:
                     parts are written by inserts.
                   </EmptyNote>
                 ) : (
@@ -133,7 +134,7 @@ export function PartsView() {
                         <TableRow key={`${partition.table}:${partition.partition}`}>
                           <TableCell className="py-2">
                             <span className="flex items-center gap-2">
-                              <span className="font-mono">{partition.table}</span>
+                              <span className="font-id">{partition.table}</span>
                               <Tag mono>{partition.partition || "all"}</Tag>
                             </span>
                           </TableCell>
@@ -191,8 +192,8 @@ export function PartsView() {
                         <TableBody>
                           {listed.map((part) => (
                             <TableRow key={`${part.table}:${part.name}`}>
-                              <TableCell className="py-2 font-mono">{part.name}</TableCell>
-                              <TableCell className="px-2 py-2 font-mono text-muted-foreground">
+                              <TableCell className="py-2 font-id">{part.name}</TableCell>
+                              <TableCell className="px-2 py-2 font-id text-muted-foreground">
                                 {part.table}
                               </TableCell>
                               <TableCell className="numeric px-2 py-2 text-right">
@@ -242,7 +243,7 @@ export function MergesView() {
   const mutations = usePoll((signal) => readChMutations(id, signal), 15_000, [id])
   return (
     <div className="space-y-8">
-      <Panel plain aria-label="Merges">
+      <Panel aria-label="Merges">
         <PanelHeader title="Merges running" actions={<Stale poll={merges} />} />
         <Read patience poll={merges} what="the merges" skeleton={<LoadingPanel plain rows={3} />}>
           {(data) => (
@@ -268,10 +269,10 @@ export function MergesView() {
                       <TableRow key={`${merge.table}:${merge.resultPart}`}>
                         <TableCell className="py-2">
                           <span className="flex items-center gap-2">
-                            <span className="font-mono">{merge.table}</span>
+                            <span className="font-id">{merge.table}</span>
                             {merge.isMutation && <Tag>mutation</Tag>}
                           </span>
-                          <span className="block font-mono text-hint text-muted-foreground">
+                          <span className="block font-id text-hint text-muted-foreground">
                             into {merge.resultPart}
                           </span>
                         </TableCell>
@@ -312,7 +313,7 @@ export function MergesView() {
         </Read>
       </Panel>
 
-      <Panel plain aria-label="Mutations">
+      <Panel aria-label="Mutations">
         <PanelHeader title="Mutations" actions={<Stale poll={mutations} />} />
         <Read
           patience
@@ -340,7 +341,7 @@ export function MergesView() {
                   <TableBody>
                     {data.mutations.map((mutation) => (
                       <TableRow key={`${mutation.table}:${mutation.id}`}>
-                        <TableCell className="py-2 font-mono">{mutation.table}</TableCell>
+                        <TableCell className="py-2 font-id">{mutation.table}</TableCell>
                         <TableCell className="px-2 py-2">
                           <Status
                             tone={
@@ -413,13 +414,13 @@ export function FileView() {
   return (
     <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
       {maintenance.dialogs}
-      <Panel plain aria-label="The file">
+      <Panel aria-label="The file">
         <PanelHeader title="The file" actions={<Stale poll={file} />} />
         <Read patience poll={file} what="the file" skeleton={<LoadingPanel plain rows={8} />}>
           {(data) => (
             <PanelBody className="animate-rise space-y-5">
-              <DetailList>
-                <Detail label="Path" className="font-mono wrap-anywhere">
+              <DetailList className={FILE_FACTS}>
+                <Detail label="Path" mono>
                   {data.path}
                 </Detail>
                 <Detail label="Size">{bytes(data.fileBytes)}</Detail>
@@ -447,20 +448,20 @@ export function FileView() {
               </DetailList>
               <section className="space-y-2">
                 <p className="eyebrow">How it is kept</p>
-                <DetailList>
-                  <Detail label="Journal" className="font-mono">
+                <DetailList className={FILE_FACTS}>
+                  <Detail label="Journal" className="font-id">
                     {data.journalMode}
                   </Detail>
-                  <Detail label="Synchronous" className="font-mono">
+                  <Detail label="Synchronous" className="font-id">
                     {data.synchronous}
                   </Detail>
-                  <Detail label="Auto-vacuum" className="font-mono">
+                  <Detail label="Auto-vacuum" className="font-id">
                     {data.autoVacuum}
                   </Detail>
                   <Detail label="Foreign keys">
                     {data.foreignKeys ? "enforced" : "not enforced"}
                   </Detail>
-                  <Detail label="Text" className="font-mono">
+                  <Detail label="Text" className="font-id">
                     {data.encoding}
                   </Detail>
                   <Detail label="Schema version">{data.schemaVersion.toLocaleString()}</Detail>
@@ -471,12 +472,13 @@ export function FileView() {
               {data.attached.length > 0 && (
                 <section className="space-y-2">
                   <p className="eyebrow">Attached</p>
-                  <DetailList>
+                  <DetailList className={FILE_FACTS}>
                     {data.attached.map((entry) => (
                       <Detail
                         key={entry.name}
-                        label={<span className="font-mono">{entry.name}</span>}
-                        className="font-mono wrap-anywhere"
+                        label={<span className="font-id">{entry.name}</span>}
+                        mono
+                        className="wrap-anywhere"
                       >
                         {entry.file || "in memory"}
                       </Detail>
@@ -500,7 +502,7 @@ export function FileView() {
         </Read>
       </Panel>
 
-      <Panel plain aria-label="Maintenance">
+      <Panel aria-label="Maintenance">
         <PanelHeader title="Check and maintain" />
         <PanelBody>
           <Read

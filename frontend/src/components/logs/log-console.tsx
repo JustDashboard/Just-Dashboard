@@ -55,10 +55,12 @@ import { LOG_TIMES, TIME_WIDTH, formatLogTime, setLogView, useLogView } from "@/
 import type { LogTime } from "@/lib/log/view"
 import { useHost } from "@/hooks/use-metrics"
 import type { LogFilterState } from "@/components/logs/types"
+import { JoinedBar } from "@/components/joined-bar"
 import { PaneFooter } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import { ToolbarToggle, logSegment } from "./toolbar-toggle"
+import { logSegment, ToolbarToggle } from "./toolbar-toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
@@ -125,9 +127,8 @@ const COLUMN_WIDTH: Partial<Record<LogFieldKind, string>> = {
  * read anything was to lose everything written while you read. Held lines are
  * counted and appended on resume, so pausing costs nothing.
  *
- * A line opens in place, under itself, the way a request row does: a press is
- * a question about that line, asked while scanning the ones around it, and a
- * drawer over the page would make the reader close it to ask about the next.
+ * A line opens under itself so a reader can scan its neighbours and inspect
+ * the next one without first dismissing a drawer over the page.
  * The press only counts when nothing was selected — dragging across a line
  * to copy part of it is the other thing a reader does with a log. `j` and `k`
  * walk the lines and Enter opens one, while the lines have focus.
@@ -214,6 +215,8 @@ export function LogConsole({
   renderDetail?: (line: LogLine, head: LogLine | undefined) => React.ReactNode
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const hasLines = lines.length > 0
   const id = useId()
   const key = stateKey ?? id
   const [following, setFollowing] = useMemoryState(`logs.place.${key}.following`, true)
@@ -240,8 +243,8 @@ export function LogConsole({
     if (following && lines.length > 0) toBottom()
   }, [lines, following, toBottom])
 
-  // The pane can change height without receiving a new line. Keep the
-  // last line clear of the bar only while the reader is following it.
+  // Larger text can rewrap the lines even after their pane has settled.
+  // Follow both sizes only while the reader is following the stream.
   const resized = useEffectEvent((el: HTMLDivElement) => {
     el.style.setProperty("--console-w", `${el.clientWidth}px`)
     if (following && lines.length > 0) toBottom()
@@ -255,8 +258,9 @@ export function LogConsole({
     if (!el) return
     const observer = new ResizeObserver(() => resized(el))
     observer.observe(el)
+    if (contentRef.current) observer.observe(contentRef.current)
     return () => observer.disconnect()
-  }, [])
+  }, [hasLines])
 
   const onScroll = () => {
     const el = scrollRef.current
@@ -440,7 +444,7 @@ export function LogConsole({
       type="button"
       className={cn(
         "flex items-center justify-center gap-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground",
-        short ? "size-11 shrink-0" : "border-t border-hairline py-1.5",
+        short ? "size-11 shrink-0" : "py-1.5",
         phone && "min-h-11",
       )}
       onClick={() => {
@@ -456,8 +460,8 @@ export function LogConsole({
   const summary = (
     <PaneFooter
       className={cn(
-        "gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground",
-        short && "mt-0 min-h-0 shrink-0 flex-nowrap border-0 bg-transparent py-0 whitespace-nowrap",
+        "gap-x-4 gap-y-1 px-[var(--tool-inset,0.75rem)] text-hint text-muted-foreground",
+        short && "mt-0 min-h-0 shrink-0 flex-nowrap py-0 whitespace-nowrap",
       )}
     >
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -480,7 +484,7 @@ export function LogConsole({
           reachable, even with a filter. Copy and Clear join the View menu. */}
       <div
         className={cn(
-          "scroll-affordance flex shrink-0 items-center border-b border-hairline px-2 @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
+          "scroll-affordance flex shrink-0 items-center px-[calc(var(--tool-inset,0.75rem)-0.25rem)] @max-3xs/logs:compact-toolbar @max-3xs/logs:overflow-x-auto",
           phone ? "min-h-11" : "min-h-9 gap-1 py-1",
         )}
       >
@@ -557,18 +561,22 @@ export function LogConsole({
             ? ({ "--log-service-width": `${serviceWidth}ch` } as React.CSSProperties)
             : undefined
         }
-        className="@container min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed focus-ring-inset"
+        className={cn(
+          "@container min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed focus-ring-inset",
+          following && "[overflow-anchor:none]",
+        )}
       >
         {lines.length === 0 ? (
           // At least the pane's height, so the sentence sits in the middle,
           // and taller when a phone's chrome leaves the pane less than the
           // sentence needs: it scrolls rather than losing its first lines.
-          <div className="flex min-h-full items-center justify-center p-6">{empty}</div>
+          <div className="flex min-h-full items-center justify-center p-6 font-sans">{empty}</div>
         ) : (
           // Keyed on arrival so the block rises once when the first lines
           // land and then holds still while the tail appends to it.
           <div
             key="lines"
+            ref={contentRef}
             className={cn("animate-rise", !phone && "py-1.5", !wrap && "w-max min-w-full")}
           >
             {rows.map((row) => {
@@ -673,7 +681,7 @@ function Divider({ line, label, time }: { line: LogLine; label: string; time: Lo
     <div
       role="separator"
       aria-label={[label, name].filter(Boolean).join(" ")}
-      className="flex items-center gap-2 pt-2 pr-4 pb-0.5 pl-3 font-sans text-hint text-muted-foreground select-none"
+      className="flex items-center gap-2 pt-2 pr-4 pb-0.5 pl-[var(--tool-inset,0.75rem)] font-sans text-hint text-muted-foreground select-none"
     >
       <span aria-hidden className="h-px w-3 shrink-0 bg-hairline" />
       <span className="shrink-0 font-medium">{label}</span>
@@ -793,15 +801,17 @@ export const LogRow = memo(function LogRow({
       aria-current={open ? "true" : undefined}
       onClick={rowKey === undefined || !onPress ? undefined : () => onPress(rowKey)}
       className={cn(
-        "relative flex items-start gap-x-3 py-px pr-4 pl-3.5 transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
-        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-2.5",
+        "relative flex items-start gap-x-3 py-px pr-4 pl-[var(--tool-inset,0.875rem)] transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto]",
+        stack && "@max-md:flex-wrap @max-md:gap-x-2 @max-md:pl-[var(--tool-inset,0.75rem)]",
+        // A phone's lines stand on the edges the head's controls have.
+        phone && "px-[var(--tool-inset,0.75rem)]",
         phone && !cont && "min-h-11 border-t border-hairline py-1 first:border-t-0",
         onPress ? "cursor-pointer focus-ring-inset" : "cursor-default",
         loud && "bg-wash-danger",
         warned && "bg-wash-warning",
         // The opened line is a selection, and takes the fill every selection
         // in the product takes; hover stays the row's own.
-        open ? "bg-accent" : "hover:bg-row-hover",
+        open ? rowChosen : "hover:bg-row-hover",
         line.context && "opacity-60",
       )}
     >
@@ -856,7 +866,7 @@ export const LogRow = memo(function LogRow({
         ) : (
           LEVEL_MARK[level] &&
           (highlight ? (
-            <span className={cn("uppercase", LEVEL_WORD[level])}>{LEVEL_MARK[level]}</span>
+            <span className={cn("capitalize", LEVEL_WORD[level])}>{LEVEL_MARK[level]}</span>
           ) : (
             <Tag tone={LEVEL_TONE[level]} className="leading-[inherit]">
               {LEVEL_MARK[level]}
@@ -936,7 +946,7 @@ export const LogRow = memo(function LogRow({
         >
           {segmentLine(line.text, ranges).map((part, k) =>
             part.hit ? (
-              <mark key={k} className="rounded-sm bg-mark px-px text-foreground">
+              <mark key={k} className="rounded-xs bg-mark px-px text-foreground">
                 {part.text}
               </mark>
             ) : (
@@ -971,11 +981,7 @@ function ViewControls(props: ViewControlsProps) {
     <>
       <ViewMenu {...props} />
       {/* Group view settings separately from the commands that follow. */}
-      <div
-        role="group"
-        aria-label="How the lines are drawn"
-        className="flex h-7 shrink-0 items-stretch divide-x divide-input overflow-hidden rounded-md border border-input @max-md:hidden pointer-coarse:h-11"
-      >
+      <JoinedBar label="How the lines are drawn" className="h-7 @max-md:hidden">
         <ToolbarToggle
           grouped
           active={wrap}
@@ -1003,7 +1009,7 @@ function ViewControls(props: ViewControlsProps) {
             hint={REPEATS_HINT}
           />
         )}
-      </div>
+      </JoinedBar>
       <ToolbarToggle
         onClick={onCopy}
         icon={Copy}
@@ -1043,7 +1049,7 @@ function ViewMenu({ wrap, time, highlight, dedupe, phone, onCopy, onClear }: Vie
         </TooltipTrigger>
         <TooltipContent>How the lines are drawn</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="[--menu-min:--spacing(48)]">
+      <DropdownMenuContent phoneTitle="Log view" align="end" className="[--menu-min:--spacing(48)]">
         {phone && (
           <>
             <DropdownMenuItem onSelect={onCopy}>Copy all lines</DropdownMenuItem>
@@ -1090,11 +1096,16 @@ function TimeMenu({ time }: { time: LogTime }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Time" className={logSegment(time !== "off")}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Time"
+              className={cn(logSegment, time !== "off" && "bg-chosen text-foreground")}
+            >
               <Clock className="size-3" />
               <span className="hidden @3xl:inline">Time</span>
-              <ChevronDown aria-hidden className="size-3 opacity-60" />
-            </button>
+              <ChevronDown aria-hidden className="size-3" />
+            </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent>How the time each line was written is shown</TooltipContent>

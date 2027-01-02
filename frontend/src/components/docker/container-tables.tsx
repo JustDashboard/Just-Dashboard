@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Route, Warning } from "@/components/icons"
@@ -7,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth"
 import type { ContainerDetail, PortRoute, PortSite } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Explain } from "@/components/explain"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -74,11 +75,7 @@ export function PortsTable({
   const skippable = rows.some(({ route }) => route?.reach === "external" && route.vhost)
   return (
     <div className="@container/ports flex min-w-0 flex-col gap-3">
-      <Panel
-        // Framed: a table in the flow of a reading page (D7).
-        framed
-      >
-        <PanelHeader title={<Definition name="port">Ports</Definition>} count={rows.length} />
+      <Section grouped title={<Definition name="port">Ports</Definition>} count={rows.length}>
         {/* At large type put Trace below the mapping so the binding stays pressable. */}
         <Table aria-label="Published ports" className="table-fixed @max-3xs/ports:block">
           <TableHeader className="@max-3xs/ports:sr-only">
@@ -118,16 +115,14 @@ export function PortsTable({
                   <TableCell className={cn(OWN_MAPPING, "py-2.5 pr-2 pl-5")}>
                     <HostBinding row={row} />
                   </TableCell>
-                  <TableCell className={cn(OWN_MAPPING, "px-2 py-2.5 font-mono")}>
-                    {inside}
-                  </TableCell>
+                  <TableCell className={cn(OWN_MAPPING, "px-2 py-2.5 font-id")}>{inside}</TableCell>
                   <TableCell
                     className={cn(
                       "px-2 py-3 @max-xl/ports:pl-5 pointer-coarse:h-12",
                       !trace && "pr-5 @3xl/ports:pr-2",
                     )}
                   >
-                    <div className="mb-1.5 flex min-w-0 items-center gap-2 font-mono @max-3xs/ports:flex-wrap @max-3xs/ports:gap-y-1 @xl/ports:hidden @max-3xs/ports:[&>:first-child]:basis-full">
+                    <div className="mb-1.5 flex min-w-0 items-center gap-2 font-id @max-3xs/ports:flex-wrap @max-3xs/ports:gap-y-1 @xl/ports:hidden @max-3xs/ports:[&>:first-child]:basis-full">
                       <HostBinding row={row} />
                       <span className="shrink-0 text-muted-foreground">→</span>
                       <span className="shrink-0">{inside}</span>
@@ -182,7 +177,7 @@ export function PortsTable({
             })}
           </TableBody>
         </Table>
-      </Panel>
+      </Section>
       {bypassed && (
         <p className="text-hint text-warning">
           <Warning aria-hidden className="message-mark" />
@@ -209,7 +204,7 @@ function HostBinding({ row }: { row: PortRow }) {
       <span className="shrink-0">{port}</span>
     </>
   )
-  const style = "flex min-w-0 shrink font-mono font-medium"
+  const style = "flex min-w-0 shrink font-id font-medium"
   if (!row.route?.reasoning && !row.ipv6 && row.published.length <= 16)
     return <span className={style}>{value}</span>
   return (
@@ -220,7 +215,7 @@ function HostBinding({ row }: { row: PortRow }) {
       label={`Published on ${row.published}`}
       entry={{
         title: (
-          <span className="font-mono wrap-anywhere">
+          <span className="font-id wrap-anywhere">
             {row.published} → {row.containerPort}/{row.protocol}
           </span>
         ),
@@ -239,7 +234,7 @@ function HostBinding({ row }: { row: PortRow }) {
  */
 export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) {
   return (
-    <Popover>
+    <Popover phoneTitle={`Proxy sites for port ${port}`}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -255,11 +250,13 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
             <li key={site.name}>
               <Link
                 href={`/proxy/sites/${encodeURIComponent(site.name)}`}
-                className="flex min-w-0 flex-col rounded-md px-2 py-1.5 focus-ring hover:bg-row-hover"
+                className="flex min-w-0 flex-col justify-center rounded-lg px-2 py-1.5 focus-ring hover:bg-row-hover in-[[data-screen-content]]:min-h-11"
               >
-                <span className="truncate text-body font-medium">{site.name}</span>
+                <span className="truncate text-body font-medium in-[[data-screen-content]]:wrap-anywhere in-[[data-screen-content]]:whitespace-normal">
+                  {site.name}
+                </span>
                 {site.url && (
-                  <span className="truncate font-mono text-hint text-muted-foreground">
+                  <span className="truncate font-id text-hint text-muted-foreground in-[[data-screen-content]]:wrap-anywhere in-[[data-screen-content]]:whitespace-normal">
                     {site.url}
                   </span>
                 )}
@@ -287,12 +284,12 @@ export function NetworksTable({
   const gateway = rows.some((row) => row.gateway)
   const aliases = rows.some((row) => row.aliases.length)
   return (
-    <Panel
-      // Framed: a table in the flow of a reading page (D7).
-      framed
+    <Section
+      grouped
       className="@container/networks"
+      title={<Definition name="network">Networks</Definition>}
+      count={rows.length}
     >
-      <PanelHeader title={<Definition name="network">Networks</Definition>} count={rows.length} />
       <Table aria-label="Networks" className="table-fixed">
         <TableHeader>
           <TableRow>
@@ -321,7 +318,16 @@ export function NetworksTable({
                   href={networkHref(row.name)}
                   title={row.name}
                 >
-                  <span className="block truncate">{row.name}</span>
+                  {/* Beside the address and its gateway a narrow name has two lines to stand
+                      on, and breaks after a separator where it has one. */}
+                  <span className="block wrap-anywhere whitespace-normal @xl/networks:truncate">
+                    {row.name.split(/(?<=[_-])/).map((part, index) => (
+                      <Fragment key={index}>
+                        {index > 0 && <wbr />}
+                        {part}
+                      </Fragment>
+                    ))}
+                  </span>
                 </Link>
               </TableCell>
               <TableCell className="px-2 py-3">
@@ -330,7 +336,7 @@ export function NetworksTable({
                   <span className="mt-1 block truncate text-hint text-muted-foreground @xl/networks:hidden">
                     {row.gateway ? (
                       <>
-                        via <span className="font-mono">{row.gateway}</span>
+                        via <span className="font-id">{row.gateway}</span>
                       </>
                     ) : (
                       "No gateway"
@@ -339,7 +345,7 @@ export function NetworksTable({
                 )}
               </TableCell>
               {gateway && (
-                <TableCell className="hidden px-2 py-3 font-mono text-muted-foreground @xl/networks:table-cell">
+                <TableCell className="hidden px-2 py-3 font-id text-muted-foreground @xl/networks:table-cell">
                   <span className="block truncate" title={row.gateway}>
                     {row.gateway || "—"}
                   </span>
@@ -354,7 +360,7 @@ export function NetworksTable({
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -372,7 +378,7 @@ function NetworkValues({
   // A phone has space for an IPv4 address, but only a short alias.
   if (values.length === 1 && values[0].length <= (alias ? 6 : 15))
     return (
-      <span className="block truncate font-mono" title={values[0]}>
+      <span className="block truncate font-id" title={values[0]}>
         {values[0]}
       </span>
     )
@@ -385,7 +391,7 @@ function NetworkValues({
       entry={{
         title: label,
         body: (
-          <ul className="space-y-1 font-mono">
+          <ul className="space-y-1 font-id">
             {values.map((value) => (
               <li className="wrap-anywhere" key={value}>
                 {value}
@@ -395,7 +401,7 @@ function NetworkValues({
         ),
       }}
     >
-      <span className="truncate font-mono">{values[0]}</span>
+      <span className="truncate font-id">{values[0]}</span>
       {values.length > 1 && <span className="shrink-0 text-hint">+{values.length - 1}</span>}
     </Explain>
   )

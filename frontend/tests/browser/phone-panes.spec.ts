@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { json, mockHost } from "./host-fixture"
 import { admin, mockNetwork } from "./network-fixture"
+import { expectPane, frameFoot } from "./phone-frame"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -8,11 +10,11 @@ import { risen } from "./risen"
  *
  * Stacked, the Logs page gave its sources a 173px box and started the
  * console four fifths of the way down a phone's screen, and the network
- * tools put a 278px catalogue over the tool. Each is one full-height pane
- * now with a bar at the foot, as the Git workspace is (`git-panel.spec.ts`)
- * and the assistant (`database-assistant.spec.ts`), and opens on the thing
- * the page is for. From `md` up nothing has changed: a tablet stacks, a desk
- * has its columns.
+ * tools put a 278px catalogue over the tool. Each is one pane, down to the
+ * product's tab bar, with a switcher under the page's head, as the Git
+ * workspace is (`git-panel.spec.ts`) and the assistant
+ * (`database-assistant.spec.ts`), and opens on the thing the page is for. From
+ * `md` up the panes are a page's own: a tablet stacks, a desk has its columns.
  */
 
 const PHONE = { width: 390, height: 844 }
@@ -92,16 +94,6 @@ async function expectHeldToTheWindow(page: Page) {
   expect(overflow.page).toBeLessThanOrEqual(1)
 }
 
-/** The bar is at the foot of the screen, edge to edge, 56px of stops. */
-async function expectBarAtTheFoot(bar: Locator) {
-  const at = await box(bar)
-  expect(Math.round(at.x)).toBe(0)
-  expect(Math.round(at.width)).toBe(PHONE.width)
-  expect(Math.round(at.y + at.height)).toBe(PHONE.height)
-  expect(Math.round(at.height)).toBeGreaterThanOrEqual(56)
-  expect(Math.round(at.height)).toBeLessThanOrEqual(58)
-}
-
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE, hasTouch: true })
 
@@ -116,18 +108,20 @@ test.describe("on a phone", () => {
 
     const bar = page.getByRole("navigation", { name: "Logs", exact: true })
     const rail = page.getByLabel("Log sources")
-    await expectBarAtTheFoot(bar)
     await expect(bar.getByRole("button", { name: "Log", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     )
     // The console is what is on screen, without scrolling anything: the
-    // whole of it between the page's head and the bar, a dozen lines tall
+    // whole of it between the bar and the product's tabs, a dozen lines tall
     // where the stacked page showed five, and nothing stacked over it.
     await expect(line).toBeInViewport()
     const lines = await box(page.getByLabel("Log lines"))
-    expect(lines.y).toBeGreaterThan(0)
-    expect(lines.y + lines.height).toBeLessThanOrEqual((await box(bar)).y)
+    const over = await box(bar)
+    expect(lines.y).toBeGreaterThanOrEqual(over.y + over.height)
+    expect(lines.y + lines.height).toBeLessThan(
+      (await box(page.locator('[data-slot="tab-bar"]'))).y,
+    )
     expect(lines.height).toBeGreaterThanOrEqual(260)
     expect(Math.round(lines.x)).toBe(0)
     expect(Math.round(lines.width)).toBe(PHONE.width)
@@ -136,16 +130,13 @@ test.describe("on a phone", () => {
     await expectHeldToTheWindow(page)
     await page.screenshot({ path: testInfo.outputPath("logs-phone-log.png") })
 
-    // The sources are the other pane: the same height, down to the bar.
+    // The sources are the other pane, right under the bar and down to the foot.
     await bar.getByRole("button", { name: "Sources" }).click()
     await expect(rail).toBeVisible()
     await expect(line).toBeHidden()
-    const railBox = await box(rail)
-    const barBox = await box(bar)
-    expect(Math.round(railBox.x)).toBe(0)
-    expect(Math.round(railBox.width)).toBe(PHONE.width)
-    expect(Math.round(railBox.y + railBox.height)).toBe(Math.round(barBox.y))
-    expect(railBox.height).toBeGreaterThan(PHONE.height / 2)
+    await expectPane(bar, rail)
+    await expectPressBoxes(bar.getByRole("button"))
+    expect((await box(rail)).height).toBeGreaterThan(PHONE.height / 2)
     await expectHeldToTheWindow(page)
     await page.screenshot({ path: testInfo.outputPath("logs-phone-sources.png") })
 
@@ -153,7 +144,7 @@ test.describe("on a phone", () => {
     const last = rail.getByText("worker-29.log")
     await last.scrollIntoViewIfNeeded()
     await expect(last).toBeInViewport()
-    await expectBarAtTheFoot(bar)
+    await expectPane(bar, rail)
     const api = rail.getByText("api", { exact: true })
     await api.scrollIntoViewIfNeeded()
     await api.click()
@@ -265,7 +256,8 @@ test.describe("on a phone", () => {
 
     const bar = page.getByRole("navigation", { name: "Tools", exact: true })
     const catalogue = page.getByRole("navigation", { name: "Diagnostics" })
-    await expectBarAtTheFoot(bar)
+    // The list with the search over it.
+    const list = catalogue.locator("..")
     await expect(bar.getByRole("button", { name: "Tool", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
@@ -284,25 +276,24 @@ test.describe("on a phone", () => {
     const frame = await box(panel)
     expect(Math.round(frame.x)).toBe(0)
     expect(Math.round(frame.width)).toBe(PHONE.width)
-    expect(Math.round(frame.y + frame.height)).toBe(PHONE.height)
+    expect(Math.round(frame.y + frame.height)).toBe(await frameFoot(page))
     await expectHeldToTheWindow(page)
     await page.screenshot({ path: testInfo.outputPath("tools-phone-tool.png") })
 
-    // The catalogue is the other pane, the same height, and every tool in
-    // it is reachable.
+    // The catalogue is the other pane, right under the bar and down to the
+    // foot, and every tool in it is reachable.
     await bar.getByRole("button", { name: "Every tool" }).click()
     await expect(catalogue).toBeVisible()
     await expect(run).toBeHidden()
-    const list = await box(catalogue)
-    expect(Math.round(list.y + list.height)).toBe(Math.round((await box(bar)).y))
-    expect(list.height).toBeGreaterThan(PHONE.height / 2)
+    await expectPane(bar, list)
+    expect((await box(catalogue)).height).toBeGreaterThan(PHONE.height / 2)
     await expectHeldToTheWindow(page)
     await page.screenshot({ path: testInfo.outputPath("tools-phone-catalogue.png") })
 
     const subnet = catalogue.getByRole("button", { name: "Subnet calculator" })
     await subnet.scrollIntoViewIfNeeded()
     await expect(subnet).toBeInViewport()
-    await expectBarAtTheFoot(bar)
+    await expectPane(bar, list)
     // Choosing a tool is asking to use it.
     await subnet.click()
     await expect(catalogue).toBeHidden()

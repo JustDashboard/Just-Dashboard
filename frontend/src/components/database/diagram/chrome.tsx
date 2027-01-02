@@ -1,10 +1,20 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { Crosshair, Fingerprint, Key, Linked, LockClosed, Trash } from "@/components/icons"
+import {
+  Crosshair,
+  Fingerprint,
+  Key,
+  Linked,
+  LockClosed,
+  MoreHorizontal,
+  Trash,
+} from "@/components/icons"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { Keycaps } from "@/components/keycaps"
+import { CANVAS_GLASS } from "@/components/canvas-zoom"
+import { IconAction } from "@/components/icon-action"
+import { KeyHint } from "@/components/keycaps"
 import { ARROW_CAPS } from "@/components/map/canvas-keys"
 import { Field } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -13,16 +23,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { useSurfaceFocusReturn } from "@/components/database/schema/focus"
 import { NameMark } from "@/components/database/kit/marks"
 import type { MemoryStatus } from "@/components/database/diagram/memory"
-
-/** How long a fit glides; the diagram asks `motionMs` for it, so a reduced-motion reader gets none. */
-export const FIT = { duration: 300 }
-
-/**
- * The room a fitted picture leaves around itself: what the canvas is held to
- * stands over its top, and the zoom bar and the legend over its foot. What
- * is fitted is fitted clear of them, not under them.
- */
-export const FIT_PADDING = { top: "56px", right: "24px", bottom: "56px", left: "24px" } as const
 
 /** Whether the arrangement is kept, in a word the operator can trust. */
 export function Saved({
@@ -54,6 +54,11 @@ export function Saved({
   )
 }
 
+const HOLD = cn(
+  CANVAS_GLASS,
+  "pointer-events-auto flex max-w-full min-w-0 items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:h-11",
+)
+
 /**
  * What the canvas is held to, said where it is and undone by pressing it:
  * the table it is focused on, and a layout that is locked.
@@ -63,38 +68,71 @@ export function CanvasHolds({
   locked,
   onClear,
   onUnlock,
+  onMenu,
+  relation,
 }: {
   /** The focused table's name, as the canvas says it. */
   focus: string | null
   locked: boolean
   onClear: () => void
   onUnlock: () => void
+  onMenu: (trigger: HTMLButtonElement) => void
+  relation?: { from: string; to: string; description: string; open: () => void }
 }) {
-  if (!focus && !locked) return null
+  if (!focus && !locked && !relation) return null
   return (
-    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1.5 pointer-coarse:max-w-[calc(100%-8rem)] pointer-coarse:[&>button]:h-11">
+    <div
+      data-glass="solid"
+      className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1 pointer-coarse:max-w-[calc(100%-8rem)]"
+    >
+      {!focus && relation && (
+        <div className={HOLD}>
+          <Button
+            size="xs"
+            variant="ghost"
+            className="max-w-full min-w-0 font-id"
+            aria-label={`Inspect relation from ${relation.from} to ${relation.to}`}
+            title={relation.description}
+            onClick={relation.open}
+          >
+            <span className="min-w-0 truncate">{relation.from}</span>
+            <span aria-hidden>→</span>
+            <span className="min-w-0 truncate">{relation.to}</span>
+          </Button>
+        </div>
+      )}
       {focus && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="pointer-events-auto max-w-64 min-w-0 shrink"
-          onClick={onClear}
-        >
-          <Crosshair className="size-3" />
-          <span className="min-w-0 truncate font-mono">{focus}</span>
-          <span className="text-muted-foreground">· clear</span>
-        </Button>
+        <div className={HOLD}>
+          <Button
+            size="xs"
+            variant="ghost"
+            className="max-w-64 min-w-0 shrink"
+            title={focus}
+            onClick={onClear}
+          >
+            <Crosshair className="size-3" />
+            <span className="min-w-0 truncate font-id">{focus}</span>
+            <span className="text-muted-foreground">· clear</span>
+          </Button>
+          <IconAction
+            size="icon-xs"
+            className="shrink-0 pointer-coarse:w-11"
+            label={`Actions for selected ${focus}`}
+            onClick={(event) => onMenu(event.currentTarget)}
+            // Over the canvas: above the button it lies on the panes' bar and takes its press.
+            side="bottom"
+          >
+            <MoreHorizontal />
+          </IconAction>
+        </div>
       )}
       {locked && (
-        <Button
-          size="xs"
-          variant="outline"
-          className="pointer-events-auto text-muted-foreground"
-          onClick={onUnlock}
-        >
-          <LockClosed className="size-3" />
-          Locked · unlock
-        </Button>
+        <div className={HOLD}>
+          <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={onUnlock}>
+            <LockClosed className="size-3" />
+            Locked · unlock
+          </Button>
+        </div>
       )}
     </div>
   )
@@ -109,29 +147,20 @@ export function KeyLegend() {
   return (
     <div
       data-slot="diagram-keys"
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-hint text-muted-foreground pointer-coarse:hidden"
     >
-      <Keycap cap="F">Fit</Keycap>
-      <Keycap cap="/">Find</Keycap>
-      <Keycap cap="I">Panel</Keycap>
-      <Keycap cap="H">Hide</Keycap>
-      <Keycap cap="↵">Pick</Keycap>
-      <Keycap cap="Esc">Let go</Keycap>
+      <KeyHint keys="F">Fit</KeyHint>
+      <KeyHint keys="/">Find</KeyHint>
+      <KeyHint keys="I">Panel</KeyHint>
+      <KeyHint keys="H">Hide</KeyHint>
+      <KeyHint keys="↵">Pick</KeyHint>
+      <KeyHint keys="Esc">Let go</KeyHint>
       {/* The arrows slide the canvas until Enter picks a table, then move
           the tables picked, as on the server map; Shift's longer step is
           said in the legend, which wraps, not only in a title. */}
-      <Keycap cap={ARROW_CAPS}>Slide, move</Keycap>
-      <Keycap cap="Shift">Longer step</Keycap>
+      <KeyHint keys={ARROW_CAPS}>Slide, move</KeyHint>
+      <KeyHint keys="Shift">Longer step</KeyHint>
     </div>
-  )
-}
-
-function Keycap({ cap, children }: { cap: string; children: React.ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <Keycaps keys={cap} />
-      {children}
-    </span>
   )
 }
 
@@ -140,11 +169,12 @@ const SCHEMAS_NAMED = 4
 
 /**
  * What the three marks beside a column mean — and, in a picture of several
- * schemas, which hue is which schema's.
+ * schemas, which hue is which schema's. Opaque: it is read, not pressed, and
+ * the glass over a canvas is its tools'.
  */
 export function Legend({ schemas }: { schemas?: readonly string[] }) {
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-micro text-muted-foreground max-md:hidden">
+    <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[calc(100%-17rem)] flex-wrap items-center justify-end gap-x-3 gap-y-1 rounded-xl bg-card px-3.5 py-1.5 text-micro text-muted-foreground shadow-md max-md:hidden">
       <span className="flex items-center gap-1">
         <Key className="size-3 text-chart-2" /> primary key
       </span>
@@ -158,7 +188,7 @@ export function Legend({ schemas }: { schemas?: readonly string[] }) {
         <>
           <span aria-hidden className="h-3 w-px bg-border" />
           {schemas.slice(0, SCHEMAS_NAMED).map((schema) => (
-            <span key={schema} className="flex min-w-0 items-center gap-1 font-mono">
+            <span key={schema} className="flex min-w-0 items-center gap-1 font-id">
               <NameMark name={schema} />
               <span className="max-w-28 truncate">{schema}</span>
             </span>
@@ -234,16 +264,10 @@ export function NoteDialog({
           </>
         ) : (
           <>
-            {initial && (
-              <Button variant="ghost" className="mr-auto" onClick={() => onSave("")}>
-                <Trash />
-                Remove
-              </Button>
-            )}
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={() => onSave(text)} disabled={!dirty}>
+            <Button onClick={() => onSave(text)} disabled={!dirty || !text.trim()}>
               Save note
             </Button>
           </>
@@ -253,7 +277,7 @@ export function NoteDialog({
       <Field
         label={
           <>
-            Note on <span className="font-mono">{name}</span>
+            Note on <span className="font-id">{name}</span>
           </>
         }
         htmlFor={`${id}-note`}
@@ -269,6 +293,12 @@ export function NoteDialog({
           autoFocus
         />
       </Field>
+      {initial && !asking && (
+        <Button variant="danger" className="justify-self-start" onClick={() => onSave("")}>
+          <Trash />
+          Remove note
+        </Button>
+      )}
     </Modal>
   )
 }

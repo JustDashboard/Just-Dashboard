@@ -37,7 +37,8 @@ import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody } from "@/components/panel"
+import { GROUP, Panel, PanelBody } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { NoticeLine, NoticeLines } from "@/components/settings/settings-column"
 import {
   DropdownMenu,
@@ -55,12 +56,14 @@ import { ProductLogos, productsByFrequency } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
+import { ServerEvidence } from "@/components/server-evidence"
 import { LoadingRows } from "@/components/loading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { PlainActions } from "@/components/icon-action"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectItem } from "@/components/ui/select"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { AuthFilesPanel } from "@/components/proxy/auth-files-panel"
 import { AccessListsPanel } from "@/components/proxy/access-lists-panel"
 import { RouteResolver } from "@/components/proxy/route-resolver"
@@ -70,7 +73,8 @@ import { UnknownHostsFact } from "@/components/proxy/default-site"
 import { siteTraffic, sitesVerdict } from "@/components/proxy/site-apps"
 import { useProjects } from "@/hooks/use-projects"
 import { siteBackend, type Backend } from "@/components/proxy/site-backend"
-import { cardAnswering } from "@/components/proxy/site-card"
+import { cardAnswering, compactExposure, siteEncryption } from "@/components/proxy/site-card"
+import { errorRateTone } from "@/components/proxy/site-traffic"
 import { SiteRenameDialog } from "@/components/proxy/site-rename"
 import { SiteImportDialog } from "@/components/proxy/site-import"
 import { SiteBackupsPanel } from "@/components/proxy/site-backups"
@@ -84,7 +88,6 @@ import {
 } from "@/components/proxy/site-marks"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { ExpiryStatus } from "@/components/proxy/expiry-status"
-import { certificateTone } from "@/lib/certificates"
 import {
   CHIP_LABEL,
   SORT_LABEL,
@@ -144,6 +147,7 @@ import {
 } from "@/components/proxy/site-verbs"
 import { useSiteChanges } from "@/components/proxy/site-changes"
 import { isDisabled, sharedNames } from "@/components/proxy/site-order"
+import { MonoValue } from "@/components/wire/mono-value"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { saveText } from "@/lib/download"
@@ -520,31 +524,22 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   }
   const failure = error ? sitesReadFailure(error) : undefined
 
-  const {
-    toggle,
-    remove,
-    retire,
-    rename,
-    reportLink,
-    reportRefusal,
-    showOutput,
-    setOutput,
-    outputDialog,
-  } = useSiteChanges({
-    confirm,
-    hosts,
-    begin: setBusy,
-    heard: noteReload,
-    settle: reread,
-    // Whatever pointed at the old name on this page — the URL's selection,
-    // the cursor, a ticked box — follows it, since that card is gone.
-    onRenamed: (vhost, res) => {
-      if (requested === vhost.name) setRequested(res.name)
-      const moved = siteKey({ ...vhost, name: res.name })
-      setCursor((c) => (c === siteKey(vhost) ? moved : c))
-      setSelected((list) => list.map((name) => (name === vhost.name ? res.name : name)))
-    },
-  })
+  const { toggle, remove, retire, rename, reportLink, reportRefusal, showOutput, outputDialog } =
+    useSiteChanges({
+      confirm,
+      hosts,
+      begin: setBusy,
+      heard: noteReload,
+      settle: reread,
+      // Whatever pointed at the old name on this page — the URL's selection,
+      // the cursor, a ticked box — follows it, since that card is gone.
+      onRenamed: (vhost, res) => {
+        if (requested === vhost.name) setRequested(res.name)
+        const moved = siteKey({ ...vhost, name: res.name })
+        setCursor((c) => (c === siteKey(vhost) ? moved : c))
+        setSelected((list) => list.map((name) => (name === vhost.name ? res.name : name)))
+      },
+    })
 
   /** Takes out a link in sites-enabled that no site's switch owns, and says how it went. */
   const removeLink = async (vhost: VHost): Promise<"reported"> => {
@@ -574,14 +569,13 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     description:
       vhost.broken === "dangling" ? (
         <p>
-          The link points at <code className="font-mono break-all">{vhost.linkTarget}</code>, which
-          is missing. Removing it is what lets nginx load its configuration again; nothing else is
-          deleted.
+          The link points at <MonoValue value={vhost.linkTarget ?? ""} />, which is missing.
+          Removing it is what lets nginx load its configuration again; nothing else is deleted.
         </p>
       ) : (
         <p>
-          nginx stops reading <code className="font-mono break-all">{vhost.linkTarget}</code> once
-          it reloads. The file itself stays where it is, but nothing on this page links it back.
+          nginx stops reading <MonoValue value={vhost.linkTarget ?? ""} /> once it reloads. The file
+          itself stays where it is, but nothing on this page links it back.
         </p>
       ),
   })
@@ -712,7 +706,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       description: usage.exists ? (
         <p>
           {bytes(usage.bytes)} in {plural(usage.files, "file")} under{" "}
-          <code className="font-mono">{usage.path}</code> is removed. Every request then reaches the
+          <code className="font-id">{usage.path}</code> is removed. Every request then reaches the
           application until the cache fills again.
         </p>
       ) : (
@@ -846,7 +840,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             nginx tests the result once; if it refuses, or any one of them cannot be changed, every
             site is put back and nothing changes.
           </p>
-          <p className="font-mono text-hint break-words">{targets.map((v) => v.name).join(", ")}</p>
+          <p className="font-id text-hint break-words">{targets.map((v) => v.name).join(", ")}</p>
         </>
       ),
       action: () => runBulk(action, targets),
@@ -936,7 +930,8 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
         <IdentityHeader
           loading
           fallback={Globe}
-          title={<TextShimmer>Reading the sites…</TextShimmer>}
+          title={host?.hostname}
+          facts={<TextShimmer>Reading the sites…</TextShimmer>}
           state
           command
           menu={false}
@@ -1034,13 +1029,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
       {/* One total for the host. Only a filtered list adds a matching count. */}
       <IdentityHeader
         className="animate-rise"
-        logo={
-          tiles.length > 0 ? (
-            <span className="flex h-10 shrink-0 items-center">
-              <ProductLogos ids={tiles} size="md" />
-            </span>
-          ) : undefined
-        }
+        logo={tiles.length > 0 ? <HeadMarks ids={tiles} /> : undefined}
         fallback={Globe}
         title={host?.hostname ?? "This server"}
         // A fact that wants action (a disabled site nginx still serves) comes
@@ -1084,16 +1073,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           <p className="break-words">{failure?.message}</p>
           {failure?.reason && <p className="break-words">{failure.reason}</p>}
           <p>The sites below are from the last read, and may be out of date.</p>
-          {failure?.raw && (
-            <details className="mt-1 min-w-0">
-              <summary className="cursor-pointer rounded-sm focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
-                What the server said
-              </summary>
-              <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
-                {failure.raw}
-              </pre>
-            </details>
-          )}
+          {failure?.raw && <ServerEvidence raw={failure.raw} className="mt-1" />}
           <Button
             size="xs"
             variant="outline"
@@ -1146,7 +1126,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                 refresh()
                 pendingPoll.refresh()
               }}
-              onOutput={(title, text) => setOutput({ title, output: text })}
+              showOutput={showOutput}
             />
           )}
         </NoticeLines>
@@ -1164,7 +1144,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
           action={newSite}
         />
       ) : (
-        <Panel plain aria-label="Sites">
+        <Panel aria-label="Sites">
           <SiteToolbar
             searchRef={searchRef}
             query={filter}
@@ -1177,12 +1157,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
             onSort={setSort}
             hasTraffic={hasTraffic}
           />
-          <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
+          <PanelBody flush className="mt-4 flex min-w-0 flex-col gap-4">
             {chosen.length > 0 && (
               <div
                 role="region"
                 aria-label="Selected sites"
-                className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2"
+                className={cn(GROUP, "flex flex-wrap items-center gap-2 px-3 py-2")}
               >
                 <span className="text-body font-medium">{chosen.length} selected</span>
                 {chosen.length < allChosen.length && (
@@ -1234,7 +1214,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                   : "No sites match this filter."}
               </EmptyNote>
             ) : (
-              <div ref={listRef} data-site-list className="contents">
+              <div ref={listRef} data-site-list className="flex min-w-0 flex-col gap-5">
                 {groups.map((group) => (
                   <div key={group.key} className="flex min-w-0 flex-col gap-2">
                     {group.label && <GroupRule label={group.label} />}
@@ -1398,9 +1378,8 @@ type CardProps = {
  *
  * The state is one word: an upstream that refuses is what its visitors meet,
  * so it takes the place of "serving"; anything the switch or nginx says about
- * the site itself is said first. On a phone the state shares the name's
- * line, leaving the next for the hour, expiry and route. Below 20rem of
- * inner width, give a refusal its own line so the domain stays readable.
+ * the site itself is said first. A phone's row is the name on a line of its
+ * own and `PhoneSiteLine` under it.
  */
 function SiteRow({
   phone,
@@ -1445,17 +1424,17 @@ function SiteRow({
   // to do about it is remove the route, which is the word it keeps.
   const down = plainlyServing && !leftover && health.some(isDown)
   const narrowHour = handlers.traffic && !linkOnly ? hour : undefined
-  // Only a certificate that wants something: a valid one is the expected answer.
-  const narrowCert = cert && !linkOnly && certificateTone(cert) !== "ok" ? cert : undefined
+  const encryption = siteEncryption(vhost, cert)
+  const risk = !linkOnly && compactExposure(encryption)
   // Where they are on the line, a kind the tile already says (its engine, the
   // application whose logo it draws) gives them its place; one that names an
   // owner or a leftover keeps it.
   const tileSaysKind = !activeOwner(vhost) && !leftover
   const kindHidden =
     tileSaysKind && narrowHour
-      ? "max-xl:hidden"
-      : tileSaysKind && narrowCert
-        ? "max-lg:hidden"
+      ? "@max-5xl/choice:hidden"
+      : tileSaysKind && risk
+        ? "@max-3xl/choice:hidden"
         : "max-sm:hidden"
   const state = down ? (
     <UpstreamHealth targets={health} />
@@ -1470,43 +1449,49 @@ function SiteRow({
     />
   )
   const details = (
-    <span className={cn("flex min-w-0 items-center gap-1.5", phone && "min-h-5 flex-wrap gap-y-0")}>
-      {/* Renewals and failed requests take precedence over the route.
-          The tile already identifies the engine and application. */}
+    <span className="flex min-w-0 items-center gap-1.5">
+      {risk && (
+        <span
+          className={cn(
+            "shrink-0 @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @3xl/choice:hidden",
+            encryption.tone === "danger" && "text-destructive",
+            encryption.tone === "warning" && "text-warning",
+          )}
+        >
+          {risk}
+        </span>
+      )}
       {narrowHour && (
         <HourWords
           hour={narrowHour}
           compact
-          className="shrink-0 xl:hidden @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal"
+          className="min-w-0 truncate @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @5xl/choice:hidden"
         />
       )}
-      {narrowHour && narrowCert && (
-        <span aria-hidden className="shrink-0 lg:hidden @max-xs/site:hidden">
-          ·
-        </span>
-      )}
-      {narrowCert && (
-        <span className="flex max-w-full shrink-0 items-center lg:hidden @max-3xs/choice:*:whitespace-normal">
-          <ExpiryStatus cert={narrowCert} />
-        </span>
-      )}
-      {(narrowHour || narrowCert) && (
+      {(narrowHour || risk) && (
         <span
           aria-hidden
           className={cn(
             "shrink-0",
-            narrowHour ? "xl:hidden" : "lg:hidden",
-            narrowHour && narrowCert && "max-sm:hidden",
-            narrowHour && "@max-xs/site:hidden",
+            narrowHour ? "@5xl/choice:hidden" : "@3xl/choice:hidden",
+            narrowHour && risk && "@max-2xl/choice:hidden",
           )}
         >
           ·
         </span>
       )}
-      <span className={cn("min-w-0 truncate", !linkOnly && "max-w-1/2", kindHidden)} title={kind}>
+      {/* Half the line where a file wants the rest, more where only the destination
+          follows: a leftover's reason was cut beside room. */}
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          !linkOnly && (beside ? "max-w-1/2" : "max-w-2/3"),
+          kindHidden,
+        )}
+        title={kind}
+      >
         {kind}
       </span>
-      {linkOnly && phone && <span className="truncate font-mono">{vhost.linkTarget || kind}</span>}
       {!linkOnly && (
         <>
           <span aria-hidden className={cn("shrink-0", kindHidden)}>
@@ -1515,9 +1500,8 @@ function SiteRow({
           <span
             data-slot="site-route"
             className={cn(
-              "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-mono",
-              narrowHour && narrowCert && "max-sm:hidden",
-              narrowHour && "@max-xs/site:hidden",
+              "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-id",
+              narrowHour && risk && "@max-2xl/choice:hidden",
             )}
             title={`${beside || names || "Default host"} → ${destination}`}
           >
@@ -1532,12 +1516,10 @@ function SiteRow({
             <span
               className={cn(
                 "max-w-full shrink-0 truncate text-foreground",
-                beside && !phone && "@3xs/route:max-w-3/4",
+                beside && "@3xs/route:max-w-3/4",
               )}
             >
-              {phone && destination.startsWith("http://")
-                ? destination.slice("http://".length)
-                : destination}
+              {destination}
             </span>
           </span>
         </>
@@ -1550,10 +1532,10 @@ function SiteRow({
       verb={`Open ${title}`}
       index={index}
       busy={Boolean(busy)}
-      wrapTitle={phone}
+      wrapTitle
       className={cn(
-        phone && "@container/site gap-2 px-2",
-        cursor && "ring-2 ring-ring",
+        phone && "gap-2 px-2",
+        cursor && rowChosen,
         arrived && "animate-rise",
         !vhost.enabled && "opacity-80",
       )}
@@ -1567,23 +1549,31 @@ function SiteRow({
       }
       title={
         phone ? (
-          <span className="flex min-w-0 items-center gap-2 @max-xs/site:flex-col @max-xs/site:items-start @max-xs/site:gap-0">
-            <span
-              aria-hidden
-              className="max-w-full min-w-0 truncate @max-3xs/choice:whitespace-normal"
-              title={title}
-            >
-              {title}
-            </span>
-            <span className="flex max-w-full shrink-0 items-center @max-3xs/choice:*:whitespace-normal">
-              {state}
-            </span>
+          <span
+            aria-hidden
+            className="block max-w-full truncate @max-3xs/choice:whitespace-normal"
+            title={title}
+          >
+            {title}
           </span>
         ) : (
           title
         )
       }
-      description={details}
+      description={
+        phone ? (
+          <PhoneSiteLine
+            state={state}
+            risk={risk}
+            riskTone={encryption.tone}
+            hour={narrowHour}
+            target={linkOnly ? vhost.linkTarget || kind : destination}
+            route={linkOnly ? undefined : `${beside || names || "Default host"} → ${destination}`}
+          />
+        ) : (
+          details
+        )
+      }
       trailing={
         !phone && (
           <>
@@ -1591,23 +1581,25 @@ function SiteRow({
               answers, on every row or on none, so the columns after it stand
               in one line down the list. */}
             {handlers.traffic && (
-              <span className="flex w-36 justify-end max-xl:hidden">
+              <span className="flex w-36 justify-end @max-5xl/choice:hidden">
                 {hour && !linkOnly && <HourWords hour={hour} />}
               </span>
             )}
             <span
-              className="w-16 truncate text-right font-mono text-hint text-muted-foreground max-lg:hidden"
+              className="w-16 truncate text-right font-id text-hint text-muted-foreground @max-4xl/choice:hidden"
               title={vhost.listen.join(" · ")}
             >
               {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
             </span>
-            <span className="flex w-24 text-hint max-md:hidden">
+            <span className="flex w-24 text-hint @max-3xl/choice:hidden">
               {!linkOnly && <SiteTLS vhost={vhost} />}
             </span>
-            <span className="flex w-20 text-hint max-lg:hidden">
+            <span className="flex w-20 text-hint @max-3xl/choice:hidden">
               {cert && !linkOnly && <ExpiryStatus cert={cert} />}
             </span>
-            <span className="flex w-36 justify-end">{state}</span>
+            <span className="flex w-36 justify-end @max-2xl/choice:w-auto @max-2xl/choice:max-w-28 @max-2xl/choice:*:whitespace-normal">
+              {state}
+            </span>
           </>
         )
       }
@@ -1633,6 +1625,80 @@ function SiteRow({
         </PlainActions>
       }
     />
+  )
+}
+
+/**
+ * The line under a site's name on a phone: its state, then a certificate that
+ * needs a hand, its last hour and where its requests go. What does not fit
+ * gives way from the end: the address first, then an hour that went well. A
+ * refusal, its failures and its certificate are kept, on a line more.
+ */
+function PhoneSiteLine({
+  state,
+  risk,
+  riskTone,
+  hour,
+  target,
+  route,
+}: {
+  state: React.ReactNode
+  risk?: string | false
+  riskTone?: "danger" | "warning"
+  hour?: SiteTrafficReading
+  target: string
+  /** The names and the address they reach, for the hover; a link to nothing has none. */
+  route?: string
+}) {
+  const quiet = hour && errorRateTone(hour.errorRate) === "default"
+  return (
+    <span className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-2">
+      <span className="flex max-w-full shrink-0 items-center @max-3xs/choice:*:whitespace-normal">
+        {state}
+      </span>
+      {risk && (
+        <span
+          className={cn(
+            "shrink-0 @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal",
+            riskTone === "danger" && "text-destructive",
+            riskTone === "warning" && "text-warning",
+          )}
+        >
+          {risk}
+        </span>
+      )}
+      {hour && (
+        <HourWords
+          hour={hour}
+          compact
+          className={cn(
+            "min-w-0 truncate @max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal",
+            risk && quiet && "@3xs/choice:flex-1 @3xs/choice:@max-xs/choice:hidden",
+          )}
+        />
+      )}
+      {/* It takes the room the others leave and asks for none, the gap before
+          it included, so it never makes a line of its own. Where that is too
+          little to read, the address wraps under the empty box and is clipped. */}
+      <span
+        data-slot={route ? "site-route" : undefined}
+        className={cn(
+          "-ml-2 flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden font-id",
+          hour && risk && "hidden",
+        )}
+        title={route}
+      >
+        <span aria-hidden className="h-5 w-0" />
+        <span className={cn("min-w-20 flex-1 truncate leading-5", hour ? "pl-1.5" : "pl-2")}>
+          {hour && (
+            <span aria-hidden className="mr-1.5">
+              ·
+            </span>
+          )}
+          <span className="text-foreground">{target.replace(/^http:\/\//, "")}</span>
+        </span>
+      </span>
+    </span>
   )
 }
 
@@ -1680,7 +1746,7 @@ function Leftovers({
         onOpenChange={setReview}
         title={plural(count, "leftover route")}
         initialFocus="body"
-        bodyClassName="space-y-3 p-4 text-body"
+        bodyClassName="scroll-fade space-y-3 p-4 text-body"
         footer={
           onRemove && (
             <Button
@@ -1696,12 +1762,12 @@ function Leftovers({
           )
         }
       >
-        <p className="text-muted-foreground">
+        <p className="leading-relaxed text-muted-foreground">
           Deleted or archived deployments can leave routes answering their domains.
         </p>
         <ul className="min-w-0 divide-y divide-hairline">
           {sites.map((site) => (
-            <li key={siteKey(site)} className="flex min-h-11 flex-col gap-1 py-2 break-all">
+            <li key={siteKey(site)} className="flex min-h-11 flex-col gap-1 py-2 wrap-anywhere">
               <TextLink
                 href={sitePath(site.name)}
                 className="hit-area w-fit max-w-full font-medium"
@@ -1709,7 +1775,7 @@ function Leftovers({
                 {site.serverNames.join(", ") || siteTitle(site)}
               </TextLink>
               <span className="text-hint text-muted-foreground">{siteKind(site)}</span>
-              <span className="font-mono text-hint">{site.path || site.name}</span>
+              <span className="font-id text-hint">{site.path || site.name}</span>
             </li>
           ))}
         </ul>
@@ -1772,7 +1838,7 @@ function SiteToolbar({
   return (
     <>
       <ListToolbar
-        className="@container/toolbar sm:flex-nowrap"
+        className="@container/toolbar"
         search={
           <>
             <SearchInput
@@ -1784,9 +1850,13 @@ function SiteToolbar({
               aria-keyshortcuts="/"
               title="Name, domain, upstream, port, file or path"
               clearable
-              containerClassName="flex-1 max-sm:basis-0 sm:w-auto @max-3xs/toolbar:basis-full"
+              containerClassName="flex-[1_1_11rem] max-sm:basis-36 sm:w-auto @max-3xs/toolbar:basis-full"
             />
-            <ChipStrip aria-label="Filter sites" bleed={false} className="max-xl:hidden">
+            <ChipStrip
+              aria-label="Filter sites"
+              bleed={false}
+              className="hidden xl:@4xl/toolbar:flex"
+            >
               {quick.map((key) => (
                 <FilterChip key={key} selected={chip === key} onClick={() => onChip(key)}>
                   <span className={CHIP_TONE[key]}>{CHIP_LABEL[key]}</span>
@@ -1805,14 +1875,19 @@ function SiteToolbar({
                   variant="outline"
                   className={cn(
                     "max-sm:h-11 pointer-coarse:h-11",
-                    choices.length === quick.length && "xl:hidden",
+                    choices.length === quick.length && "xl:@4xl/toolbar:hidden",
                   )}
                 >
-                  <span className="xl:hidden">Filters</span>
-                  <span className="max-xl:hidden">More filters</span>
+                  <span className="xl:@4xl/toolbar:hidden">Filters</span>
+                  <span className="hidden xl:@4xl/toolbar:inline">More filters</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52" aria-label="Site filters">
+              <DropdownMenuContent
+                phoneTitle={compactSort ? "Sort and filter sites" : "Site filters"}
+                align="end"
+                className="w-52"
+                aria-label="Site filters"
+              >
                 {compactSort && (
                   <>
                     <DropdownMenuLabel>Sort sites</DropdownMenuLabel>

@@ -10,6 +10,7 @@ import {
   mockContainerPage,
 } from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { rowHeights } from "./row-heights"
 import { risen, stillFrame } from "./risen"
 
@@ -307,10 +308,9 @@ test("storage is the file manager held inside the mounts", async ({ page }) => {
 })
 
 /**
- * The terminal's palette is read off the page's tokens through a probe. The
- * root reduced-motion rule gives every element a 0.01ms transition, and one
- * probe reused for each token was read on its way from the last colour, so
- * the ground came back as the foreground and the shell drew white.
+ * The terminal reads the page's tokens through a probe. A transition in the
+ * reduced-motion rule once left it reading the previous colour, so the ground
+ * came back as the foreground and the shell drew white.
  */
 test("the shell keeps its dark ground for a reader who asks for less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
@@ -354,6 +354,24 @@ test("a standalone container's configuration keeps the manual specification", as
   await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
 })
 
+for (const width of [390, 1440]) {
+  test(`scrolling through Usage stops at the last chart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockContainerPage(page)
+    await page.goto(`/docker/containers/${N8N}?tab=usage`)
+    await expect(page.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
+    const usage = page.locator('[data-slot="tabs-content"][data-state="active"]')
+    await expect(usage.getByText("Series", { exact: true }).first()).toBeAttached()
+    const pane = page.locator("[data-workspace-shell-scroll]")
+    await usage.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect.poll(() => usage.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    // A hidden chart heading used to create a second, empty page below the tab.
+    await pane.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect(pane).toHaveJSProperty("scrollTop", 0)
+    await expect(usage).toBeInViewport({ ratio: 1 })
+  })
+}
+
 test("usage marks the restart loop on the runner's charts and says it is not running", async ({
   page,
 }) => {
@@ -395,6 +413,12 @@ for (const width of [390, 768, 1024, 1280, 1600]) {
       const heights = await rowHeights(table.locator("tbody tr"))
       expect(new Set(heights).size, `${name}'s rows at ${width}px: ${heights}`).toBe(1)
     }
+    // A network's name stays in its own column: on a phone it ran up to the
+    // address beside it, and takes the row's second line instead.
+    const names = page.getByRole("table", { name: "Networks" }).locator("tbody a > span")
+    expect(
+      await names.evaluateAll((all) => all.map((el) => el.scrollWidth - el.clientWidth)),
+    ).toEqual([0, 0])
   })
 }
 
@@ -584,6 +608,8 @@ for (const width of [390, 1440]) {
     const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     const before = (await waiting.boundingBox())!
+    const identity = page.locator("[data-slot=host-identity]")
+    const head = await identity.boundingBox()
     release()
     const panel = page.locator("[data-page-views=focus] > [data-state=active]")
     await expect(panel).toBeVisible()
@@ -592,6 +618,7 @@ for (const width of [390, 1440]) {
     // The scrollport includes the row hover gutter. Compare the actual
     // reading column to the placeholder, including both horizontal edges.
     const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await identity.boundingBox()).toEqual(head)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
@@ -611,7 +638,7 @@ test("Logs, Storage and the shell fill the panel and expand in Focus", async ({ 
     // The page's own panel: Logs holds a strip of views of its own.
     const panel = page.getByRole("tabpanel", { name })
     await expect(panel).toBeVisible()
-    await expectToolFrame(page, panel)
+    await expectToolFrame(page, panel, { group: true })
   }
 })
 
@@ -624,6 +651,19 @@ test("on a phone the container's page is one pane with no rail", async ({ page }
   await expect(page.locator("[data-slot=container-rail]")).toHaveCount(0)
   // The one command is its icon on a phone, and the line is one row.
   await expect(page.getByRole("button", { name: "Restart", exact: true })).toBeVisible()
+
+  const more = page.getByRole("button", { name: /2 proxy sites forward to port 5678\/tcp/ })
+  await more.click()
+  const sites = page.getByRole("dialog", { name: "Proxy sites for port 5678/tcp" })
+  await expectPhoneScreen(sites, "task", 390, 844)
+  await expect(sites.getByRole("link")).toHaveCount(2)
+  await expect(sites.getByRole("link", { name: /hooks\.example\.test/ })).toHaveAttribute(
+    "href",
+    "/proxy/sites/hooks.example.test",
+  )
+  const back = await expectPhoneBack(sites, "Close")
+  await back.click()
+  await expect(more).toBeFocused()
 })
 
 // The line reads its exit by the container's own event log once that is read,
@@ -678,4 +718,25 @@ test("Essentials keeps active deep links while folding secondary views", async (
   await expect(rail.getByRole("link", { name: "Events", exact: true })).toHaveCount(0)
   await rail.getByRole("button", { name: "More pages" }).click()
   await expect(rail.getByRole("link", { name: "Events", exact: true })).toBeVisible()
+})
+
+test("Back from a container restores the status link and local search", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers?status=running")
+  const search = page.getByPlaceholder("Name, image or project")
+  await search.fill("automations-n8n-1")
+  await page
+    .locator('[data-workspace-name="automations-n8n-1"]')
+    .getByRole("button", { name: "automations-n8n-1", exact: true })
+    .click()
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("automations-n8n-1")
+  await page.locator("[data-slot=page-context]").getByRole("link", { name: "Containers" }).click()
+  await expect(search).toHaveValue("automations-n8n-1")
+  await expect(
+    page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /^Running/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Clear the search", exact: true }).click()
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
 })

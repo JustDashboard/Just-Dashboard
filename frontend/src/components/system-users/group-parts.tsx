@@ -1,20 +1,15 @@
 "use client"
 
-import { useState } from "react"
 import { ShieldCheck, Users } from "@/components/icons"
-import { Field } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { PromptDialog } from "@/components/prompt-dialog"
+import { ACCOUNT_NAME_HINT, validAccountName } from "@/components/system-users/fields"
 import { ProductLogo } from "@/components/product-logo"
 import { groupReach, type GroupReach } from "@/components/system-users/groups"
 import { groupProduct } from "@/components/system-users/marks"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { SystemGroup } from "@/lib/types"
-import { cn } from "@/lib/utils"
-import { Skeleton } from "@/components/ui/skeleton"
 
 /** The host's groups, read the way the list and a group's page both read them. */
 export function useGroups() {
@@ -39,25 +34,19 @@ export const REACH_INK: Record<GroupReach["tone"], string> = {
  */
 export function GroupMark({
   group,
-  size = "md",
+  size = "sm",
   className,
 }: {
   group: SystemGroup
-  size?: "sm" | "md" | "lg"
+  size?: "sm" | "md"
   className?: string
 }) {
-  const box =
-    size === "lg"
-      ? "size-10 rounded-lg [&_img]:size-6"
-      : size === "md"
-        ? "size-9"
-        : "size-7 rounded-md [&_img]:size-4"
   return (
     <ProductLogo
       id={groupProduct(group.name)}
-      size="sm"
+      size={size}
       fallback={groupReach(group).tone === "muted" ? Users : ShieldCheck}
-      className={cn(box, className)}
+      className={className}
     />
   )
 }
@@ -70,69 +59,21 @@ export function NewGroupDialog({
   onClose: () => void
   onCreated: (name: string) => void
 }) {
-  const [name, setName] = useState("")
-  const [busy, setBusy] = useState(false)
-  const create = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      await post("/system-accounts/groups", { name })
-      notify.success(`Created ${name}`)
-      onCreated(name)
-      onClose()
-    } catch (err) {
-      notify.error("The group was not created", err)
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
-    <Modal
+    <PromptDialog
       open
       onOpenChange={(open) => !open && onClose()}
       title="New group"
-      footer={
-        <Button onClick={() => void create()} disabled={!name.trim()} pending={busy}>
-          Create
-        </Button>
-      }
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (name.trim()) void create()
-        }}
-      >
-        <Field label="Name" htmlFor="new-group-name">
-          <Input
-            id="new-group-name"
-            className="font-mono"
-            autoComplete="off"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-      </form>
-    </Modal>
-  )
-}
-
-/** Rows of a list that has not arrived, each the height a `ChoiceRow` will be. */
-export function ChoiceRowsWaiting({ rows = 4 }: { rows?: number }) {
-  return (
-    <ul aria-hidden data-slot="choice-rows-waiting" className="min-w-0 space-y-2">
-      {Array.from({ length: rows }, (_, index) => (
-        <li
-          key={index}
-          className="flex h-[58px] min-w-0 items-center gap-3 rounded-xl border bg-choice-surface px-3"
-        >
-          <Skeleton className="size-9 shrink-0 rounded-lg" />
-          <span className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-2.5 w-32 max-w-full" />
-            <Skeleton className="h-2 w-20 max-w-full" />
-          </span>
-        </li>
-      ))}
-    </ul>
+      label="Name"
+      verb="Create"
+      refusal="The group was not created"
+      mono
+      validate={(name) => (name && !validAccountName(name) ? ACCOUNT_NAME_HINT : undefined)}
+      onSubmit={async (name) => {
+        await post("/system-accounts/groups", { name })
+        notify.success(`Created ${name}`)
+        onCreated(name)
+      }}
+    />
   )
 }

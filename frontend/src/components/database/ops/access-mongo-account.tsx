@@ -19,6 +19,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { nameHue } from "@/components/database/home/kinds"
 import { read } from "@/components/database/home/read"
 import { ProtectedTag } from "@/components/database/kit"
@@ -29,7 +30,7 @@ import {
   mongoDropRequest,
   userTags,
 } from "@/components/database/ops/access-mongo-parts"
-import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import type { MongoRoleRef, MongoUsers } from "@/components/database/ops/access-types"
 import { accessHref } from "@/components/database/ops/account-address"
 import {
@@ -38,6 +39,7 @@ import {
   AccountPane,
   NoSuchAccount,
 } from "@/components/database/ops/account-frame"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useDatabase } from "@/components/database/shell/database-context"
@@ -127,12 +129,12 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
       : []
 
   const mark = <AccountMark name={name} />
-  const title = <AccountName name={name} host={home} className={ACCOUNT_TITLE} />
+  const title = <AccountTitle name={name} host={home} />
   const identity = user ? (
     <IdentityHeader
       label={`About ${user.user}`}
       slot="account-identity"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={mark}
       title={title}
       state={
@@ -145,11 +147,11 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
       facts={
         <AccountFacts>
           <Fact className="shrink-0">
-            kept in <span className="font-mono text-foreground">{user.db}</span>
+            kept in <span className="font-id text-foreground">{user.db}</span>
           </Fact>
           {user.mechanisms.length > 0 && (
             <Fact className="min-w-0 truncate">
-              signs in by <span className="font-mono">{user.mechanisms.join(", ")}</span>
+              signs in by <span className="font-id">{user.mechanisms.join(", ")}</span>
             </Fact>
           )}
           <Fact className="numeric shrink-0">
@@ -172,7 +174,6 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
   ) : (
     <IdentityHeader
       slot="account-identity"
-      className="border-b-0 pb-0"
       logo={mark}
       title={title}
       state={
@@ -204,9 +205,9 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
               users.error ? (
                 <ErrorState what="the user" error={users.error} onRetry={users.refresh} />
               ) : (
-                <Panel plain aria-hidden>
+                <Panel aria-hidden>
                   <PanelHeader title="Roles" />
-                  <PanelBody className="space-y-2.5 pt-3">
+                  <PanelBody className="space-y-2.5">
                     {[38, 30].map((width) => (
                       <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
                     ))}
@@ -218,7 +219,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                 It may have been dropped, or the name in the link is misspelt.
               </NoSuchAccount>
             ) : (
-              <Panel plain aria-label="Roles" className="animate-rise">
+              <Panel aria-label="Roles" className="animate-rise">
                 <PanelHeader
                   title="Roles"
                   actions={
@@ -235,10 +236,13 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                       It holds no role, so it can sign in and do nothing.
                     </FormNote>
                   ) : (
-                    <ul className="divide-y divide-hairline" aria-label="Roles it holds">
+                    <CompactList aria-label="Roles it holds">
                       {user.roles.map((role) => (
-                        <li key={roleWord(role)} className="flex h-11 min-w-0 items-center gap-3">
-                          <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                        <li
+                          key={roleWord(role)}
+                          className={cn(COMPACT_ROW, "flex h-11 items-center gap-3")}
+                        >
+                          <span className="min-w-0 flex-1 truncate font-id text-body">
                             {role.role}
                             <span className="text-muted-foreground"> on </span>
                             <span style={{ color: nameHue(role.db) }}>{role.db}</span>
@@ -254,7 +258,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
                           )}
                         </li>
                       ))}
-                    </ul>
+                    </CompactList>
                   )}
                   {user.self && (
                     <FormNote>

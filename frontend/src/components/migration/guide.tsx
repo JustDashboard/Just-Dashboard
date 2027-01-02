@@ -14,11 +14,11 @@ import {
 } from "@/components/flow"
 import { Box, Database, Globe, GridMasonry, LockClosed } from "@/components/icons"
 import { Page } from "@/components/page"
+import { SearchInput } from "@/components/search-input"
 import { EmptyState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { useAddress } from "@/components/database/fleet/use-address"
 import { useAuth } from "@/hooks/use-auth"
 import { useServerDiscovery } from "@/hooks/use-server-discovery"
@@ -124,6 +124,9 @@ function Guide({ account, admin }: { account: number; admin: boolean }) {
     const heading = panel.current?.closest('[data-register="flow"]')?.querySelector("h1")
     if (heading) {
       heading.tabIndex = -1
+      // Focus moves so a screen reader reads the step's question; a heading
+      // takes no key, so it draws no ring.
+      heading.style.outline = "none"
       heading.focus()
     }
   }, [step])
@@ -186,7 +189,6 @@ function Review({
   const targets = inventory ? migrationTargets(inventory, found, admin) : []
   const target = targets.find((t) => t.kind === selected?.kind && t.id === selected.id)
   const checking = loading.length > 0
-  const emptyScan = step === 0 && !checking && !targets.length && incomplete.length > 0
   const problem = target && checkProblem(target, discovery.unavailable)
   const verify = step === 3
   return (
@@ -210,17 +212,15 @@ function Review({
             Checking {loading.join(", ")}…
           </p>
         )}
-        {incomplete.length > 0 && !emptyScan && (
-          <p role="status" className="text-warning">
-            Incomplete results for {incomplete.join(", ")}.
-          </p>
-        )}
-        {emptyScan ? (
-          <Notice tone="warning" live="status" title="No services available to review">
+        {incomplete.length > 0 && (
+          <Notice tone="warning" live="status" title="Scan incomplete">
             Incomplete results for {incomplete.join(", ")}.
           </Notice>
-        ) : step === 0 ? (
-          <SelectService targets={targets} choose={choose} checking={checking} />
+        )}
+        {step === 0 ? (
+          (targets.length > 0 || checking || !incomplete.length) && (
+            <SelectService targets={targets} choose={choose} checking={checking} />
+          )
         ) : !target ? (
           checking ? (
             <ChoiceListSkeleton rows={2} />
@@ -334,11 +334,11 @@ function ServiceFacts({ target, discovery }: { target: Target; discovery: Discov
   const web = webBindings(discovery.found)
   return (
     <div className="space-y-2 wrap-anywhere">
-      <h3 className="font-mono font-semibold">{target.name}</h3>
+      <h3 className="text-body font-semibold">{target.name}</h3>
       <p className="text-muted-foreground">
         {groups[target.kind]} · {target.detail}
       </p>
-      {target.ports.length > 0 && <p className="font-mono">Ports · {target.ports.join(", ")}</p>}
+      {target.ports.length > 0 && <p className="font-id">Ports · {target.ports.join(", ")}</p>}
       {web.length > 0 ? (
         <p>
           TCP {web.join(" and ")} in use. A second proxy on the same bindings would conflict. Keep
@@ -379,11 +379,13 @@ function SelectService({
     )
   return (
     <>
-      <Input
+      <SearchInput
         aria-label="Find a service"
         placeholder="Name, engine or port"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        clearable
+        containerClassName="sm:w-full"
       />
       <ChipStrip bleed={false} role="group" aria-label="Service type">
         <FilterChip selected={filter === "all"} onClick={() => setFilter("all")}>

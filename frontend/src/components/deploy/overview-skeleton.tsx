@@ -10,16 +10,16 @@ import { Skeleton } from "@/components/ui/skeleton"
  */
 export function OverviewSkeleton() {
   return (
-    <div aria-hidden className="space-y-4">
+    <div aria-hidden className="@container/production space-y-4">
       <div className="flex min-h-12 items-center py-3">
         <Skeleton className="h-4 w-28" />
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-2 xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
-        <Skeleton className="aspect-[16/11] w-full rounded-xl" />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @3xl/production:grid-cols-2 @5xl/production:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+        <Skeleton className="aspect-[16/11] w-full rounded-group" />
         <div className="space-y-5">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="flex items-center gap-3.5">
-              <Skeleton className="size-11 shrink-0 rounded-full" />
+              <Skeleton className="size-11 shrink-0 rounded-tile-md" />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <Skeleton className="h-2.5 w-16" />
                 <Skeleton className="h-3.5 w-40 max-w-full" />
@@ -29,10 +29,10 @@ export function OverviewSkeleton() {
           ))}
         </div>
       </div>
-      <div className="grid gap-x-6 gap-y-5 border-t border-hairline pt-5 xl:grid-cols-2">
+      <div className="grid gap-x-6 gap-y-5 xl:grid-cols-2">
         {Array.from({ length: 4 }).map((_, index) => (
           <div key={index} className="flex items-center gap-3.5">
-            <Skeleton className="size-11 shrink-0 rounded-xl" />
+            <Skeleton className="size-11 shrink-0 rounded-full" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <Skeleton className="h-2.5 w-16" />
               <Skeleton className="h-3.5 w-40 max-w-full" />

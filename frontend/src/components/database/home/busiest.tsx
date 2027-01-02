@@ -306,7 +306,7 @@ export function SlowOperations() {
               title="Slow operations are not being recorded"
               reason={
                 <>
-                  The profiler of <span className="font-mono">{data.database}</span> is off, so no
+                  The profiler of <span className="font-id">{data.database}</span> is off, so no
                   operation has been recorded. On, it keeps every operation slower than{" "}
                   {data.slowMs} ms.
                 </>
@@ -328,7 +328,7 @@ export function SlowOperations() {
           ) : (
             <EmptyNote>
               Nothing slower than {data.slowMs} ms has run on{" "}
-              <span className="font-mono">{data.database}</span> since the profiler was turned on.
+              <span className="font-id">{data.database}</span> since the profiler was turned on.
             </EmptyNote>
           )
         }
@@ -363,7 +363,7 @@ export function FileFacts() {
       <Read rise poll={file} what="the file" skeleton={<FactsSkeleton rows={7} />}>
         {(data) => (
           <DetailList ruled size="body">
-            <Detail label="Path" className="font-mono wrap-anywhere">
+            <Detail label="Path" mono>
               {data.path}
             </Detail>
             <Detail label="Size">

@@ -68,17 +68,18 @@ export function CountryPicker({
             const on = chosen.has(code.toLowerCase())
             return (
               <li key={code}>
-                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-row-hover">
+                {/* Keep the checkbox's full 44px press inside the scroller's left edge. */}
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-row-hover pointer-coarse:min-h-11 pointer-coarse:pl-3.5">
                   <Checkbox
                     checked={on}
                     disabled={!on && full}
                     onCheckedChange={(next) => toggle(code, next === true)}
                   />
-                  <span aria-hidden className="w-6 text-base leading-none">
+                  <span aria-hidden className="w-6 text-sm">
                     {flag(code)}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-body">{name}</span>
-                  <span className="font-mono text-micro text-muted-foreground">{code}</span>
+                  <span className="font-id text-micro text-muted-foreground">{code}</span>
                 </label>
               </li>
             )

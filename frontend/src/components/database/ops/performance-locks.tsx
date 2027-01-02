@@ -8,7 +8,7 @@ import { useViewState } from "@/lib/view-state"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Disclosure, FormNote } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -52,6 +52,7 @@ import { clientOf, type KnownClient } from "@/components/database/clients"
 import { useKnownClients } from "@/components/database/use-known-clients"
 import { ProductGlyph } from "@/components/product-logo"
 import { ProjectFavicon } from "@/components/project-mark"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 import { agree } from "@/components/database/kit/figures"
 
@@ -100,7 +101,7 @@ export function LocksView({ activity }: { activity: PollState<DbActivityResponse
   )
 
   return (
-    <Panel plain aria-label="Locks" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Locks" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {stops.dialog}
       <PanelHeader title="Who is waiting on whom" actions={<Stale poll={locks} />} />
       <Read patience poll={locks} what="the locks" skeleton={<LoadingPanel plain rows={4} />}>
@@ -221,7 +222,7 @@ function LockRow({
               tone={root ? "warning" : late ? "danger" : "notice"}
               label={
                 <>
-                  Session <span className="font-mono">{node.pid}</span>
+                  Session <span className="font-id">{node.pid}</span>
                 </>
               }
             />
@@ -296,7 +297,7 @@ function LockRow({
             </p>
           )}
         </div>
-        <span className="flex shrink-0 items-center gap-0.5">
+        <PlainActions>
           {offered.cancel && (
             <IconAction
               label={`Cancel the statement of session ${node.pid}`}
@@ -313,7 +314,7 @@ function LockRow({
               <Cross />
             </IconAction>
           )}
-        </span>
+        </PlainActions>
       </div>
       {node.waiters.length > 0 && (
         // The rule down the left is the queue: everything behind it waits on
@@ -370,31 +371,28 @@ function LockTable({
   return (
     <div className={cn("space-y-2", FIT_COLUMN)}>
       {width < 560 ? (
-        <ul className="max-h-[28rem] divide-y divide-hairline overflow-y-auto border-y border-hairline">
+        <CompactList className="max-h-[28rem] overflow-y-auto">
           {locks.map((lock, index) => (
             <li
               key={`${lock.pid}:${lock.object}:${lock.mode}:${index}`}
-              className="space-y-1 py-2 text-xs"
+              className={cn(COMPACT_ROW, "space-y-1 py-2 text-xs")}
             >
               <div className="flex min-w-0 items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="font-mono">{lock.pid}</span>
+                  <span className="font-id">{lock.pid}</span>
                   {lock.user && <Named name={lock.user} />}
                 </span>
                 {held(lock)}
               </div>
               {mode(lock)}
               {lock.object && (
-                <p
-                  className="truncate font-mono text-hint text-muted-foreground"
-                  title={lock.object}
-                >
+                <p className="truncate font-id text-hint text-muted-foreground" title={lock.object}>
                   on {lock.object}
                 </p>
               )}
             </li>
           ))}
-        </ul>
+        </CompactList>
       ) : (
         <Table containerClassName="max-h-[28rem]" className="table-fixed">
           <colgroup>
@@ -418,12 +416,12 @@ function LockTable({
               <TableRow key={`${lock.pid}:${lock.object}:${lock.mode}:${index}`}>
                 <TableCell className="py-2">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="font-mono">{lock.pid}</span>
+                    <span className="font-id">{lock.pid}</span>
                     {lock.user && <Named name={lock.user} />}
                   </span>
                 </TableCell>
                 <TableCell className="px-2 py-2">{mode(lock)}</TableCell>
-                <TableCell className="truncate px-2 py-2 font-mono" title={lock.object}>
+                <TableCell className="truncate px-2 py-2 font-id" title={lock.object}>
                   {lock.object || <NoFigure />}
                 </TableCell>
                 <TableCell className="px-2 py-2">{held(lock)}</TableCell>

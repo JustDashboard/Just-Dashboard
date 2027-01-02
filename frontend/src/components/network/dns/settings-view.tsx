@@ -38,11 +38,13 @@ export function SettingsView({
   view,
   hosts,
   onChanged,
+  onReveal,
 }: {
   /** Undefined while the first read is out. */
   view?: DNSView
   hosts: PollState<HostRecords>
   onChanged: () => void
+  onReveal: () => void
 }) {
   const { can } = useAuth()
   const [outcome, setOutcome] = useState<ResolverOutcome>()
@@ -67,9 +69,9 @@ export function SettingsView({
       : `systemd-resolved is not running here; ${owner?.name ?? resolvConf.managedBy ?? "something else"} decides ${resolvConf.path}, so the upstreams are changed there rather than on this page. ${owner?.handoff ?? ""}`.trim()
     : undefined
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page" onReveal={onReveal}>
       {/* The room at the foot is the save bar's, so it never lies over the last field. */}
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         {outcome && <ResolverOutcomeNote outcome={outcome} />}
         {!can("system.admin") && (
           <FormNote>
@@ -102,7 +104,6 @@ export function SettingsView({
             <FormSection
               aside
               title="Host records"
-              className="py-8"
               hint={hosts.error ? undefined : <Bar className="w-40" />}
             >
               {hosts.error ? (

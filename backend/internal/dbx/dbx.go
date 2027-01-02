@@ -20,6 +20,7 @@ package dbx
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"strconv"
@@ -97,11 +98,24 @@ func underscoreToWords(s string) string { return strings.ReplaceAll(s, "_", " ")
 // server's connection limit under any real use.
 type Manager struct {
 	mu      sync.Mutex
-	pools   map[int64]*sql.DB
+	pools   map[int64]readyPool
 	opening map[int64]*poolOpening
 }
 
+// A caller can have read a connection on either side of an edit. Never
+// hand it a pool (or a handshake) for another target under the same ID.
+type poolTarget struct {
+	driver Driver
+	dsn    [sha256.Size]byte
+}
+
+type readyPool struct {
+	target poolTarget
+	db     *sql.DB
+}
+
 type poolOpening struct {
+	target      poolTarget
 	done        chan struct{}
 	cancel      context.CancelFunc
 	db          *sql.DB
@@ -110,16 +124,22 @@ type poolOpening struct {
 }
 
 func NewManager() *Manager {
-	return &Manager{pools: map[int64]*sql.DB{}, opening: map[int64]*poolOpening{}}
+	return &Manager{pools: map[int64]readyPool{}, opening: map[int64]*poolOpening{}}
 }
 
 func (m *Manager) Pool(ctx context.Context, id int64, driver Driver, dsn string) (*sql.DB, error) {
+	target := poolTarget{driver: driver, dsn: sha256.Sum256([]byte(dsn))}
 	m.mu.Lock()
-	if db, ok := m.pools[id]; ok {
+	// Close may have cancelled a probe while it was queued for this lock.
+	if err := ctx.Err(); err != nil {
 		m.mu.Unlock()
-		return db, nil
+		return nil, err
 	}
-	if pending, ok := m.opening[id]; ok {
+	if pool, ok := m.pools[id]; ok && pool.target == target {
+		m.mu.Unlock()
+		return pool.db, nil
+	}
+	if pending := m.opening[id]; pending != nil && pending.target == target {
 		m.mu.Unlock()
 		select {
 		case <-ctx.Done():
@@ -132,10 +152,14 @@ func (m *Manager) Pool(ctx context.Context, id int64, driver Driver, dsn string)
 			return pending.db, pending.err
 		}
 	}
+	old := m.removeLocked(id)
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	pending := &poolOpening{done: make(chan struct{}), cancel: cancel}
+	pending := &poolOpening{target: target, done: make(chan struct{}), cancel: cancel}
 	m.opening[id] = pending
 	m.mu.Unlock()
+	if old != nil {
+		_ = old.Close()
+	}
 
 	// Dial only this connection outside the map lock. A refused or slow
 	// handshake must not queue requests for unrelated, already healthy pools.
@@ -149,7 +173,10 @@ func (m *Manager) Pool(ctx context.Context, id int64, driver Driver, dsn string)
 	} else {
 		delete(m.opening, id)
 		if err == nil {
-			m.pools[id] = db
+			err = ctx.Err()
+		}
+		if err == nil {
+			m.pools[id] = readyPool{target: target, db: db}
 		}
 	}
 	if err == nil {
@@ -221,15 +248,33 @@ func Probe(ctx context.Context, driver Driver, dsn string) (string, error) {
 	return strings.TrimSpace(version), nil
 }
 
-func (m *Manager) Close(id int64) {
-	m.mu.Lock()
-	db := m.pools[id]
+func (m *Manager) removeLocked(id int64) *sql.DB {
+	db := m.pools[id].db
 	delete(m.pools, id)
 	if pending := m.opening[id]; pending != nil {
 		delete(m.opening, id)
 		pending.invalidated = true
 		pending.cancel()
 	}
+	return db
+}
+
+// Discard closes only the pool whose ping failed. It may have been replaced
+// while the ping was in progress.
+func (m *Manager) Discard(id int64, db *sql.DB) {
+	m.mu.Lock()
+	if db == nil || m.pools[id].db != db {
+		m.mu.Unlock()
+		return
+	}
+	delete(m.pools, id)
+	m.mu.Unlock()
+	_ = db.Close()
+}
+
+func (m *Manager) Close(id int64) {
+	m.mu.Lock()
+	db := m.removeLocked(id)
 	m.mu.Unlock()
 	if db != nil {
 		_ = db.Close()
@@ -239,15 +284,15 @@ func (m *Manager) Close(id int64) {
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	pools := m.pools
-	m.pools = map[int64]*sql.DB{}
+	m.pools = map[int64]readyPool{}
 	for id, pending := range m.opening {
 		delete(m.opening, id)
 		pending.invalidated = true
 		pending.cancel()
 	}
 	m.mu.Unlock()
-	for _, db := range pools {
-		_ = db.Close()
+	for _, pool := range pools {
+		_ = pool.db.Close()
 	}
 }
 
@@ -264,12 +309,12 @@ type PoolStats struct {
 
 func (m *Manager) Stats(id int64) *PoolStats {
 	m.mu.Lock()
-	db, ok := m.pools[id]
+	pool, ok := m.pools[id]
 	m.mu.Unlock()
 	if !ok {
 		return nil
 	}
-	s := db.Stats()
+	s := pool.db.Stats()
 	return &PoolStats{
 		Open: s.OpenConnections, InUse: s.InUse, Idle: s.Idle,
 		WaitCount: s.WaitCount, WaitDuration: s.WaitDuration.String(),

@@ -161,7 +161,7 @@ function BanForm({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button
@@ -180,7 +180,7 @@ function BanForm({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!blocked && !boundary.checking && crossing !== "refused") void submit()
+          if (!busy && !blocked && !boundary.checking && crossing !== "refused") void submit()
         }}
       >
         {targets.length > 1 && (
@@ -222,7 +222,7 @@ function BanForm({
               setError(undefined)
             }}
             placeholder="203.0.113.77"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             aria-invalid={mine || error?.field || undefined}

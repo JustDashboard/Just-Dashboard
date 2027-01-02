@@ -107,6 +107,8 @@ describe("vulnerabilities", () => {
     const sections = reportSections(read)
     expect(sections.map(({ origin }) => origin)).toEqual(["base", "app"])
     expect(sections[0].findings.map(({ package: name }) => name)).toEqual(["zlib", "openssl"])
+    expect(sections[0].count).toBe("1 critical and 1 high")
+    expect(sections[1].count).toBe("0 listed · 2 medium in total")
     expect(sections[1].empty).toBe("No high or critical app findings")
     expect(reportSections({ ...read, floor: "CRITICAL" })[1].empty).toBe("No critical app findings")
     // The server limits the list after counting. A missing row is not proof of a clean scan.

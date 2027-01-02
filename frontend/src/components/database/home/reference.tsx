@@ -8,12 +8,14 @@ import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { bytes, compactCount, duration, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { GROUP } from "@/components/panel"
 import { cn } from "@/lib/utils"
 import type { Container, DbAccess, DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
 import { Field, FormFact, FormFacts, FormNote } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip, type Outcome } from "@/components/outcome-strip"
 import { ProductGlyph } from "@/components/product-logo"
@@ -69,7 +71,7 @@ export function ServerLines({
 }) {
   const { engine } = useDatabase()
   return (
-    <div data-slot="server-lines" className="-my-2 flex min-w-0 flex-col">
+    <div data-slot="server-lines" className={cn(GROUP, "flex min-w-0 flex-col px-5 py-2")}>
       <RunsAs uptimeSeconds={answering ? uptimeSeconds : undefined} />
       {engine.can("server") && <ReachableFrom />}
       {backups && <BackupsLine backups={backups} answering={answering} />}
@@ -103,7 +105,7 @@ function FactLine({
       className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 py-2"
     >
       {mark}
-      <div className="min-w-0 flex-[1_1_16rem]">
+      <div className="min-w-0 flex-[1_1_10rem]">
         <p className="eyebrow">{name}</p>
         <div className="flex min-h-5 min-w-0 items-center gap-2 text-body leading-snug font-medium">
           {reading}
@@ -113,7 +115,7 @@ function FactLine({
         </div>
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:pl-[3.625rem]">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 max-sm:basis-full max-sm:pl-[3.625rem]">
           {actions}
         </div>
       )}
@@ -123,7 +125,7 @@ function FactLine({
 
 /** A literal in a run of facts: a name, an address, a path. */
 function Mono({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("min-w-0 font-mono wrap-anywhere", className)} {...props} />
+  return <span className={cn("min-w-0 font-id wrap-anywhere", className)} {...props} />
 }
 
 /**
@@ -230,7 +232,7 @@ export function RunsAs({ uptimeSeconds }: { uptimeSeconds?: number }) {
               )}
               {limits.data?.restartPolicy && (
                 <span>
-                  restarts <span className="font-mono">{limits.data.restartPolicy}</span>
+                  restarts <span className="font-id">{limits.data.restartPolicy}</span>
                 </span>
               )}
               {/* Set without asking where MongoDB 8 needs it to start, so it
@@ -398,7 +400,7 @@ export function ReachableFrom() {
           {conn.port && (
             <span>
               listens on{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {conn.host}:{conn.port}
               </span>
             </span>
@@ -777,7 +779,7 @@ export function ServerDatabases() {
                           <EngineMark engine={goes ? engineFor(goes) : engine} size="sm" />
                         </span>
                       }
-                      title={<span className="font-mono text-xs">{database.name}</span>}
+                      title={<span className="font-id">{database.name}</span>}
                       description={
                         <SiblingFacts
                           size={database.size}
@@ -914,11 +916,19 @@ function CreateDatabase({
       size="sm"
       footer={
         <>
-          <FormNote className="mr-auto">It is connected with the same account.</FormNote>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <FormNote className="min-w-0 basis-full wrap-anywhere">
+            It is connected with the same account.
+          </FormNote>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={!valid} pending={busy}>
+          <Button
+            type="submit"
+            form={form}
+            className={DIALOG_ACTION}
+            disabled={!valid}
+            pending={busy}
+          >
             Create
           </Button>
         </>
@@ -955,7 +965,7 @@ function CreateDatabase({
             value={name}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
@@ -1009,7 +1019,7 @@ export function Keyspaces({ server }: { server: PollState<RedisServer> }) {
                     key={space.db}
                     href={href("data", { db: String(space.db) })}
                     verb={`Browse the keys of database ${space.db}`}
-                    title={<span className="font-mono text-xs">db {space.db}</span>}
+                    title={<span className="font-id">db {space.db}</span>}
                     description={`${plural(space.keys, "key")} · ${compactCount(space.expires, { exactBelow: 10_000 })} with an expiry`}
                     trailing={space.db === data.db ? <Tag>this one</Tag> : undefined}
                   />

@@ -55,11 +55,11 @@ export function LimitField({
   // that only moves is not re-announced.
   const reading =
     peak !== undefined ? (
-      <span key="peak" className="block animate-rise">
+      <span key="peak" className="block animate-rise first-letter:uppercase">
         peak {peakLabel(peak)} in the last hour
       </span>
     ) : value === 0 ? (
-      <span key="unlimited" className="block animate-rise">
+      <span key="unlimited" className="block animate-rise first-letter:uppercase">
         no limit
       </span>
     ) : undefined
@@ -90,7 +90,7 @@ export function LimitField({
           aria-invalid={Boolean(error)}
           // No native spinner: the field steps by arrow key like every other
           // input in the product, and the arrows crowded the unit beside it.
-          className="[appearance:textfield] font-mono [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="[appearance:textfield] font-id [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           onChange={(event) => onChange(Math.max(0, Number(event.target.value)))}
         />
         <InputGroupAddon align="inline-end">

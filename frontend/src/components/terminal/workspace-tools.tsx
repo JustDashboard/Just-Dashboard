@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Cross, FloppyDisk, FolderOpen, GitMerge } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { get, put } from "@/lib/api"
+import { ApiError, get, put } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { FileContent, GitDetect, GitFileChange, GitStatus } from "@/lib/types"
@@ -12,16 +13,19 @@ import { useAuth } from "@/hooks/use-auth"
 import { CodeEditor } from "@/components/code-editor"
 import { useStackOccupant } from "@/components/dock"
 import { IconAction } from "@/components/icon-action"
-import { EmptyState, ErrorState } from "@/components/state"
+import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
+import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { FileTree, type ConfirmRequest } from "@/components/files/file-tree"
+import { FileTree } from "@/components/files/file-tree"
 import { DiffView } from "@/components/diff-view"
 import { GitTools } from "@/components/terminal/git-tools"
 import { ViewControl } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Pane, PaneHeader } from "@/components/panel"
+import { trackClasses, useChosenFace } from "@/components/ui/chosen-face"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Overlay = { kind: "file"; path: string } | null
 
@@ -33,11 +37,9 @@ export type ToolsTab = "files" | "git"
  *
  * It owns the git detection and status polls once for both tabs — the tree
  * borrows the status to badge changed files, and the git tab reads it as the
- * list of what changed — and it owns every surface that would otherwise be a
- * portalled dialog: the file viewer/editor and the confirm. They are drawn
- * *inside* this panel so the whole thing keeps working when the workspace is
- * in the browser's real fullscreen, where a portal to document.body renders
- * outside the fullscreen element and vanishes.
+ * list of what changed. The file editor lives in the panel so a visit to
+ * the shell keeps its draft. Confirmations follow the workspace into
+ * browser fullscreen through the shared portal.
  *
  * The second tab is the repository the shell is in: its diff first, then the
  * two moves made from a shell's directory — switching branch and checking out
@@ -48,11 +50,13 @@ export type ToolsTab = "files" | "git"
  * picks it, and the column's own strip is not drawn.
  */
 export function WorkspaceTools({
+  visible,
   dir,
   tab,
   onTab,
   onChangedCount,
 }: {
+  visible: boolean
   dir?: string
   tab: ToolsTab
   onTab?: (tab: ToolsTab) => void
@@ -63,18 +67,34 @@ export function WorkspaceTools({
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
 
-  /**
-   * Switching tab puts the open file or diff away, whoever switched it.
-   *
-   * The overlay covers the panel body, so without this a click on "Git" while
-   * a file was open changed a tab nobody could see and read as a dead button.
-   * Going to the other tab *is* leaving the file — there is one panel here,
-   * not two — and the file is one click away in the tree either way.
-   */
+  const fileOpener = useRef<HTMLElement | null>(null)
+  const [edit, setEdit] = useState<string>()
+  const closeFile = () => {
+    setEdit(undefined)
+    setOverlay(null)
+    // The file tree is inert until the overlay goes away.
+    requestAnimationFrame(() => fileOpener.current?.focus({ preventScroll: true }))
+  }
+  const requestClose = () => {
+    if (edit === undefined || !overlay) return closeFile()
+    setConfirm({
+      title: "Discard unsaved changes?",
+      description: <MonoValue value={overlay.path} />,
+      confirmLabel: "Discard changes",
+      action: async () => {
+        closeFile()
+        return "reported"
+      },
+    })
+  }
+
+  // A clean file closes on a tab change. An edit stays with its original path
+  // and returns with Files, including across a visit to the shell.
   const [shownTab, setShownTab] = useState(tab)
   if (shownTab !== tab) {
     setShownTab(tab)
-    setOverlay(null)
+    if (edit === undefined) setOverlay(null)
+    setConfirm(null)
   }
 
   const detect = usePoll(
@@ -84,7 +104,7 @@ export function WorkspaceTools({
         : Promise.resolve({ available: true } as GitDetect),
     15000,
     [dir],
-    { enabled: Boolean(dir) },
+    { enabled: visible && Boolean(dir) },
   )
 
   const repoPath = detect.data?.inRoots ? detect.data.repo?.path : undefined
@@ -96,7 +116,7 @@ export function WorkspaceTools({
         : Promise.resolve(null as unknown as GitStatus),
     8000,
     [repoPath],
-    { enabled: Boolean(repoPath) },
+    { enabled: visible && Boolean(repoPath) },
   )
 
   // Absolute path → git status, so the tree can badge a changed file wherever
@@ -126,14 +146,14 @@ export function WorkspaceTools({
     <Pane flush className="relative flex-1">
       {/* The two halves are section tabs that split the strip between them:
           two small words at the left edge of a 336px column read as a label
-          rather than as the panel's switch. The brand underline says which one
-          you are in, the way it does under the top bar. No glyph beside the
-          word — a folder in front of "Files" is the label twice — and the one
-          fact worth carrying across is the count of changed files, which is
-          what decides whether the git half needs a visit. A phone's bar
-          carries both stops and that count, so the strip is not drawn there. */}
+          rather than as the panel's switch. The lighter segment says which one
+          you are in, as every switcher's does. No glyph beside the word: a
+          folder in front of "Files" is the label twice. The one fact worth
+          carrying across is the count of changed files, which decides whether
+          the git half needs a visit. A phone's bar carries both stops and that
+          count, so the strip is not drawn there. */}
       {onTab && (
-        <PaneHeader className="h-10 gap-0 p-0 pointer-coarse:h-12">
+        <ToolTabs>
           <TabButton
             active={tab === "files"}
             onClick={() => onTab("files")}
@@ -149,7 +169,7 @@ export function WorkspaceTools({
             Git
             {changed > 0 && <ChipCount>{changed}</ChipCount>}
           </TabButton>
-        </PaneHeader>
+        </ToolTabs>
       )}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -169,7 +189,10 @@ export function WorkspaceTools({
           // on its own (the panel owns those requests), so the one out of
           // sight costs a render and nothing else.
           <>
-            <div className={cn("flex min-h-0 flex-1 flex-col", tab !== "files" && "hidden")}>
+            <div
+              inert={!!overlay}
+              className={cn("flex min-h-0 flex-1 flex-col", tab !== "files" && "hidden")}
+            >
               <FileTree
                 key={treeRoot}
                 root={treeRoot}
@@ -177,7 +200,10 @@ export function WorkspaceTools({
                 canWrite={can("file.write")}
                 canDelete={can("destructive")}
                 activeFile={overlay?.kind === "file" ? overlay.path : undefined}
-                onOpenFile={(path) => setOverlay({ kind: "file", path })}
+                onOpenFile={(path) => {
+                  fileOpener.current = document.activeElement as HTMLElement | null
+                  setOverlay({ kind: "file", path })
+                }}
                 onConfirm={setConfirm}
                 onChanged={refreshGit}
                 openInFiles="link"
@@ -189,7 +215,7 @@ export function WorkspaceTools({
                 detectLoading={detect.loading}
                 detectError={detect.error}
                 status={status}
-                active={tab === "git"}
+                active={visible && tab === "git"}
                 onChanged={refreshGit}
               />
             </div>
@@ -202,17 +228,44 @@ export function WorkspaceTools({
             // than inheriting the previous file's unsaved draft.
             key={overlay.path}
             path={overlay.path}
+            hidden={!visible || tab !== "files"}
+            edit={edit}
+            setEdit={setEdit}
             canWrite={can("file.write")}
             change={statusMap[overlay.path]}
             repoPath={repoPath}
-            onClose={() => setOverlay(null)}
+            onClose={requestClose}
             onSaved={refreshGit}
           />
         )}
       </div>
 
-      {confirm && <InlineConfirm request={confirm} onClose={() => setConfirm(null)} />}
+      <ConfirmDialog
+        role="alertdialog"
+        request={visible ? confirm : null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+      />
     </Pane>
+  )
+}
+
+/** One track for both halves, painted 2px short of what can be pressed, as a tab strip's is. */
+function ToolTabs({ children }: { children: React.ReactNode }) {
+  const track = useRef<HTMLDivElement>(null)
+  const face = useChosenFace(track, "[aria-current]")
+  return (
+    <PaneHeader className="h-10 gap-0 px-0.5 py-0 pointer-coarse:h-12">
+      <div
+        ref={track}
+        className={cn(
+          trackClasses,
+          "flex h-9 min-w-0 flex-1 bg-clip-content p-0.5 pointer-coarse:h-11",
+        )}
+      >
+        {face}
+        {children}
+      </div>
+    </PaneHeader>
   )
 }
 
@@ -234,7 +287,7 @@ function TabButton({
       <ViewControl
         selected={active}
         size="md"
-        className="h-auto flex-1 justify-center self-stretch"
+        className="-my-0.5 h-auto flex-1 justify-center self-stretch first-of-type:-ml-0.5 last-of-type:-mr-0.5"
       >
         <TooltipTrigger asChild>
           <button type="button" aria-current={active ? "page" : undefined} onClick={onClick}>
@@ -258,6 +311,9 @@ function TabButton({
  */
 function InlineFile({
   path,
+  hidden,
+  edit,
+  setEdit,
   canWrite,
   change,
   repoPath,
@@ -265,6 +321,9 @@ function InlineFile({
   onSaved,
 }: {
   path: string
+  hidden: boolean
+  edit: string | undefined
+  setEdit: React.Dispatch<React.SetStateAction<string | undefined>>
   canWrite: boolean
   /** This file's git status, when it has one and the shell is in a repo. */
   change?: GitFileChange
@@ -273,9 +332,10 @@ function InlineFile({
   onSaved: () => void
 }) {
   const [file, setFile] = useState<FileContent>()
-  const [draft, setDraft] = useState("")
+  const draft = edit ?? file?.content ?? ""
   const [error, setError] = useState<Error>()
   const [saving, setSaving] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
   // The diff, tagged with what it is a diff *of*. Holding the tag rather than
   // clearing the body when the request changes keeps every write to this state
@@ -293,10 +353,7 @@ function InlineFile({
   useEffect(() => {
     const controller = new AbortController()
     get<FileContent>("/files/read", { path }, controller.signal)
-      .then((f) => {
-        setFile(f)
-        setDraft(f.content)
-      })
+      .then(setFile)
       .catch((err) => !controller.signal.aborted && setError(err))
     return () => controller.abort()
   }, [path])
@@ -306,6 +363,13 @@ function InlineFile({
   // as "no changes" for a file the list says is modified. An untracked file
   // diffs too: the server shows it against nothing, as the addition it is.
   const diffable = Boolean(change && repoPath)
+  const readingDiff = showDiff && diffable
+  const back = () => {
+    if (saving) return
+    if (readingDiff) setShowDiff(false)
+    else onClose()
+  }
+  const visibleFile = usePhonePaneBack(back)
   const staged = Boolean(change?.staged && !change?.worktree)
 
   // Re-read on every entry to the diff, and after every save: the point of
@@ -329,27 +393,53 @@ function InlineFile({
     return () => controller.abort()
   }, [showDiff, diffable, repoPath, path, staged, diffKey])
 
-  const dirty = file !== undefined && draft !== file.content
+  const dirty = edit !== undefined
 
   const save = async () => {
+    if (!file || file.binary || !canWrite || !dirty || saving) return
+    // An absent revision would authorize an unconditional write, and an
+    // empty revision would recreate a file removed by a checkout.
+    if (!file.revision) {
+      notify.error("Could not save", new Error("Reopen the file to read its revision."))
+      return
+    }
     setSaving(true)
     try {
-      await put("/files/write", { path, content: draft })
+      const { revision } = await put<{ revision: string }>("/files/write", {
+        path,
+        content: draft,
+        expectedRevision: file.revision,
+      })
       notify.success("Saved", { description: path })
-      setFile((f) => (f ? { ...f, content: draft } : f))
+      setFile({ ...file, content: draft, revision })
+      setConflict(false)
+      setEdit((current) => (current === draft ? undefined : current))
       setSaves((n) => n + 1)
       onSaved()
     } catch (err) {
-      notify.error("Could not save", err)
+      if (err instanceof ApiError && err.code === "content_conflict") setConflict(true)
+      else {
+        if (!conflict) setEdit((current) => (current === file.content ? undefined : current))
+        notify.error("Could not save", err)
+      }
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="absolute inset-0 z-sticky flex flex-col bg-card">
+    <div
+      ref={hidden ? undefined : visibleFile}
+      className={cn("absolute inset-0 z-sticky flex flex-col bg-card", hidden && "hidden")}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return
+        event.preventDefault()
+        event.stopPropagation()
+        back()
+      }}
+    >
       <PaneHeader className="gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>
+        <span className="min-w-0 flex-1 truncate font-id text-xs" title={path}>
           {path.split("/").pop()}
         </span>
         {change && (
@@ -381,14 +471,21 @@ function InlineFile({
         <IconAction
           label="Close"
           tooltip="Close this file (Esc)"
+          disabled={saving}
           className="text-muted-foreground hover:text-foreground pointer-fine:size-6"
           onClick={onClose}
         >
           <Cross className="size-3.5" />
         </IconAction>
       </PaneHeader>
+      {conflict && !readingDiff && (
+        <Notice tone="warning" live="alert" title="The file changed on disk" className="mx-3 my-2">
+          Your draft is kept. Restore the original file to retry, or copy your edits before
+          reopening the file.
+        </Notice>
+      )}
       <div className="relative min-h-0 flex-1 pointer-coarse:flex pointer-coarse:flex-col">
-        {showDiff ? (
+        {readingDiff ? (
           current?.error ? (
             <ErrorState error={current.error} className="m-3" />
           ) : current?.body === undefined ? (
@@ -418,12 +515,14 @@ function InlineFile({
               <CodeEditor
                 className="h-full"
                 value={draft}
-                onChange={setDraft}
+                onChange={(value) => {
+                  // While a write is pending, undoing to the old contents is a
+                  // new edit against the version that may be about to land.
+                  setEdit(!saving && !conflict && value === file.content ? undefined : value)
+                }}
                 language={file.language}
                 readOnly={!canWrite}
-                onSave={() => {
-                  if (canWrite && dirty && !saving) void save()
-                }}
+                onSave={save}
               />
             )}
           </>
@@ -434,19 +533,19 @@ function InlineFile({
             foot of the text where the eye already is, and leaves once the
             file on disk matches it again. Under a finger, keep its place
             in the column so the last line can scroll clear of the keys. */}
-        {dirty && canWrite && !showDiff && (
+        {dirty && canWrite && !readingDiff && (
           <div
             ref={setBar}
             data-slot="terminal-file-actions"
             className="pointer-events-none absolute inset-x-0 bottom-3 z-raised flex justify-center px-3 pointer-coarse:static pointer-coarse:my-3 pointer-coarse:shrink-0"
           >
-            <div className="pointer-events-auto flex animate-rise items-center gap-1 rounded-lg border border-border-strong bg-popover py-1 pr-1 pl-3 text-popover-foreground shadow-lg">
+            <div className="glass-bar pointer-events-auto flex max-w-full flex-wrap items-center justify-end gap-1 py-1 pr-1.5 pl-4 transition-[translate] duration-slow ease-snappy motion-safe:starting:translate-y-[calc(100%+1rem)]">
               <span className="mr-1 text-xs text-muted-foreground">Unsaved changes</span>
               <Button
                 size="xs"
                 variant="ghost"
                 disabled={saving}
-                onClick={() => file && setDraft(file.content)}
+                onClick={() => (conflict ? onClose() : setEdit(undefined))}
               >
                 Discard
               </Button>
@@ -462,58 +561,6 @@ function InlineFile({
             </div>
           </div>
         )}
-      </div>
-    </div>
-  )
-}
-
-/**
- * The confirm surface for the destructive things in this panel — deleting a
- * file, discarding a change. Non-portalled on purpose (fullscreen), and a plain
- * yes/no, with the file's name shown in the body as the thing being
- * confirmed. Esc cancels, Enter confirms.
- */
-function InlineConfirm({ request, onClose }: { request: ConfirmRequest; onClose: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const runIt = async () => {
-    setBusy(true)
-    try {
-      await request.run()
-      onClose()
-    } catch (err) {
-      notify.error("That did not go through", err)
-      setBusy(false)
-    }
-  }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
-      if (e.key === "Enter") void runIt()
-    }
-    window.addEventListener("keydown", onKey, { capture: true })
-    return () => window.removeEventListener("keydown", onKey, { capture: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the confirm covers the panel, so its request and onClose hold while it is open
-  }, [])
-  return (
-    <div className="absolute inset-0 z-pane flex items-center justify-center bg-background/70 p-3 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-4 shadow-lg">
-        <p className="text-body font-medium">{request.title}</p>
-        {request.body && (
-          <div className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{request.body}</div>
-        )}
-        <div className="mt-4 flex justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            variant={request.danger ? "destructive" : "default"}
-            onClick={runIt}
-            pending={busy}
-          >
-            {request.confirmLabel ?? "Confirm"}
-          </Button>
-        </div>
       </div>
     </div>
   )

@@ -30,6 +30,16 @@ describe("cn knows the theme's own names", () => {
     expect(cn("z-overlay", "z-tooltip")).toBe("z-tooltip")
   })
 
+  test("a machine's name and code are two faces, and one material is one choice", () => {
+    expect(cn("font-mono", "font-id")).toBe("font-id")
+    expect(cn("font-id", "font-mono")).toBe("font-mono")
+    expect(cn("font-id font-medium")).toBe("font-id font-medium")
+    expect(cn("glass-menu", "glass-sheet")).toBe("glass-sheet")
+    expect(cn("rounded-xl", "rounded-group")).toBe("rounded-group")
+    expect(cn("rounded-group", "rounded-none")).toBe("rounded-none")
+    expect(cn("rounded-lg", "rounded-concentric")).toBe("rounded-concentric")
+  })
+
   test("the swatch and tile radii are radii", () => {
     expect(cn("rounded-md", "rounded-xs")).toBe("rounded-xs")
     for (const name of themeNames("radius").filter((n) => n.startsWith("tile-"))) {
@@ -61,7 +71,7 @@ describe("cn knows the theme's own names", () => {
     expect(cn("h-9", "h-control-regular")).toBe("h-control-regular")
     expect(cn("size-8", "size-control-compact")).toBe("size-control-compact")
     expect(cn("pb-2", "pb-safe")).toBe("pb-safe")
-    expect(cn("shadow-edge", "shadow-none")).toBe("shadow-none")
+    expect(cn("shadow-rim", "shadow-none")).toBe("shadow-none")
     expect(cn("shadow-md", "shadow-float")).toBe("shadow-float")
   })
 })
@@ -72,9 +82,16 @@ describe("cn knows the theme's own names", () => {
  * them here, before any page draws it.
  */
 const root = css.slice(css.indexOf(":root {"), css.indexOf("\n}", css.indexOf(":root {")))
-const tokens = Object.fromEntries(
-  [...root.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+const read = (block) =>
+  Object.fromEntries(
+    [...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+  )
+const tokens = read(root)
+/** A phone's own ground, group and field over the desk's. */
+const phoneAt = css.indexOf(
+  "@media (width < 40rem), (pointer: coarse) and (height < 30rem) {\n  :root",
 )
+const phone = { ...tokens, ...read(css.slice(phoneAt, css.indexOf("\n  }", phoneAt))) }
 
 /** A function's arguments, split at the commas that are not inside a bracket of their own. */
 function args(list) {
@@ -110,7 +127,7 @@ function oklab(value, scope = tokens) {
   if (alpha) {
     const a = Number(alpha[2])
     const ink = oklab(`oklch(${alpha[1]})`)
-    const ground = oklab("var(--background)")
+    const ground = oklab("var(--background)", scope)
     return ink.map((x, i) => x * a + ground[i] * (1 - a))
   }
   const lch = value.match(/^oklch\(([0-9.]+) ([0-9.]+) ([0-9.]+)\)$/)
@@ -135,21 +152,29 @@ function oklab(value, scope = tokens) {
   throw new Error(`cannot read the colour ${value}`)
 }
 
-function luminance([L, a, b]) {
+/** An OKLab colour's linear sRGB channels, held to what a screen can draw. */
+function channels([L, a, b]) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
-  const rgb = [
+  return [
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ].map((c) => Math.min(1, Math.max(0, c)))
+}
+
+const encode = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
+
+function luminance(colour) {
+  const rgb = channels(colour)
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 }
 
 /** WCAG contrast between two colours, a token's name or a ground's value in its scope. */
-function contrast(ink, ground) {
-  const colour = (c) => (typeof c === "string" ? oklab(`var(--${c})`) : oklab(c.value, c.scope))
+function contrast(ink, ground, scope = tokens) {
+  const colour = (c) =>
+    typeof c === "string" ? oklab(`var(--${c})`, scope) : oklab(c.value, c.scope)
   const [x, y] = [luminance(colour(ink)), luminance(colour(ground))]
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
@@ -189,16 +214,7 @@ describe("contrast, from the tokens", () => {
   // The selection ground and the control face are in the list: a selected rail
   // row or ChoiceCard is where the faint ink and the red of a failure fell to
   // 4.0 and 3.9 (A11Y-01), so keep both in the check alongside fields and panels.
-  const grounds = [
-    "background",
-    "card",
-    "flow-surface",
-    "field",
-    "popover",
-    "muted",
-    "accent",
-    "control",
-  ]
+  const grounds = ["background", "card", "field", "popover", "muted", "accent", "control"]
 
   test("the faint ink, the red and the muted ink keep 4.5:1 on every text ground", () => {
     const low = []
@@ -217,8 +233,69 @@ describe("contrast, from the tokens", () => {
     expect(contrast("destructive", "background")).toBeGreaterThanOrEqual(4.5)
   })
 
-  test("the edge of a text field is visible against both the field and its surroundings", () => {
-    for (const ground of grounds) expect(contrast("field-edge", ground)).toBeGreaterThanOrEqual(3)
+  test("a danger button's red words keep 4.5:1 on its grey, wherever the button stands", () => {
+    // A wash of white mixes in sRGB, as the browser lays it, not in OKLab.
+    const on = (ground, wash, scope) => {
+      const alpha = Number(scope[wash].match(/\/ ([0-9.]+)\)$/)[1])
+      const lit = channels(oklab(`var(--${ground})`, scope))
+        .map((c) => encode(c) * (1 - alpha) + alpha)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2]
+    }
+    const words = luminance(oklab("var(--destructive-on-fill)"))
+    const ratio = (...where) => (words + 0.05) / (on(...where) + 0.05)
+    for (const ground of ["background", "card", "popover"])
+      for (const scope of [tokens, phone])
+        expect(ratio(ground, "fill", scope)).toBeGreaterThanOrEqual(4.5)
+    // A pointer is a desk's, over a group or the window.
+    for (const ground of ["background", "card"])
+      expect(ratio(ground, "fill-hover", tokens)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test("a phone's ground, group and field carry the same inks", () => {
+    expect(phone.ground).not.toBe(tokens.ground)
+    const low = []
+    for (const ink of ["faint", "destructive", "muted-foreground", "brand", "success", "warning"]) {
+      for (const ground of ["background", "card", "field", "popover"]) {
+        const ratio = contrast(ink, ground, phone)
+        if (ratio < 4.5) low.push(`${ink} on ${ground}: ${ratio.toFixed(2)}`)
+      }
+    }
+    expect(low).toEqual([])
+  })
+
+  // At rest a field is told by its fill, its label above it and a soft edge, as
+  // the system's own is. The edge that has to be seen is the one in use.
+  test("a field in use has an edge that stands out from it and its surroundings", () => {
+    for (const scope of [tokens, phone]) {
+      for (const ground of grounds) {
+        expect(contrast("field-edge-hover", ground, scope)).toBeGreaterThanOrEqual(3)
+      }
+    }
+    expect(contrast("field-edge", "background")).toBeGreaterThan(1.3)
+  })
+
+  // Every blue has one job, and each is measured for it (foundations/colour.md).
+  test("the command's face carries a white label at rest, under the pointer and pressed", () => {
+    for (const face of ["command", "command-hover", "command-active"]) {
+      expect(contrast("brand-foreground", face)).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast("destructive-foreground", "destructive-face")).toBeGreaterThanOrEqual(4.5)
+    expect(contrast("destructive-foreground", "destructive-active")).toBeGreaterThanOrEqual(4.5)
+    expect(contrast("destructive-foreground", "selection")).toBeGreaterThanOrEqual(7)
+  })
+
+  test("the ring, and a switch on or off, stand out from what they are drawn on", () => {
+    for (const scope of [tokens, phone]) {
+      for (const mark of ["ring", "switch-on"]) {
+        for (const ground of ["background", "card", "field", "popover"]) {
+          expect(contrast(mark, ground, scope)).toBeGreaterThanOrEqual(3)
+        }
+      }
+      for (const ground of ["background", "card"]) {
+        expect(contrast("switch-off", ground, scope)).toBeGreaterThanOrEqual(3)
+      }
+    }
   })
 
   test("the selection ground is still a step off the card it selects on", () => {
@@ -239,29 +316,37 @@ describe("contrast, from the tokens", () => {
     }
   })
 
-  // Just Hub's Spoke surface ladder: each resting surface steps gently upward
-  // in lightness, controls stay dark at rest and on hover, and hover edges
-  // step up cleanly from the resting hairline without a solid grey outline.
-  test("surfaces and controls keep Just Hub's tight dark elevation ladder", () => {
-    expect(tokens["control-edge"]).toBeUndefined()
-    const L = (name) => oklab(`var(--${name})`)[0]
-    expect(L("ground")).toBeLessThan(L("background"))
-    expect(L("field")).toBeLessThan(L("background"))
-    expect(L("background")).toBeLessThan(L("flow-surface"))
-    expect(L("flow-surface")).toBeLessThan(L("card"))
-    expect(L("card")).toBeLessThan(L("popover"))
-    expect(L("popover")).toBeLessThan(L("control"))
-    expect(L("control")).toBeLessThan(L("control-hover"))
+  test("higher contrast lifts the quiet inks to 7:1", () => {
+    const rule = css.match(/--border-strong: var\(--muted-foreground\);\s*}\s*:root {([^}]+)}/)?.[1]
+    for (const ink of ["muted-foreground", "faint"]) {
+      const value = rule?.match(new RegExp(`--${ink}: (oklch\\([^)]+\\));`))?.[1]
+      const scope = { ...tokens, [ink]: value }
+      for (const ground of ["background", "card", "popover"])
+        expect(contrast(ink, ground, scope)).toBeGreaterThanOrEqual(7)
+    }
+  })
+
+  // The window, a group on it, and what floats over both: each a step up, so a
+  // surface is told by its ground and needs no edge.
+  test("each surface is a step up from the one it stands on", () => {
+    const L = (name, scope) => oklab(`var(--${name})`, scope)[0]
+    expect(L("background")).toBe(L("ground"))
+    expect(L("surface-sunken")).toBeLessThan(L("card"))
+    expect(L("card")).toBeGreaterThan(L("background") + 0.05)
+    expect(L("field")).toBeGreaterThan(L("card") + 0.03)
+    expect(L("popover")).toBeGreaterThan(L("card"))
+    expect(L("control")).toBeGreaterThan(L("popover"))
+    expect(L("control-hover")).toBeGreaterThan(L("control"))
     expect(L("control-active")).toBeLessThan(L("control"))
-    expect(L("control-hover") - L("control")).toBeLessThanOrEqual(0.03)
     expect(L("border-strong")).toBeGreaterThan(L("border"))
     expect(L("border")).toBeGreaterThan(L("line-subtle"))
-    expect(contrast("signal-foreground", "signal")).toBeGreaterThanOrEqual(7)
+    expect(L("background", phone)).toBe(0)
+    expect(L("field", phone)).toBeGreaterThan(L("card", phone) + 0.03)
   })
 
   // The received half of every in/out pair: off the success hue, and a
   // graphic that still holds 3:1 on the page and on a card.
-  test("--chart-5 is a cyan apart from success, and reads on the page", () => {
+  test("--chart-5 is a teal apart from success, and reads on the page", () => {
     const hue = (name) => Number(tokens[name].match(/oklch\([0-9.]+ [0-9.]+ ([0-9.]+)\)/)[1])
     expect(Math.abs(hue("chart-5") - hue("success"))).toBeGreaterThan(25)
     expect(hue("chart-5")).toBeGreaterThanOrEqual(190)

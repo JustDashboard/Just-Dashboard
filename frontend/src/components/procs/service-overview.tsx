@@ -24,12 +24,12 @@ import type {
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
-import { WireMark } from "@/components/wire/wire"
+import { Tile } from "@/components/tile"
 import { IconAction } from "@/components/icon-action"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -229,7 +229,7 @@ function ServiceReadings({
           ? "warning"
           : "default"
   return (
-    <ReadingLines data-testid="service-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
+    <ReadingLines reflow data-testid="service-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
       <ReadingLine
         mark={
           <ReadingMark
@@ -324,18 +324,20 @@ function LastRun({
         ) : undefined
       }
     >
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-        {unit.changedAt ? (
-          <Counter label="Ended">
-            {timestamp(new Date(unit.changedAt * 1000).toISOString())}
-          </Counter>
-        ) : null}
-        <Counter label="Exit">{exit ?? "—"}</Counter>
-        <Counter label="Result">{unit.result || "—"}</Counter>
-        <Counter label="CPU used">{cpu ? duration(cpu / 1e9) : "—"}</Counter>
-        <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
-        <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
-      </dl>
+      <div className="@container/run">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 @lg/run:grid-cols-2 @3xl/run:grid-cols-3">
+          {unit.changedAt ? (
+            <Counter label="Ended">
+              {timestamp(new Date(unit.changedAt * 1000).toISOString())}
+            </Counter>
+          ) : null}
+          <Counter label="Exit">{exit ?? "—"}</Counter>
+          <Counter label="Result">{unit.result || "—"}</Counter>
+          <Counter label="CPU used">{cpu ? duration(cpu / 1e9) : "—"}</Counter>
+          <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
+          <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
+        </dl>
+      </div>
     </Section>
   )
 }
@@ -369,12 +371,12 @@ export function UnitMark({
 }) {
   return (
     <span className="relative flex">
-      <WireMark tone="logo" size={size}>
+      <Tile size={size}>
         <UnitGlyph name={name} />
-      </WireMark>
+      </Tile>
       <span
         aria-hidden
-        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background"
+        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]"
       >
         <StatusDot tone={relatedTone(state)} />
       </span>
@@ -567,7 +569,7 @@ function ServiceWhere({
       icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
       eyebrow: `Listens · ${protos.join(" and ")}`,
       title: (
-        <span className="font-mono">
+        <span className="font-id">
           {ports
             .slice(0, 4)
             .map((port) => `:${port}`)
@@ -577,7 +579,7 @@ function ServiceWhere({
           )}
         </span>
       ),
-      hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "open connection")}`,
+      hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "connection")}`,
       href: `/processes/${main.pid}?tab=network`,
       label: `Show what it listens on and its ${plural(connections, "connection")}`,
       tone: open ? "warning" : undefined,
@@ -605,15 +607,17 @@ function ServiceWhere({
   })
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{
-        title: "Before it",
-        nodes: left,
-        empty: "Started by hand: no timer, socket or target starts it",
-      }}
-      right={{ title: "What it runs", nodes: right, empty: null }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{
+          title: "Before it",
+          nodes: left,
+          empty: "Started by hand: no timer, socket or target starts it",
+        }}
+        right={{ title: "What it runs", nodes: right, empty: null }}
+      />
+    </Panel>
   )
 }
 
@@ -645,7 +649,7 @@ function CommandBlock({ properties: p }: { properties: Record<string, string> })
       }
     >
       <div className="space-y-3" data-testid="service-command">
-        <Well className="max-h-40 space-y-1 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-40 space-y-1 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           {start.commands.map((command, i) => (
             <div key={i}>
               <ShellWords command={command} />
@@ -657,7 +661,11 @@ function CommandBlock({ properties: p }: { properties: Record<string, string> })
             {steps
               .filter((step) => step !== start)
               .map((step) => (
-                <Detail key={step.key} label={step.label} className="font-mono text-xs break-all">
+                <Detail
+                  key={step.key}
+                  label={step.label}
+                  className="font-mono text-xs wrap-anywhere"
+                >
                   {step.commands.map((command, i) => (
                     <span key={i} className="block">
                       <ShellWords command={command} />
@@ -696,7 +704,7 @@ function HowItRuns({
     <Section title="How it runs">
       <DetailList stackOnNarrow>
         <Detail label="Runs as">
-          <span className="font-mono">
+          <span className="font-id">
             {p.User || (p.DynamicUser === "yes" ? "a dynamic user" : "root")}
           </span>
           <span className="text-muted-foreground"> : {p.Group || "its default group"}</span>
@@ -764,7 +772,7 @@ function HowItRuns({
         {p.WatchdogUSec && p.WatchdogUSec !== "0" && (
           <Detail label="Watchdog">must check in every {p.WatchdogUSec}</Detail>
         )}
-        <Detail label="Working directory" className="font-mono break-all">
+        <Detail label="Working directory" mono className="wrap-anywhere">
           {p.WorkingDirectory ? (
             <Link
               href={`/files?path=${encodeURIComponent(p.WorkingDirectory.replace(/^[-!]/, ""))}`}
@@ -777,21 +785,21 @@ function HowItRuns({
           )}
         </Detail>
         {p.RootDirectory && (
-          <Detail label="Root directory" className="font-mono break-all">
+          <Detail label="Root directory" mono>
             {p.RootDirectory}
           </Detail>
         )}
         {(p.Slice || p.ControlGroup) && (
-          <Detail label="Cgroup" className="font-mono text-xs break-all">
+          <Detail label="Cgroup" mono className="wrap-anywhere">
             {p.ControlGroup || p.Slice}
           </Detail>
         )}
-        <Detail label="Unit file" className="break-all">
+        <Detail label="Unit file" className="wrap-anywhere">
           {unit.fragmentPath ? (
             <button
               type="button"
               onClick={() => onTab("file")}
-              className="rounded-sm text-left font-mono focus-ring hover:underline"
+              className="rounded-sm text-left font-id focus-ring hover:underline"
             >
               {unit.fragmentPath}
             </button>
@@ -834,32 +842,36 @@ function WhatItUsed({
   const swap = counter(p.MemorySwapCurrent)
   return (
     <Section title="Since it started">
-      <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-        <Counter label="Started">
-          {unit.activeSince ? (
-            <span title={timestamp(new Date(unit.activeSince * 1000).toISOString())}>
-              {STARTED.format(new Date(unit.activeSince * 1000))}
-            </span>
-          ) : (
-            "—"
-          )}
-        </Counter>
-        <Counter label="Processor time">{cpu !== undefined ? duration(cpu / 1e9) : "—"}</Counter>
-        <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
-        <Counter label="Swapped out">{swap ? bytes(swap) : "nothing"}</Counter>
-        <Counter label="Read from disk">
-          {readBytes !== undefined ? bytes(readBytes) : "not counted"}
-        </Counter>
-        <Counter label="Written to disk">
-          {writeBytes !== undefined ? bytes(writeBytes) : "not counted"}
-        </Counter>
-        <Counter label="Received">{ingress !== undefined ? bytes(ingress) : "not counted"}</Counter>
-        <Counter label="Sent">{egress !== undefined ? bytes(egress) : "not counted"}</Counter>
-        <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
-        <Counter label="Invocation">
-          <span title={p.InvocationID}>{p.InvocationID ? p.InvocationID.slice(0, 12) : "—"}</span>
-        </Counter>
-      </dl>
+      <div className="@container/run">
+        <dl className="grid grid-cols-1 gap-x-6 @sm/run:grid-cols-2">
+          <Counter label="Started">
+            {unit.activeSince ? (
+              <span title={timestamp(new Date(unit.activeSince * 1000).toISOString())}>
+                {STARTED.format(new Date(unit.activeSince * 1000))}
+              </span>
+            ) : (
+              "—"
+            )}
+          </Counter>
+          <Counter label="Processor time">{cpu !== undefined ? duration(cpu / 1e9) : "—"}</Counter>
+          <Counter label="Peak memory">{peak ? bytes(peak) : "—"}</Counter>
+          <Counter label="Swapped out">{swap ? bytes(swap) : "nothing"}</Counter>
+          <Counter label="Read from disk">
+            {readBytes !== undefined ? bytes(readBytes) : "not counted"}
+          </Counter>
+          <Counter label="Written to disk">
+            {writeBytes !== undefined ? bytes(writeBytes) : "not counted"}
+          </Counter>
+          <Counter label="Received">
+            {ingress !== undefined ? bytes(ingress) : "not counted"}
+          </Counter>
+          <Counter label="Sent">{egress !== undefined ? bytes(egress) : "not counted"}</Counter>
+          <Counter label="Automatic restarts">{unit.restarts ?? 0}</Counter>
+          <Counter label="Invocation">
+            <span title={p.InvocationID}>{p.InvocationID ? p.InvocationID.slice(0, 12) : "—"}</span>
+          </Counter>
+        </dl>
+      </div>
       {(readBytes === undefined || ingress === undefined) && (
         <p className="mt-2 text-hint text-muted-foreground">
           {readBytes === undefined && ingress === undefined

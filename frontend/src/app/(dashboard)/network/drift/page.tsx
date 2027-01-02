@@ -16,6 +16,7 @@ import {
   type DriftReport,
 } from "@/lib/network/drift"
 import { duration, plural } from "@/lib/format"
+import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
@@ -24,6 +25,7 @@ import { Fact } from "@/components/fact-line"
 import { LogoGlyph } from "@/components/logo"
 import { Page, PageContext } from "@/components/page"
 import { Status, StatusDot } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 
@@ -292,9 +294,9 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
 /** The dashboard's own mark on the identity's tile: the managed network is what it wrote. */
 function ManagedMark() {
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-rule-brand bg-wash-brand text-brand">
+    <Tile className="text-brand">
       <LogoGlyph className="h-5" />
-    </span>
+    </Tile>
   )
 }
 
@@ -320,7 +322,7 @@ function Verdict({
   const words = (
     <span
       className={cn(
-        "text-xs font-medium",
+        "text-xs font-medium whitespace-nowrap",
         tone === "warning" && "text-warning",
         tone === "danger" && "text-destructive",
         tone === "running" && "text-success",
@@ -339,18 +341,13 @@ function Verdict({
       </span>
     )
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      title="Show only the differences"
-      onClick={onPress}
-      className={cn(
-        "hit-area -mx-1.5 inline-flex h-6 items-center gap-2 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover",
-        pressed && "bg-accent",
-      )}
+    <VerdictButton
+      pressed={pressed}
+      title={pressed ? "Show all comparisons" : "Show only the differences"}
+      onPress={onPress}
     >
       {dot}
       {words}
-    </button>
+    </VerdictButton>
   )
 }

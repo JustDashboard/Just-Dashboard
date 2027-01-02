@@ -1,6 +1,5 @@
 "use client"
 
-import { useBackupAnchor } from "./use-backup-anchor"
 import { useMemo } from "react"
 import { coverageCounts, coverageReading, currentBackup } from "./coverage-model"
 import type {
@@ -18,7 +17,6 @@ import { LoadingRows } from "@/components/loading"
 import { Skeleton } from "@/components/ui/skeleton"
 import { FormNote } from "@/components/form"
 import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import {
   emptyMountpointWhy,
   KEPT_ELSEWHERE,
@@ -28,8 +26,12 @@ import {
   whyTitle,
 } from "@/components/backups/shared"
 import { ResourceMark, resourceProducts } from "@/components/backups/marks"
+import { cn } from "@/lib/utils"
 
 export type CoverageFilter = "unprotected" | "all"
+
+/** The kind chips while the kinds are unknown: all of them, as most servers have. */
+const FILTER_GHOSTS = RESOURCE_KIND_ORDER.map((kind) => `${RESOURCE_KIND_GROUP[kind]} 0`)
 
 /**
  * What this server has and whether a backup covers it: every Docker volume,
@@ -67,7 +69,6 @@ export function CoveragePanel({
   kind: BackupResourceKind | "all"
   onKind: (kind: BackupResourceKind | "all") => void
 }) {
-  useBackupAnchor("coverage", !loading)
   const resources = useMemo(() => report?.resources ?? [], [report])
   const counts = coverageCounts(resources)
   const kinds = RESOURCE_KIND_ORDER.filter((k) => resources.some((r) => r.kind === k))
@@ -76,7 +77,7 @@ export function CoveragePanel({
   const unavailable = Object.entries(report?.unavailable ?? {})
 
   return (
-    <Panel plain id="coverage" className="scroll-mt-6">
+    <Panel id="coverage" data-section-pending={loading || undefined} className="scroll-mt-6">
       <PanelHeader
         title="Coverage"
         count={
@@ -94,9 +95,17 @@ export function CoveragePanel({
         }
       />
       {loading && !report && (
+        // The filters at their own widths, so the row takes as many lines
+        // while it waits as it will once the kinds are known, and the list
+        // under it lands where it stood.
         <PanelToolbar aria-hidden>
-          <Skeleton className="h-7 w-36" />
-          <Skeleton className="h-7 w-24" />
+          <ChipStrip>
+            {["Needs attention 0", "Everything 0", "All kinds", ...FILTER_GHOSTS].map((label) => (
+              <Skeleton key={label} className="h-7 shrink-0 rounded-full px-2.5 text-hint">
+                <span className="invisible whitespace-nowrap">{label}</span>
+              </Skeleton>
+            ))}
+          </ChipStrip>
         </PanelToolbar>
       )}
       {resources.length > 0 && (
@@ -132,7 +141,7 @@ export function CoveragePanel({
           </ChipStrip>
         </PanelToolbar>
       )}
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {loading && !report && <LoadingRows rows={4} />}
         {report && visible.length === 0 && (
           <EmptyNote>
@@ -201,7 +210,7 @@ function CoverageCard({
           kind={resource.kind}
           ids={ids}
           project={resource.projectId}
-          ring="ring-choice-surface"
+          ring="ring-card"
         />
       }
       title={resource.name}
@@ -222,18 +231,24 @@ function CoverageCard({
       disabled={Boolean(kept) || (!job && !canCreate)}
       description={
         <>
+          {/* A phone's line holds one of these whole: how old the copy is
+              where there is one, and what kind of thing it is where there is
+              none. The rest is a press away. */}
+          {reading && <span className="sm:hidden">{reading.detail}</span>}
           {job && (
-            <span title={history}>
+            <span title={history} className="max-sm:hidden">
               {job.jobName}
               {others.length > 0 && ` +${others.length}`} ·{" "}
             </span>
           )}
-          {RESOURCE_KIND_LABEL[resource.kind]}
+          <span className={cn(reading && "max-sm:hidden")}>
+            {RESOURCE_KIND_LABEL[resource.kind]}
+          </span>
           {(path ?? resource.detail) && (
-            <>
+            <span className="max-sm:hidden">
               {" · "}
-              <span className={path ? "font-mono" : undefined}>{path ?? resource.detail}</span>
-            </>
+              <span className={path ? "font-id" : undefined}>{path ?? resource.detail}</span>
+            </span>
           )}
         </>
       }
@@ -248,7 +263,7 @@ function CoverageCard({
         ) : reading ? (
           <span className="flex max-w-40 flex-col items-end" title={history}>
             <Status tone={reading.tone} label={reading.word} />
-            <span className="max-w-full truncate text-hint text-muted-foreground">
+            <span className="max-w-full truncate text-hint text-muted-foreground max-sm:hidden">
               {reading.detail}
             </span>
           </span>
@@ -258,10 +273,7 @@ function CoverageCard({
             <span
               aria-hidden
               data-slot="coverage-verb"
-              className={cn(
-                buttonVariants({ size: "xs", variant: "outline" }),
-                "text-foreground group-hover/choice:bg-accent",
-              )}
+              className={buttonVariants({ size: "xs", variant: "outline" })}
             >
               Back up
             </span>

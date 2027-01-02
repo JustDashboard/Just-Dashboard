@@ -315,12 +315,15 @@ test("a server that never loaded the module is set up in three steps, each one a
   await expect(statements).toContainText("No statement has been counted yet.")
   expect(ops.sent).toEqual([
     { request: "POST 1/statements/preload", body: {} },
-    { request: "POST 1/power", body: { action: "restart" } },
+    {
+      request: "POST 1/power",
+      body: { action: "restart", expectedTarget: { containerId: "c0ffee" } },
+    },
     { request: "POST 1/server/extensions", body: { name: "pg_stat_statements" } },
   ])
 })
 
-test("a setup left before the restart resumes at the restart, and Not now changes nothing", async ({
+test("a setup left before the restart resumes at the restart, and Cancel changes nothing", async ({
   page,
 }) => {
   const server = serverThatSetsUp("configured")
@@ -335,7 +338,7 @@ test("a setup left before the restart resumes at the restart, and Not now change
   await expect(dialog).not.toContainText(PRELOAD)
   await expect(dialog.getByRole("button", { name: "Restart and turn on" })).toBeVisible()
 
-  await dialog.getByRole("button", { name: "Not now" }).click()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   // The keyboard is back on the control it was pressed from.
   await expect(
@@ -472,12 +475,23 @@ test("the setup fits a phone, without a sideways scroll", async ({ page }) => {
     .getByRole("button", { name: "Turn on statement statistics" })
     .click()
   const dialog = setup(page)
+  const stages = dialog.getByRole("list", { name: "Stages" }).getByRole("listitem")
+  await expect(stages).toHaveCount(3)
+  await expect(stages.nth(0)).toHaveAttribute("aria-current", "step")
+  await expect(stages.nth(0)).toContainText(PRELOAD)
+  const positions = await stages.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().top),
+  )
+  expect(positions[1]).toBeGreaterThan(positions[0])
+  expect(positions[2]).toBeGreaterThan(positions[1])
   await expect(dialog.getByRole("button", { name: "Add pg_stat_statements" })).toBeInViewport()
   const wide = () =>
     page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(await wide()).toBe(false)
   await dialog.getByRole("button", { name: "Add pg_stat_statements" }).click()
   await expect(dialog.getByRole("button", { name: "Restart and turn on" })).toBeInViewport()
+  await expect(stages.nth(1)).toHaveAttribute("aria-current", "step")
+  await expect(stages.nth(1)).toContainText("Every session on it is disconnected")
   expect(await wide()).toBe(false)
 })
 
@@ -570,7 +584,7 @@ test("the states of the setup, for the record @shots", async ({ page }) => {
   await mockSetup(page, { "GET 1/statements": () => ({ ...COUNTED, since: MINUTES_AGO(47) }) })
   await visit(page, STATEMENTS_VIEW)
   await expect(statements).toContainText("SELECT * FROM orders WHERE customer_id = $1")
-  await expect(statements).toContainText("since 47m")
+  await expect(statements).toContainText("counted from 47m")
   await still(page)
   await page.screenshot({ path: `${shots}/setup-done-1440.png` })
 

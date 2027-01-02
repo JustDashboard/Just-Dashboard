@@ -68,10 +68,12 @@ export const SeriesLegend = memo(function SeriesLegend({
   if (!hasRows) return null
 
   // Keep the current reading at the plot's right edge even when the
-  // history needs more room. The panel may be plain or framed.
+  // history needs more room. What marks it off, a hairline before it and the
+  // ground out to the edge after it, is painted: a border or a padding would
+  // widen the table, which then stayed scrolling at a width it fits.
   const latest = cn(
-    "sticky right-0 [background-color:var(--panel-ground,var(--background))]",
-    scrollable && "border-l border-hairline",
+    "sticky right-0",
+    scrollable && "bg-card shadow-[inset_1px_0_0_var(--hairline),0.5rem_0_0_var(--card)]",
   )
 
   return (
@@ -83,16 +85,27 @@ export const SeriesLegend = memo(function SeriesLegend({
       tabIndex={scrollable ? 0 : undefined}
       className={cn(
         "@container/legend min-w-0 overflow-x-auto",
-        scrollable && "scroll-affordance focus-ring-inset",
+        // The figures slide under the current reading, so it is painted, and
+        // the edges fade into the same paint. On the page's own ground, a soft
+        // light rather than a colour, any paint shows as a block: a legend that
+        // scrolls has a ground of its own, which in a group is the group's. It
+        // hangs over both edges by what it pads, so the words stay on the
+        // plot's and the table keeps the width it was measured in.
+        scrollable &&
+          "scroll-affordance -mx-2 rounded-choice bg-card px-2 focus-ring-inset [--panel-ground:var(--card)]",
         className,
       )}
     >
       <table
         className={cn(
           "w-full border-separate border-spacing-0 text-hint whitespace-nowrap",
-          // Four rates with units, and In / Out, fit a 320px phone at the
-          // same type size when the label and figures share smaller gaps.
+          // Four rates with units, and In / Out, fit a phone when the label
+          // and figures share smaller gaps, a 360px one a step down in size,
+          // and a 320px one at the smallest the type goes with a thin space
+          // before each unit.
           "@max-sm/legend:[&_tr>:first-child]:pr-0 @max-sm/legend:[&_tr>:not(:first-child)]:pl-1.5",
+          "@max-[21.5rem]/legend:text-micro",
+          "@max-2xs/legend:text-[0.6875rem] @max-2xs/legend:[word-spacing:-0.1em] @max-2xs/legend:[&_tr>:not(:first-child)]:pl-1",
         )}
       >
         <thead>
@@ -128,11 +141,11 @@ export const SeriesLegend = memo(function SeriesLegend({
             const trailing = cursor ? numberAt(cursor, s.key) : stat.last
             return (
               <tr key={s.key} className="group/legend">
-                <td className="py-px pr-2">
-                  <span className="flex min-w-0 items-center gap-1.5">
+                <td className="py-px pr-2 @max-sm/legend:whitespace-normal">
+                  <span className="flex min-w-0 items-center gap-1.5 @max-2xs/legend:gap-1">
                     <span
                       aria-hidden
-                      className="size-2 shrink-0 rounded-full"
+                      className="size-2 shrink-0 rounded-full @max-2xs/legend:size-1.5"
                       style={{ background: s.color }}
                     />
                     <span className="text-muted-foreground group-hover/legend:text-foreground">

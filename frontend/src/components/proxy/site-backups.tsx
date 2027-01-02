@@ -56,7 +56,7 @@ export function SiteBackupsPanel({
       confirmLabel: "Delete",
       description: (
         <p>
-          <span className="font-mono">{b.path}</span> is removed for good.
+          <span className="font-id">{b.path}</span> is removed for good.
           {b.site && !b.siteExists
             ? ` It is the only copy of ${b.site} left on this host.`
             : " nginx never read it, so no site changes."}
@@ -70,7 +70,7 @@ export function SiteBackupsPanel({
 
   return (
     <>
-      <Panel plain aria-label="Deleted & backups">
+      <Panel aria-label="Deleted & backups">
         <PanelHeader
           title="Deleted & backups"
           actions={
@@ -82,7 +82,7 @@ export function SiteBackupsPanel({
             )
           }
         />
-        <PanelBody flush className="pt-3">
+        <PanelBody flush>
           {loading ? (
             <LoadingRows rows={2} />
           ) : error ? (
@@ -110,7 +110,7 @@ export function SiteBackupsPanel({
                   }
                   verb={b.restorable ? `Restore ${b.file}` : `Why ${b.file} cannot be restored`}
                   leading={<ProductLogo id={undefined} size="sm" fallback={Archive} />}
-                  title={<span className="font-mono">{b.file}</span>}
+                  title={<span className="font-id">{b.file}</span>}
                   description={`${b.layout} · ${bytes(b.size)} · ${relativeTime(b.modified)}`}
                   trailing={
                     <span
@@ -121,11 +121,11 @@ export function SiteBackupsPanel({
                         "cannot be restored"
                       ) : b.site && b.siteExists ? (
                         <>
-                          <span className="font-mono">{b.site}</span> exists
+                          <span className="font-id">{b.site}</span> exists
                         </>
                       ) : b.site ? (
                         <>
-                          restores as <span className="font-mono">{b.site}</span>
+                          restores as <span className="font-id">{b.site}</span>
                         </>
                       ) : (
                         "restores under a name you give"
@@ -222,7 +222,7 @@ function RestoreDialog({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy || !value || invalid || taken} pending={busy}>
@@ -262,7 +262,7 @@ function RestoreDialog({
             spellCheck={false}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         {backup.layout === "sites-available" && (

@@ -1,7 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expectPressBox } from "./press-box"
 import { expect, test } from "@playwright/test"
-import { mockServices, NOW, SYSTEMD_LIST, UNITS } from "./services-fixture"
+import { mockServices, NGINX_DETAIL, NOW, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
@@ -300,7 +300,7 @@ test("where it runs says what starts it, what it needs and what it runs", async 
   ).toHaveAttribute("href", "/processes/812")
   await expect(runs).toContainText("nginx × 4")
   await expect(runs).toContainText(":80 :443")
-  await expect(runs).toContainText("every interface · 14 open connections")
+  await expect(runs).toContainText("every interface · 14 connections")
   await expect(runs).toContainText("The journal")
 
   await runs.getByRole("button", { name: "Show its 4 nginx processes" }).click()
@@ -441,11 +441,15 @@ test("every view of a unit", async ({ page }) => {
     "tk_live_7f3a9c21",
   )
   await own.getByRole("button", { name: "Hide UPSTREAM_TOKEN" }).click()
-  await expect(page.getByRole("link", { name: "/etc/default/nginx" })).toBeVisible()
+  const file = page.getByRole("link", { name: "/etc/default/nginx" })
+  const processLink = page.getByRole("link", { name: /Its main process's environment, PID 812/ })
+  await expect(file).toBeVisible()
   await expect(page.getByText("skipped if missing")).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: /Its main process's environment, PID 812/ }),
-  ).toHaveAttribute("href", "/processes/812?tab=environment")
+  await expect(processLink).toHaveAttribute("href", "/processes/812?tab=environment")
+  for (const link of [file, processLink]) {
+    await link.scrollIntoViewIfNeeded()
+    await expectPressBox(link, 24)
+  }
 
   // How exposed it is, most exposed setting first, and what it may use.
   await page.getByRole("tab", { name: "Limits and security" }).click()
@@ -572,8 +576,67 @@ for (const width of [1280, 1720]) {
   })
 }
 
+for (const width of [390, 1440]) {
+  test(`a pending start belongs to the one service at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const mocks = await mockServices(page)
+    const release = Promise.withResolvers<void>()
+    await page.route("**/api/v1/systemd/postgresql.service/start", async (route) => {
+      await release.promise
+      await route.fallback()
+    })
+    await page.goto("/processes/services")
+    const row = page.locator("[data-workspace-item='postgresql.service']:visible")
+    const start = row.getByRole("button", { name: "Start", exact: true })
+    const pending = page.locator("[data-slot=pending-status]:visible")
+    try {
+      await start.click()
+      await expect(pending).toHaveCount(1)
+      await expect(row.locator("[data-slot=pending-status]")).toHaveText("Starting…")
+    } finally {
+      release.resolve()
+    }
+    await expect.poll(() => mocks.actions).toEqual(["postgresql.service/start"])
+    await expect(pending).toHaveCount(0)
+    await expect(start).toBeEnabled()
+  })
+}
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("environment files and the running process have separate press targets", async ({
+    page,
+  }) => {
+    await mockServices(page)
+    const path = "/etc/default/" + "long-name-".repeat(8) + "nginx"
+    await page.route("**/api/v1/systemd/nginx.service", (route) =>
+      route.fulfill({
+        json: {
+          ...NGINX_DETAIL,
+          properties: {
+            ...NGINX_DETAIL.properties,
+            EnvironmentFiles: `${path}\n${NGINX_DETAIL.properties.EnvironmentFiles}`,
+          },
+        },
+      }),
+    )
+    await page.goto("/processes/services/nginx.service?tab=environment")
+    const long = page.getByRole("link", { name: path, exact: true })
+    const file = page.getByRole("link", { name: "/etc/default/nginx", exact: true })
+    const processLink = page.getByRole("link", { name: /Its main process's environment, PID 812/ })
+    for (const link of [long, file, processLink]) {
+      await link.scrollIntoViewIfNeeded()
+      await expectPressBox(link)
+    }
+    await expect(long).toHaveAttribute("href", `/files?path=${encodeURIComponent(path)}`)
+    expect(await long.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await expect(file).toHaveAttribute("href", "/files?path=%2Fetc%2Fdefault%2Fnginx")
+    await expect(processLink).toHaveAttribute("href", "/processes/812?tab=environment")
+    await file.focus()
+    await page.keyboard.press("Tab")
+    await expect(processLink).toBeFocused()
+  })
 
   test("Start stays beside the failure and a named menu confirms the running unit", async ({
     page,
@@ -675,4 +738,67 @@ test.describe("on a phone", () => {
       expect(overflow, `${tab} scrolls sideways`).toBe(false)
     }
   })
+})
+
+test("only a stopped service can start while systemd is retrying another", async ({ page }) => {
+  await mockServices(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto("/processes/services")
+  const row = page.locator("[data-workspace-item='redis-server.service']")
+  const failed = page.locator("[data-workspace-item='postgresql.service']")
+  await expect(row).toContainText("systemd retry")
+  for (const [width, enlarged] of [
+    [1440, false],
+    [430, false],
+    [390, false],
+    [360, false],
+    [320, false],
+    [1440, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 960 })
+    if (enlarged) {
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    }
+    const name = row.getByRole("button", { name: "redis-server.service", exact: true })
+    await expect(name).toBeVisible()
+    await name.scrollIntoViewIfNeeded()
+    await expect
+      .poll(() => name.evaluate((node) => node.scrollWidth - node.clientWidth))
+      .toBeLessThanOrEqual(1)
+    await expect(row.getByRole("button", { name: "Start", exact: true })).toHaveCount(0)
+    await failed.scrollIntoViewIfNeeded()
+    await expect(failed.getByRole("button", { name: "Start", exact: true })).toBeVisible()
+  }
+})
+
+test("an unreadable unit file keeps its path and retry without being counted or copied", async ({
+  page,
+}) => {
+  await mockServices(page)
+  const path = "/usr/lib/systemd/system/nginx.service"
+  let reads = 0
+  await page.route("**/api/v1/systemd/nginx.service/files", (route) => {
+    reads++
+    if (reads > 1) return route.fallback()
+    return route.fulfill({
+      json: { files: [{ path, error: "No such file", size: 0, content: "" }] },
+    })
+  })
+  await page.goto("/processes/services/nginx.service?tab=file")
+  await expect(page.getByText("No such file")).toBeVisible()
+  await expect(page.getByRole("link", { name: `Open ${path} in Files` })).toBeVisible()
+  const copy = page.getByRole("button", { name: `Copy ${path}` })
+  await expect(copy).toHaveCount(0)
+  const tab = page.getByRole("tab", { name: /Unit file/ })
+  await expect(tab).not.toContainText("2")
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(copy).toBeVisible()
+  await expect(tab).toContainText("2")
+  await expect(page.getByTestId("unit-file-text")).toHaveCount(2)
+  await page.goto("/processes/services/postgresql.service?tab=file")
+  await expect(page.getByText("The unit file is unavailable")).toBeVisible()
+  await expect(
+    page.getByText("/usr/lib/systemd/system/postgresql.service", { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByTestId("unit-file-text")).toHaveCount(0)
 })

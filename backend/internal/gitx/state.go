@@ -53,17 +53,21 @@ type headState struct {
 	files []FileChange
 }
 
-// statusLeaves is what a caller's deadline keeps back from `git status`. It
-// reads the whole working tree, and one stopped by the deadline itself would
-// leave no time to ask for the branch and the commit, which take none.
+// statusLeaves is the most time kept for reading refs after a slow status.
 const statusLeaves = 3 * time.Second
 
-func (s *Service) readState(ctx context.Context, path string) (headState, error) {
+// StatusContext gives the working tree scan an earlier deadline so both
+// checkout summaries and deployments can still read HEAD from the refs.
+func StatusContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if deadline, ok := ctx.Deadline(); ok {
-		early, cancel := context.WithDeadline(ctx, deadline.Add(-min(statusLeaves, time.Until(deadline)/2)))
-		defer cancel()
-		ctx = early
+		return context.WithDeadline(ctx, deadline.Add(-min(statusLeaves, time.Until(deadline)/2)))
 	}
+	return context.WithCancel(ctx)
+}
+
+func (s *Service) readState(ctx context.Context, path string) (headState, error) {
+	ctx, cancel := StatusContext(ctx)
+	defer cancel()
 	out, err := s.run(ctx, path, "status", "--porcelain=v2", "--branch", "--ahead-behind", "-z", "--untracked-files=normal")
 	if err != nil {
 		return headState{}, err
@@ -199,14 +203,23 @@ func (s *Service) summary(ctx context.Context, path string) (*Repo, []FileChange
 	return r, state.files, err
 }
 
-// headOnly is the branch and commit of a checkout whose status failed.
+// headOnly reads the refs without touching an unreadable index or walking
+// the working tree. A missing upstream still has a name and a [gone] mark.
 func (s *Service) headOnly(ctx context.Context, path string) headState {
 	var st headState
-	if out, err := s.run(ctx, path, "symbolic-ref", "--short", "-q", "HEAD"); err == nil {
-		st.branch = strings.TrimSpace(out)
+	if out, err := s.run(ctx, path, "symbolic-ref", "-q", "HEAD"); err == nil {
+		st.branch = strings.TrimPrefix(strings.TrimSpace(out), "refs/heads/")
 	}
 	if out, err := s.run(ctx, path, "rev-parse", "--verify", "-q", "HEAD"); err == nil {
 		st.oid = strings.TrimSpace(out)
+	}
+	if st.branch != "" && st.oid != "" {
+		const format = "--format=%(upstream:short)%1f%(upstream:track)"
+		if out, err := s.run(ctx, path, "for-each-ref", format, "refs/heads/"+st.branch); err == nil {
+			upstream, track, _ := strings.Cut(strings.TrimSpace(out), "\x1f")
+			st.upstream, st.gone = upstream, track == "[gone]"
+			st.ahead, st.behind = trackCount(track, "ahead "), trackCount(track, "behind ")
+		}
 	}
 	return st
 }

@@ -77,7 +77,7 @@ export function SetupDialog({
       progress={starting && { label: "Opening GitHub…" }}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={starting}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={starting}>
             Cancel
           </Button>
           <Button onClick={() => void begin()} disabled={Boolean(orgProblem)} pending={starting}>
@@ -117,7 +117,7 @@ export function SetupDialog({
               value={organization}
               onChange={(event) => setOrganization(event.target.value)}
               placeholder="northwind"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}

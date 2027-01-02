@@ -27,9 +27,17 @@ import type { DeploymentRuntimeServices } from "../../src/lib/types"
  * `deploy-ui.spec.ts` protected on `deployment-overview.tsx`,
  * `deployment-workspace.tsx`, `deployment-runtime.tsx`, `deployment-logs.tsx`,
  * `deployment-console.tsx` and `deployment-game.tsx` — the selectors changed
- * with the redesign (real routes, `Row`/`Panel plain`, `VerbActions` menus),
+ * with the redesign (real routes, `Row`/`Panel`, `VerbActions` menus),
  * the behaviours did not.
  */
+
+test("a legacy project tab preserves the environment, other filters and fragment", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await page.goto("/deploy/7?tab=runtime&env=production&range=1h#project-environment")
+  await expect(page).toHaveURL("/deploy/7/runtime?env=production&range=1h#project-environment")
+})
 
 test("a legacy ?tab= link lands on the new runtime route", async ({ page }) => {
   await mockProject(page)
@@ -105,6 +113,30 @@ test("the website preview is a desktop-width page shrunk into one tile that open
   expect(requests).toBe(1)
   await expect(page).toHaveURL(/\/deploy\/7$/)
 })
+
+for (const hasTouch of [false, true]) {
+  test.describe(`wide runtime on ${hasTouch ? "touch" : "mouse"}`, () => {
+    test.use({ hasTouch, viewport: { width: 1720, height: 1000 } })
+
+    test("the service link and the copyable container id have separate targets", async ({
+      page,
+    }) => {
+      await mockProject(page, { showcase: true })
+      await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
+      // The release shows a plain ID until Docker supplies the copyable identity.
+      const listed = page.waitForResponse("**/api/v1/docker/containers/")
+      await page.goto("/deploy/7/runtime")
+      await listed
+      const list = page.getByRole("list", { name: "Runtime services" })
+      const size = hasTouch ? 44 : 24
+      await expectPressBox(list.getByRole("button", { name: /^Copy c0ffee/ }), size)
+      await expectPressBox(
+        list.getByRole("link", { name: "api-production-r20", exact: true }),
+        size,
+      )
+    })
+  })
+}
 
 test("runtime services link to the exact Docker containers and stacks", async ({
   page,
@@ -530,7 +562,7 @@ async function mockTwoCompletedReleases(page: import("@playwright/test").Page, p
     }
     return json(route, { runs, running: false })
   })
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, { project, running: false, deployment: { ...deployment, activeRun: undefined } }),
   )
 }
@@ -577,7 +609,7 @@ test("a retained release's row compares against the live one", async ({ page }) 
   await expect(comparison.getByRole("region", { name: "Retained artifacts" })).toBeVisible()
 
   // A changed live target and a different viewport do not change this saved pair.
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, { project, running: false, deployment: { ...deployment, liveReleaseId: 21 } }),
   )
   await page.setViewportSize({ width: 390, height: 844 })
@@ -683,7 +715,9 @@ test("the live release's row opens what changed in it", async ({ page }) => {
 })
 
 test("a retained release's row rolls back to live through the dialog", async ({ page }) => {
-  const dashboard = await mockProject(page)
+  const dashboard = await mockProject(page, {
+    operations: { ...healthyOperations, domains: { status: "available", domains: [] } },
+  })
   await mockTwoCompletedReleases(page)
   await page.goto("/deploy/7/deployments")
 
@@ -694,7 +728,9 @@ test("a retained release's row rolls back to live through the dialog", async ({ 
   const dialog = page.getByRole("dialog", { name: "Roll back to release #1" })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole("textbox")).toHaveCount(0)
-  await expect(dialog.getByText("api.example.test")).toBeVisible()
+  await expect(dialog.getByRole("region", { name: "Domains" })).toHaveText(
+    "The live release has no public domains",
+  )
   await expect(dialog.getByText(/not rolled back/)).toBeVisible()
   // What moves is said as data, beside the release it moves to.
   await expect(dialog.getByText("Release #2", { exact: true })).toBeVisible()
@@ -702,6 +738,35 @@ test("a retained release's row rolls back to live through the dialog", async ({ 
   await dialog.getByRole("button", { name: "Roll back", exact: true }).click()
   await expect(page).toHaveURL(/\/deploy\/7\/runs\/90$/)
   expect(dashboard.actions()).toEqual(["rollback"])
+})
+
+test("the overview withdraws rollback domains while its shared operations read refreshes and fails", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await mockTwoCompletedReleases(page)
+  const refreshing = Promise.withResolvers<void>()
+  let reads = 0
+  await page.route("**/api/v1/deploy/7/operations*", async (route) => {
+    if (++reads === 1) return json(route, healthyOperations)
+    await refreshing.promise
+    return route.fulfill({ status: 503, json: { error: { message: "Unavailable" } } })
+  })
+  await page.goto("/deploy/7")
+  await page.getByRole("button", { name: "Production actions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Roll back", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: /^Roll back/ })
+  await dialog.getByRole("button", { name: "Continue" }).click()
+  const domains = dialog.getByRole("region", { name: "Domains" })
+  await expect(domains).toContainText("api.example.test")
+  expect(reads).toBe(1)
+  await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
+  await expect.poll(() => reads).toBe(2)
+  await expect(domains).toHaveText("Domains not confirmed")
+  const failed = page.waitForResponse("**/api/v1/deploy/7/operations*")
+  refreshing.resolve()
+  expect((await failed).status()).toBe(503)
+  await expect(domains).toHaveText("Domains not confirmed")
 })
 
 test("pin and unpin a release from its row menu", async ({ page }) => {
@@ -1075,7 +1140,7 @@ test("the game workspace sends commands, moderates players and edits only declar
     observedAt: now,
   }
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1258,7 +1323,7 @@ test("a game server's console and settings are where their outlines were once th
     })
   }
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1341,7 +1406,7 @@ test("a game server that is not running draws each page as what it waits for, no
   page,
 }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1400,7 +1465,7 @@ test("a read-only account reads a game's settings and players and is offered no 
   await page.route("**/api/v1/auth/session", (route) =>
     json(route, { ...user, capabilities: ["read"] }),
   )
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1477,7 +1542,7 @@ test("a game server says what stands between a player and it, and opens the fire
   }
   const rules: Record<string, unknown>[] = []
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1560,7 +1625,7 @@ test("a game server says what stands between a player and it, and opens the fire
 
 test("a stopped project reads Stopped and starts from the primary button", async ({ page }) => {
   const dashboard = await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1684,7 +1749,7 @@ test("Duplicate project refuses a name already in use", async ({ page }) => {
 
 test("Duplicate project is hidden for an archived project", async ({ page }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", async (route) => {
+  await page.route("**/api/v1/deploy/7?log=false", async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     await json(route, {
       project: { ...project, archivedAt: now },
@@ -1796,7 +1861,7 @@ test("a setting saved on its own page marks that page in the rail without a relo
     if (!response.url().endsWith("/deploy/7/environments/12/configuration")) return
     configuration = await response.json()
   })
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() !== "GET"
       ? route.fallback()
       : json(route, {
@@ -1836,7 +1901,7 @@ test("a setting saved on its own page marks that page in the rail without a relo
 
 test("a run in flight opens the overview as a card that follows it", async ({ page }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() !== "GET"
       ? route.fallback()
       : json(route, {
@@ -1944,6 +2009,7 @@ test("Deploy a specific version offers what the project deployed and names what 
   await page.getByRole("menuitem", { name: /Deploy a specific version/ }).click()
 
   const dialog = page.getByRole("dialog", { name: "Deploy a specific version" })
+  await expect(dialog).toContainText("api-production · Production")
   const field = dialog.getByLabel("Branch, tag or commit")
   await expect(dialog.getByRole("button", { name: "Deploy", exact: true })).toBeVisible()
   await dialog.getByRole("button", { name: "Use main", exact: true }).click()
@@ -2073,9 +2139,7 @@ test("Test this pull request posts the head, the variables choice and the fork a
   await expect(page).toHaveURL(/\/deploy\/7\/runs\/530$/)
 })
 
-test("a Compose stack's preview lists its services, and the dialog says what each one gets", async ({
-  page,
-}, testInfo) => {
+async function openComposePreview(page: import("@playwright/test").Page, width: number) {
   await mockProject(page)
   const service = (name: string, health: string) => ({
     containerId: `c-${name}`,
@@ -2129,9 +2193,16 @@ test("a Compose stack's preview lists its services, and the dialog says what eac
     }
   }
   await page.route("**/api/v1/deploy/7/pull-requests", (route) => json(route, listing()))
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto("/deploy/7")
+  await page.setViewportSize({ width, height: 900 })
+  const requests = page.waitForResponse("**/api/v1/deploy/7/pull-requests")
+  await page.goto("/deploy/7")
+  await requests
+  return composePreview
+}
+
+for (const width of [1280, 390]) {
+  test(`a Compose stack's preview lists its services at ${width}px`, async ({ page }, testInfo) => {
+    await openComposePreview(page, width)
     const row = page
       .getByRole("list", { name: "Pull requests" })
       .getByRole("listitem")
@@ -2155,9 +2226,13 @@ test("a Compose stack's preview lists its services, and the dialog says what eac
       }),
       contentType: "image/png",
     })
-  }
+  })
+}
 
-  await page.setViewportSize({ width: 1280, height: 900 })
+test("a Compose stack's preview dialog says what each service gets and when it is refused", async ({
+  page,
+}, testInfo) => {
+  const composePreview = await openComposePreview(page, 1280)
   await page
     .getByRole("list", { name: "Pull requests" })
     .getByRole("listitem")
@@ -2308,7 +2383,7 @@ test("a preview's database branch is listed under its row and refreshed from the
   await expect(dialog).toContainText("A preview of a fork never gets a database branch")
 })
 
-test("merging from the overview posts to the project's route, pins the head and re-reads the listing", async ({
+test("merging from the overview pins the repository, base and head and re-reads the listing", async ({
   page,
 }) => {
   await mockProject(page)
@@ -2333,6 +2408,7 @@ test("merging from the overview posts to the project's route, pins the head and 
   await list.getByRole("button", { name: "More actions for #42" }).click()
   await page.getByRole("menuitem", { name: /^Merge/ }).click()
   const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog.getByRole("combobox", { name: "Merge method" })).toBeVisible()
   await dialog.getByRole("button", { name: "Merge on GitHub" }).click()
 
   await expect
@@ -2340,12 +2416,57 @@ test("merging from the overview posts to the project's route, pins the head and 
     .toEqual({
       method: "merge",
       deleteBranch: true,
+      repository: "https://github.com/acme/api",
+      base: pullRequest.base,
       headSha: pullRequest.headSha,
     })
   await expect(
     page.getByText("Merged. The preview is closing and production redeploys automatically."),
   ).toBeVisible()
   await expect.poll(() => reads).toBeGreaterThan(before)
+})
+
+test("the overview holds a refused merge when only the pull request's base changed", async ({
+  page,
+}) => {
+  await mockProject(page)
+  let base = "release"
+  let refreshed = false
+  await page.route("**/api/v1/deploy/7/pull-requests", (route) => {
+    const listing = projectPullRequests(false)
+    if (base === "main") refreshed = true
+    return json(route, { ...listing, pulls: [{ ...listing.pulls[0], base }] })
+  })
+  const submissions: unknown[] = []
+  await page.route("**/api/v1/deploy/7/pull-requests/42/merge", (route) => {
+    submissions.push(route.request().postDataJSON())
+    base = "main"
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "pull_request_changed", message: "Review the new base." } },
+    })
+  })
+  await page.goto("/deploy/7")
+  const list = page.getByRole("list", { name: "Pull requests" })
+  await list.getByRole("button", { name: "More actions for #42" }).click()
+  await page.getByRole("menuitem", { name: /^Merge/ }).click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText("into release")
+  const confirm = dialog.getByRole("button", { name: "Merge on GitHub" })
+  await confirm.click()
+  await expect(dialog).toContainText("This request changed")
+  await expect(confirm).toBeDisabled()
+  await expect.poll(() => refreshed).toBe(true)
+  await expect(dialog).toContainText("into release")
+  expect(submissions).toEqual([
+    {
+      method: "merge",
+      deleteBranch: true,
+      repository: "https://github.com/acme/api",
+      base: "release",
+      headSha: pullRequest.headSha,
+    },
+  ])
 })
 
 test("Close preview asks first, then posts to the close route", async ({ page }) => {
@@ -2461,9 +2582,7 @@ test("a head that moved under the dialog is re-read, shown, and sent on the next
     .getByRole("button", { name: "Test pull request #45" })
     .click()
   const dialog = page.getByRole("dialog", { name: "Test #45" })
-  await expect(
-    dialog.getByText(forkPullRequest.headSha!.slice(0, 7), { exact: true }),
-  ).toBeVisible()
+  await expect(dialog.getByText(forkPullRequest.headSha!, { exact: true })).toBeVisible()
   await dialog.getByRole("checkbox", { name: "I have reviewed this fork's changes" }).click()
   await dialog.getByRole("button", { name: "Build preview" }).click()
 
@@ -2473,7 +2592,8 @@ test("a head that moved under the dialog is re-read, shown, and sent on the next
   // the row it opened on and sending the same rejected commit again. A fork
   // was reviewed at one commit, so the new one wants reading again.
   await expect(dialog).toContainText("moved on to")
-  await expect(dialog.getByText(movedSha.slice(0, 7), { exact: true })).toBeVisible()
+  await expect(dialog.getByText(movedSha, { exact: true })).toBeVisible()
+  await expect(dialog.getByText(forkPullRequest.headSha!, { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole("button", { name: "Build preview" })).toBeDisabled()
   await dialog.getByRole("checkbox", { name: "I have reviewed this fork's changes" }).click()
   await dialog.getByRole("button", { name: "Build preview" }).click()

@@ -1,17 +1,18 @@
 "use client"
 
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { Copy, FloppyDisk, Pencil, Plus, Trash } from "@/components/icons"
-import { errorMessage } from "@/lib/api"
+import { errorMessage, UNREADABLE_ANSWER } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { CodeEditor } from "@/components/code-editor"
-import { Field, FormFact } from "@/components/form"
+import { Disclosure, Field, FormFact } from "@/components/form"
 import { PaneFooter } from "@/components/panel"
-import { ErrorState, EmptyState } from "@/components/state"
+import { ErrorState, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -25,8 +26,16 @@ import {
   useTreeMenu,
 } from "@/components/database/tree-controls"
 import { redisDelete, redisJson, redisWrite } from "@/components/database/redis/api"
-import { bytesId, bytesLabel } from "@/components/database/redis/bytes"
+import { bytesId, bytesLabel, sameBytes } from "@/components/database/redis/bytes"
 import { EditorStrip } from "@/components/database/redis/keys/editor-parts"
+import {
+  editJsonText,
+  jsonTreeWrite,
+  reopenJsonEdit,
+  savedJsonText,
+  type TextDraft,
+  type TreeDraft,
+} from "@/components/database/redis/keys/json-drafts"
 import {
   definitePath,
   nodeSize,
@@ -43,17 +52,6 @@ const CLAMP = 240
 
 type Segment = string | number
 
-/** A change being typed: a value replaced at a path, or one added under it. */
-type Draft = {
-  path: string
-  /** Adding to an object asks for the new key; to an array, nothing more. */
-  adding?: "object" | "array"
-  key: string
-  text: string
-  /** The array being added to, so the new item is written after its last. */
-  into?: JsonNode
-}
-
 /**
  * A JSON document: a tree to read and change a place at a time, or the whole
  * text.
@@ -65,98 +63,155 @@ type Draft = {
  * matches more than one place there is no single address to write to, and
  * the matches are shown to read.
  */
-export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditorProps) {
+export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: KeyEditorProps) {
   const { target, db, engine, canWrite, canDestroy } = redis
   const menu = useTreeMenu()
-  const [view, setView] = useState<"tree" | "text">("tree")
-  const [path, setPath] = useState("$")
-  const [typedPath, setTypedPath] = useState("$")
-  const read = usePoll((signal) => redisJson(target, name, path, signal), 0, [
-    target.id,
-    target.db,
-    bytesId(name),
-    path,
-    epoch,
-  ])
-  const [draft, setDraft] = useState<Draft | null>(null)
+  // A document can contain secrets. Like a string, keep only recent edits in tab memory.
+  // The key's own reading already knows the database when the connection omitted it.
+  const key = `${meta.db}:${bytesId(name)}`
+  const [texts, setTexts] = useMemoryState<TextDraft[]>(
+    `databases.${target.id}.redis.jsonDrafts`,
+    [],
+  )
+  const recent = canWrite && texts.find((entry) => entry.key === key)
+  const [view, setView] = useState<"tree" | "text">(recent ? "text" : "tree")
+  const [path, setPath] = useState(recent ? recent.path : "$")
+  const [typedPath, setTypedPath] = useState(path)
+  // Back can reopen the key before its previous editor finishes saving. A mounted
+  // editor keeps its text while the write runs. A new one waits for the next read.
+  const [writes, setWrites] = useMemoryState<{ key: string }[]>(
+    `databases.${target.id}.redis.jsonWrites`,
+    [],
+  )
+  const writing = writes.some((entry) => entry.key === key)
+  const [saving, setSaving] = useState<string>()
+  const busy = saving !== undefined
+  const [revision, setRevision] = useState(0)
+  const read = usePoll(
+    async (signal) => {
+      const answer = await redisJson(target, name, path, signal)
+      const { info } = answer
+      if (
+        info.db !== meta.db ||
+        !sameBytes(info.key, name) ||
+        info.type !== meta.type ||
+        info.json?.path !== path ||
+        (!info.json.tooLarge && !answer.matches)
+      ) {
+        throw new Error("Redis did not return the requested document and path.")
+      }
+      return answer
+    },
+    0,
+    [target.id, target.db, key, meta.type, path, epoch, revision],
+    { enabled: !writing || saving === path },
+  )
+  const [draft, setDraft] = useState<TreeDraft | null>(null)
   const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState("")
-  const [text, setText] = useState<string | null>(null)
+  const [failed, setFailed] = useState<{ path: string; draft: TreeDraft; reason: string }>()
 
   const matches = read.data?.matches
   const json = read.data?.info.json
   const single = definitePath(path) && matches?.length === 1
   const root = single ? matches[0] : undefined
-  const editable = canWrite && single
+  const editable = canWrite && single && !json?.tooLarge && !read.loading && !read.error
+  const writable = editable && !busy && !writing
+  if (draft && (!editable || draft.reading !== root)) setDraft(null)
   const whole = root ? printJsonDoc(root, 2) : ""
-  const shownText = text ?? whole
-  const dirty = text !== null && text !== whole
+  const here = (entry: TextDraft) => entry.key === key && entry.path === path
+  const text = editable ? texts.find(here) : undefined
+  const shownText = text?.value ?? whole
+  const dirty = shownText !== whole
+  const conflict = dirty && text?.original !== whole
+  const setText = (value: string) => {
+    if (!editable) return
+    setTexts((held) => editJsonText(held, { key, path, value, original: whole }, writing))
+  }
+  const discardText = () => setTexts((held) => held.filter((entry) => entry !== text))
+  const keepText = () =>
+    setTexts((held) =>
+      held.map((entry) => (entry === text ? { ...entry, original: whole } : entry)),
+    )
 
-  const written = () => {
-    read.refresh()
-    onChanged()
+  // The keyboard command and the removal confirmation can outlive the
+  // reading that opened them, even after the key itself has closed.
+  const current = useRef<{ root: JsonNode; text?: TextDraft; canDestroy: boolean } | null>(null)
+  useLayoutEffect(() => {
+    current.current = writable && root ? { root, text, canDestroy } : null
+    return () => {
+      current.current = null
+    }
+  }, [writable, root, text, canDestroy])
+
+  const write = async (send: () => Promise<unknown>, removing = false) => {
+    const active = current.current
+    if (
+      !active ||
+      active.root !== root ||
+      active.text !== text ||
+      (removing && !active.canDestroy)
+    ) {
+      throw new Error("The document changed. Review it again before saving.")
+    }
+    current.current = null
+    setSaving(path)
+    const sent = { key }
+    setWrites((held) => [...held, sent])
+    try {
+      await send()
+      onChanged()
+    } finally {
+      // Redis may have committed even if the reply was lost. Retire this
+      // reading before unlocking the key, even if the next read also fails.
+      setRevision((value) => value + 1)
+      setWrites((held) => held.filter((entry) => entry !== sent))
+      setSaving(undefined)
+    }
   }
 
-  const begin = (next: Draft) => {
-    setDraft(next)
-    setRefused("")
+  const writeValue = async (change: { path: string; value: string }) => {
+    const result = await redisWrite(target, { key: name, type: "json", ...change })
+    if (result?.ok !== true) throw new Error(UNREADABLE_ANSWER)
+  }
+
+  const begin = (next: Omit<TreeDraft, "reading">) => {
+    if (!writable || !root) return
+    const retry = failed?.path === path && reopenJsonEdit(root, next, failed.draft)
+    setDraft(retry || { ...next, reading: root })
+    if (retry) setFailed(undefined)
     setOpen(true)
   }
 
   const typed = draft ? parseJsonDoc(draft.text) : null
 
   const save = async () => {
-    if (!draft || !typed) return
-    setBusy(true)
-    setRefused("")
+    if (!writable || !draft) return
+    const change = jsonTreeWrite(draft, root)
+    if (!change) return
     try {
-      if (draft.adding === "array" && draft.into?.kind === "array") {
-        // RedisJSON has no "set past the end": the array is written back with
-        // the new item after its last.
-        await redisWrite(target, {
-          key: name,
-          type: "json",
-          path: draft.path,
-          value: printJsonDoc({ kind: "array", items: [...draft.into.items, typed] }),
-        })
-      } else {
-        await redisWrite(target, {
-          key: name,
-          type: "json",
-          path:
-            draft.adding === "object"
-              ? `${draft.path}${jsonPath([draft.key]).slice(1)}`
-              : draft.path,
-          value: draft.text,
-        })
-      }
-      setOpen(false)
-      setDraft(null)
-      written()
+      await write(() => writeValue(change))
     } catch (err) {
-      setRefused(errorMessage(err))
-    } finally {
-      setBusy(false)
+      setFailed({ path, draft, reason: errorMessage(err) })
     }
+    setOpen(false)
+    setDraft(null)
   }
 
   const saveText = async () => {
-    if (!dirty || busy) return
-    if (!parseJsonDoc(shownText)) {
+    if (!writable || !text || !dirty || conflict) return
+    const submitted = parseJsonDoc(shownText)
+    if (!submitted) {
       notify.error("Not saved", undefined, { description: "The text is not valid JSON." })
       return
     }
-    setBusy(true)
     try {
-      await redisWrite(target, { key: name, type: "json", path, value: shownText })
-      setText(null)
-      written()
+      await write(async () => {
+        await writeValue({ path, value: shownText })
+        setTexts((held) => savedJsonText(held, text, printJsonDoc(submitted, 2)))
+      })
       notify.success("Document saved")
     } catch (err) {
-      notify.error("Could not save the document", err)
-    } finally {
-      setBusy(false)
+      notify.error("Could not confirm the save", err)
     }
   }
 
@@ -165,7 +220,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
       title: "Remove from document",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{at}</span>,
+        name: <span className="font-id">{at}</span>,
         facts: (
           <>
             <FormFact label="Of" mono>
@@ -177,13 +232,10 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
       },
       description: "What is at this path is removed from the document, with everything under it.",
       confirmLabel: "Remove",
-      action: async () => {
-        await redisDelete(target, { key: name, path: at })
-      },
-      onDone: written,
+      action: () => write(() => redisDelete(target, { key: name, path: at }), true),
     })
 
-  const actions: NodeActions | undefined = editable
+  const actions: NodeActions | undefined = writable
     ? {
         edit: (at, node) => begin({ path: at, key: "", text: printJsonDoc(node, 2) }),
         add: (at, node) =>
@@ -204,7 +256,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         <ViewTabs
           mode="buttons"
           label="How the document is read"
-          className="-ml-3 self-stretch"
+          className="self-stretch"
           value={view}
           onValueChange={setView}
           views={[
@@ -216,7 +268,6 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
           className="flex items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault()
-            setText(null)
             setPath(typedPath.trim() || "$")
           }}
         >
@@ -237,32 +288,87 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
             </Button>
           )}
         </form>
-        <span className="min-w-0 flex-1" />
-        {dirty && (
-          <>
-            <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
-            <Button size="xs" variant="ghost" disabled={busy} onClick={() => setText(null)}>
-              Revert
+        {/* One group, as over a string: what does not fit beside the path wraps
+            together and stays against the right edge. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
+          {dirty && (
+            <>
+              <span className="text-hint font-medium text-git-modified">Unsaved changes</span>
+              <Button size="xs" variant="ghost" disabled={!writable} onClick={discardText}>
+                Revert
+              </Button>
+            </>
+          )}
+          {root && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => void copyText(shownText, "Document copied")}
+            >
+              <Copy />
+              Copy
             </Button>
-          </>
-        )}
-        {root && (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => void copyText(shownText, "Document copied")}
-          >
-            <Copy />
-            Copy
-          </Button>
-        )}
-        {view === "text" && editable && (
-          <Button size="xs" pending={busy} disabled={!dirty} onClick={saveText}>
-            <FloppyDisk />
-            Save
-          </Button>
-        )}
+          )}
+          {view === "text" && editable && (
+            <Button
+              size="xs"
+              pending={busy}
+              disabled={!dirty || conflict || !writable}
+              onClick={saveText}
+            >
+              <FloppyDisk />
+              Save
+            </Button>
+          )}
+        </div>
       </EditorStrip>
+
+      {view === "tree" && failed && (
+        <Notice
+          title="Could not confirm the change"
+          tone="warning"
+          live="alert"
+          className="shrink-0 border-b border-hairline px-3 py-2"
+          action={
+            <Button size="xs" variant="ghost" onClick={() => setFailed(undefined)}>
+              Dismiss
+            </Button>
+          }
+        >
+          {failed.reason} Review the document before trying again.
+          <Disclosure quiet summary="Your change">
+            <pre className="max-h-28 overflow-auto font-mono text-xs whitespace-pre-wrap text-foreground">
+              {failed.draft.path}
+              {failed.draft.adding === "object" && jsonPath([failed.draft.key]).slice(1)}
+              {failed.draft.adding === "array" && " — a new last item"}
+              {"\n"}
+              {failed.draft.text}
+            </pre>
+          </Disclosure>
+        </Notice>
+      )}
+
+      {view === "text" && conflict && (
+        <Notice
+          title="This value changed in Redis"
+          tone="warning"
+          live="alert"
+          className="shrink-0 border-b border-hairline px-3 py-2"
+        >
+          Revert to load it, or review it before saving your draft.
+          <Disclosure quiet summary="Current value in Redis">
+            <pre className="max-h-28 overflow-auto font-mono text-xs whitespace-pre-wrap text-foreground">
+              {whole}
+            </pre>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="xs" variant="outline" onClick={keepText}>
+                Keep draft
+              </Button>
+              Saving your draft will replace this value.
+            </div>
+          </Disclosure>
+        </Notice>
+      )}
 
       {read.error && !read.data ? (
         <ErrorState retryable error={read.error} onRetry={read.refresh} className="m-3" />
@@ -270,13 +376,13 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         <LoadingRows rows={6} className="p-3" />
       ) : json?.tooLarge ? (
         <EmptyState
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title={`This document is ${bytes(json.bytes)}`}
           description="It is too large to read whole. Give a path above to read a part of it, such as $.items[0]."
         />
       ) : !matches || matches.length === 0 ? (
         <EmptyState
-          className="min-h-0 flex-1 border-0"
+          className="min-h-0 flex-1"
           title="Nothing is at that path"
           description={`${path} matches no place in the document.`}
           action={
@@ -294,6 +400,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         />
       ) : view === "text" && single ? (
         <CodeEditor
+          key={path}
           className="min-h-0 flex-1"
           language="json"
           value={shownText}
@@ -322,7 +429,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         </div>
       )}
 
-      <PaneFooter className="gap-x-4 text-hint text-muted-foreground">
+      <PaneFooter className="gap-x-4 px-3 text-hint text-muted-foreground">
         <span className="numeric">{json ? bytes(json.bytes) : ""}</span>
         <span className="min-w-0 flex-1 truncate">
           {matches && !single && matches.length > 0
@@ -331,7 +438,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
         </span>
       </PaneFooter>
 
-      {draft && (
+      {editable && draft && (
         <MemberDialog
           open={open}
           onOpenChange={setOpen}
@@ -346,11 +453,10 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
           command={draft.adding ? "Add" : "Save value"}
           onSubmit={save}
           busy={busy}
-          error={refused}
-          disabled={!typed || (draft.adding === "object" && draft.key === "")}
+          disabled={!writable || !typed || (draft.adding === "object" && draft.key === "")}
           size="lg"
         >
-          <p className="font-mono text-hint text-muted-foreground">
+          <p className="font-id text-hint text-muted-foreground">
             {draft.adding === "array" ? `${draft.path} — a new last item` : draft.path}
           </p>
           {draft.adding === "object" && (
@@ -358,9 +464,10 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
               <Input
                 id="redis-json-key"
                 value={draft.key}
+                readOnly={busy}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => setDraft({ ...draft, key: event.target.value })}
               />
             </Field>
@@ -374,6 +481,7 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
             <Textarea
               id="redis-json-value"
               value={draft.text}
+              readOnly={busy}
               spellCheck={false}
               className="max-h-96 min-h-28 font-mono text-xs sm:text-xs"
               onChange={(event) => setDraft({ ...draft, text: event.target.value })}

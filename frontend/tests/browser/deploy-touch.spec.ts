@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import { json, mockNewProject, mockProject } from "./deploy-fixture"
 import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectTextFits } from "./text-fit"
 
@@ -32,9 +33,11 @@ test.describe("at double text size on a narrow phone", () => {
     await page.goto("/deploy/7/runtime")
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const services = page.getByRole("list", { name: "Runtime services" })
-    const stack = services.getByText("api-production/postgres", { exact: true })
-    await stack.scrollIntoViewIfNeeded()
-    await expectTextFits(stack)
+    // The page is the stack's own, so the row says its service and its title both.
+    const service = services.getByTitle("api-production/postgres", { exact: true })
+    await expect(service).toHaveText("postgres")
+    await service.scrollIntoViewIfNeeded()
+    await expectTextFits(service)
     await expectTextFits(services.getByText("postgres:16-alpine", { exact: true }))
   })
 
@@ -45,8 +48,14 @@ test.describe("at double text size on a narrow phone", () => {
     const headerName = access.getByRole("textbox", { name: "Response headers: name" })
     const headerValue = access.getByRole("textbox", { name: "Response headers: value" })
     await headerName.scrollIntoViewIfNeeded()
+    // The whole width of the group they stand in, inside its own edges.
+    const group = access.locator("[data-slot=setting]")
+    const room = await group.evaluate((el) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(el)
+      return el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+    })
     for (const input of [headerName, headerValue]) {
-      expect((await input.boundingBox())!.width).toBeCloseTo((await access.boundingBox())!.width, 0)
+      expect((await input.boundingBox())!.width).toBeCloseTo(room, 0)
     }
     await headerName.fill("X-Robots-Tag")
     await headerValue.fill("noindex, nofollow")
@@ -172,6 +181,19 @@ test("enlarged text keeps the pending deployment, domain and last switch in reac
   const days = page.getByText("9 days left", { exact: true })
   await days.scrollIntoViewIfNeeded()
   await expect(days).toBeInViewport({ ratio: 0.99 })
+})
+
+test("the preview address keeps its full press above Deploy preview", async ({ page }) => {
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/settings/automation/previews/51")
+  const about = page.getByRole("region", { name: "About pr-42" })
+  const address = about.getByRole("link", { name: "jd-host.tail1234.ts.net:21000" })
+  const deploy = about.getByRole("button", { name: "Deploy preview" })
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expectPressBox(address)
+    await expectPressBox(deploy)
+  }
 })
 
 test("the enlarged preview address and actions fit on a small phone", async ({ page }) => {
@@ -338,6 +360,7 @@ test("testing a secret store and opening its menu have separate targets", async 
   await expectPressBox(actions)
   await actions.tap()
   await expect(page.getByRole("menuitem", { name: "Test", exact: true })).toBeVisible()
+  await expect(page.getByRole("menu")).not.toHaveAttribute("data-phone-screen", "destinations")
   await page.keyboard.press("Escape")
   for (const viewport of [
     { width: 844, height: 390 },
@@ -357,17 +380,34 @@ test("fleet commands and filters keep separate touch targets on a narrow phone",
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto("/deploy")
   const toolbar = page.locator('[data-slot="list-toolbar"]')
-  const create = toolbar.getByRole("link", { name: "New project" })
-  const more = toolbar.getByRole("button", { name: "More deployment pages" })
+  // The page's commands stand beside its name, not in the list's toolbar.
+  const main = page.getByRole("main")
+  const create = main.getByRole("link", { name: "New project" })
+  const more = main.getByRole("button", { name: "More deployment pages" })
   const deploying = toolbar.getByRole("button", { name: /^Deploying/ })
   const failed = toolbar.getByRole("button", { name: /^Failed/ })
   for (const control of [create, more, deploying, failed]) await expectPressBox(control)
+  const name = (await main
+    .locator("[data-slot=fleet-identity]")
+    .getByText("Projects", { exact: true })
+    .boundingBox())!
+  const command = (await create.boundingBox())!
+  expect(Math.abs(name.y + name.height / 2 - command.y - command.height / 2)).toBeLessThan(1)
 
-  // The top of Failed used to take the last two pixels of the menu's press.
+  // The whole 44px of the menu's press is its own, down to the last pixels.
   const box = (await more.boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
-  await expect(page.getByRole("menuitem", { name: /^Archived/ })).toBeVisible()
+  const menu = page.getByRole("menu")
+  await expectPhoneScreen(menu, "destinations", 360, 780)
+  await expect(menu.getByRole("menuitem", { name: /^Archived/ })).toBeVisible()
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expectPhoneScreen(menu, "destinations", 844, 390)
+  for (const name of ["Back", "Notifications", "Credentials", /^Archived/]) {
+    await expectPressBox(menu.getByRole("menuitem", { name }))
+  }
   await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await page.setViewportSize({ width: 360, height: 780 })
   await expect(failed).toHaveAttribute("aria-pressed", "false")
   await failed.tap()
   await expect(failed).toHaveAttribute("aria-pressed", "true")

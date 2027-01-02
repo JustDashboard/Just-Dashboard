@@ -224,7 +224,7 @@ function Fail2banInstall({
         : "It bans an address after a few failed logins."}
       {install?.command && (
         <span className="mt-3 flex min-w-0 items-center gap-2">
-          <code className="min-w-0 font-mono text-hint break-all text-foreground">
+          <code className="min-w-0 font-mono text-hint wrap-anywhere text-foreground">
             {install.command}
           </code>
           <CopyButton text={install.command} label="Copy the install command" />

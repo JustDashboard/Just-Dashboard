@@ -71,6 +71,7 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
           <Field label="Base branch or commit">
             <Input
               aria-label="Rebase base"
+              disabled={loading || !!ctx.busy}
               value={base}
               onChange={(e) => {
                 setBase(e.target.value)
@@ -86,12 +87,16 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
         {error && <ErrorState error={error} />}
         {plan && (
           <>
-            <ol className="divide-y divide-hairline border-y border-hairline">
+            <p className="font-id text-hint wrap-anywhere">
+              Base {base} · <span className="font-mono">{plan.base.slice(0, 7)}</span> →{" "}
+              {ctx.branch}
+            </p>
+            <ol className="divide-y divide-hairline">
               {plan.items.map((item, i) => (
                 <li key={item.sha} className="space-y-2 py-3">
                   <div className="flex items-center gap-2">
-                    <span className="numeric font-mono text-hint text-muted-foreground">
-                      {i + 1} · {item.sha.slice(0, 7)}
+                    <span className="numeric text-hint text-muted-foreground">
+                      {i + 1} · <span className="font-mono">{item.sha.slice(0, 7)}</span>
                     </span>
                     <span className="min-w-0 flex-1 truncate text-xs">
                       {item.message.split("\n")[0]}
@@ -152,7 +157,16 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
                 onClick={() =>
                   ctx.confirm({
                     title: "Rewrite these local commits?",
-                    description: `Apply this order and these messages to ${ctx.branch}. The original history will remain on a recovery branch.`,
+                    description: (
+                      <p className="wrap-anywhere">
+                        Apply this order and these messages to{" "}
+                        <span className="font-id">{ctx.branch}</span> from{" "}
+                        <span className="font-id">
+                          {base} (<span className="font-mono">{plan.base.slice(0, 7)}</span>)
+                        </span>
+                        . The original history will remain on a recovery branch.
+                      </p>
+                    ),
                     confirmLabel: "Apply rebase",
                     action: async () => {
                       await ctx.run("Local history updated", () =>

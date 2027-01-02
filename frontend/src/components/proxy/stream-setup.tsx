@@ -26,6 +26,7 @@ import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Segments } from "@/components/segments"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What stands between the stream directory and a forwarded port, and the two
@@ -197,7 +198,7 @@ function Readiness({
       <Notice tone="danger" icon={Warning} title="These files stop every nginx reload">
         <div className="space-y-2">
           <p>
-            nginx.conf includes <code className="font-mono">{status.dir}</code> {place}, where a
+            nginx.conf includes <code className="font-id">{status.dir}</code> {place}, where a
             stream is not allowed, so nginx&rsquo;s configuration test fails on these files and
             every reload is refused — for every site on this host, not only the streams.
           </p>
@@ -231,7 +232,7 @@ function Readiness({
                 configuration test until it does. {moduleRemedy(module)}
               </p>
               <p>
-                nginx.conf includes <code className="font-mono">{status.dir}</code> {place} instead,
+                nginx.conf includes <code className="font-id">{status.dir}</code> {place} instead,
                 where its test refuses any stream file, so nothing can be saved here until that
                 include comes out.
               </p>
@@ -240,7 +241,7 @@ function Readiness({
           ) : (
             <>
               <p>
-                nginx.conf includes <code className="font-mono">{status.dir}</code> {place}, where
+                nginx.conf includes <code className="font-id">{status.dir}</code> {place}, where
                 nginx does not read the files as streams: its test refuses any file there, so
                 nothing can be saved here until the include moves into a stream block of its own at
                 the top level:
@@ -276,7 +277,7 @@ function SetupSteps({
   return (
     // A plain block, not a notice: these are steps with their own states,
     // and the one that needs doing carries the page's command.
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={missing ? "This nginx cannot forward streams yet" : "nginx is not reading these yet"}
       />
@@ -329,14 +330,20 @@ function SetupSteps({
             {missing ? (
               <p>
                 nginx.conf has no stream block including{" "}
-                <code className="font-mono break-all">{status.dir}</code>. Once the module is in,
-                the dashboard can add one; before it, a stream block would stop nginx reloading.
+                <code className="font-id wrap-anywhere">
+                  <MonoValue value={status.dir} />
+                </code>
+                . Once the module is in, the dashboard can add one; before it, a stream block would
+                stop nginx reloading.
               </p>
             ) : status.includeError ? (
               <>
                 <p>
                   nginx.conf could not be read to tell whether it includes{" "}
-                  <code className="font-mono break-all">{status.dir}</code>: {status.includeError}.
+                  <code className="font-id wrap-anywhere">
+                    <MonoValue value={status.dir} />
+                  </code>
+                  : {status.includeError}.
                 </p>
                 <ManualInclude status={status} />
               </>
@@ -344,12 +351,14 @@ function SetupSteps({
               <>
                 <p>
                   nginx.conf has no stream block including{" "}
-                  <code className="font-mono break-all">{status.dir}</code>, so what is saved here
-                  is written and ignored.
+                  <code className="font-id wrap-anywhere">
+                    <MonoValue value={status.dir} />
+                  </code>
+                  , so what is saved here is written and ignored.
                 </p>
                 {onConnect ? (
                   <>
-                    <Button size="sm" onClick={onConnect}>
+                    <Button size="sm" variant="outline" onClick={onConnect}>
                       <Linked className="size-4" />
                       Connect
                     </Button>
@@ -406,8 +415,10 @@ function ManualInclude({ status }: { status: StreamStatus }) {
           {status.streamBlock ? (
             <>
               Inside the stream block in{" "}
-              <code className="font-mono break-all">{status.streamBlock}</code> — nginx refuses a
-              second one:
+              <code className="font-id wrap-anywhere">
+                <MonoValue value={status.streamBlock} />
+              </code>{" "}
+              — nginx refuses a second one:
             </>
           ) : (
             <>
@@ -520,9 +531,12 @@ function ConnectSheet({
       bodyClassName="flex min-h-0 flex-1 flex-col gap-4 p-4"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
             Tested with nginx&rsquo;s own parser first, and put back as it was if the test fails.
           </span>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+            Cancel
+          </Button>
           <Button
             size="sm"
             onClick={connect}
@@ -610,7 +624,7 @@ function ConnectSheet({
             )}
           </div>
           {/* The file itself, with the added line marked: what nginx will read. */}
-          <Pane className="min-h-48 flex-1">
+          <Pane className="min-h-48 flex-1 rounded-lg">
             <CodeEditor
               key={view}
               className="h-full"

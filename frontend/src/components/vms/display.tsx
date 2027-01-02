@@ -97,7 +97,7 @@ function DisplaySession({ disconnect, reconnect, ...target }: Props & { reconnec
       <div
         role="group"
         aria-label="Display controls"
-        className="flex min-w-0 flex-wrap items-center gap-2 border-b border-hairline px-2 py-1.5"
+        className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5"
       >
         <Status
           label={status}
@@ -224,7 +224,7 @@ function GuestKeyboard({ send }: { send: (key: number, code?: string) => void })
     for (const key of displayKeysyms(text)) send(key)
   }
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-hairline p-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 p-2">
       <Input
         aria-label="Guest keyboard"
         placeholder="Type into guest"

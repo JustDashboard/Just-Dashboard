@@ -53,7 +53,7 @@ export function SchemaHead({
     >
       <EngineMark engine={engine} />
       <div className="min-w-0 flex-1">
-        <h2 className="flex min-w-0 items-center gap-2 font-mono text-title font-medium">
+        <h2 className="flex min-w-0 items-center gap-2 font-id text-title font-medium">
           {schema && <NameMark name={schema} />}
           <span className="truncate">{name}</span>
         </h2>

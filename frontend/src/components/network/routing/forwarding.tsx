@@ -229,7 +229,7 @@ function FamilyRow({
       className="flex min-h-14 min-w-0 items-center justify-between gap-6 py-2"
     >
       <div className="min-w-0">
-        <p className="flex min-w-0 items-center gap-1.5 text-sm leading-snug font-medium">
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
           <span id={titleId}>{name} forwarding</span>
           {notes.length > 0 && (
             <Explain label={`About ${name} forwarding`}>

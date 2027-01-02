@@ -26,6 +26,19 @@ export function unitBucket(unit: Pick<SystemdUnit, "activeState">): UnitBucket {
   }
 }
 
+/** Starting is meaningful only for a loaded, stopped unit. A masked unit
+ * has to be unmasked first, even when its last attempt failed. */
+export function canStartUnit(
+  unit: Pick<SystemdUnit, "activeState" | "loadState" | "unitFileState">,
+) {
+  return (
+    (unit.activeState === "inactive" || unit.activeState === "failed") &&
+    unit.loadState === "loaded" &&
+    unit.unitFileState !== "masked" &&
+    unit.unitFileState !== "masked-runtime"
+  )
+}
+
 /**
  * A unit's state as one tone. A failed unit is the one thing on the page to
  * act on, so it takes the destructive hue where `toneFor` gives every
@@ -61,7 +74,7 @@ export function unitStateWord(unit: Pick<SystemdUnit, "activeState" | "subState"
   }
   if (active === "activating") return sub === "auto-restart" ? "restarting" : "starting"
   if (active === "deactivating") return "stopping"
-  if (active === "reloading") return "reloading"
+  if (active === "reloading" || active === "refreshing") return active
   if (active === "failed") return "failed"
   return "inactive"
 }

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { LOG_LINES, mockStackDetail } from "./stack-detail-fixture"
+import { expectPressBox } from "./press-box"
 
 test("merged messages line up across services and the log tabs have real panels", async ({
   page,
@@ -51,7 +52,7 @@ test.describe("stack logs on a touch phone", () => {
     await expect.poll(overflow).toBeGreaterThan(0)
   })
 
-  test("a restart shows the service and opens readable History above the pane bar", async ({
+  test("a restart shows the service and opens readable History under the pane bar", async ({
     page,
   }) => {
     await mockStackDetail(page)
@@ -88,8 +89,19 @@ test.describe("stack logs on a touch phone", () => {
     const timeline = output.getByRole("button", { name: "Timeline" })
     await expect(timeline).toHaveAttribute("aria-expanded", "false")
     await expect(lines.locator("[data-row-key]")).toBeInViewport()
-    await timeline.tap()
-    await expect(output.getByRole("group", { name: "Matches over time" })).toBeVisible()
+    const level = output.getByRole("group", { name: "Levels" }).getByRole("button")
+    await expectPressBox(level)
+    await expectPressBox(timeline)
+    // The top pixel of Timeline also lay inside the chip above it.
+    const chip = (await level.boundingBox())!
+    const edge = (await timeline.boundingBox())!
+    await page.touchscreen.tap(chip.x + chip.width / 2, Math.ceil(edge.y))
+    // A pane this short gives the chart a screen of its own, and the way back.
+    const chart = page.getByRole("dialog", { name: "Timeline" })
+    await expect(chart.getByRole("group", { name: "Matches over time" })).toBeVisible()
+    await chart.getByRole("button", { name: "Close" }).tap()
+    await expect(chart).toHaveCount(0)
+    await expect(level).toHaveAttribute("aria-pressed", "false")
     await lines.scrollIntoViewIfNeeded()
     await expect(lines).toBeInViewport()
     await expect(bar).toBeInViewport()

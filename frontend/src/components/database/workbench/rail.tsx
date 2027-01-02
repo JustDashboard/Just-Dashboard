@@ -4,6 +4,7 @@ import Link from "next/link"
 import { ChevronDown, ChevronRight, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { rowReveal } from "@/components/icon-action"
+import { rowChosen } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -44,14 +45,15 @@ export {
 const RAIL_CONTROLS =
   "@max-xl/short-db:compact-toolbar pointer-coarse:[&>:is(button,a)]:min-h-11 pointer-coarse:[&>:is(button,a)]:min-w-11"
 
-/** The container and its verbs share a 40px strip, growing to fit touch controls. */
+/** On a Data or Schema rail dragged narrow, or at large text, the container takes its own line above its verbs. */
 export function RailHead({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="rail-head"
       className={cn(
-        "flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline bg-surface-header pr-1.5 pl-2 pointer-coarse:flex-wrap pointer-coarse:gap-0 pointer-coarse:px-1",
+        "flex min-h-10 shrink-0 items-center gap-1 border-b border-hairline pr-1.5 pl-2 pointer-coarse:flex-wrap pointer-coarse:gap-0 pointer-coarse:px-1",
         RAIL_CONTROLS,
+        "@max-3xs/rail:compact-toolbar @max-3xs/rail:flex-wrap @max-3xs/rail:justify-end @max-3xs/rail:py-1 @max-3xs/rail:[&_[data-slot=container-picker]]:basis-full",
         className,
       )}
       {...props}
@@ -97,7 +99,9 @@ export function RailFind({
     <div
       data-slot="rail-find"
       className={cn(
-        "flex shrink-0 items-center gap-1 border-b border-hairline p-1",
+        // The field stands on the edges of the rows' own wash, and on a phone on
+        // the edge every strip of the workbench keeps.
+        "flex shrink-0 items-center gap-1 border-b border-hairline px-1.5 py-1 max-sm:px-3",
         RAIL_CONTROLS,
         className,
       )}
@@ -151,7 +155,7 @@ export function RailGroupHead({
           <ChevronRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
         ))}
       {mark}
-      {/* The caps and the figure share a baseline; centred, the figure stood
+      {/* The name and the figure share a baseline; centred, the figure stood
           a pixel above the word it counts. */}
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
         <span className="eyebrow min-w-0 flex-1 truncate">{label}</span>
@@ -162,7 +166,7 @@ export function RailGroupHead({
     </>
   )
   const head =
-    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2 pointer-coarse:min-h-11 @max-xl/short-db:compact-toolbar"
+    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg pr-2 pl-2 pointer-coarse:min-h-11 @max-xl/short-db:compact-toolbar"
   if (!onToggle) {
     return (
       <div data-slot="rail-group-head" className={cn(head, className)}>
@@ -232,9 +236,9 @@ export function RailRow({
     <li
       data-current={current || undefined}
       className={cn(
-        "group grid grid-cols-1 items-center rounded-md transition-colors",
+        "group grid grid-cols-1 items-center rounded-lg transition-colors",
         RAIL_ROW,
-        current ? "bg-accent" : "hover:bg-row-hover",
+        current ? rowChosen : "hover:bg-row-hover",
         className,
       )}
     >
@@ -247,17 +251,17 @@ export function RailRow({
         aria-current={current ? "page" : undefined}
         title={title}
         className={cn(
-          "col-start-1 row-start-1 flex h-full min-w-0 items-center gap-1.5 rounded-md pr-2 pl-2 focus-ring-inset",
+          "col-start-1 row-start-1 flex h-full min-w-0 items-center gap-1.5 rounded-lg pr-2 pl-2 focus-ring-inset",
           menu && "pointer-coarse:mr-11 [@media(hover:none)]:mr-11",
         )}
       >
         {mark}
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{name}</span>
+        <span className="min-w-0 flex-1 truncate font-id text-xs">{name}</span>
         {staged && staged.count > 0 && (
           <span
             data-slot={staged.slot}
             title={staged.title}
-            className="shrink-0 font-mono text-hint text-git-modified"
+            className="shrink-0 font-id text-hint text-git-modified"
           >
             ~{staged.count}
             <span className="sr-only"> {staged.label}</span>
@@ -280,7 +284,7 @@ export function RailRow({
                 className={cn(
                   "truncate text-right text-hint",
                   // A figure is never cut; a word (a signature, a table) gives way.
-                  figure.mono ? "min-w-0 font-mono" : "numeric shrink-0",
+                  figure.mono ? "min-w-0 font-id" : "numeric shrink-0",
                   figure.quiet ? "text-faint" : "text-muted-foreground",
                   figure.className,
                 )}

@@ -77,8 +77,8 @@ export function VersionHistory({
   hrefFor: (version: string) => string
   versionId: string | null
   against: HistoryAgainst
-  /** Which of the two panes a phone shows. */
-  pane: HistoryPane
+  /** Which of the two panes a phone shows: neither while it shows the tree. */
+  pane: HistoryPane | null
   onPick: (version: string) => void
   onAgainst: (against: HistoryAgainst) => void
   onPane: (pane: HistoryPane) => void
@@ -119,13 +119,18 @@ export function VersionHistory({
   const previous = picked ? previousVersion(history, picked) : undefined
 
   return (
-    <div data-version-history className="flex min-h-0 min-w-0 flex-1">
+    // With neither of its panes on a phone's screen it takes no room there, or
+    // the file tree beside it is left half the width.
+    <div
+      data-version-history
+      className={cn("flex min-h-0 min-w-0 flex-1", paneShown(pane !== null, "editor"))}
+    >
       <Pane
         flush
         aria-label="Versions"
         className={cn(
-          "border-hairline max-lg:flex-1 lg:w-80 lg:shrink-0 lg:border-r",
-          paneShown(pane === "versions"),
+          "flex-1 border-hairline lg:@4xl/editor:w-80 lg:@4xl/editor:flex-none lg:@4xl/editor:border-r",
+          paneShown(pane === "versions", "editor"),
         )}
       >
         <PaneHeader className="justify-between">
@@ -151,7 +156,10 @@ export function VersionHistory({
       <Pane
         flush
         aria-label="Compare"
-        className={cn("min-w-0 flex-1", paneShown(pane === "compare"))}
+        className={cn(
+          "@container/comparison min-w-0 flex-1",
+          paneShown(pane === "compare", "editor"),
+        )}
       >
         {picked ? (
           <Compare
@@ -172,7 +180,11 @@ export function VersionHistory({
         ) : (
           <>
             <PaneHeader>
-              <PaneBack label="Back to the versions" onClick={() => onPane("versions")} />
+              <PaneBack
+                until="editor"
+                label="Back to the versions"
+                onClick={() => onPane("versions")}
+              />
               <h2 className="text-body font-medium">Compare</h2>
             </PaneHeader>
             <div className="flex min-h-0 flex-1 items-center justify-center p-6">
@@ -269,7 +281,7 @@ function VersionRow({
       mark={<VersionMark version={version} />}
       end={
         version.kind === "edit" && version.size !== undefined ? (
-          <span className="numeric font-mono text-hint text-muted-foreground">
+          <span className="numeric font-id text-hint text-muted-foreground">
             {bytes(version.size)}
           </span>
         ) : version.backup && !version.backup.local ? (
@@ -404,11 +416,18 @@ function Compare({
   const remote = !readsHere(version) && !fetched
   const where = version.backup?.destination
   const head = (
-    <PaneHeader className="gap-2">
-      <PaneBack label="Back to the versions" onClick={onBack} />
-      <h2 className="min-w-0 flex-1 truncate text-body font-medium" title={timestamp(version.at)}>
-        {versionName(version)}
-      </h2>
+    <PaneHeader className="flex-wrap gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2 @max-md/comparison:basis-full">
+        <PaneBack
+          until="editor"
+          label="Back to the versions"
+          onClick={onBack}
+          className="pointer-coarse:size-11"
+        />
+        <h2 className="min-w-0 truncate text-body font-medium" title={timestamp(version.at)}>
+          {versionName(version)}
+        </h2>
+      </div>
       {!picture && (
         <Segments
           size="inline"
@@ -422,7 +441,11 @@ function Compare({
         />
       )}
       {!sealed && (fetched || readsHere(version)) && (
-        <IconAction label="Download this version" className="size-8" asChild>
+        <IconAction
+          label="Download this version"
+          className="ml-auto size-8 pointer-coarse:size-11"
+          asChild
+        >
           <a href={versionUrl(path, version, "download")} download>
             <Download />
           </a>
@@ -431,12 +454,13 @@ function Compare({
       {canRestore && (
         <Button
           size="sm"
+          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onClick={() => void restore()}
           disabled={restoring || (remote && !sealed)}
           aria-label="Restore this version"
         >
           <ClockRewind />
-          <span className="max-sm:hidden">{restoring ? "Restoring…" : "Restore"}</span>
+          <span className="@max-2xs/comparison:hidden">{restoring ? "Restoring…" : "Restore"}</span>
         </Button>
       )}
     </PaneHeader>

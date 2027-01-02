@@ -188,7 +188,7 @@ test("the overview opens on the engine and its verdict, with no tiles, band, pic
   await expect(identity.getByText("10 of 12 containers running")).toBeVisible()
   await expect(identity.getByText("3 of 4 projects up")).toBeVisible()
   await expect(identity.getByText("2 containers failing")).toBeVisible()
-  await expect(identity.getByRole("link", { name: "Open Deployments" })).toBeVisible()
+  await expect(identity.getByRole("link", { name: "Open Projects" })).toBeVisible()
 
   await expect(cards(page)).toHaveCount(5)
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
@@ -239,7 +239,9 @@ test("the verdict opens the containers table narrowed to what is failing", async
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker")
 
-  await page.getByRole("button", { name: "2 containers failing" }).click()
+  const failing = page.getByRole("button", { name: "2 containers failing" })
+  await expect(failing).not.toHaveAttribute("aria-pressed")
+  await failing.click()
   await expect(page).toHaveURL(/\/docker\/containers$/, NAVIGATION)
   await expect(page.getByRole("button", { name: /^Failing/ })).toHaveAttribute(
     "aria-pressed",
@@ -1304,10 +1306,8 @@ test("a read-only account sees no command it cannot use", async ({ page }) => {
   await page.goto("/docker")
   await expect(cards(page)).toHaveCount(5)
 
-  await expect(page.getByRole("link", { name: "Open Deployments" })).toHaveCount(0)
-  const disk = page
-    .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Disk" }) })
+  await expect(page.getByRole("link", { name: "Open Projects" })).toHaveCount(0)
+  const disk = page.getByRole("region", { name: "Disk" })
   await expect(disk).toBeVisible()
   await expect(page.getByRole("heading", { name: "Docker cleanup" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /Clean up|Reclaim/ })).toHaveCount(0)
@@ -1336,9 +1336,7 @@ test("the disk does not call a sweep not worth it over gigabytes of unused volum
   })
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
-  const disk = page
-    .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Disk" }) })
+  const disk = page.getByRole("region", { name: "Disk" })
   await expect(disk).toContainText("Only 600.0 MB of images and build cache could be reclaimed.")
   await expect(disk).not.toContainText("not worth a sweep")
   await expect(disk.locator("[data-unused-volumes]")).toHaveText(
@@ -1381,9 +1379,7 @@ for (const width of [1280, 390]) {
     )
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/docker")
-    const cleanup = page
-      .locator("[data-slot=panel]")
-      .filter({ has: page.getByRole("heading", { name: "Docker cleanup" }) })
+    const cleanup = page.getByRole("region", { name: "Docker cleanup" })
     await expect(cleanup).toBeVisible()
     await expect(page.getByRole("heading", { name: "Disk" })).toHaveCount(0)
     const label = cleanup.locator("label[for='cleanup-volumes'] > span").first()
@@ -1438,9 +1434,7 @@ test("the cleanup names what a choice takes with it", async ({ page }) => {
   )
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/docker")
-  const cleanup = page
-    .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Docker cleanup" }) })
+  const cleanup = page.getByRole("region", { name: "Docker cleanup" })
   const untagged = cleanup.getByRole("checkbox", { name: /Untagged images/ })
   await expect(untagged).toBeChecked()
   await expect(untagged).toBeEnabled()

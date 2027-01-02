@@ -18,6 +18,7 @@ import { PaneSection } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { queryParams, standingOf } from "@/components/deploy/request-record-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The deeper part of the inspector: the address taken apart, where the
@@ -53,8 +54,8 @@ function Pairs({ pairs }: { pairs: { name: string; value: string; hidden?: boole
     <dl className="space-y-2 text-xs">
       {pairs.map((pair, i) => (
         <div key={`${pair.name}:${i}`} className="min-w-0">
-          <dt className="text-hint break-all text-muted-foreground">{pair.name}</dt>
-          <dd className="font-mono leading-4 break-all">
+          <dt className="text-hint wrap-anywhere text-muted-foreground">{pair.name}</dt>
+          <dd className="font-id leading-4 wrap-anywhere">
             {pair.hidden && pair.value === "hidden" ? (
               <span className="font-sans text-faint">hidden — a credential</span>
             ) : (
@@ -74,7 +75,9 @@ export function AddressSection({ entry, url }: { entry: RequestEntry; url?: stri
     <>
       {url && (
         <PaneSection title="Address" aside={<CopyAction text={url} label="Copy URL" />}>
-          <p className="font-mono text-xs leading-5 break-all">{url}</p>
+          <p className="font-id text-xs leading-5 wrap-anywhere">
+            <MonoValue value={url} />
+          </p>
         </PaneSection>
       )}
       {params.length > 0 && (
@@ -278,7 +281,7 @@ export function RecordSections({
           aside={<CopyButton text={detail.raw} label="Copy log entry" />}
         >
           <Disclosure quiet summary="Show the entry as written">
-            <pre className="max-h-96 overflow-auto font-mono text-hint leading-4 break-all whitespace-pre-wrap">
+            <pre className="max-h-96 overflow-auto font-mono text-hint leading-4 wrap-anywhere whitespace-pre-wrap">
               {detail.raw}
             </pre>
           </Disclosure>

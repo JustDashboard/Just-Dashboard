@@ -13,7 +13,8 @@ import {
   type EgressMemberView,
   type EgressPoint,
 } from "@/lib/network/egress"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Status } from "@/components/status-dot"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -63,28 +64,29 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
         </div>
         <Panel framed>
           <PanelBody flush>
-            <div className="max-md:hidden">
-              <Table aria-label={`Members of ${group.name}`}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Member</TableHead>
-                    <TableHead>State</TableHead>
-                    <TableHead>Last probe</TableHead>
-                    <TableHead className="text-right">Round trip</TableHead>
-                    <TableHead className="text-right">Loss</TableHead>
-                    <TableHead>Last {samples} samples</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {group.members.map((m) => (
-                    <MemberRow key={m.id} group={group} member={m} samples={samples} />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <Table
+              aria-label={`Members of ${group.name}`}
+              containerClassName="@max-3xl/members:hidden"
+            >
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Member</TableHead>
+                  <TableHead>State</TableHead>
+                  <TableHead>Last probe</TableHead>
+                  <TableHead className="text-right">Round trip</TableHead>
+                  <TableHead className="text-right">Loss</TableHead>
+                  <TableHead>Last {samples} samples</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {group.members.map((m) => (
+                  <MemberRow key={m.id} group={group} member={m} samples={samples} />
+                ))}
+              </TableBody>
+            </Table>
             <ul
               aria-label={`Members of ${group.name}`}
-              className="divide-y divide-hairline md:hidden"
+              className="divide-y divide-hairline @3xl/members:hidden"
             >
               {group.members.map((m) => (
                 <MemberItem key={m.id} group={group} member={m} samples={samples} />
@@ -111,7 +113,7 @@ function LastProbe({ member, children }: { member: EgressMemberView; children?: 
       .join("; ")
   return (
     <span className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/members:flex-wrap">
-      <span className="shrink-0 md:hidden">Last probe</span>
+      <span className="shrink-0 @3xl/members:hidden">Last probe</span>
       <span className={cn("shrink-0 font-medium", last && !last.good && "text-destructive")}>
         {last ? (last.good ? "Passed" : "Failed") : "No sample"}
       </span>
@@ -189,7 +191,7 @@ function MemberItem({
   return (
     <li
       aria-label={`Member ${member.name}`}
-      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4 @max-3xs/members:h-auto @max-3xs/members:min-h-32 @max-3xs/members:py-1.5"
+      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-5 @max-3xs/members:h-auto @max-3xs/members:min-h-32 @max-3xs/members:py-1.5"
     >
       <span className="flex min-w-0 items-center gap-2 @max-3xs/members:flex-wrap">
         <span className="truncate text-body font-medium">{member.name}</span>
@@ -231,26 +233,31 @@ function CarryingTag({ group, member }: { group: EgressGroup; member: EgressMemb
  */
 function Bindings({ group }: { group: EgressGroup }) {
   return (
-    <Panel plain>
-      <PanelHeader title="Bound to" />
-      <PanelBody>
-        <ul aria-label="What each member is bound to" className="divide-y divide-hairline">
-          {group.members.map((m) => (
-            <li
-              key={m.id}
-              className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0"
-            >
-              <span className="w-32 shrink-0 truncate text-body font-medium">{m.name}</span>
-              <span className="min-w-0 font-mono text-hint break-words text-muted-foreground">
-                {egressHop(m)} · tier {m.priority}
-                {m.weight > 1 ? ` · weight ${m.weight}` : ""} · mark {m.mark} · table {m.table}
-                {m.probeSource ? ` · from ${m.probeSource}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+    <GroupSection title="Bound to">
+      <ul aria-label="What each member is bound to" className="divide-y divide-hairline">
+        {group.members.map((m) => (
+          <li
+            key={m.id}
+            className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0"
+          >
+            <span className="w-32 shrink-0 truncate text-body font-medium">{m.name}</span>
+            <span className="min-w-0 font-id text-hint break-words text-muted-foreground">
+              {/* The dot stays with the word before it, so no line starts with one. */}
+              {[
+                egressHop(m),
+                `tier ${m.priority}`,
+                m.weight > 1 && `weight ${m.weight}`,
+                `mark ${m.mark}`,
+                `table ${m.table}`,
+                m.probeSource && `from ${m.probeSource}`,
+              ]
+                .filter(Boolean)
+                .join("\u00a0· ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </GroupSection>
   )
 }
 
@@ -300,6 +307,7 @@ function FailoverHelp({ group }: { group: EgressGroup }) {
     <Explain
       glyph="question"
       label="How failover works"
+      layout="control"
       side="bottom"
       entry={{
         title: "How failover works",
@@ -331,29 +339,26 @@ function FailoverHelp({ group }: { group: EgressGroup }) {
 /** Keep targets and the effect of a switch visible beside the member bindings. */
 function ProbeSettings({ group }: { group: EgressGroup }) {
   return (
-    <Panel plain>
-      <PanelHeader title="Probes and connections" />
-      <PanelBody>
-        <DetailList size="body" stackOnNarrow>
-          <Detail label="Targets" mono className="break-words">
-            {group.probes
-              .map(
-                (p) =>
-                  `${p.kind} ${p.target}${p.port ? `:${p.port}` : ""}${p.name ? ` ${p.name}` : ""}`,
-              )
-              .join(", ") || "none"}
+    <GroupSection aria-label="Probes and connections" title="Probes and connections">
+      <DetailList size="body" stackOnNarrow>
+        <Detail label="Targets" mono className="break-words">
+          {group.probes
+            .map(
+              (p) =>
+                `${p.kind} ${p.target}${p.port ? `:${p.port}` : ""}${p.name ? ` ${p.name}` : ""}`,
+            )
+            .join(", ") || "none"}
+        </Detail>
+        <Detail label="On a switch">
+          {group.sticky && "Pinned connections stay on their member while it is up. "}
+          Connections that move are {group.connections === "keep" ? "kept" : "flushed"}.
+        </Detail>
+        {Boolean(group.protected?.length) && (
+          <Detail label="Never moved" mono className="break-words">
+            {group.protected?.join(", ")}
           </Detail>
-          <Detail label="On a switch">
-            {group.sticky && "Pinned connections stay on their member while it is up. "}
-            Connections that move are {group.connections === "keep" ? "kept" : "flushed"}.
-          </Detail>
-          {Boolean(group.protected?.length) && (
-            <Detail label="Never moved" mono className="break-words">
-              {group.protected?.join(", ")}
-            </Detail>
-          )}
-        </DetailList>
-      </PanelBody>
-    </Panel>
+        )}
+      </DetailList>
+    </GroupSection>
   )
 }

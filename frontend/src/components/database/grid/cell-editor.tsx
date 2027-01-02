@@ -341,7 +341,7 @@ function InlineEditor({
           aria-invalid={error ? true : undefined}
           aria-describedby={hintId}
           className={cn(
-            "absolute inset-0 z-raised w-full min-w-0 bg-popover px-2 font-mono text-xs text-foreground focus-ring-inset placeholder:text-faint max-sm:text-base",
+            "absolute inset-0 z-raised w-full min-w-0 bg-popover px-2 font-id text-xs text-foreground focus-ring-inset placeholder:text-faint max-sm:text-sm",
             column.kind === "number" && "text-right",
           )}
           onChange={(event) => setText(event.target.value)}
@@ -444,7 +444,13 @@ function AreaEditor({
   const format = () => setText(indentJSON(text.trim()) ?? text)
 
   return (
-    <Popover open>
+    <Popover
+      phoneTitle={`Edit ${column.name}`}
+      onOpenChange={(open) => {
+        if (!open) cancel()
+      }}
+      open
+    >
       <PopoverAnchor asChild>
         <span aria-hidden className="pointer-events-none absolute inset-0" />
       </PopoverAnchor>
@@ -482,7 +488,7 @@ function AreaEditor({
           }
         }}
       >
-        <div className="flex min-h-9 items-center gap-2 border-b border-hairline px-3 py-1.5">
+        <div className="flex min-h-10 items-center gap-2 px-3 pt-1">
           <span className="min-w-0 truncate text-body font-medium">{column.name}</span>
           <Tag mono className="min-w-0 truncate">
             {column.typeName}
@@ -500,10 +506,10 @@ function AreaEditor({
           aria-label={`Edit ${column.name}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={hintId}
-          className="block h-56 min-h-24 w-full resize-y bg-surface-sunken p-3 font-mono text-xs leading-relaxed whitespace-pre focus-ring-inset max-sm:text-base"
+          className="mx-2 block h-56 min-h-24 w-[calc(100%-1rem)] resize-y rounded-lg bg-surface-sunken p-3 font-mono text-xs leading-relaxed whitespace-pre focus-ring-inset max-sm:text-sm"
           onChange={(event) => setText(event.target.value)}
         />
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-hairline px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
           <span
             id={hintId}
             aria-live="polite"
@@ -669,9 +675,9 @@ function ListEditor({
               role="option"
               aria-selected={index === highlight}
               className={cn(
-                "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 font-mono text-xs select-none",
+                "flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 font-id text-xs select-none",
                 option.special && "caps font-sans text-micro",
-                index === highlight && "bg-menu-hover",
+                index === highlight && "glass-hover",
               )}
               onPointerMove={() => setHighlight(index)}
               onClick={() => choose(index, "stay")}

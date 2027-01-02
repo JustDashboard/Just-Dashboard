@@ -13,8 +13,10 @@ import type { ContainerTraffic, ProcessTraffic } from "@/lib/types"
 
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { useBelow } from "@/lib/breakpoints"
 import { LiveBytes } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductGlyph, imageProduct, processProduct } from "@/components/product-logo"
 import { RankList, type RankItem } from "@/components/rank-list"
 import { Row, RowList } from "@/components/row-list"
@@ -26,6 +28,7 @@ import { useSessionState } from "@/lib/view-state"
 import { containerHref } from "./address"
 import { WINDOW_WORDS, isRange, type RecordedWindow, type TrafficSpan } from "./span"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -88,26 +91,43 @@ export function TrafficWorkloads({
     { enabled: admin },
   )
   const peers = programs.data?.programs.find((p) => p.name === open)
+  // Both lists hold five rows' room. A server often has just two busy
+  // programs, so one above the other they come last, where the room left
+  // over opens no hole in the page.
+  const stacked = useBelow("lg")
+  const programReading = (
+    <ProgramReading
+      key="programs"
+      data={programs.data}
+      admin={admin}
+      error={programs.error}
+      refresh={programs.refresh}
+      open={open}
+      onOpen={setOpen}
+    />
+  )
+  const containerReading = (
+    <ContainerReading
+      key="containers"
+      data={containers.data}
+      error={containers.error}
+      refresh={containers.refresh}
+      words={
+        <span>
+          in {WINDOW_WORDS[range]}
+          {/* Beside the head there is no room for it on a phone. */}
+          {isRange(span) && <span className="max-sm:sr-only"> (covers the range)</span>}
+        </span>
+      }
+      range={range}
+      span={span}
+    />
+  )
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
       <div data-slot="workloads" className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2">
-        <ProgramReading
-          data={programs.data}
-          admin={admin}
-          error={programs.error}
-          refresh={programs.refresh}
-          open={open}
-          onOpen={setOpen}
-        />
-        <ContainerReading
-          data={containers.data}
-          error={containers.error}
-          refresh={containers.refresh}
-          words={`in ${WINDOW_WORDS[range]}${isRange(span) ? " (covers the range)" : ""}`}
-          range={range}
-          span={span}
-        />
+        {stacked ? [containerReading, programReading] : [programReading, containerReading]}
       </div>
       <StaleNotice
         error={programs.error && programs.data ? programs.error : undefined}
@@ -123,56 +143,55 @@ export function TrafficWorkloads({
       />
 
       {peers && (
-        <Panel plain aria-label={`Who ${peers.name} talks to`}>
-          <PanelHeader
-            title={
-              <span>
-                <span className="font-mono">{peers.name}</span> talks to
-              </span>
-            }
-            actions={
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(peers.connections, "connection")} ·{" "}
-                {plural(peers.pids.length, "process", "processes")}
-                {peers.medianRttMs !== undefined &&
-                  ` · round trips ${latencyWords("p50", millis(peers.medianRttMs))}`}
-                {(peers.segmentsOut ?? 0) > 0 &&
-                  ` · resent ${peers.retransmitted ?? 0} of ${peers.segmentsOut} segments`}
-                {(peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0) > 0 &&
-                  ` · ${plural((peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0), "UDP socket")}`}
-              </span>
-            }
-          />
-          <PanelBody flush>
-            <RowList>
-              {peers.peers.map((peer) => (
-                <Row
-                  key={`${peer.protocol ?? "tcp"}:${peer.address}:${peer.port}`}
-                  title={
-                    <span className="font-mono">
-                      {peer.address}
-                      <span className="text-muted-foreground">:{peer.port}</span>
-                    </span>
-                  }
-                  subtitle={`${(peer.protocol ?? "tcp").toUpperCase()} · ${plural(peer.connections, "connection")}`}
-                  trailing={
-                    peer.bytesKnown === false ? (
-                      <span className="text-hint text-muted-foreground">no byte counters</span>
-                    ) : (
-                      <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />
-                    )
-                  }
-                />
-              ))}
-            </RowList>
-            {(peers.udpUnconnected ?? 0) > 0 && (
-              <p className="px-4 py-3 text-hint text-muted-foreground">
-                {plural(peers.udpUnconnected ?? 0, "unconnected UDP socket")} — listeners and
-                servers such as HTTP/3 — whose peers the socket table cannot name.
-              </p>
-            )}
-          </PanelBody>
-        </Panel>
+        <GroupSection
+          aria-label={`Who ${peers.name} talks to`}
+          title={
+            <span>
+              <span className="font-id">{peers.name}</span> talks to
+            </span>
+          }
+          actions={
+            <span className="numeric text-hint text-muted-foreground">
+              {plural(peers.connections, "connection")} ·{" "}
+              {plural(peers.pids.length, "process", "processes")}
+              {peers.medianRttMs !== undefined &&
+                ` · round trips ${latencyWords("p50", millis(peers.medianRttMs))}`}
+              {(peers.segmentsOut ?? 0) > 0 &&
+                ` · resent ${peers.retransmitted ?? 0} of ${peers.segmentsOut} segments`}
+              {(peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0) > 0 &&
+                ` · ${plural((peers.udpConnected ?? 0) + (peers.udpUnconnected ?? 0), "UDP socket")}`}
+            </span>
+          }
+          flush
+        >
+          <RowList>
+            {peers.peers.map((peer) => (
+              <Row
+                key={`${peer.protocol ?? "tcp"}:${peer.address}:${peer.port}`}
+                title={
+                  <span className="font-id">
+                    {peer.address}
+                    <span className="text-muted-foreground">:{peer.port}</span>
+                  </span>
+                }
+                subtitle={`${(peer.protocol ?? "tcp").toUpperCase()} · ${plural(peer.connections, "connection")}`}
+                trailing={
+                  peer.bytesKnown === false ? (
+                    <span className="text-hint text-muted-foreground">no byte counters</span>
+                  ) : (
+                    <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" />
+                  )
+                }
+              />
+            ))}
+          </RowList>
+          {(peers.udpUnconnected ?? 0) > 0 && (
+            <p className="px-5 pt-1 pb-4 text-hint text-muted-foreground">
+              {plural(peers.udpUnconnected ?? 0, "unconnected UDP socket")} — listeners and servers
+              such as HTTP/3 — whose peers the socket table cannot name.
+            </p>
+          )}
+        </GroupSection>
       )}
     </div>
   )
@@ -238,21 +257,34 @@ function Reading({
   note?: React.ReactNode
 }) {
   return (
-    <Panel plain aria-label={label}>
-      <PanelHeader title={title} className="h-10 flex-nowrap" actions={figure || undefined} />
-      <PanelBody className="pt-2">
-        <div className="min-h-40 pointer-coarse:min-h-55">
+    <Panel aria-label={label}>
+      <PanelHeader
+        level={3}
+        title={title}
+        className="h-10 flex-nowrap"
+        actions={figure || undefined}
+      />
+      <PanelBody>
+        {/* Held at five rows, so the blocks below stand still between readings.
+            The line under a short list follows it on a phone; side by side the
+            two lists' lines stay level. */}
+        <div
+          className={cn(
+            "flex min-w-0 flex-col",
+            note ? "min-h-49 pointer-coarse:min-h-68" : "min-h-40 pointer-coarse:min-h-55",
+          )}
+        >
           {message ? (
             <p className="py-2 text-hint text-muted-foreground">{message}</p>
           ) : (
             <RankList items={items} />
           )}
+          {note && (
+            <div className="@container/note mt-2 flex min-h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground sm:mt-auto pointer-coarse:min-h-11">
+              {note}
+            </div>
+          )}
         </div>
-        {note && (
-          <div className="@container/note flex min-h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground pointer-coarse:min-h-11">
-            {note}
-          </div>
-        )}
       </PanelBody>
     </Panel>
   )
@@ -367,7 +399,7 @@ function ContainerReading({
   error?: Error
   refresh: () => void
   /** The window the total covers, as the head says it. */
-  words: string
+  words: React.ReactNode
   range: RecordedWindow
   span: TrafficSpan
 }) {
@@ -391,6 +423,7 @@ function ContainerReading({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle="Container traffic"
         align="end"
         className="[--menu-limit:--spacing(72)] [--menu-min:--spacing(56)]"
       >

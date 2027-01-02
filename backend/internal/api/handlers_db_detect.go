@@ -385,6 +385,7 @@ func (s *Server) resealDSN(ctx context.Context, id int64, driver dbx.Driver, dsn
 		return httpx.Internal(err)
 	}
 	// The pool, if any, was dialled with the old DSN and would keep failing.
+	s.dbConns.stale(id)
 	s.modules.dbs.Close(id)
 	return nil
 }

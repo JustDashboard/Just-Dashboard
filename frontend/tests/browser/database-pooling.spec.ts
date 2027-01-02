@@ -303,6 +303,33 @@ test("a running pooler lists where it is reached and says its figures as facts",
   expect(new Set(heights).size, `pool rows: ${heights.join(", ")}`).toBe(1)
 })
 
+test("the local address, container address and deployment reference copy distinct values on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await mockPooling(page, { pooler: ON })
+  await visit(page, PAGE)
+  const list = section(page, "addresses").getByRole("list", { name: "Pooler addresses" })
+  for (const [label, value] of [
+    ["this server", "127.0.0.1:6433"],
+    ["inside docker", "db-1-pool.jd.internal:6432"],
+    ["deployment reference", ON.reference],
+  ]) {
+    const row = list.getByRole("listitem").filter({ hasText: value })
+    await row.getByRole("button", { name: `Copy ${label}` }).click()
+    await expect(page.locator("body")).toHaveAttribute("data-copied", value)
+  }
+})
+
 test("the figures landing move nothing: the facts have their rows from the first paint", async ({
   page,
 }) => {
@@ -429,7 +456,7 @@ test("changed settings are saved through the page's bar, and only what changed",
   await expect(saveBar(page)).toContainText("2 unsaved changes")
 
   await pooler.getByLabel("Pool size").fill("0")
-  await expect(saveBar(page)).toContainText("A value is out of range")
+  await expect(saveBar(page)).toContainText("Fix “Pool size” before saving")
   await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled()
   await pooler.getByLabel("Pool size").fill("35")
 

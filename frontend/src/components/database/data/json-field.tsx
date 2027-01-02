@@ -285,12 +285,18 @@ function Node({
                   onClick={() => setRenaming(true)}
                   className="min-h-6 min-w-6 rounded-sm text-left focus-ring transition-colors hover:bg-control-hover hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
-                  <span className="block truncate">{name}</span>
+                  {/* With the key, so it stands by its name where the press is wider than both. */}
+                  <span className="flex min-w-0">
+                    <span className="min-w-0 truncate">{name}</span>
+                    <span className="shrink-0 text-faint">:</span>
+                  </span>
                 </button>
               ) : (
-                <span className="min-w-0 truncate">{name}</span>
+                <>
+                  <span className="min-w-0 truncate">{name}</span>
+                  <span className="shrink-0 text-faint">:</span>
+                </>
               )}
-              <span className="shrink-0 text-faint">:</span>
             </span>
           ))}
         {container ? (
@@ -402,7 +408,7 @@ function Scalar({ node, text }: { node: JsonNode; text: string }) {
 }
 
 const FIELD =
-  "min-w-0 flex-1 rounded-sm px-1 py-0 font-mono sm:pointer-fine:h-6 sm:pointer-fine:text-xs"
+  "min-w-0 flex-1 rounded-sm px-1 py-0 font-id sm:pointer-fine:h-6 sm:pointer-fine:text-xs"
 
 /** One value being typed: Enter or leaving the field settles it, Escape puts it back. */
 function ScalarInput({

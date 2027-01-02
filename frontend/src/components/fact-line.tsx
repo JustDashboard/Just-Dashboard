@@ -57,6 +57,7 @@ export function FactLine({
 export function Fact({
   product,
   mono,
+  code,
   title,
   className,
   children,
@@ -67,10 +68,12 @@ export function Fact({
 }: Omit<React.ComponentProps<"span">, "title"> & {
   product?: string
   mono?: boolean
+  /** The fact is code: a digest, a command. */
+  code?: boolean
   title?: string
   /** Set by `FactLine` on its first fact, which has no dot before it. */
   lead?: boolean
-  /** Keep this fact below the state when an identity header has room for only one. */
+  /** Keep these facts visible on a phone, wrapping below the state when necessary. */
   priority?: boolean
   /**
    * Keeps its dot as the line's first fact too: a fact drawn somewhere other
@@ -85,11 +88,19 @@ export function Fact({
       data-priority={priority || undefined}
       // Mono is the whole fact's, not an inline span's: a span in another
       // face inside the line box grew the line a pixel past its 16.
-      className={cn("relative max-w-full min-w-0 pl-4", mono && "font-mono", className)}
+      className={cn(
+        "relative max-w-full min-w-0 pl-4",
+        mono && "font-id",
+        code && "font-mono",
+        className,
+      )}
       {...props}
     >
       {(!lead || dotted) && (
-        <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-faint">
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 flex w-4 items-center justify-center text-faint"
+        >
           {" · "}
         </span>
       )}
@@ -100,9 +111,8 @@ export function Fact({
             ? "inline-flex max-w-full min-w-0 items-center gap-1.5 align-top"
             : // A fact's words are held to the line, as a product's are above: an
               // inline box it opens with (a link, an address, a tag) sat on the
-              // baseline, and a span in the mono face brought its taller ascent,
-              // and either grew the line past the 16px its loading line keeps.
-              "[&_.font-mono:not(.inline-flex,.inline-flex>*)]:leading-none [&>.inline-flex]:align-top"
+              // baseline and grew the line past the 16px its loading line keeps.
+              "[&>.inline-flex]:align-top"
         }
       >
         {product && <ProductGlyph id={product} />}

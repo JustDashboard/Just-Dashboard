@@ -10,6 +10,7 @@ import {
   RotateCounterClockwise,
 } from "@/components/icons"
 import { post } from "@/lib/api"
+import { listedPull } from "@/lib/git-pull-target"
 import { notify } from "@/lib/toast"
 import {
   canPromotePreview,
@@ -256,6 +257,7 @@ export function usePullRequestVerbs({
           open
           onOpenChange={(next) => !next && setPromoting(undefined)}
           projectId={projectId}
+          projectName={projectName}
           productionId={info.production.environmentId}
           stagingId={stagingId}
           preview={{ number: promoting.number, title: promoting.title }}
@@ -266,8 +268,9 @@ export function usePullRequestVerbs({
           open
           onOpenChange={(next) => !next && setMerging(undefined)}
           endpoint={`${base}/${merging.number}/merge`}
-          headSha={merging.headSha}
+          current={listedPull(merging, info)}
           pull={merging}
+          onRefresh={refresh}
           onMerged={(result) => merged(merging, result)}
         />
       )}

@@ -4,12 +4,11 @@ import { useCallback, useMemo, useState } from "react"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DockerImage } from "@/lib/types"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
 import { paced } from "@/components/docker/container-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
 import { deleteImage } from "@/components/docker/image-actions"
@@ -51,7 +50,7 @@ type Busy = { verb: Verb; done: number; total: number }
  * part-way (`paced`). What a verb leaves out is said under the count: an
  * image in use for Remove, one with no registry to ask for Pull.
  *
- * Only from `xl`, where the rows have their boxes, and a change of what is
+ * Only in the wide table, where each row has a box. A change of what is
  * shown (`scope`) lets go of what was chosen. A run holds what it was started
  * on until it ends, then lets go of all of it but what failed.
  */
@@ -60,6 +59,7 @@ export function useImageChoice({
   inUse,
   confirm,
   onChanged,
+  wide,
   scope,
 }: {
   images: DockerImage[]
@@ -68,11 +68,11 @@ export function useImageChoice({
   /** Something was pulled or removed: read again whatever draws it. */
   onChanged: () => void
   scope: string
+  wide: boolean
 }) {
   const { can } = useAuth()
   const verbs = VERBS.filter((verb) => can(verb.needs))
   const able = verbs.length > 0
-  const wide = useBreakpoint("xl")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)
@@ -183,7 +183,7 @@ export function useImageChoice({
             Each is deleted from this server. One from a registry comes back with a pull; one built
             here has to be built again.
           </p>
-          <Names images={apply} />
+          <BulkNames rows={apply} name={imagePhrase} />
           {left.length > 0 && (
             <p className="text-muted-foreground">
               {left.length === 1
@@ -250,10 +250,9 @@ export function useImageChoice({
                 key={verb.action}
                 data-verb={verb.action}
                 size="sm"
-                variant="outline"
+                variant={verb.action === "remove" ? "danger" : "outline"}
                 disabled={count === 0 || busy !== undefined}
                 aria-label={`${verb.label} ${plural(count, "image")}`}
-                className={verb.action === "remove" ? "text-destructive" : undefined}
                 onClick={() => run(verb)}
               >
                 {verb.label}
@@ -303,22 +302,6 @@ export function useImageChoice({
     bar,
     commands,
   }
-}
-
-/** The images a verb reaches, by name, the first eight and how many more. */
-function Names({ images }: { images: DockerImage[] }) {
-  const shown = images.slice(0, 8)
-  return (
-    <p className="font-mono text-hint break-words">
-      {shown.map((image) => imagePhrase(image)).join(", ")}
-      {images.length > shown.length && (
-        <span className="font-sans text-muted-foreground">
-          {" "}
-          and {images.length - shown.length} more
-        </span>
-      )}
-    </p>
-  )
 }
 
 /**

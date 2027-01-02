@@ -2,6 +2,7 @@ package ptyhold
 
 import (
 	"bytes"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,5 +184,66 @@ func TestSpawnReportsAStartFailure(t *testing.T) {
 	}
 	if err := <-done; err == nil {
 		t.Fatal("the holder did not report its failure")
+	}
+}
+
+// The hello carries the terminal, so it has to be sent before the holder lets go
+// of its own: a shell that ended first used to read as a holder that never answered.
+func TestAShellThatEndsAtOnceStillAnswersTheSpawn(t *testing.T) {
+	for range 60 {
+		socket, done := startHolder(t)
+		c, hello, ptmx, err := Spawn(socket, Spec{
+			Argv: []string{"/bin/sh", "-c", "exit 1"},
+			Env:  []string{"PATH=/usr/bin:/bin"},
+			Rows: 24, Cols: 80,
+		}, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hello.PID <= 0 {
+			t.Fatalf("hello = %+v", hello)
+		}
+		ptmx.Close()
+		c.Close()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A holder leaving with the dashboard's record still unread resets the link. The
+// last thing the shell said is queued behind that reset, and is the part that matters.
+func TestReadReachesWhatWasSentBeforeAReset(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "h.sock")
+	ln, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: socket, Net: "unixpacket"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	conn, err := dial(socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Conn{conn: conn}
+	defer c.Close()
+	holder, err := ln.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetMeta([]byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, packet := range []string{"Oexpired", "X"} {
+		if _, err := holder.Write([]byte(packet)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	holder.Close()
+	until(t, c, "expired")
+	if kind, _, err := c.Read(make([]byte, MaxPacket)); err != nil || kind != Exit {
+		t.Fatalf("after the output: %q, %v", kind, err)
+	}
+	if _, _, err := c.Read(make([]byte, MaxPacket)); err == nil {
+		t.Fatal("a closed link still reads")
 	}
 }

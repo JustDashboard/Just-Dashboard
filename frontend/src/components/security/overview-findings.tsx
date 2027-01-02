@@ -1,12 +1,18 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { cn } from "@/lib/utils"
 import { Disclosure } from "@/components/form"
 import { Bone } from "@/components/bone"
 import type { Finding } from "@/components/finding-list"
 import { StatusDot } from "@/components/status-dot"
 import { NeedsAttention } from "@/components/security/attention"
 import type { OverviewFinding } from "@/components/security/overview-model"
+
+// On a phone the exception sits below its count. A slow read must not
+// shift the rows that the operator has already started reading.
+const VERDICT =
+  "flex min-h-16 items-center gap-2.5 text-body text-muted-foreground sm:min-h-11 sm:pointer-fine:min-h-9"
 
 /**
  * What is wrong across every layer and what to do about it, worst first, as
@@ -38,11 +44,7 @@ export function OverviewFindings({
 
   if (!findings)
     return (
-      <p
-        data-slot="overview-findings"
-        aria-busy="true"
-        className="flex min-h-11 items-center gap-2.5 text-body text-muted-foreground sm:min-h-9"
-      >
+      <p data-slot="overview-findings" aria-busy="true" className={VERDICT}>
         <StatusDot tone="unknown" />
         <Bone className="w-44" />
       </p>
@@ -50,21 +52,14 @@ export function OverviewFindings({
   if (findings.length === 0 && unread)
     // A row that could not be read says which, with Retry.
     return (
-      <p
-        data-slot="overview-findings"
-        data-unread=""
-        className="flex min-h-11 animate-rise items-center gap-2.5 text-body text-muted-foreground sm:min-h-9"
-      >
+      <p data-slot="overview-findings" data-unread="" className={cn(VERDICT, "animate-rise")}>
         <StatusDot tone="warning" />
         {unread}
       </p>
     )
   if (findings.length === 0)
     return (
-      <p
-        data-slot="overview-findings"
-        className="flex min-h-11 animate-rise items-center gap-2.5 text-body text-muted-foreground sm:min-h-9"
-      >
+      <p data-slot="overview-findings" className={cn(VERDICT, "animate-rise")}>
         <StatusDot tone="running" />
         Nothing needs attention
       </p>
@@ -79,14 +74,25 @@ export function OverviewFindings({
   const list = <NeedsAttention findings={listed} slot="overview-findings" emphasize={false} />
   if (!fold) return list
   const critical = findings.filter((finding) => finding.level === "critical").length
+  // The list is already ranked by severity. Keep a broken access boundary
+  // visible even when the grade beside the title describes a private path.
+  const lead =
+    findings.find(({ id }) => id.startsWith("boundary.") || id.startsWith("exposure.")) ??
+    findings[0]
   return (
     <Disclosure
       quiet
+      className="max-sm:[&>summary]:min-h-16"
       summary={
         <span className="flex items-center gap-2.5">
           <StatusDot tone={critical ? "danger" : "warning"} />
-          {findings.length === 1 ? "1 finding" : `${findings.length} findings`}
-          {critical > 0 && ` · ${critical} critical`}
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 whitespace-normal">
+            <span>
+              {findings.length === 1 ? "1 finding" : `${findings.length} findings`}
+              {critical > 0 && ` · ${critical} critical`}
+            </span>
+            <span className="text-hint font-normal text-muted-foreground">{lead.title}</span>
+          </span>
         </span>
       }
     >

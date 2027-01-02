@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
-import { useRef, useState, useSyncExternalStore } from "react"
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import {
   ApiKey,
   Check,
@@ -16,8 +16,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { del, get, post } from "@/lib/api"
-import { notify } from "@/lib/toast"
+import { del, errorMessage, get, post } from "@/lib/api"
 import { calendarDate, duration, plural, relativeTime } from "@/lib/format"
 import { keyProduct } from "@/lib/clients"
 import type { ApiToken, DashboardUser, DbConnection, Role } from "@/lib/types"
@@ -25,6 +24,9 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useCopy } from "@/hooks/use-copy"
 import { useConfirm } from "@/components/confirm-dialog"
+import { CopyButton } from "@/components/copy"
+import { CredentialValue } from "@/components/credential-value"
+import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
 import { IdentityHeader } from "@/components/identity-header"
@@ -71,7 +73,7 @@ import {
   grantsWithin,
 } from "@/components/database/fleet/mcp-server"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceField, ChoiceGrid } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { ProjectMark } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
@@ -87,7 +89,7 @@ import {
   deployReach,
   jdLogin,
 } from "@/components/account/deploy-keys"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useAccountColumns } from "./use-account-columns"
 
 export function useApiKeys() {
   return usePoll((signal) => get<ApiToken[]>("/tokens/", undefined, signal), 30000)
@@ -178,30 +180,31 @@ function keyStatus(token: ApiToken, now: number) {
  * The last two groups go below the name when its column gets narrow.
  */
 function KeyRow({
+  wide,
   token,
   now,
   owner,
   mine,
   verbs,
 }: {
+  wide: boolean
   token: ApiToken
   now: number
   owner?: DashboardUser
   mine: boolean
   verbs: Verb[]
 }) {
-  const wide = useBreakpoint("lg")
   const usage = token.lastUsedAt ? `used ${relativeTime(token.lastUsedAt)}` : "never used"
   const job = scopeWords(token)
   const accessClass =
     "@max-3xs/choice:max-w-full @max-3xs/choice:whitespace-normal @max-3xs/choice:wrap-anywhere"
   const spent = token.revoked || expired(token, now)
   const readings = (
-    <span className="grid min-w-0 gap-2 text-hint lg:grid-cols-[11rem_11rem] lg:gap-6 xl:grid-cols-[14rem_13rem]">
-      <span className="flex min-w-0 items-center justify-between gap-x-2 lg:flex-col lg:items-start @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-y-1">
+    <span className="grid min-w-0 gap-2 text-hint @3xl/choice:grid-cols-[11rem_11rem] @3xl/choice:gap-6 @4xl/choice:grid-cols-[14rem_13rem]">
+      <span className="flex min-w-0 items-center justify-between gap-x-2 @max-3xs/choice:flex-col @max-3xs/choice:items-start @max-3xs/choice:gap-y-1 @3xl/choice:flex-col @3xl/choice:items-start">
         <span className="inline-flex min-w-0 items-center gap-1.5">
           {owner && <UserAvatar user={owner} scope="admin" size="xs" />}
-          <span className="truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+          <span className="min-w-0 wrap-anywhere">
             {mine ? "You" : owner ? displayNameOf(owner) : `User #${token.userId}`}
           </span>
         </span>
@@ -212,7 +215,7 @@ function KeyRow({
           {usage}
         </span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 lg:flex-col lg:items-start lg:gap-y-0 lg:border-0 lg:pt-0 @max-3xs/choice:flex-col @max-3xs/choice:items-start">
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @max-3xs/choice:flex-col @max-3xs/choice:items-start @3xl/choice:flex-col @3xl/choice:items-start @3xl/choice:gap-y-0">
         {job ? (
           <Tag className={accessClass} hue={ROLE_HUE[token.role]}>
             {job}
@@ -244,13 +247,13 @@ function KeyRow({
       }
       title={token.name}
       description={
-        <span className="inline-flex max-w-full min-w-0 items-center gap-2">
+        <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-normal">
           <span className="shrink-0 font-mono @max-3xs/choice:shrink">{token.prefix}…</span>
-          <span className="hidden shrink-0 sm:inline">made {calendarDate(token.createdAt)}</span>
+          <span className="hidden @xl/choice:inline">made {calendarDate(token.createdAt)}</span>
           {/* Which deployments is the first thing asked of a deploy key that
               leaked, so the row answers it without opening anything. */}
           {token.scope === "deploy" && (
-            <span className="hidden shrink-0 sm:inline">· {deployReach(token)}</span>
+            <span className="hidden @xl/choice:inline">· {deployReach(token)}</span>
           )}
         </span>
       }
@@ -271,7 +274,7 @@ function CallExample() {
   const origin = useApiOrigin()
   const { copy, copied } = useCopy()
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Call the API"
         actions={
@@ -288,7 +291,7 @@ function CallExample() {
         }
       />
       <PanelBody>
-        <Well className="break-all">
+        <Well className="wrap-anywhere">
           <ShellWords command={curlExample(origin)} />
         </Well>
       </PanelBody>
@@ -407,11 +410,13 @@ export function ApiKeysView({
   const { confirm, dialog } = useConfirm()
   const now = useNow(30_000)
   const phone = useBelow("sm")
+  const [measure, wide] = useAccountColumns(48)
   const [scope, setScope] = useState<KeyFilter>("all")
   const [query, setQuery] = useState("")
   const [order, setOrder] = useState<KeyOrder>("newest")
   const [mine, setMine] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const newKey = useRef<HTMLButtonElement>(null)
   const [editor, setEditor] = useState<ApiToken | "new" | null>(null)
   const { data, error, loading, refresh } = keys
   // The line and the list stand where they will, so the page does
@@ -564,7 +569,7 @@ export function ApiKeysView({
     setMine(false)
   }
   const createButton = (
-    <Button size="sm" onClick={() => setEditor("new")}>
+    <Button ref={newKey} size="sm" onClick={() => setEditor("new")}>
       <Plus className="size-4" />
       New key
     </Button>
@@ -572,6 +577,7 @@ export function ApiKeysView({
   const row = (token: ApiToken) => (
     <KeyRow
       key={token.id}
+      wide={wide}
       token={token}
       now={now}
       mine={token.userId === me}
@@ -606,7 +612,7 @@ export function ApiKeysView({
         />
       ) : (
         <>
-          <Panel plain id="keys" className="scroll-mt-6">
+          <Panel ref={measure} id="keys" className="scroll-mt-6">
             <PanelHeader
               title="In use"
               actions={
@@ -627,7 +633,7 @@ export function ApiKeysView({
             />
             <PanelBody flush>
               <ListToolbar
-                className="max-sm:*:w-full sm:pt-3"
+                className="pb-3 max-sm:*:w-full sm:pt-3"
                 search={
                   <SearchInput
                     aria-label="Search keys"
@@ -676,13 +682,13 @@ export function ApiKeysView({
               ) : shown.length === 0 ? (
                 <EmptyNote className="py-4">No active key matches these filters.</EmptyNote>
               ) : (
-                <ChoiceList className="mt-3 animate-rise">{shown.map(row)}</ChoiceList>
+                <ChoiceList className="animate-rise">{shown.map(row)}</ChoiceList>
               )}
             </PanelBody>
           </Panel>
           {spent.length > 0 && (
             <Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>
-              <Panel plain className="@container/history">
+              <Panel className="@container/history">
                 <PanelHeader
                   title="Revoked or expired"
                   actions={
@@ -719,7 +725,7 @@ export function ApiKeysView({
                 <CollapsibleContent>
                   <PanelBody flush>
                     {inactive.length > 0 ? (
-                      <ChoiceList className="pt-3">{inactive.map(row)}</ChoiceList>
+                      <ChoiceList>{inactive.map(row)}</ChoiceList>
                     ) : (
                       <EmptyNote className="py-4">No inactive key matches this search.</EmptyNote>
                     )}
@@ -735,6 +741,7 @@ export function ApiKeysView({
         <KeyDialog
           key={editor === "new" ? "new" : editor.id}
           replacement={editor === "new" ? undefined : editor}
+          newKey={newKey}
           onClose={() => setEditor(null)}
           onDone={refresh}
         />
@@ -771,10 +778,12 @@ export const EXPIRY = [
  */
 /** Kept outside the empty/list switch so refreshing the first key cannot lose its secret. */
 function KeyDialog({
+  newKey,
   replacement,
   onClose,
   onDone,
 }: {
+  newKey: React.RefObject<HTMLButtonElement | null>
   replacement?: ApiToken
   onClose: () => void
   onDone: () => void
@@ -784,6 +793,7 @@ function KeyDialog({
   const { confirm, dialog } = useConfirm()
   const now = useNow(30_000)
   const pending = useRef(false)
+  const [refused, setRefused] = useState<string>()
   const [previousRevoked, setPreviousRevoked] = useState(false)
   const previousActive =
     replacement && !replacement.revoked && !expired(replacement, now) && !previousRevoked
@@ -822,13 +832,15 @@ function KeyDialog({
       title: "Revoke previous key",
       confirmLabel: "Revoke previous key",
       description: (
-        <p>
+        <p className="wrap-anywhere">
           Revoke <b>{replacement.name}</b> ({replacement.prefix}…)? Tools still using the previous
           key stop working immediately. Check that they use your new key first.
         </p>
       ),
       action: async () => {
         await del(`/tokens/${replacement.id}`)
+      },
+      onDone: () => {
         setPreviousRevoked(true)
         onDone()
       },
@@ -838,6 +850,7 @@ function KeyDialog({
   const create = async () => {
     if (pending.current || !ready) return
     pending.current = true
+    setRefused(undefined)
     const request = generation.current
     setBusy(true)
     try {
@@ -870,7 +883,7 @@ function KeyDialog({
       if (request === generation.current) setSecret(res.secret)
       onDone()
     } catch (err) {
-      notify.error("Could not create the key", err)
+      setRefused(errorMessage(err))
     } finally {
       pending.current = false
       if (request === generation.current) setBusy(false)
@@ -895,29 +908,52 @@ function KeyDialog({
     reset()
   }
 
+  const guard = useDiscardGuard({
+    oneTime: secret ? "API key" : undefined,
+    oneTimePending: busy,
+    onClose: close,
+  })
+  // Creation, a cancelled dismissal and a completed revocation can each
+  // remove the button that had focus. Keep the new value in reach.
+  const credential = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (secret && !guard.asking) credential.current?.querySelector("button")?.focus()
+  }, [secret, guard.asking, previousRevoked])
+
   return (
     <>
       <Modal
         open
-        onOpenChange={(o) => {
-          if (!o) close()
+        onOpenChange={guard.dismiss}
+        onCloseAutoFocus={(event) => {
+          // The empty state's launcher moves to the header after the first
+          // key. A revoked replacement can also lose its original menu.
+          if ((!replacement || previousRevoked) && newKey.current) {
+            event.preventDefault()
+            newKey.current.focus()
+          }
         }}
         title={secret ? "Your new key" : replacement ? "Replace API key" : "New API key"}
         description="A credential for scripts and other machines to call this dashboard's API."
         footer={
           secret ? (
             <>
-              {previousActive && (
-                <Button variant="outline" onClick={revokePrevious}>
+              {previousActive && !guard.asking && (
+                <Button className={DIALOG_ACTION} variant="outline" onClick={revokePrevious}>
                   Revoke previous key
                 </Button>
               )}
-              <Button onClick={close}>Done</Button>
+              {guard.footer}
             </>
           ) : (
-            <Button onClick={create} disabled={!ready || busy} pending={busy}>
-              {replacement ? "Create replacement" : "Create key"}
-            </Button>
+            <>
+              <Button variant="outline" disabled={busy} onClick={close}>
+                Cancel
+              </Button>
+              <Button onClick={create} disabled={!ready || busy} pending={busy}>
+                {replacement ? "Create replacement" : "Create key"}
+              </Button>
+            </>
           )
         }
       >
@@ -933,22 +969,16 @@ function KeyDialog({
                 }
               >
                 {previousActive
-                  ? "Copy the new key into your tool and check it works, then revoke the previous key below. Closing this dialog keeps both keys working."
+                  ? "Copy the new key into your tool and check it works before you revoke the previous key. Closing this dialog keeps both keys working."
                   : "Use this new key in your tool. The previous key cannot authenticate."}
               </Notice>
             )}
-            <Field
-              label="Key"
-              hint="Copy it now. It is stored hashed, so it cannot be shown again — only replaced."
-              trailing={
-                <Button size="xs" variant="outline" onClick={() => copyText(secret, "Key copied")}>
-                  <Copy />
-                  Copy
-                </Button>
-              }
-            >
-              <Well className="break-all select-all">{secret}</Well>
-            </Field>
+            <div ref={credential} className="min-w-0 space-y-1.5">
+              <CredentialValue label="Key" value={secret} />
+              <FormNote>
+                Copy it now. The dashboard stores only its hash, so the key cannot be shown again.
+              </FormNote>
+            </div>
             <Field
               label="Try it"
               hint={
@@ -961,109 +991,113 @@ function KeyDialog({
                       : "Send the key as a bearer token on any request. This one returns what the Overview shows."
               }
               trailing={
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => copyText(curlExample(origin, secret, scope), "Command copied")}
-                >
-                  <Copy />
-                  Copy
-                </Button>
+                <CopyButton label="Copy command" text={curlExample(origin, secret, scope)} />
               }
             >
-              <Well className="break-all">{curlExample(origin, secret, scope)}</Well>
+              <Well className="wrap-anywhere">{curlExample(origin, secret, scope)}</Well>
             </Field>
             {deploying && <CliDownload />}
           </div>
         ) : (
-          <fieldset disabled={busy} className="min-w-0 space-y-5">
-            {replacement && (
-              <Notice title={`Replacing ${replacement.name}`}>
-                <span className="font-mono">{replacement.prefix}…</span>
-                {previousActive
-                  ? " keeps working until you revoke it. Create a new key, update your tool, then retire this one."
-                  : " is inactive. This creates a separate key; it does not reactivate the old one."}
-              </Notice>
-            )}
-            <Field
-              label="Name"
-              htmlFor="key-name"
-              hint="Where it will live — a CI pipeline, a cron job, a laptop — so it is recognisable in this list later."
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <ProductLogo id={keyProduct(name)} size="sm" fallback={Key} />
-                <Input
-                  id="key-name"
-                  value={name}
-                  autoFocus
-                  disabled={busy}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={kind === "deploy" ? "jd-laptop" : "github-actions"}
-                />
-              </div>
-            </Field>
-            {!replacement && admin && <KindChoice value={kind} onChange={setKind} />}
-            {scope === "mcp" ? (
-              <Notice title="Opens the MCP endpoint only">
-                The replacement reaches the same databases and deployments as the key it replaces,
-                and opens nothing else on this dashboard.
-              </Notice>
-            ) : scope === "deploy" ? (
-              <>
-                {replacement ? (
-                  <Notice title="Reaches the same deployments">
-                    The replacement reaches {deployReach(replacement)}, as the key it replaces does,
-                    and nothing outside Deployments.
-                  </Notice>
-                ) : (
-                  <DeploymentChoice
-                    every={every}
-                    onEvery={setEvery}
-                    chosen={chosen}
-                    onChosen={setChosen}
+          // The parts stand in a box of their own. As the fieldset's own children,
+          // Chromium gives the cards of a choice no height when a part beside them
+          // comes or goes.
+          <fieldset disabled={busy} className="min-w-0">
+            <div className="min-w-0 space-y-5">
+              {replacement && (
+                <Notice title={`Replacing ${replacement.name}`}>
+                  <span className="font-mono">{replacement.prefix}…</span>
+                  {previousActive
+                    ? " keeps working until you revoke it. Create a new key, update your tool, then retire this one."
+                    : " is inactive. This creates a separate key; it does not reactivate the old one."}
+                </Notice>
+              )}
+              <Field
+                label="Name"
+                htmlFor="key-name"
+                hint="Where it will live — a CI pipeline, a cron job, a laptop — so it is recognisable in this list later."
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <ProductLogo id={keyProduct(name)} size="sm" fallback={Key} />
+                  <Input
+                    id="key-name"
+                    value={name}
+                    autoFocus
+                    disabled={busy}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={kind === "deploy" ? "jd-laptop" : "github-actions"}
                   />
-                )}
-                <DeployKeyReach />
-              </>
-            ) : scope ? (
-              <Notice title="Reads database metrics only">
-                The replacement is limited the same way: it can scrape the metrics endpoint and
-                nothing else on this dashboard.
-              </Notice>
-            ) : (
-              <RoleChoice label="Can" value={role} onChange={setRole} roles={allowed} />
-            )}
-            <Field
-              label="Expires"
-              hint={
-                ttl === "0"
-                  ? "This key will keep working until you revoke it. Use an expiry for temporary jobs."
-                  : `The new key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
-              }
-            >
-              <Segments
+                </div>
+              </Field>
+              {!replacement && admin && <KindChoice value={kind} onChange={setKind} />}
+              {scope === "mcp" ? (
+                <Notice title="Opens the MCP endpoint only">
+                  The replacement reaches the same databases and deployments as the key it replaces,
+                  and opens nothing else on this dashboard.
+                </Notice>
+              ) : scope === "deploy" ? (
+                <>
+                  {replacement ? (
+                    <Notice title="Reaches the same deployments">
+                      The replacement reaches {deployReach(replacement)}, as the key it replaces
+                      does, and nothing outside Deployments.
+                    </Notice>
+                  ) : (
+                    <DeploymentChoice
+                      every={every}
+                      onEvery={setEvery}
+                      chosen={chosen}
+                      onChosen={setChosen}
+                    />
+                  )}
+                  <DeployKeyReach />
+                </>
+              ) : scope ? (
+                <Notice title="Reads database metrics only">
+                  The replacement is limited the same way: it can scrape the metrics endpoint and
+                  nothing else on this dashboard.
+                </Notice>
+              ) : (
+                <RoleChoice label="Can" value={role} onChange={setRole} roles={allowed} />
+              )}
+              <Field
                 label="Expires"
-                fill
-                value={ttl}
-                options={EXPIRY}
-                disabled={busy}
-                onChange={setTtl}
-              />
-            </Field>
-            {deploying ? (
-              <FormNote>
-                A deploy key works only while your account is an administrator: if it is demoted or
-                disabled, the key goes with it. Every change it makes is in the audit log under its
-                name.
-              </FormNote>
-            ) : (
-              <FormNote>
-                A key can do at most what your role can, and never more than it could at the time —
-                if your account is demoted or disabled, every key it made goes with it. Keys cannot
-                change passwords, make other keys or manage accounts; those need a real sign-in.
-                {replacement && " A replacement can keep or narrow the previous key’s role."}
-              </FormNote>
-            )}
+                hint={
+                  ttl === "0"
+                    ? "This key will keep working until you revoke it. Use an expiry for temporary jobs."
+                    : `The new key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
+                }
+              >
+                <Segments
+                  label="Expires"
+                  fill
+                  value={ttl}
+                  options={EXPIRY}
+                  disabled={busy}
+                  onChange={setTtl}
+                />
+              </Field>
+              {deploying ? (
+                <FormNote>
+                  A deploy key works only while your account is an administrator: if it is demoted
+                  or disabled, the key goes with it. Every change it makes is in the audit log under
+                  its name.
+                </FormNote>
+              ) : (
+                <FormNote>
+                  A key can do at most what your role can, and never more than it could at the time
+                  — if your account is demoted or disabled, every key it made goes with it. Keys
+                  cannot change passwords, make other keys or manage accounts; those need a real
+                  sign-in.
+                  {replacement && " A replacement can keep or narrow the previous key’s role."}
+                </FormNote>
+              )}
+              {refused && (
+                <Notice tone="danger" live="alert" title="Could not create the key">
+                  {refused}
+                </Notice>
+              )}
+            </div>
           </fieldset>
         )}
       </Modal>
@@ -1096,8 +1130,7 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
  */
 function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyKind) => void }) {
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      <legend className="mb-1.5 text-body font-medium">Kind</legend>
+    <ChoiceField label="Kind">
       <ChoiceGrid mode="single" join="always" label="Kind">
         {KINDS.map(({ value: kind, title, hint, Mark }) => (
           <ChoiceCard
@@ -1111,7 +1144,7 @@ function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyK
           />
         ))}
       </ChoiceGrid>
-    </fieldset>
+    </ChoiceField>
   )
 }
 
@@ -1188,7 +1221,7 @@ export function DeploymentChoice({
               )}
               <ul
                 aria-label="Deployments"
-                className="max-h-64 divide-y divide-hairline overflow-y-auto rounded-lg border"
+                className="max-h-64 divide-y divide-hairline overflow-y-auto rounded-lg bg-surface-sunken"
               >
                 {shown.map((deployment) => {
                   const id = `${idPrefix}-${deployment.id}`

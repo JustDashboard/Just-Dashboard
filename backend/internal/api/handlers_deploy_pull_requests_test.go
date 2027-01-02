@@ -30,6 +30,7 @@ type fakePull struct {
 	Title   string
 	State   string // OPEN, CLOSED or MERGED, as gh spells them
 	Head    string
+	Base    string
 	HeadSHA string
 	Owner   string
 	Fork    bool
@@ -37,13 +38,17 @@ type fakePull struct {
 }
 
 func (p *fakePull) body() map[string]any {
+	base := p.Base
+	if base == "" {
+		base = "main"
+	}
 	var mergedAt any
 	if p.State == "MERGED" {
 		mergedAt = "2026-01-03T00:00:00Z"
 	}
 	return map[string]any{
 		"number": p.Number, "title": p.Title, "url": fmt.Sprintf("https://github.com/acme/app/pull/%d", p.Number),
-		"state": p.State, "isDraft": false, "headRefName": p.Head, "baseRefName": "main",
+		"state": p.State, "isDraft": false, "headRefName": p.Head, "baseRefName": base,
 		"author": map[string]any{"login": p.Author}, "createdAt": "2026-01-01T00:00:00Z", "comments": []any{},
 		"reviewDecision": "", "statusCheckRollup": []any{}, "headRefOid": p.HeadSHA,
 		"headRepository": map[string]any{"name": "app"}, "headRepositoryOwner": map[string]any{"login": p.Owner},
@@ -724,13 +729,77 @@ func TestClosePullRequestPreviewIsDestructiveIdempotentAndAudited(t *testing.T) 
 	}
 }
 
+func TestDeploymentMergeRejectsMalformedOrIncompleteTargetsBeforeGitHub(t *testing.T) {
+	f := newPullRequestFixture(t, "pr-merge-invalid")
+	valid := fmt.Sprintf(`{"method":"merge","repository":"https://github.com/acme/app","base":"release","headSha":%q}`, f.head)
+	for _, body := range []string{
+		"", "{", "null", "{}", valid + "{}", valid[:len(valid)-1] + `,"unknown":true}`,
+		valid[:len(valid)-1] + `,"deleteBranch":"no"}`,
+		strings.Replace(valid, `"method":"merge",`, "", 1),
+		strings.Replace(valid, `"merge"`, `"octopus"`, 1),
+		strings.Replace(valid, `"repository":"https://github.com/acme/app",`, "", 1),
+		strings.Replace(valid, "github.com", "github.example", 1),
+		strings.Replace(valid, "acme/app", "acme/..", 1),
+		strings.Replace(valid, "acme/app", "acme/app?token=value", 1),
+		strings.Replace(valid, `"base":"release",`, "", 1),
+		strings.Replace(valid, "release", "refs/heads/main", 1),
+		strings.Replace(valid, "release", "main ", 1),
+		strings.Replace(valid, "release", "foo/.bar", 1),
+		strings.Replace(valid, `,"headSha":"`+f.head+`"`, "", 1),
+		strings.Replace(valid, f.head, "", 1),
+		strings.Replace(valid, f.head, "abc123", 1),
+		strings.Replace(valid, f.head, strings.Repeat("x", 40), 1),
+		strings.Replace(valid, f.head, f.head+" ", 1),
+	} {
+		w := f.limited.do(http.MethodPost, f.path(9, "/merge"), body, map[string]string{"Content-Type": "application/json"})
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("merge with %q = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if calls := f.fake.called(""); len(calls) != 0 {
+		t.Fatalf("malformed merge reached gh: %v", calls)
+	}
+}
+
+func TestDeploymentMergeRechecksTheTargetDespiteACachedListing(t *testing.T) {
+	f := newPullRequestFixture(t, "pr-merge-stale")
+	f.fake.pulls[9].Base = "release"
+	path := fmt.Sprintf("/api/v1/deploy/%d/pull-requests", f.projectID)
+	listed := f.reader.do(http.MethodGet, path, "", nil)
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), `"base":"release"`) {
+		t.Fatalf("listing = %d %s", listed.Code, listed.Body.String())
+	}
+	f.fake.pulls[9].Base = "main" // Same number and head, and the old reading is still cached.
+	body := fmt.Sprintf(`{"method":"merge","repository":"https://github.com/acme/app","base":"release","headSha":%q}`, f.head)
+	for _, stale := range []string{
+		body,
+		strings.Replace(strings.Replace(body, "release", "main", 1), "acme/app", "another/app", 1),
+		strings.Replace(strings.Replace(body, "release", "main", 1), f.head, strings.Repeat("b", 40), 1),
+	} {
+		w := f.limited.do(http.MethodPost, f.path(9, "/merge"), stale, nil)
+		if code, _ := ghErrorCode(t, w); w.Code != http.StatusConflict || code != "pull_request_changed" {
+			t.Fatalf("merge with stale target = %d %s", w.Code, w.Body.String())
+		}
+	}
+	if len(f.fake.called("pr view 9 --repo github.com/acme/app ")) != 2 || len(f.fake.called("pr merge")) != 0 {
+		t.Fatalf("expected only fresh reads of the configured repository: %v", f.fake.calls)
+	}
+	if got := auditCount(t, f.s, `action='github.pull.merge' AND success=0`); got != 3 {
+		t.Fatalf("refused merge audit count = %d", got)
+	}
+	again := f.reader.do(http.MethodGet, path, "", nil)
+	if again.Code != http.StatusOK || strings.Contains(again.Body.String(), `"base":"release"`) || !strings.Contains(again.Body.String(), `"base":"main"`) {
+		t.Fatalf("stale listing after refusal = %d %s", again.Code, again.Body.String())
+	}
+}
+
 // POST .../merge merges as the dashboard's own account, pinned to the head
 // the operator looked at, and then reads the repository back through the
 // trusted identity: the merged pull request's preview closes right away.
 func TestMergePullRequestFromDeployPageReconcilesAndRequiresSession(t *testing.T) {
 	f := newPullRequestFixture(t, "pr-merge")
 	f.testPreview(t, 9, fmt.Sprintf(`{"revision":%q,"copyVariables":false,"acceptFork":false}`, f.head))
-	body := fmt.Sprintf(`{"method":"squash","deleteBranch":true,"headSha":%q}`, f.head)
+	body := fmt.Sprintf(`{"method":"squash","deleteBranch":true,"repository":"https://github.com/acme/app","base":"main","headSha":%q}`, f.head)
 
 	if response := f.reader.do(http.MethodPost, f.path(9, "/merge"), body, nil); response.Code != http.StatusForbidden {
 		t.Fatalf("reader merge = %d", response.Code)
@@ -762,7 +831,7 @@ func TestMergePullRequestFromDeployPageReconcilesAndRequiresSession(t *testing.T
 	if !result.Merged || result.PreviewRunID == 0 || !result.Production.Automatic || !result.Production.AwaitingFirstDeployment {
 		t.Fatalf("merge result = %s", merged.Body.String())
 	}
-	merges := f.fake.called("pr merge 9 --repo acme/app --squash --delete-branch --match-head-commit " + f.head)
+	merges := f.fake.called("pr merge 9 --repo github.com/acme/app --squash --delete-branch --match-head-commit " + f.head)
 	if len(merges) != 1 {
 		t.Fatalf("merge argv: %v", f.fake.calls)
 	}
@@ -855,7 +924,9 @@ func TestGitPullRequestRoutesReadEachCheckoutAsItsOwner(t *testing.T) {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}
-	git("remote", "add", "origin", "https://github.com/acme/app.git")
+	// gh's default is the parent. Only that repository's project and preview
+	// belong beside the pulls, even though origin is the personal fork.
+	git("remote", "add", "origin", "https://github.com/ada/app.git")
 	head := strings.Repeat("a", 40)
 	fake := newFakeGitHub(&fakePull{Number: 9, Title: "Add the thing", State: "OPEN", Head: "feature", HeadSHA: head, Owner: "acme", Author: "dev"})
 	installFakeGitHub(s, fake)
@@ -885,12 +956,12 @@ func TestGitPullRequestRoutesReadEachCheckoutAsItsOwner(t *testing.T) {
 	if len(entry.Deployments) != 1 || entry.Deployments[0].ProjectID != projectID || entry.Deployments[0].EnvironmentID != environmentID || entry.Deployments[0].Name != "git-pr-app" {
 		t.Fatalf("deployments = %+v", entry.Deployments)
 	}
-	lists := fake.called("pr list --state open")
+	lists := fake.called("pr list --repo github.com/acme/app --state open")
 	if len(lists) != 1 || fake.dirs[len(fake.dirs)-1] == "" {
 		t.Fatalf("checkout list argv/dir: %v %v", fake.calls, fake.dirs)
 	}
 	for index, call := range fake.calls {
-		if strings.HasPrefix(strings.Join(call, " "), "pr list --state open") && fake.dirs[index] != repo {
+		if strings.HasPrefix(strings.Join(call, " "), "pr list --repo github.com/acme/app --state open") && fake.dirs[index] != repo {
 			t.Fatalf("the checkout's list ran in %q, want %q", fake.dirs[index], repo)
 		}
 	}
@@ -907,7 +978,7 @@ func TestGitPullRequestRoutesReadEachCheckoutAsItsOwner(t *testing.T) {
 	if response := c.do(http.MethodGet, gitPath("/api/v1/git/github/issues", repo), "", nil); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"title":"Crash on start"`) {
 		t.Fatalf("issues = %d %s", response.Code, response.Body.String())
 	}
-	if response := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls/9/comment", repo), `{"body":"From the Git page"}`, nil); response.Code != http.StatusOK {
+	if response := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls/9/comment", repo), `{"repository":"https://github.com/acme/app","body":"From the Git page"}`, nil); response.Code != http.StatusOK {
 		t.Fatalf("comment = %d %s", response.Code, response.Body.String())
 	}
 	if len(fake.stdin) != 1 || fake.stdin[0] != `{"body":"From the Git page"}` {
@@ -918,11 +989,11 @@ func TestGitPullRequestRoutesReadEachCheckoutAsItsOwner(t *testing.T) {
 		t.Fatalf("reader comment = %d", response.Code)
 	}
 
-	merged := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls/9/merge", repo), fmt.Sprintf(`{"method":"merge","headSha":%q}`, head), nil)
+	merged := c.do(http.MethodPost, gitPath("/api/v1/git/github/pulls/9/merge", repo), fmt.Sprintf(`{"method":"merge","repository":"https://github.com/acme/app","base":"main","headSha":%q}`, head), nil)
 	if merged.Code != http.StatusOK {
 		t.Fatalf("merge = %d %s", merged.Code, merged.Body.String())
 	}
-	if len(fake.called("pr merge 9 --merge --match-head-commit "+head)) != 1 {
+	if len(fake.called("pr merge 9 --repo github.com/acme/app --merge --match-head-commit "+head)) != 1 {
 		t.Fatalf("merge argv: %v", fake.calls)
 	}
 	var state string

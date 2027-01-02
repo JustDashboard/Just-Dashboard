@@ -7,7 +7,7 @@ import { LATENCY_SHARE } from "@/lib/latency-words"
 import { latency, latencyTone } from "@/lib/requests"
 import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
-import { WireMark } from "@/components/wire/wire"
+import { ReadingMark } from "@/components/reading-line"
 
 /**
  * How long things took, as the sentence a person would say: half were inside
@@ -45,15 +45,7 @@ export function LatencyReadings({
   const slow = slowAt(reading.p95)
   return (
     <div data-slot="latency-readings" className="flex min-w-0 items-center gap-3.5">
-      {slow ? (
-        <WireMark size="md" tone="warning">
-          <Stopwatch aria-hidden />
-        </WireMark>
-      ) : (
-        <WireMark size="md" hue={HUE.load}>
-          <Stopwatch aria-hidden />
-        </WireMark>
-      )}
+      <ReadingMark tone={slow ? "warning" : "default"} hue={HUE.load} glyph={Stopwatch} />
       <p className="min-w-0 text-body leading-relaxed text-muted-foreground">
         {READINGS.map(({ key, name, lead, words }) => {
           const ms = reading[key]

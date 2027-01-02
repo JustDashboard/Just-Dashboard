@@ -93,7 +93,7 @@ export function ArchivedTunnels({ onRestored }: { onRestored: () => void }) {
     return <StaleNotice error={archive.error} refresh={archive.refresh} reading="tunnel archive" />
   if (list.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Archived tunnels"
         actions={<span className="numeric text-hint text-muted-foreground">{list.length}</span>}
@@ -112,8 +112,8 @@ export function ArchivedTunnels({ onRestored }: { onRestored: () => void }) {
               href={tunnelHref(a.name, "history")}
               verb={`Open ${a.name}'s history`}
               leading={<ProductLogo id="wireguard" size="sm" />}
-              title={<span className="font-mono">{a.name}</span>}
-              description={<span className="font-mono">{archivedLine(a)}</span>}
+              title={<span className="font-id">{a.name}</span>}
+              description={<span className="font-id">{archivedLine(a)}</span>}
               trailing={
                 <>
                   <span className="text-hint text-muted-foreground max-sm:hidden">

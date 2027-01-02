@@ -11,21 +11,22 @@ import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { Field, FormFact, Statement } from "@/components/form"
+import { FormFact, FormNote, Statement } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import type { Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { SavedName } from "@/components/database/kit/saved-name"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
   WorkbenchFrame,
+  WorkbenchMain,
   WorkbenchSide,
   sideVerbs,
   useSideColumn,
 } from "@/components/database/workbench/chrome"
-import { clamp } from "@/components/database/workbench/side-model"
+import { QUERY_RAIL, clamp } from "@/components/database/workbench/side-model"
 import { AssistantSettingsSheet } from "@/components/assistant/settings-sheet"
 import { useAssistantSettings } from "@/components/assistant/settings"
 import { askAgent, useAgentSession } from "@/components/assistant/agent/sessions"
@@ -97,6 +98,15 @@ function queryBar(active: QueryPane, onPick: (next: QueryPane) => void, offersAs
   ]
   if (offersAssistant) stops.push({ key: "assistant", label: "Assistant", icon: <Sparkles /> })
   return <PaneBar until="measured" label="Query" active={active} onPick={onPick} stops={stops} />
+}
+
+function assistantToggle(shown: boolean, show: (next: boolean) => void) {
+  return (
+    <Button size="sm" variant="outline" aria-pressed={shown} onClick={() => show(!shown)}>
+      <Sparkles />
+      Assistant
+    </Button>
+  )
 }
 
 const ASSISTANT = { fallback: 380, min: 300, max: 640 }
@@ -242,10 +252,9 @@ export function SqlQuery() {
 
   /* -------------------------------------------------------------- layout */
 
-  const [frame, frameWidth] = useColumnWidth<HTMLDivElement>()
-  const [main, mainWidth] = useColumnWidth<HTMLDivElement>()
+  const [mainRef, mainWidth, main] = useColumnWidth()
   // A rotated phone can fit the rail yet leave no rows below the statement.
-  const column = useSideColumn("databases.query.rail", frameWidth)
+  const { frame, frameWidth, scale, column } = useSideColumn("databases.query.rail", QUERY_RAIL)
   const shortTouch = useShortTouch()
   const railBeside = column.beside && !shortTouch
   const rail = { ...column, beside: railBeside }
@@ -256,22 +265,21 @@ export function SqlQuery() {
   const railView = RAIL_VIEWS.includes(railStored) ? railStored : "schema"
   const [split, setSplit] = useViewState("databases.query.split", SPLIT.fallback)
   const share = clamp(typeof split === "number" ? split : SPLIT.fallback, SPLIT.min, SPLIT.max)
-  const compact = shortTouch || (mainWidth > 0 && mainWidth < 640)
+  const compact = shortTouch || (mainWidth > 0 && mainWidth < 640 * scale)
 
   // The assistant stands beside the editor where the frame has room for the
   // three of them, and lies over it, like the rail, where it has not.
   const offersAssistant = engine.can("assistant") && can("service.control")
-  const assistantBeside = railBeside && (frameWidth === 0 || frameWidth >= 960)
+  const assistantRoom = frameWidth - (railShown && railBeside ? railColumn : 0) - 420 * scale
+  const assistantBeside = railBeside && (frameWidth === 0 || assistantRoom >= ASSISTANT.min)
   const [assistantPinned, setAssistantPinned] = useViewState("databases.query.assistant", false)
   const assistantShown = offersAssistant && (assistantBeside ? assistantPinned : assistantOver)
+  const assistantCovers = assistantShown && !assistantBeside
   const [assistantWidth, setAssistantWidth, resetAssistantWidth] = usePanelSize(
     "databases.query.assistant",
     ASSISTANT.fallback,
   )
-  const assistantMax = Math.max(
-    ASSISTANT.min,
-    Math.min(ASSISTANT.max, frameWidth - (railShown && railBeside ? railColumn : 0) - 420),
-  )
+  const assistantMax = clamp(assistantRoom, ASSISTANT.min, ASSISTANT.max)
   const assistantColumn = clamp(assistantWidth, ASSISTANT.min, assistantMax)
   // Where the rail lies over the editor the frame shows one pane at a time,
   // with a bar at its foot: the statement, what it returned, the rail of
@@ -714,28 +722,12 @@ export function SqlQuery() {
         ref={frame}
         section="query"
         slot="sql-workbench"
-        verbs={
-          // Beside the editor the assistant is a column to open; where the
-          // frame shows one pane at a time it is a stop of the bar.
-          offersAssistant &&
-          railBeside && (
-            <Button
-              size="sm"
-              variant="outline"
-              aria-pressed={assistantShown}
-              className={cn(assistantShown && "text-brand")}
-              onClick={() => showAssistant(!assistantShown)}
-            >
-              <Sparkles />
-              Assistant
-            </Button>
-          )
-        }
+        verbs={offersAssistant && railBeside && assistantToggle(assistantShown, showAssistant)}
         menu={menu}
         bar={!railBeside && queryBar(pane, pickPane, offersAssistant)}
       >
         {railShown && (
-          <WorkbenchSide column={rail} label="Rail width">
+          <WorkbenchSide column={rail} label="Rail width" covered={assistantCovers}>
             <QueryRail
               view={railView}
               onView={setRailView}
@@ -757,10 +749,14 @@ export function SqlQuery() {
           </WorkbenchSide>
         )}
 
-        <div ref={main} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <WorkbenchMain
+          ref={mainRef}
+          className="flex-col"
+          covered={(!railBeside && railShown) || assistantCovers}
+        >
           <div
             className={cn(
-              "flex h-10 shrink-0 items-stretch border-b border-hairline bg-surface-header pl-1.5 pointer-coarse:h-auto",
+              "flex h-10 shrink-0 items-stretch border-b border-hairline pl-1.5 max-sm:pl-3 pointer-coarse:h-auto",
               resultsOnly && "hidden",
             )}
           >
@@ -821,7 +817,7 @@ export function SqlQuery() {
               vocabulary={vocabulary}
               describe={describe}
               onLeave={(direction) =>
-                frame.current
+                main.current
                   ?.querySelector<HTMLElement>(
                     direction > 0
                       ? '[data-slot="query-commands"] button:not(:disabled)'
@@ -929,7 +925,7 @@ export function SqlQuery() {
               refusedWhy={verdict && !verdict.run ? verdict.why : undefined}
             />
           </div>
-        </div>
+        </WorkbenchMain>
 
         {assistantShown && (
           <WorkbenchSide
@@ -1034,9 +1030,9 @@ function SaveDialog({
       description="Name the statement to keep it for this connection"
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <FormNote className="mr-auto @max-lg/overlay:basis-full">
             Kept for everybody who opens this connection.
-          </p>
+          </FormNote>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -1054,23 +1050,17 @@ function SaveDialog({
           void submit()
         }}
       >
-        <Field
-          label="Name"
-          htmlFor="saved-query-name"
+        <SavedName
+          id="saved-query-name"
+          name={name}
+          onName={setName}
+          placeholder="Orders waiting to ship"
+          maxLength={200}
           error={error}
           hint={
-            twin ? "Another saved query has this name; both are kept." : "Up to 200 characters."
+            twin ? "Another saved query has this name. Both are kept." : "Up to 200 characters."
           }
-        >
-          <Input
-            id="saved-query-name"
-            autoFocus
-            maxLength={200}
-            value={name}
-            placeholder="Orders waiting to ship"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
+        />
         <Statement sql={sql} placeholder="" />
       </form>
     </Modal>

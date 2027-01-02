@@ -6,15 +6,23 @@ import type { SiteSpec } from "@/lib/types"
 import { Page } from "@/components/page"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { FlowHeader, FlowSteps, FlowPanel, FlowPanelBody, FlowActions } from "@/components/flow"
+import { Detail, DetailList } from "@/components/detail-list"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tag } from "@/components/tag"
-import { newSiteHref, SITE_STEPS, siteStep, target, type SiteStep } from "./validation"
+import { KIND } from "./kind"
+import { cn } from "@/lib/utils"
+import {
+  focusSiteField,
+  newSiteHref,
+  SITE_STEPS,
+  siteStep,
+  target,
+  type SiteStep,
+} from "./validation"
 
 export const SITES = { href: "/proxy/sites", label: "Sites" }
-
-const KIND = { proxy: "An app", static: "Files", php: "PHP", redirect: "A redirect" }
 
 /**
  * The answers travel with the tab. Only the step and the source of a copy
@@ -75,8 +83,10 @@ export function CreateSiteFlow({
       search={false}
       openItems={false}
     >
-      <Page register="flow" fill="xl" rise>
+      <Page register="flow" fill="xl" rise className="@container/new-site xl:overflow-y-auto">
         <FlowHeader
+          // The question is only ever sent focus, to be read out: no ring round it.
+          className="[&_h1]:outline-none"
           back={SITES}
           eyebrow={copyFrom ? `New site from ${copyFrom}` : "New site"}
           question={question}
@@ -88,12 +98,15 @@ export function CreateSiteFlow({
             </>
           }
         />
-        <div className="grid min-w-0 gap-6 xl:min-h-0 xl:grid-cols-main-end xl:grid-rows-[minmax(0,1fr)]">
-          <FlowPanel aria-label="New site" className="xl:max-h-full xl:self-start">
+        <div className="grid min-w-0 shrink-0 gap-6 xl:@4xl/new-site:min-h-0 xl:@4xl/new-site:shrink xl:@4xl/new-site:grid-cols-[minmax(0,1fr)_18rem] xl:@4xl/new-site:grid-rows-[minmax(0,1fr)]">
+          <FlowPanel
+            aria-label="New site"
+            className="xl:@4xl/new-site:max-h-full xl:@4xl/new-site:self-start"
+          >
             <FlowPanelBody
               ref={panel}
               key={step}
-              className="space-y-6 xl:min-h-0 xl:overflow-y-auto"
+              className="space-y-6 xl:@4xl/new-site:min-h-0 xl:@4xl/new-site:overflow-y-auto"
             >
               {loadError ? (
                 <ErrorState error={loadError} retryable onRetry={retry} />
@@ -103,21 +116,36 @@ export function CreateSiteFlow({
                 children
               )}
             </FlowPanelBody>
+            {/* On a phone two commands halve the row; the review's third, the one
+                that puts the site live, takes a row of its own under them. */}
             <FlowActions
-              className="shrink-0 max-sm:[&_button]:min-h-11 max-sm:[&_button:last-child]:w-full max-sm:[&>div]:w-full max-sm:[&>div]:gap-2"
+              className="shrink-0 max-sm:[&_button]:min-h-11 max-sm:[&_button]:flex-1 max-sm:[&_button:nth-child(3)]:basis-full max-sm:[&>div]:w-full max-sm:[&>div]:gap-2"
               note={
-                step === "review"
-                  ? note
-                  : step === "routing" && <span aria-live="polite">{problem}</span>
+                step === "review" ? (
+                  <>
+                    {!loading && !loadError && (
+                      <span className="mb-1 block wrap-anywhere text-foreground xl:@4xl/new-site:hidden">
+                        <span className="block font-medium">
+                          {spec.domains.join(", ") || spec.name}
+                        </span>
+                        {KIND[spec.kind]} · {target(spec) || "Choose a target"} ·{" "}
+                        {spec.tls ? "HTTPS" : "HTTP"}
+                      </span>
+                    )}
+                    {note}
+                  </>
+                ) : (
+                  step === "routing" && <span aria-live="polite">{problem}</span>
+                )
               }
               secondary={
                 at === 0 ? (
-                  <Button variant="ghost" disabled={busy} onClick={onCancel}>
+                  <Button variant="outline" disabled={busy} onClick={onCancel}>
                     Cancel
                   </Button>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     disabled={busy}
                     onClick={() => go(SITE_STEPS[at - 1].key)}
                   >
@@ -139,9 +167,15 @@ export function CreateSiteFlow({
             </FlowActions>
           </FlowPanel>
           {!loading && !loadError && (
-            <section aria-label="Site plan" className="min-w-0 xl:min-h-0 xl:overflow-y-auto">
-              <h2 className="text-title font-semibold">Site plan</h2>
-              <dl className="mt-3 divide-y divide-hairline border-y border-hairline text-body">
+            <section
+              aria-label="Site plan"
+              className={cn(
+                "min-w-0 xl:@4xl/new-site:min-h-0 xl:@4xl/new-site:overflow-y-auto",
+                step === "review" && "hidden xl:@4xl/new-site:block",
+              )}
+            >
+              <h2 className="pb-3 text-title font-semibold">Site plan</h2>
+              <DetailList ruled stackOnNarrow size="body">
                 {[
                   ["Serves", KIND[spec.kind]],
                   ["Target", target(spec) || "Choose a target"],
@@ -156,12 +190,11 @@ export function CreateSiteFlow({
                   ],
                   ...(spec.name ? [["File", spec.name]] : []),
                 ].map(([label, value]) => (
-                  <div key={label} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2 py-2.5">
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="wrap-anywhere">{value}</dd>
-                  </div>
+                  <Detail key={label} label={label} className="wrap-anywhere">
+                    {value}
+                  </Detail>
                 ))}
-              </dl>
+              </DetailList>
             </section>
           )}
         </div>
@@ -183,16 +216,8 @@ export function useSiteStep(locked: boolean, copyFrom: string | null) {
   // Return from a failed check to its input, including a field in a closed fold.
   useEffect(() => {
     if (step !== "routing" || !field.current) return
-    const input = document.getElementById(field.current)
+    focusSiteField(field.current)
     field.current = null
-    if (!input) return
-    let fold = input.closest("details")
-    while (fold) {
-      fold.open = true
-      fold = fold.parentElement?.closest("details") ?? null
-    }
-    input.focus({ preventScroll: true })
-    input.scrollIntoView({ block: "center" })
   }, [step])
   const repair = (id: string) => {
     field.current = id

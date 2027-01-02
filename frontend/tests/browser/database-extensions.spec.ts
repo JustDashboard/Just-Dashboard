@@ -1,7 +1,8 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { tallShot } from "./database-settings-shots"
-import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { hold, mockDatabases, SHOP, summaryOf, type DatabaseMock } from "./database-fixture"
 
 /**
  * A PostgreSQL database's Extensions page: the catalogue it reads, and the four
@@ -275,6 +276,9 @@ async function mockExtensions(
     const named = /^\/server\/extensions\/([^/]+)$/.exec(path)
     const name = named ? decodeURIComponent(named[1]) : ""
 
+    if (method === "GET" && path === "/settings") {
+      return json(route, { supported: true, settings: [] })
+    }
     if (method === "GET" && path === "/server/extensions") {
       const failed = options.list?.(listed++)
       if (failed) return json(route, failed.body, failed.status)
@@ -387,6 +391,18 @@ test("the catalogue is read by what each is for, searched, filtered and told apa
 }) => {
   await mockExtensions(page)
   await visit(page)
+  const toolbar = section(page).locator("[data-slot=list-toolbar]")
+  await expect(toolbar.getByLabel("Filter the extensions")).toBeVisible()
+  await expect(toolbar.getByLabel("Filter by category")).toBeVisible()
+  await expect(toolbar.getByRole("group", { name: "Which extensions are listed" })).toBeVisible()
+  expect(
+    await toolbar.evaluate((el) =>
+      Array.from(
+        el.querySelectorAll("input[aria-label], [role=combobox], [data-chip-strip]"),
+        (control) => control.getAttribute("aria-label"),
+      ),
+    ),
+  ).toEqual(["Filter the extensions", "Filter by category", "Which extensions are listed"])
   await expect(chip(page, /^Enabled/)).toContainText("3")
   await expect(chip(page, /^Available/)).toContainText("9")
   await expect(chip(page, /^Update available/)).toContainText("1")
@@ -527,6 +543,45 @@ test("an update goes along a path the server ships, to the version chosen", asyn
   })
 })
 
+test("an extension choice survives a lost summary and stays off a replacement server", async ({
+  page,
+}) => {
+  const container = { id: "first", name: "shop-db", image: "postgres:17", state: "running" }
+  const { sent } = await mockExtensions(page, { summaries: { 1: { container } } })
+  await visit(page)
+  await row(page, "hstore").getByRole("button", { name: "Update hstore" }).click()
+  const form = dialog(page)
+  const picked = form.getByRole("radio", { name: "1.6" })
+  const update = form.getByRole("button", { name: "Update", exact: true })
+  await picked.click()
+  await expect(form).toContainText(`ALTER EXTENSION "hstore" UPDATE TO '1.6'`)
+  await page.route(
+    "**/api/v1/databases/1",
+    (route) =>
+      route.fulfill({
+        status: 502,
+        json: { error: { code: "unavailable", message: "No summary." } },
+      }),
+    { times: 1 },
+  )
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await refresh()
+  await expect(form).toContainText("Waiting for the original server.")
+  await expect(update).toBeDisabled()
+  await form.getByRole("button", { name: "Try again" }).click()
+  await expect(picked).toHaveAttribute("data-state", "on")
+  await expect(form).toContainText(`ALTER EXTENSION "hstore" UPDATE TO '1.6'`)
+  await expect(update).toBeEnabled()
+
+  container.id = "second"
+  await refresh()
+  await expect(form).toContainText("Waiting for the original server.")
+  await expect(update).toBeDisabled()
+  await form.getByRole("button", { name: "Cancel" }).click()
+  await expect(form).toHaveCount(0)
+  expect(sent.filter((one) => !one.query.includes("preview"))).toEqual([])
+})
+
 test("a drop lists what depends on the extension first, and waits for CASCADE by name", async ({
   page,
 }) => {
@@ -555,25 +610,36 @@ test("a drop lists what depends on the extension first, and waits for CASCADE by
 test("a library loaded at start is added, the server restarted, then the extension created, each shown first", async ({
   page,
 }) => {
-  const { sent } = await mockExtensions(page)
+  const { sent, state } = await mockExtensions(page)
+  const parameters = hold()
+  await page.route("**/api/v1/databases/1/settings*", async (route) => {
+    if (state.preload.configured.includes("pg_cron")) await parameters.until
+    await route.fallback()
+  })
   await visit(page)
   await chip(page, /^Available/).click()
   await row(page, "pg_cron").getByRole("button", { name: "Enable pg_cron" }).click()
   const flow = dialog(page)
   const steps = flow.getByRole("list", { name: "The 3 steps to enable pg_cron" })
   await expect(steps.getByRole("listitem")).toHaveCount(3)
+  await expect(steps.locator("[aria-current=step]")).toContainText("Load it at start")
   // The list keeps what is loaded already, and says what it does with the parameter pg_cron reads.
   await expect(flow).toContainText(
     "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'pg_cron'",
   )
   await expect(flow).toContainText("Already loaded")
   await expect(flow).toContainText("cron.database_name is set to shop_main")
-  await flow.getByRole("button", { name: "Load at start" }).click()
-
-  // Read back from the server: the files name it, the running server has not loaded it.
   const restart = flow.getByRole("button", { name: "Restart shop" })
-  await expect(restart).toBeVisible()
+  try {
+    await flow.getByRole("button", { name: "Load at start" }).click()
+    // The catalogue has answered, but the parameter read is still outstanding.
+    await expect(restart).toBeVisible()
+    await expect(restart).toBeDisabled()
+  } finally {
+    parameters.release()
+  }
   await expect(steps.getByRole("listitem").nth(0)).toContainText("Done")
+  await expect(steps.locator("[aria-current=step]")).toContainText("Restart shop")
   await expect(flow).toContainText("Every session on it is disconnected")
   await restart.click()
 
@@ -585,7 +651,71 @@ test("a library loaded at start is added, the server restarted, then the extensi
   expect(
     sent.filter((one) => !one.query.includes("preview")).map((one) => `${one.method} ${one.path}`),
   ).toEqual(["POST /server/preload", "POST /power", "POST /server/extensions"])
-  expect(sent.find((one) => one.path === "/power")?.body).toEqual({ action: "restart" })
+  expect(sent.find((one) => one.path === "/power")?.body).toEqual({
+    action: "restart",
+    expectedTarget: { containerId: "c1" },
+  })
+})
+
+test("the preload wizard keeps a restart timeout through downtime and waits for fresh readings", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const container = { id: "first", name: "shop-db", image: "postgres:17", state: "running" }
+  const { sent } = await mockExtensions(page, {
+    summaries: { 1: { container } },
+    preload: { configured: ["pg_stat_statements", "pg_cron"] },
+  })
+  await visit(page)
+  await chip(page, /^Available/).click()
+  await row(page, "pg_cron").getByRole("button", { name: "Enable pg_cron" }).click()
+  const flow = dialog(page)
+  const restart = flow.getByRole("button", { name: "Restart shop" })
+  let recovered = false
+  const powerSent = () => sent.some((one) => one.path === "/power")
+  await page.route("**/api/v1/databases/1", (route) => {
+    if (!powerSent() || recovered) return route.fallback()
+    return route.fulfill({ json: summaryOf(SHOP, { container, ok: false, state: "unreachable" }) })
+  })
+  const settling = page.waitForResponse(
+    (response) => powerSent() && response.url().endsWith("/api/v1/databases/1"),
+  )
+  await restart.click()
+  await settling
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await refresh()
+  await expect(section(page)).toContainText("once shop answers again")
+  await expect(flow).toBeVisible()
+  await page.clock.fastForward(61_000)
+  const failure = flow.getByRole("alert")
+  await expect(failure).toContainText("shop was restarted but did not answer within a minute")
+  await expect(restart).toBeDisabled()
+
+  const parameters = hold()
+  await page.route("**/api/v1/databases/1/settings*", async (route) => {
+    await parameters.until
+    await route.fallback()
+  })
+  const create = flow.getByRole("button", { name: "Enable pg_cron" })
+  try {
+    recovered = true
+    await flow.getByRole("button", { name: "Read again" }).click()
+    await expect(create).toBeVisible()
+    await expect(flow).toContainText('CREATE EXTENSION IF NOT EXISTS "pg_cron"')
+    await expect(create).toBeDisabled()
+    await expect(failure).toContainText("shop was restarted but did not answer within a minute")
+    await expect(flow.locator("[aria-current=step]")).toContainText("Next")
+  } finally {
+    parameters.release()
+  }
+  await expect(create).toBeEnabled()
+  // A different container, even under the same name, ends the old wizard.
+  container.id = "second"
+  await refresh()
+  await expect(flow).toHaveCount(0)
+  expect(sent.filter((one) => !one.query.includes("preview")).map((one) => one.path)).toEqual([
+    "/power",
+  ])
 })
 
 test("a restart that is still owed is said at the head of the page, and taken from there", async ({
@@ -614,7 +744,73 @@ test("a restart that is still owed is said at the head of the page, and taken fr
   await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
   // Restarted, the library is loaded and nothing waits.
   await expect(strip(page)).toHaveCount(0)
-  expect(sent.find((one) => one.path === "/power")?.body).toEqual({ action: "restart" })
+  expect(sent.find((one) => one.path === "/power")?.body).toEqual({
+    action: "restart",
+    expectedTarget: { containerId: "c1" },
+  })
+})
+
+test("after a preload, new parameters alone cannot authorize restart with the old catalogue", async ({
+  page,
+}) => {
+  const { sent, state } = await mockExtensions(page, {
+    preload: { configured: ["pg_stat_statements", "pg_cron"] },
+  })
+  const catalogue = hold()
+  let failed = false
+  const changed = () => state.preload.configured.includes("auto_explain")
+  await page.route("**/api/v1/databases/1/server/extensions", async (route) => {
+    if (!changed() || failed || route.request().method() !== "GET") return route.fallback()
+    await catalogue.until
+    failed = true
+    return route.fulfill({
+      status: 502,
+      json: { error: { code: "query_failed", message: "Catalogue unavailable." } },
+    })
+  })
+  await page.route("**/api/v1/databases/1/settings*", async (route) => {
+    if (!changed()) return route.fallback()
+    return route.fulfill({
+      json: {
+        supported: true,
+        settings: [
+          { name: "max_connections", value: "100", configured: "300", pendingRestart: true },
+        ],
+      },
+    })
+  })
+  await visit(page)
+  const restart = page
+    .locator("[data-slot=settings-pending]")
+    .getByRole("button", { name: "Restart" })
+  await expect(strip(page)).toContainText("pg_cron")
+  await expect(restart).toBeEnabled()
+  await chip(page, /^Available/).click()
+  await row(page, "auto_explain").getByRole("button", { name: "Enable auto_explain" }).click()
+  try {
+    const reading = page.waitForRequest("**/api/v1/databases/1/server/extensions")
+    const parameters = page.waitForResponse("**/api/v1/databases/1/settings*")
+    await dialog(page).getByRole("button", { name: "Load at start" }).click()
+    await reading
+    await (await parameters).finished()
+    await dialog(page).getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(restart).toBeDisabled()
+    catalogue.release()
+    const retry = section(page).getByRole("button", { name: "Try again" })
+    await expect(retry).toBeVisible()
+    await expect(restart).toBeDisabled()
+    await retry.click()
+    await expect(row(page, "auto_explain")).toContainText("loaded once the server restarts")
+  } finally {
+    catalogue.release()
+  }
+  await restart.click()
+  const review = dialog(page).getByRole("list", { name: "Waiting for this restart" })
+  await expect(review).toContainText("pg_cron · added")
+  await expect(review).toContainText("auto_explain · added")
+  await expect(review).toContainText("max_connections · Configured · 300")
+  expect(sent.some((one) => one.path === "/power")).toBe(false)
 })
 
 test("a list the dashboard cannot change says why, and offers nothing that would be refused", async ({
@@ -706,8 +902,7 @@ test("at a phone's width the list and the dialogs keep to the screen", async ({ 
   await noSidewaysScroll(page)
   await row(page, "pg_cron").getByRole("button", { name: "Enable pg_cron" }).click()
   await expect(dialog(page).getByRole("button", { name: "Load at start" })).toBeVisible()
-  const box = await dialog(page).boundingBox()
-  expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true)
+  await expectPhoneScreen(dialog(page), "task", 390, 844)
 })
 
 test("extension states @shots", async ({ page }) => {

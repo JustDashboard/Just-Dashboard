@@ -184,6 +184,113 @@ func (s *Service) Remotes(ctx context.Context, path string) ([]Remote, error) {
 	return remotes, nil
 }
 
+// PullTarget retains only the local names, never a transport credential.
+type PullTarget struct {
+	remote string
+	branch string
+	track  bool
+}
+
+// Check the effective transport address before any display redaction. Several
+// push URLs would publish to more places than were shown.
+func (s *Service) pullRemoteMatches(ctx context.Context, path, remote string, push bool, matches func(string) bool) bool {
+	if matches == nil || validateRemoteName(remote) != nil {
+		return false
+	}
+	args := []string{"remote", "get-url"}
+	if push {
+		args = append(args, "--push", "--all")
+	}
+	out, err := s.run(ctx, path, append(args, remote)...)
+	address := strings.TrimSuffix(out, "\n")
+	// A slash before the colon makes /path/@host:owner/name a local
+	// path, even if its tail looks like an scp-style address.
+	if !strings.Contains(address, "://") && strings.Contains(address, "@") && !scpRemote.MatchString(address) {
+		return false
+	}
+	return err == nil && address != "" && !strings.ContainsAny(address, "\r\n") && matches(address)
+}
+
+// PullPushTarget checks both addresses because a push updates the named
+// remote's matching tracking refs even if it fetches a different repository.
+func (s *Service) PullPushTarget(ctx context.Context, path, branch string, matches func(string) bool) *PullTarget {
+	if matches == nil || ValidateRef(branch) != nil {
+		return nil
+	}
+	branches, err := s.Branches(ctx, path)
+	if err != nil {
+		return nil
+	}
+	for _, b := range branches {
+		if !b.Current || b.Name != branch || b.PushRemote == nil {
+			continue
+		}
+		remote := *b.PushRemote
+		if !s.pullRemoteMatches(ctx, path, remote, true, matches) || !s.pullRemoteMatches(ctx, path, remote, false, matches) {
+			return nil
+		}
+		return &PullTarget{remote: remote, branch: branch, track: b.Upstream == "" || b.Gone}
+	}
+	return nil
+}
+
+// A tracking ref has two separately bounded names. A branch itself may
+// include slashes, so only the first one separates it from the remote.
+func trackingNames(ref string) (remote, branch string, ok bool) {
+	remote, branch, ok = strings.Cut(ref, "/")
+	return remote, branch, ok && validateRemoteName(remote) == nil && ValidateRef(branch) == nil
+}
+
+// exactRefID takes a full ref assembled here from checked names. A tag or a
+// local branch called origin/main must never stand in for the fetched tip.
+func (s *Service) exactRefID(ctx context.Context, path, ref string) (string, error) {
+	out, err := s.run(ctx, path, "show-ref", "--hash", "--verify", "--", ref)
+	id := strings.TrimSpace(out)
+	if err != nil || !objectIDPattern.MatchString(id) {
+		return "", fmt.Errorf("%w: cannot read ref %s", ErrInvalidRef, ref)
+	}
+	return id, nil
+}
+
+// PullTipsMatch checks the comparison repository as well as both tips. The
+// provider has already limited a local base to its own default branch.
+func (s *Service) PullTipsMatch(ctx context.Context, path, branch, baseRef, baseSHA, headSHA string, matchesBase func(string) bool) bool {
+	if ValidateRef(branch) != nil {
+		return false
+	}
+	matchesTracking := func(ref string) bool {
+		remote, name, ok := trackingNames(ref)
+		return ok && name == branch && s.pullRemoteMatches(ctx, path, remote, false, matchesBase)
+	}
+	ref := "refs/remotes/" + baseRef
+	if baseRef == branch {
+		// A local default can itself track another repository's branch.
+		ref = "refs/heads/" + branch
+		out, err := s.run(ctx, path, "for-each-ref", "--format=%(upstream)", ref)
+		if err != nil {
+			return false
+		}
+		if upstream := strings.TrimSpace(out); upstream != "" {
+			remoteRef, ok := strings.CutPrefix(upstream, "refs/remotes/")
+			if !ok || !matchesTracking(remoteRef) {
+				return false
+			}
+		}
+	} else if !matchesTracking(baseRef) {
+		return false
+	}
+	base, err := s.exactRefID(ctx, path, ref)
+	if err != nil || base != baseSHA {
+		return false
+	}
+	head, err := s.HeadCommit(ctx, path)
+	if err != nil || head != headSHA {
+		return false
+	}
+	out, err := s.run(ctx, path, "rev-list", "--max-count=1", base+".."+head, "--")
+	return err == nil && strings.TrimSpace(out) != ""
+}
+
 // ChangedFile is one path a commit touched.
 type ChangedFile struct {
 	Path string `json:"path"`
@@ -343,23 +450,30 @@ type Comparison struct {
 	Changes    []ChangedFile `json:"changes"`
 }
 
+// Only an exact tracking ref may exceed the single-name limit. The regular
+// comparison also takes local branch names, tags and revisions such as HEAD~1.
+func (s *Service) comparisonCommit(ctx context.Context, path, ref string) (string, error) {
+	if len(ref) <= 255 {
+		return s.commitID(ctx, path, ref)
+	}
+	remote, branch, ok := trackingNames(ref)
+	if !ok {
+		return "", ErrInvalidRef
+	}
+	return s.exactRefID(ctx, path, "refs/remotes/"+remote+"/"+branch)
+}
+
 // Compare answers "what would merging head into base bring". The two refs
 // are validated separately and joined here, because the `..` that joins them
 // is exactly what ValidateRef refuses in a single ref.
 func (s *Service) Compare(ctx context.Context, path, base, head string) (*Comparison, error) {
-	if err := ValidateRef(base); err != nil {
-		return nil, err
-	}
-	if err := ValidateRef(head); err != nil {
-		return nil, err
-	}
 	cmp := &Comparison{Base: base, Head: head, Commits: []Commit{}}
 	var err error
-	cmp.BaseSHA, err = s.commitID(ctx, path, base)
+	cmp.BaseSHA, err = s.comparisonCommit(ctx, path, base)
 	if err != nil {
 		return nil, err
 	}
-	cmp.HeadSHA, err = s.commitID(ctx, path, head)
+	cmp.HeadSHA, err = s.comparisonCommit(ctx, path, head)
 	if err != nil {
 		return nil, err
 	}

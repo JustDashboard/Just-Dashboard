@@ -40,7 +40,7 @@ export function PreviewBranchLines({
       subject: {
         mark: <ProductLogo size="sm" id={branch.engine} />,
         name: branch.name,
-        facts: <span className="font-mono">{branch.host}</span>,
+        facts: <span className="font-id">{branch.host}</span>,
       },
       description: (
         <>

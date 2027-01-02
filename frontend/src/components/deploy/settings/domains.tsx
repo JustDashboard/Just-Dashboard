@@ -114,17 +114,12 @@ import { EdgeRulesForm } from "@/components/deploy/settings/edge-rules"
 import { recordHref } from "@/components/deploy/settings/dns-record-model"
 import { ServiceRoute } from "@/components/deploy/service-route"
 import { useServiceTitles } from "@/components/deploy/stack/use-stack"
-import {
-  HSTS_DEFAULT_MAX_AGE,
-  HSTS_MAX_AGES,
-  HSTS_PRELOAD_MAX_AGE,
-} from "@/components/proxy/site-form/hsts"
+import { HSTSFields } from "@/components/hsts-fields"
 import { HeaderListField } from "@/components/proxy/site-form"
 import { ListField } from "@/components/list-field"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { PAGE_LABEL, PageEditor } from "@/components/proxy/page-editor"
 import { siteHref } from "@/components/proxy/site-tabs"
-import { useConfirm } from "@/components/confirm-dialog"
 import {
   gatesHere,
   hstsOffered,
@@ -132,7 +127,6 @@ import {
   routeAccessState,
   savedHSTS,
   signInConflicts,
-  withPreload,
 } from "@/components/deploy/settings/route-access"
 import {
   readTailnetEntry,
@@ -317,7 +311,7 @@ function TailnetForm({
       dirty={draft.dirty}
       changes={draft.changes}
       saving={saving}
-      invalid={blockers.length > 0}
+      held={blockers.length > 0 ? `it cannot be tailnet-only while ${blockers[0]}` : undefined}
       canEdit={canAdmin}
       onDiscard={() => {
         setRefusal(undefined)
@@ -418,7 +412,7 @@ function TailnetAddress({
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${host}`}
-            className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
+            className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-id text-sm font-medium focus-ring hover:underline"
           >
             <span className="truncate">{host}</span>
             <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -686,7 +680,7 @@ function DomainsForm({
               // this environment's own, named by its id.
               <Link
                 href={siteHref(observed.siteName)}
-                className="hit-area flex min-w-0 items-center gap-1 rounded-sm font-mono focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-9"
+                className="hit-area flex min-w-0 items-center gap-1 rounded-sm font-id focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-9"
               >
                 <span className="truncate">{observed.siteName}</span>
                 <ArrowUpRight aria-hidden className="size-3 shrink-0" />
@@ -767,7 +761,7 @@ function DomainsForm({
                     className="flex min-w-0 animate-rise items-center gap-3 py-3 first:pt-0"
                   >
                     <ProductLogo size="sm" fallback={LockOpen} className="opacity-60" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-sm text-muted-foreground line-through">
+                    <span className="min-w-0 flex-1 truncate font-id text-sm text-muted-foreground line-through">
                       {route.hostname}
                     </span>
                     {/* Saving turns "not saved" into when it stops; the word
@@ -784,7 +778,7 @@ function DomainsForm({
                 title={`${zoneWords(appStatus)} address`}
                 hint={
                   <>
-                    <span className="font-mono text-foreground">{appName}</span>, covered by this
+                    <span className="font-id text-foreground">{appName}</span>, covered by this
                     server&apos;s wildcard certificate
                   </>
                 }
@@ -815,7 +809,7 @@ function DomainsForm({
 
 function DomainAddress({ host, scheme }: { host: string; scheme?: "https" | "http" }) {
   const name =
-    "truncate font-mono text-sm font-medium @max-3xs:wrap-anywhere @max-3xs:whitespace-normal"
+    "truncate font-id text-sm font-medium @max-3xs:wrap-anywhere @max-3xs:whitespace-normal"
   // A wildcard names every host under it, so there is no one address to open.
   if (!scheme)
     return (
@@ -839,11 +833,11 @@ function DomainAddress({ host, scheme }: { host: string; scheme?: "https" | "htt
 }
 
 /**
- * One hostname. Wide, it is one line: the issuer's mark, the name with one line
- * of readings under it, the segmented switches, who owns it and its menu, every
- * control the same height on the same axis. Narrower than that, the controls
- * take a second line of their own and the menu stays pinned to the name — one
- * grid reflowed, so nothing is drawn twice.
+ * One hostname. Wide, the issuer's mark, the name, the segmented switches, who
+ * owns it and its menu share one line, every control the same height on the same
+ * axis, and the readings have the line under them to themselves. Narrower than
+ * that, the controls follow the readings on a line of their own and the menu
+ * stays pinned to the name — one grid reflowed, so nothing is drawn twice.
  *
  * The readings hold what isn't the expected answer. It used to print what the
  * HTTPS switch beside it already said, and who renews the certificate, and they
@@ -972,7 +966,7 @@ function DomainRow({
   )
 
   return (
-    <li className="grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 first:pt-0 @3xl:grid-cols-[2rem_minmax(0,1fr)_auto_auto_auto]">
+    <li className="grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 first:pt-0 @2xl:grid-cols-[2rem_minmax(0,1fr)_auto_auto_auto] @2xl:gap-y-0.5">
       {/* Keyed on what it draws, so pressing HTTPS swaps the issuer for the
           open lock by rising into it rather than repainting in place. */}
       <ProductLogo
@@ -984,246 +978,246 @@ function DomainRow({
       />
       {/* Password and redirect open editors. When the name needs a full
           line the controls follow, then the route and certificate. */}
-      <div className="min-w-0 @max-3xl:contents">
-        <div className="flex h-6 min-w-0 items-center gap-1 @max-3xs:col-span-full @max-3xs:h-auto! @max-3xs:flex-wrap pointer-coarse:h-11">
-          <DomainAddress host={host} scheme={wildcard ? undefined : scheme} />
-          {/* The sign-in is a mark on the row and its two fields a layer over
+      <div className="flex h-6 min-w-0 items-center gap-1 @max-3xs:col-span-full @max-3xs:h-auto! @max-3xs:flex-wrap pointer-coarse:h-11">
+        <DomainAddress host={host} scheme={wildcard ? undefined : scheme} />
+        {/* The sign-in is a mark on the row and its two fields a layer over
               it, so the list never grows under a row (PGD-26). The mark takes
               the warning ink while the sign-in is incomplete. */}
-          {protection && (
-            <Popover open={asking} onOpenChange={setAsking}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  title={`Password · ${protection.username || "no user name"}`}
-                  className={cn(
-                    "inline-flex size-6 shrink-0 animate-rise items-center justify-center rounded-sm focus-ring hover:bg-row-hover pointer-coarse:size-11",
-                    // A user name shared with another password is said in
-                    // the popover; the mark carries its ink, or the row
-                    // showed nothing of it until the fact was pressed.
-                    signInIncomplete || sharedWith.length > 0
-                      ? "text-warning"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  <Key aria-hidden className="size-3.5 shrink-0" />
-                  <span className="sr-only">
-                    Password · {protection.username || "no user name"} on {host}
-                  </span>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-80 space-y-4">
-                <Field
-                  label="User name"
-                  htmlFor={`domain-user-${index}`}
-                  error={protectionUserProblem(protection.username)}
-                  hint={!protection.username && <FieldCheck met={false}>Required</FieldCheck>}
-                >
-                  <Input
-                    id={`domain-user-${index}`}
-                    value={protection.username}
-                    readOnly={!canAdmin}
-                    autoComplete="off"
-                    className="font-mono"
-                    onChange={(event) => setProtection({ username: event.target.value })}
-                  />
-                </Field>
-                {/* The rule is what is needed while typing, lit as it is met;
+        {protection && (
+          <Popover phoneTitle={`Password for ${host}`} open={asking} onOpenChange={setAsking}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                // The fields are in the layer it opens, so the mark is what
+                // the save bar can name and go to.
+                data-fault={signInIncomplete ? `Password for ${host}` : undefined}
+                title={`Password · ${protection.username || "no user name"}`}
+                className={cn(
+                  "inline-flex size-6 shrink-0 animate-rise items-center justify-center rounded-sm focus-ring hover:bg-row-hover pointer-coarse:size-11",
+                  // A user name shared with another password is said in
+                  // the popover; the mark carries its ink, or the row
+                  // showed nothing of it until the fact was pressed.
+                  signInIncomplete || sharedWith.length > 0
+                    ? "text-warning"
+                    : "text-muted-foreground",
+                )}
+              >
+                <Key aria-hidden className="size-3.5 shrink-0" />
+                <span className="sr-only">
+                  Password · {protection.username || "no user name"} on {host}
+                </span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-80 space-y-4">
+              <Field
+                label="User name"
+                htmlFor={`domain-user-${index}`}
+                error={protectionUserProblem(protection.username)}
+                hint={!protection.username && <FieldCheck met={false}>Required</FieldCheck>}
+              >
+                <Input
+                  id={`domain-user-${index}`}
+                  value={protection.username}
+                  readOnly={!canAdmin}
+                  autoComplete="off"
+                  className="font-id"
+                  onChange={(event) => setProtection({ username: event.target.value })}
+                />
+              </Field>
+              {/* The rule is what is needed while typing, lit as it is met;
                     that an empty field keeps the saved one is the placeholder's
                     "Unchanged", and the rest is behind ⓘ. A password already
                     saved has met it, so nothing is left to light. */}
-                <Field
-                  label="Password"
-                  htmlFor={`domain-password-${index}`}
-                  info="Asked before every name this environment serves, whichever one it is set on; the application never sees it. Left empty, a saved password stays as it is."
-                  hint={
-                    (password || !protection.hash) && (
-                      <FieldChecks>
-                        <FieldCheck met={password.length > 0 && !typedProblem}>
-                          {typedProblem ?? `At least ${PASSWORD_MIN} characters`}
-                        </FieldCheck>
-                      </FieldChecks>
-                    )
-                  }
-                >
-                  <Input
-                    id={`domain-password-${index}`}
-                    type="password"
-                    autoComplete="new-password"
-                    value={password}
-                    readOnly={!canAdmin}
-                    className="font-mono"
-                    placeholder={protection.hash ? "Unchanged" : ""}
-                    onChange={(event) => onPassword(event.target.value)}
-                  />
-                </Field>
-                {sharedWith.length > 0 && (
-                  <FormNote tone="warning">
-                    {sharedWith.join(", ")} {sharedWith.length === 1 ? "has" : "have"} this user
-                    name with another password, and the route keeps one password per user. Give each
-                    its own user name, or the same password.
-                  </FormNote>
-                )}
-              </PopoverContent>
-            </Popover>
-          )}
-          {domain.redirectTo && (
-            <Popover open={routeOpen} onOpenChange={onRouteOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={`Sends visitors from ${host} to ${domain.redirectTo}`}
-                  title={`Sends visitors to ${domain.redirectTo} · ${domain.redirectCode ?? 308}`}
-                  className={cn(
-                    "inline-flex h-full max-w-48 min-w-11 shrink-0 animate-rise items-center justify-center gap-1 text-xs text-muted-foreground @max-3xs:h-auto @max-3xs:min-h-11",
-                    // A fact that opens something is a link on the line, so
-                    // it is underlined at rest (INLINE_LINK), not on hover.
-                    INLINE_LINK,
-                  )}
-                >
-                  <CornerUpRight aria-hidden className="size-3 shrink-0" />
-                  <span className="hidden truncate font-mono @sm:@max-3xl:block">
-                    {domain.redirectTo}
-                  </span>
-                  <span className="numeric shrink-0">· {domain.redirectCode ?? 308}</span>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="start"
-                className="w-80 space-y-4"
-                // The field's help button comes first in the tab order. Start at
-                // the destination whether the row or its menu opened the editor.
-                onOpenAutoFocus={(event) => {
-                  if (!canAdmin) return
-                  event.preventDefault()
-                  if (askRedirect) onRouteOpen(true)
-                  document.getElementById(`domain-redirect-${index}`)?.focus()
-                }}
+              <Field
+                label="Password"
+                htmlFor={`domain-password-${index}`}
+                info="Asked before every name this environment serves, whichever one it is set on; the application never sees it. Left empty, a saved password stays as it is."
+                hint={
+                  (password || !protection.hash) && (
+                    <FieldChecks>
+                      <FieldCheck met={password.length > 0 && !typedProblem}>
+                        {typedProblem ?? `At least ${PASSWORD_MIN} characters`}
+                      </FieldCheck>
+                    </FieldChecks>
+                  )
+                }
               >
-                <Field
-                  label="Sends visitors to"
-                  htmlFor={`domain-redirect-${index}`}
-                  info="Every path and query on this name is answered with a redirect to the same path on the other. It serves no application of its own."
+                <Input
+                  id={`domain-password-${index}`}
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  readOnly={!canAdmin}
+                  className="font-id"
+                  placeholder={protection.hash ? "Unchanged" : ""}
+                  onChange={(event) => onPassword(event.target.value)}
+                />
+              </Field>
+              {sharedWith.length > 0 && (
+                <FormNote tone="warning">
+                  {sharedWith.join(", ")} {sharedWith.length === 1 ? "has" : "have"} this user name
+                  with another password, and the route keeps one password per user. Give each its
+                  own user name, or the same password.
+                </FormNote>
+              )}
+            </PopoverContent>
+          </Popover>
+        )}
+        {domain.redirectTo && (
+          <Popover phoneTitle={`Redirect from ${host}`} open={routeOpen} onOpenChange={onRouteOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label={`Sends visitors from ${host} to ${domain.redirectTo}`}
+                title={`Sends visitors to ${domain.redirectTo} · ${domain.redirectCode ?? 308}`}
+                className={cn(
+                  "inline-flex h-full max-w-48 min-w-11 shrink-0 animate-rise items-center justify-center gap-1 text-xs text-muted-foreground @max-3xs:h-auto @max-3xs:min-h-11",
+                  // A fact that opens something is a link on the line, so
+                  // it is underlined at rest (INLINE_LINK), not on hover.
+                  INLINE_LINK,
+                )}
+              >
+                <CornerUpRight aria-hidden className="size-3 shrink-0" />
+                <span className="hidden truncate font-id @sm:@max-2xl:block">
+                  {domain.redirectTo}
+                </span>
+                <span className="numeric shrink-0">· {domain.redirectCode ?? 308}</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="w-80 space-y-4"
+              // The field's help button comes first in the tab order. Start at
+              // the destination whether the row or its menu opened the editor.
+              onOpenAutoFocus={(event) => {
+                if (!canAdmin) return
+                event.preventDefault()
+                if (askRedirect) onRouteOpen(true)
+                document.getElementById(`domain-redirect-${index}`)?.focus()
+              }}
+            >
+              <Field
+                label="Sends visitors to"
+                htmlFor={`domain-redirect-${index}`}
+                info="Every path and query on this name is answered with a redirect to the same path on the other. It serves no application of its own."
+              >
+                <Select
+                  value={domain.redirectTo}
+                  onValueChange={(redirectTo) => onChange({ redirectTo })}
+                  disabled={!canAdmin}
+                  id={`domain-redirect-${index}`}
+                  className="w-full font-id"
                 >
-                  <Select
-                    value={domain.redirectTo}
-                    onValueChange={(redirectTo) => onChange({ redirectTo })}
-                    disabled={!canAdmin}
-                    id={`domain-redirect-${index}`}
-                    className="w-full font-mono"
-                  >
-                    {/* The saved target stays listed even once it has stopped
+                  {/* The saved target stays listed even once it has stopped
                           serving, so the field shows what the server refused. */}
-                    {[...new Set([domain.redirectTo, ...targets])].map((name) => (
-                      <SelectItem key={name} value={name} className="font-mono">
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </Field>
-                <Field
-                  label="Answer"
-                  htmlFor={`domain-redirect-code-${index}`}
-                  info="Browsers remember a permanent redirect, so use a temporary one while trying it out."
+                  {[...new Set([domain.redirectTo, ...targets])].map((name) => (
+                    <SelectItem key={name} value={name} className="font-id">
+                      {name}
+                    </SelectItem>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label="Answer"
+                htmlFor={`domain-redirect-code-${index}`}
+                info="Browsers remember a permanent redirect, so use a temporary one while trying it out."
+              >
+                <Select
+                  value={String(domain.redirectCode ?? 308)}
+                  onValueChange={(code) =>
+                    onChange({
+                      redirectCode:
+                        code === "308" ? undefined : (Number(code) as DeploymentRedirectCode),
+                    })
+                  }
+                  disabled={!canAdmin}
+                  id={`domain-redirect-code-${index}`}
+                  className="w-full"
                 >
-                  <Select
-                    value={String(domain.redirectCode ?? 308)}
-                    onValueChange={(code) =>
-                      onChange({
-                        redirectCode:
-                          code === "308" ? undefined : (Number(code) as DeploymentRedirectCode),
-                      })
-                    }
-                    disabled={!canAdmin}
-                    id={`domain-redirect-code-${index}`}
-                    className="w-full"
-                  >
-                    {REDIRECT_CODES.map(([code, label]) => (
-                      <SelectItem key={code} value={String(code)}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </Field>
-              </PopoverContent>
-            </Popover>
-          )}
-        </div>
-        <div className="col-span-full flex h-4.5 min-w-0 items-center gap-x-1.5 overflow-x-clip text-xs whitespace-nowrap @max-3xs:h-auto! @max-3xs:flex-wrap @max-3xs:gap-y-1 @max-3xs:whitespace-normal @sm:@max-3xl:pl-11 pointer-coarse:h-11 @max-3xs:[&_[data-slot=status]]:whitespace-normal">
-          {/* A name under a handle this server no longer holds does not resolve, so it leads
+                  {REDIRECT_CODES.map(([code, label]) => (
+                    <SelectItem key={code} value={String(code)}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </Select>
+              </Field>
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
+      <div className="col-span-full flex min-h-4.5 min-w-0 flex-wrap items-center gap-x-3 overflow-x-clip text-xs whitespace-nowrap @max-3xs:gap-y-1 @max-3xs:whitespace-normal @sm:h-4.5 @sm:flex-nowrap @sm:@max-2xl:pl-11 @2xl:col-start-2 @2xl:row-start-2 pointer-coarse:min-h-11 @max-3xs:[&_[data-slot=status]]:whitespace-normal">
+        {/* A name under a handle this server no longer holds does not resolve, so it leads
               the line, and what to do about it is a layer over the row, never a band under it. */}
-          {appDomain === "detached" && (
-            <Popover open={explaining} onOpenChange={setExplaining}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={`${host} is detached`}
-                  className="hit-area -m-1 inline-flex shrink-0 animate-rise items-center gap-1 rounded-sm p-1 font-medium text-warning focus-ring hover:bg-row-hover"
-                >
-                  <Warning aria-hidden className="size-3.5 shrink-0" />
-                  Detached
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-80 space-y-3">
-                <p className="text-body font-medium">Not this server&apos;s address any more</p>
-                <p className="text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                  This server no longer holds the just-dashboard.com address {host} is under, so the
-                  name does not resolve. The next release leaves it out, or fails if it is the only
-                  public name. Claim the address again in Settings › Connect, or remove the name.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {onRemove && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive"
-                      onClick={() => {
-                        setExplaining(false)
-                        onRemove()
-                      }}
-                    >
-                      <Trash />
-                      Remove
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" asChild>
-                    <Link href="/dashboard/link#app-domain">Settings › Connect</Link>
+        {appDomain === "detached" && (
+          <Popover phoneTitle="Detached domain" open={explaining} onOpenChange={setExplaining}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label={`${host} is detached`}
+                className="hit-area -m-1 inline-flex shrink-0 animate-rise items-center gap-1 rounded-sm p-1 font-medium text-warning focus-ring hover:bg-row-hover"
+              >
+                <Warning aria-hidden className="size-3.5 shrink-0" />
+                Detached
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-80 space-y-3">
+              <p className="text-body font-medium">Not this server&apos;s address any more</p>
+              <p className="text-xs leading-relaxed whitespace-normal text-muted-foreground">
+                This server no longer holds the just-dashboard.com address {host} is under, so the
+                name does not resolve. The next release leaves it out, or fails if it is the only
+                public name. Claim the address again in Settings › Connect, or remove the name.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {onRemove && (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => {
+                      setExplaining(false)
+                      onRemove()
+                    }}
+                  >
+                    <Trash />
+                    Remove
                   </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-          )}
-          <Status
-            key={routeLabel}
-            tone={routeTone}
-            label={routeLabel}
-            truncate={appDomain === "detached"}
-            className="animate-rise"
-          />
-          {/* Which app the name serves, where it is not the primary one. */}
-          {serviceTitle && (
-            <ServiceRoute title={serviceTitle} className="min-w-0 truncate text-muted-foreground" />
-          )}
-          {/* Each name is served on its own scheme, so a plain one says so
+                )}
+                <Button size="sm" variant="ghost" asChild>
+                  <Link href="/dashboard/link#app-domain">Settings › Connect</Link>
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
+        <Status
+          key={routeLabel}
+          tone={routeTone}
+          label={routeLabel}
+          truncate={appDomain === "detached"}
+          className="animate-rise"
+        />
+        {/* Which app the name serves, where it is not the primary one. */}
+        {serviceTitle && (
+          <ServiceRoute title={serviceTitle} className="min-w-0 truncate text-muted-foreground" />
+        )}
+        {/* Each name is served on its own scheme, so a plain one says so
               whatever the others do. An HTTPS name is the expected answer, and
               what it does for plain visitors is the switch's tooltip. */}
-          {tunnel && (
-            <span key="tunnel" className="animate-rise text-muted-foreground">
-              Through Cloudflare Tunnel
-            </span>
-          )}
-          {!tunnel && !domain.https && !domain.redirectTo && (
-            <span key="plain" className="animate-rise text-muted-foreground">
-              Plain HTTP, no redirect
-            </span>
-          )}
-          {route && !unsaved && httpsChanging && (
-            <Status key={nextScheme} tone="notice" label={nextScheme} className="animate-rise" />
-          )}
-          {certificateRead && <CertificateFacts route={certificateRead} host={host} />}
-        </div>
+        {tunnel && (
+          <span key="tunnel" className="animate-rise text-muted-foreground">
+            Through Cloudflare Tunnel
+          </span>
+        )}
+        {!tunnel && !domain.https && !domain.redirectTo && (
+          <span key="plain" className="animate-rise text-muted-foreground">
+            Plain HTTP, no redirect
+          </span>
+        )}
+        {route && !unsaved && httpsChanging && (
+          <Status key={nextScheme} tone="notice" label={nextScheme} className="animate-rise" />
+        )}
+        {certificateRead && <CertificateFacts route={certificateRead} host={host} />}
       </div>
-      <div className="col-span-full mt-2 flex min-w-0 flex-wrap items-center gap-2 @sm:pl-11 @3xl:contents">
+      <div className="col-span-full mt-2 flex min-w-0 flex-wrap items-center gap-2 @sm:pl-11 @2xl:contents">
         <ToggleGroup
           type="multiple"
           scrollable
@@ -1250,7 +1244,7 @@ function DomainRow({
             }
           }}
           disabled={!canAdmin}
-          className="shrink-0"
+          className="shrink-0 @2xl:col-start-3 @2xl:row-start-1"
         >
           <HoverTip tip={httpsTip({ https: domain.https, tunnel, gated: httpsHeld && !tunnel })}>
             <Segment
@@ -1320,7 +1314,7 @@ function DomainRow({
           quiet
         />
       </div>
-      <div className="col-start-3 row-start-1 flex justify-end @3xl:col-start-5">
+      <div className="col-start-3 row-start-1 flex justify-end @2xl:col-start-5">
         {verbs.length > 0 && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${host}`} />}
       </div>
       {error && (
@@ -1611,6 +1605,7 @@ function AddDomainPanel({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
       title="Add domain"
+      initialFocus="body"
       description={
         tunnel
           ? "Route a name on Cloudflare through the tunnel."
@@ -1695,7 +1690,7 @@ function AddDomainPanel({
               autoComplete="off"
               spellCheck={false}
               aria-invalid={left && Boolean(problem)}
-              className="font-mono"
+              className="font-id"
             />
             <InputGroupAddon align="inline-end" className="gap-0 p-0">
               {!tunnel && <HttpsToggle checked={https} onChange={setHttps} />}
@@ -1730,7 +1725,9 @@ function AddDomainPanel({
             {/* The record is what gets copied into a DNS panel, so it is set
                 at the well's own 12px rather than shrunk to a hint's 11. */}
             <div className="flex min-w-0 items-center gap-1">
-              <Well className="min-w-0 flex-1 py-2 break-all whitespace-pre-wrap">{record}</Well>
+              <Well className="min-w-0 flex-1 py-2 wrap-anywhere whitespace-pre-wrap">
+                {record}
+              </Well>
               <IconAction
                 label="Copy the record"
                 onClick={() => void copyText(`${typed}. A ${suggestion?.address}`, "Record copied")}
@@ -1799,7 +1796,7 @@ function AddDomainPanel({
                   id="add-domain-user"
                   value={username}
                   autoComplete="off"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setUsername(event.target.value)}
                 />
               </Field>
@@ -1821,7 +1818,7 @@ function AddDomainPanel({
                   type="password"
                   autoComplete="new-password"
                   value={password}
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </Field>
@@ -2008,19 +2005,15 @@ function RouteRulesForm({
             disabled={!canAdmin}
           />
         )}
-        {/* Two narrow header inputs can each show as little as one letter.
-            Give both fields a line and let the saved pairs wrap too. */}
-        <div className="@container/headers @max-3xs/headers:[&_[data-slot=tag]]:max-w-full @max-3xs/headers:[&_[data-slot=tag]]:wrap-anywhere @max-3xs/headers:[&_[data-slot=tag]]:whitespace-normal @max-3xs/headers:[&_div:has(>input)]:flex-col @max-3xs/headers:[&_div:has(>input)]:items-end">
-          <HeaderListField
-            id="route-response-headers"
-            label="Response headers"
-            values={rules.responseHeaders}
-            onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
-            hint="Set on every answer, replacing a header of the same name the application sends."
-            error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
-            disabled={!canAdmin}
-          />
-        </div>
+        <HeaderListField
+          id="route-response-headers"
+          label="Response headers"
+          values={rules.responseHeaders}
+          onChange={(responseHeaders) => draft.set({ ...rules, responseHeaders })}
+          hint="Set on every answer, replacing a header of the same name the application sends."
+          error={refusal?.rule === "responseHeaders" ? refusal.message : undefined}
+          disabled={!canAdmin}
+        />
       </SettingSection>
     </SettingForm>
   )
@@ -2047,28 +2040,8 @@ function RouteHSTS({
   refusal?: string
   disabled: boolean
 }) {
-  const { confirm, dialog } = useConfirm()
   const https = domains.filter((domain) => domain.https && !domain.redirectTo)
   const plain = domains.filter((domain) => !domain.https && !domain.redirectTo)
-  const maxAge = hsts?.maxAge || HSTS_DEFAULT_MAX_AGE
-  const listed = HSTS_MAX_AGES.some((age) => age.value === maxAge)
-  const update = (patch: Partial<DeploymentRouteHSTS>) => hsts && onChange({ ...hsts, ...patch })
-  const askPreload = () =>
-    hsts &&
-    confirm({
-      title: "Ask browsers to preload HSTS",
-      description: (
-        <>
-          The header will carry <code className="font-mono">preload</code>, which lets{" "}
-          {https[0]?.hostname ?? "the domain"} be submitted to the list browsers ship with. Once it
-          is in, every subdomain must serve HTTPS, and leaving the list takes months of browser
-          releases. The policy is raised to at least a year and covers subdomains, as the list
-          requires.
-        </>
-      ),
-      confirmLabel: "Turn on preload",
-      action: async () => onChange(withPreload(hsts)),
-    })
   const sentOn =
     https.length > 0
       ? `Sent on ${https.map((domain) => domain.hostname).join(", ")}`
@@ -2089,73 +2062,29 @@ function RouteHSTS({
         onCheckedChange={(on) => onChange(on ? { includeSubDomains: true } : undefined)}
       >
         {hsts && (
-          <div className="space-y-3">
-            <Field
-              label="Remember for"
-              htmlFor="route-hsts-max-age"
-              hint="Start short while checking every subdomain works over HTTPS, then raise it."
-              trailing={
-                <Status
-                  key={hstsPolicyState(hsts)}
-                  tone="running"
-                  label={hstsPolicyState(hsts)}
-                  className="animate-rise"
-                />
-              }
-            >
-              <Select
-                value={String(maxAge)}
-                onValueChange={(value) =>
-                  update({
-                    maxAge: Number(value) === HSTS_DEFAULT_MAX_AGE ? undefined : Number(value),
-                  })
-                }
-                disabled={disabled}
-                id="route-hsts-max-age"
-                className="w-full"
-              >
-                {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
-                {HSTS_MAX_AGES.map((age) => (
-                  <SelectItem
-                    key={age.value}
-                    value={String(age.value)}
-                    disabled={hsts.preload && age.value < HSTS_PRELOAD_MAX_AGE}
-                  >
-                    {age.label}
-                  </SelectItem>
-                ))}
-              </Select>
-            </Field>
-            <OptionList>
-              <OptionRow
-                title="Include subdomains"
-                hint="Every name under the HTTPS domains must serve HTTPS too, including ones on other servers."
-                checked={Boolean(hsts.includeSubDomains)}
-                disabled={disabled}
-                onCheckedChange={(on) =>
-                  update({
-                    includeSubDomains: on || undefined,
-                    preload: on ? hsts.preload : undefined,
-                  })
-                }
+          <HSTSFields
+            id="route-hsts-max-age"
+            domain={https[0]?.hostname}
+            disabled={disabled}
+            value={hsts}
+            onChange={(change) => onChange({ ...hsts, ...change })}
+            trailing={
+              <Status
+                key={hstsPolicyState(hsts)}
+                tone="running"
+                label={hstsPolicyState(hsts)}
+                className="animate-rise"
               />
-              <OptionRow
-                title="Preload"
-                hint="Lets the domain be built into browsers. Needs a year and subdomains; very slow to undo."
-                checked={Boolean(hsts.preload)}
-                disabled={disabled}
-                onCheckedChange={(on) => (on ? askPreload() : update({ preload: undefined }))}
-              />
-            </OptionList>
+            }
+          >
             {refusal && (
               <FormNote role="alert" tone="danger">
                 {refusal}
               </FormNote>
             )}
-          </div>
+          </HSTSFields>
         )}
       </OptionRow>
-      {dialog}
     </OptionList>
   )
 }
@@ -2220,7 +2149,7 @@ function RouteSignIn({
                 value={gate.verify}
                 onChange={(event) => update({ verify: event.target.value.trim() })}
                 placeholder={preset.verify || "http://127.0.0.1:8080/verify"}
-                className="font-mono text-hint"
+                className="font-id text-hint"
                 disabled={disabled}
               />
             </Field>
@@ -2235,7 +2164,7 @@ function RouteSignIn({
                 value={gate.signIn}
                 onChange={(event) => update({ signIn: event.target.value.trim() })}
                 placeholder={preset.signIn}
-                className="font-mono text-hint"
+                className="font-id text-hint"
                 disabled={disabled}
               />
             </Field>
@@ -2431,6 +2360,7 @@ function RoutePagesForm({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
+  const { responseDrafts } = useProject()
   const { runtime } = configuration
   const saved: RoutePages = {
     retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
@@ -2564,7 +2494,7 @@ function RoutePagesForm({
               inputMode="numeric"
               placeholder="0"
               onChange={(event) => set({ retryAfter: event.target.value })}
-              className="w-32 font-mono text-xs"
+              className="w-32 font-id text-xs"
               disabled={!canAdmin}
             />
           </Field>
@@ -2649,7 +2579,8 @@ function RoutePagesForm({
       </SettingForm>
       {canAdmin && (
         <PageEditor
-          key={editing ?? "none"}
+          key={`${projectId}:${environmentId}`}
+          drafts={responseDrafts}
           open={editing !== null}
           onOpenChange={(open) => !open && setEditing(null)}
           site={

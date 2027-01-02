@@ -48,6 +48,7 @@ import { EngineMark } from "@/components/database/kit"
 import { supportWords } from "@/components/database/support"
 import { MIB, coresWord, defaultLimitsFor, sizeOf } from "@/components/database/kit/limits"
 import { useDatabases } from "@/components/database/shell/databases-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** How long a started engine is asked for before the page says it has not answered. */
 const READY_WITHIN_MS = 3 * 60_000
@@ -361,7 +362,6 @@ export function DatabaseCreation({
     // scrolls the catalogue away.
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-fill xl:items-stretch">
       <Panel
-        plain
         id={`${id}-catalogue`}
         aria-label="Engines"
         tabIndex={-1}
@@ -436,7 +436,9 @@ export function DatabaseCreation({
         >
           {work && <BorderBeam size={80} duration={6} />}
           <FlowPanelHeader
-            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow"
+            // A phone has the name and Change on one line and the image under them, for
+            // every engine: a long image took Change down with it.
+            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow max-sm:[&>div]:contents"
             title={
               <span className="flex min-w-0 items-center gap-2">
                 <EngineMark engine={engineOf(template.flavor, drivers)} size="sm" />
@@ -446,9 +448,11 @@ export function DatabaseCreation({
             actions={
               <>
                 {(!container || startedHere) && (
-                  <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
-                    {image}
-                  </Tag>
+                  <span className="flex min-w-0 shrink max-sm:order-last max-sm:basis-full">
+                    <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
+                      {image}
+                    </Tag>
+                  </span>
                 )}
                 {!work && !container && (
                   <Button
@@ -508,8 +512,8 @@ export function DatabaseCreation({
               )}
               {container && !failure && (
                 <Notice title="Database container already created">
-                  Retry connects to <span className="font-mono wrap-anywhere">{container}</span>{" "}
-                  without starting another container.
+                  Retry connects to <MonoValue value={container} /> without starting another
+                  container.
                 </Notice>
               )}
               {failure && (
@@ -615,7 +619,7 @@ function ProvisionFields({
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
             placeholder={`jd-${template.engine}`}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -632,7 +636,7 @@ function ProvisionFields({
               value={draft.database}
               onChange={(event) => set({ database: event.target.value })}
               placeholder="app"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -684,7 +688,7 @@ function ProvisionFields({
             <ul className="space-y-0.5 text-hint leading-relaxed text-muted-foreground">
               {releases.older.map((one) => (
                 <li key={one.version}>
-                  <span className="font-mono text-foreground">{one.version}</span>
+                  <span className="font-id text-foreground">{one.version}</span>
                   {one.endOfLife && ` — ${supportWords(one.endOfLife)}`}
                 </li>
               ))}
@@ -704,7 +708,7 @@ function ProvisionFields({
                 value={draft.user}
                 onChange={(event) => set({ user: event.target.value })}
                 placeholder={template.defaultUser}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -722,7 +726,7 @@ function ProvisionFields({
               value={draft.password}
               onChange={(event) => set({ password: event.target.value })}
               placeholder="generated"
-              className="font-mono"
+              className="font-id"
               autoComplete="new-password"
             />
           </Field>
@@ -854,7 +858,7 @@ function BuiltHere({
       {extensions.map((name, index) => (
         <Fragment key={name}>
           {index > 0 && (index === extensions.length - 1 ? " and " : ", ")}
-          <span className="font-mono text-foreground">{name}</span>
+          <span className="font-id text-foreground">{name}</span>
         </Fragment>
       ))}
       , from the {product} project&apos;s own packages.{" "}

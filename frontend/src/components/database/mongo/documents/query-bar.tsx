@@ -4,7 +4,6 @@ import { MenuItemText } from "@/components/ui/menu-item-text"
 
 import { ClockRewind, SettingsSliders } from "@/components/icons"
 import { relativeTime } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import { ChipCount } from "@/components/chips"
 import { Field } from "@/components/form"
 import { Button } from "@/components/ui/button"
@@ -152,7 +151,6 @@ export function QueryBar({
             variant="outline"
             aria-expanded={open}
             aria-controls="mongo-query-options"
-            className={cn("h-8", open && "bg-accent")}
             onClick={() => onOptionsOpen(!open)}
           >
             <SettingsSliders />
@@ -171,8 +169,14 @@ export function QueryBar({
                 <ClockRewind />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
-              <DropdownMenuLabel>Earlier queries of this collection</DropdownMenuLabel>
+            <DropdownMenuContent
+              phoneTitle="Earlier queries"
+              align="end"
+              className="w-96 max-w-[calc(100vw-2rem)]"
+            >
+              <DropdownMenuLabel className="phone-screen:hidden">
+                Earlier queries of this collection
+              </DropdownMenuLabel>
               {history.length === 0 ? (
                 <p className="px-2 py-3 text-hint text-muted-foreground">
                   A query is kept here once it has been run, until the tab is closed.
@@ -247,7 +251,7 @@ export function QueryBar({
                     inputMode="numeric"
                     value={draft[option.field]}
                     placeholder={option.placeholder}
-                    className="numeric h-9 px-2 font-mono sm:h-8 sm:text-xs"
+                    className="numeric h-9 px-2 sm:h-8 sm:text-xs"
                     onChange={(event) => set(option.field, event.target.value)}
                   />
                 ) : (

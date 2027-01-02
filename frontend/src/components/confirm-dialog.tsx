@@ -40,6 +40,12 @@ export type ConfirmRequest = {
    */
   phrase?: string
   confirmLabel?: string
+  /**
+   * `command` for an act that takes nothing away: an upgrade, a merge,
+   * switching something on. The button is then the blue command, because red
+   * is for what is lost. Left out, it is red.
+   */
+  tone?: "command"
   workingLabel?: string
   /**
    * Runs the action; the typed phrase is passed through to the API call. An
@@ -71,9 +77,11 @@ export type ConfirmRequest = {
 export function ConfirmDialog({
   request,
   onOpenChange,
+  role = "dialog",
 }: {
   request: ConfirmRequest | null
   onOpenChange: (open: boolean) => void
+  role?: "dialog" | "alertdialog"
 }) {
   if (!request) return null
   // Keyed on the phrase so a second dialog never opens pre-filled with what
@@ -82,6 +90,7 @@ export function ConfirmDialog({
     <ConfirmBody
       key={request.phrase ?? request.title}
       request={request}
+      role={role}
       onOpenChange={onOpenChange}
     />
   )
@@ -90,9 +99,11 @@ export function ConfirmDialog({
 function ConfirmBody({
   request,
   onOpenChange,
+  role,
 }: {
   request: ConfirmRequest
   onOpenChange: (open: boolean) => void
+  role: "dialog" | "alertdialog"
 }) {
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
@@ -126,11 +137,9 @@ function ConfirmBody({
       onOpenChange={(open) => !busy && onOpenChange(open)}
       title={request.title}
       variant="alert"
-      // Announced as a dialog a little longer: some three hundred browser
-      // spec lines find a confirmation as `getByRole("dialog")`, and to
-      // Playwright an `alertdialog` is not one. The role flips in this one
-      // line, together with the specs that move with it.
-      role="dialog"
+      // Existing confirmations are named dialogs. An interrupt such as a
+      // terminal file deletion keeps its alert announcement on the same frame.
+      role={role}
       initialFocus={request.phrase ? "first" : cancel}
       progress={busy && { ...progress, startedAt }}
       footer={
@@ -144,7 +153,7 @@ function ConfirmBody({
             Cancel
           </Button>
           {/*
-            Always destructive, not only when a phrase is typed for. This
+            Destructive unless the request says otherwise, not only when a phrase is typed for. This
             dialog exists at all because the action behind it changes state in
             a way that is awkward to undo — most of them delete something — and
             once most deletions stopped asking for a phrase, keying the red
@@ -153,7 +162,12 @@ function ConfirmBody({
             the phrase the reader has to type above, which is the difference
             that should carry.
           */}
-          <Button variant="destructive" onClick={run} disabled={!matches || busy} pending={busy}>
+          <Button
+            variant={request.tone === "command" ? "default" : "destructive"}
+            onClick={run}
+            disabled={!matches || busy}
+            pending={busy}
+          >
             {request.confirmLabel ?? request.title}
           </Button>
         </>
@@ -186,7 +200,7 @@ function ConfirmBody({
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && run()}
-                className="font-mono"
+                className="font-id"
                 placeholder="Type the phrase above"
               />
               {matches && (

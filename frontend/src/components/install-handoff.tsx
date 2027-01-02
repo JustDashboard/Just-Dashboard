@@ -79,6 +79,7 @@ export function InstallHandoff({
   onInstalled,
   phases = true,
   size = "block",
+  quiet,
 }: {
   pkg: string
   /** The tool drawn as itself, where the logo collection has it. */
@@ -91,6 +92,8 @@ export function InstallHandoff({
   /** @deprecated pass the sentences as `children`. */
   description?: React.ReactNode
   size?: "page" | "block"
+  /** Grey, where the page this stands on already has its one blue command. */
+  quiet?: boolean
   onInstalled: () => void
   /**
    * Off for a package the server keeps no after-install reading of (git,
@@ -134,6 +137,7 @@ export function InstallHandoff({
         can("system.admin") ? (
           <Button
             size={size === "page" ? "lg" : "sm"}
+            variant={quiet ? "outline" : "default"}
             onClick={() => void install()}
             pending={starting || console_.running}
             disabled={starting || console_.running}
@@ -142,7 +146,7 @@ export function InstallHandoff({
           </Button>
         ) : (
           <span className="text-hint text-muted-foreground">
-            An administrator can install <span className="font-mono">{pkg}</span>.
+            An administrator can install <span className="font-id">{pkg}</span>.
           </span>
         )
       }

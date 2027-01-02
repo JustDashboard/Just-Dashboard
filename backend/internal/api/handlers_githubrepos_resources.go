@@ -237,17 +237,20 @@ func (s *Server) handleGitHubRepoPullMerge(w http.ResponseWriter, r *http.Reques
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	// The head guard is checked before anything is resolved: a merge that
-	// does not name the commit the person reviewed is never sent.
-	if !githubrepos.IsFullSHA(strings.ToLower(strings.TrimSpace(req.SHA))) {
-		return httpx.BadRequest("the merge needs the full 40-character head commit you reviewed")
+	if err := req.Validate(); err != nil {
+		return githubPageErr(err)
+	}
+	if !strings.EqualFold(req.Repository, chi.URLParam(r, "owner")+"/"+chi.URLParam(r, "repo")) {
+		return githubPageErr(githubrepos.ErrPullChanged)
 	}
 	access, err := s.ghResourceAccess(r)
 	if err != nil {
 		return err
 	}
 	result, err := access.Merge(r.Context(), number, req)
-	s.ghResourceChanged(r, access, "github.pull.merge", map[string]any{"number": number, "method": req.Method}, err)
+	s.ghResourceChanged(r, access, "github.pull.merge", map[string]any{
+		"number": number, "method": req.Method, "base": req.Base, "headSha": req.SHA,
+	}, err)
 	if err != nil {
 		return githubPageErr(err)
 	}

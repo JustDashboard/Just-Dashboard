@@ -7,6 +7,7 @@ import {
   Archive,
   Bell,
   CloudUpload,
+  GridMasonry,
   Key,
   MagnifyingGlass,
   Plus,
@@ -16,7 +17,10 @@ import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { IdentityHeader } from "@/components/identity-header"
+import { Fact } from "@/components/fact-line"
 import { useAuth } from "@/hooks/use-auth"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import { useSessionState } from "@/lib/view-state"
 import type {
@@ -32,7 +36,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Stale } from "@/components/stale"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
-import { StatusWords } from "@/components/status-dot"
+import { Status, StatusWords } from "@/components/status-dot"
 import { ListToolbar } from "@/components/toolbar"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
@@ -59,7 +63,9 @@ import { useNow } from "@/hooks/use-now"
 import {
   FLEET_FILTERS,
   fleetCounts,
+  fleetFacts,
   fleetHaystack,
+  fleetState,
   matchesFilter,
   sortFleet,
   type FleetFilter,
@@ -87,24 +93,68 @@ export function ProjectsPage() {
 const GRID = "grid gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 
 /**
+ * The page's name, how the fleet is, and the page's commands: the line every
+ * section opens on. The route's fallback draws it before anything is read.
+ */
+export function FleetHead({
+  deployments,
+  failed = false,
+  command = true,
+  menu = true,
+}: {
+  deployments?: DeploymentSummary[]
+  /** The first read came back with nothing, so there are no figures to wait for. */
+  failed?: boolean
+  command?: React.ReactNode
+  menu?: React.ReactNode
+}) {
+  const loading = !deployments && !failed
+  const state = deployments?.length ? fleetState(deployments) : undefined
+  return (
+    <>
+      <PageContext title="Projects" />
+      <IdentityHeader
+        slot="fleet-identity"
+        label="About projects"
+        title="Projects"
+        fallback={GridMasonry}
+        oneLine
+        loading={loading}
+        state={state ? <Status tone={state.tone} label={state.label} /> : loading}
+        facts={
+          deployments ? (
+            <>
+              {fleetFacts(deployments).map((fact) => (
+                <Fact key={fact}>{fact}</Fact>
+              ))}
+            </>
+          ) : failed ? (
+            <Fact className="text-warning">Projects unavailable</Fact>
+          ) : undefined
+        }
+        command={command}
+        menu={menu}
+      />
+    </>
+  )
+}
+
+/**
  * The fleet before its first answer, in the shape it arrives in: the
  * toolbar's search, then three cards. The route's Suspense fallback draws the
- * same thing under the same header.
+ * same thing under the same name.
  */
 export function FleetSkeleton() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ListToolbar
         search={<SearchInputSkeleton />}
-        actions={
-          <Skeleton className="h-8 w-36 rounded-md pointer-coarse:my-0.5 pointer-coarse:h-10" />
-        }
-        chips={<Skeleton className="h-7 w-48 rounded-md" />}
+        chips={<Skeleton className="h-7 w-48 rounded-full" />}
       />
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
           <li key={index} className="@container/project">
-            <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
+            <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-group")} />
           </li>
         ))}
       </ul>
@@ -127,6 +177,7 @@ function Fleet() {
   // run in flight keeps its stage and clock beside its name from `sm`; its
   // release path joins the line only from `lg`, where the sidebar leaves the
   // name room to be read.
+  const phone = usePhoneScreen()
   const roomy = useBreakpoint("sm")
   const lined = useBreakpoint("lg")
   // While anything is building the fleet follows it every two seconds, so a
@@ -150,7 +201,7 @@ function Fleet() {
   // its project: the archive does not otherwise change under the reader, and
   // each row costs the server a history read.
   const archive = usePoll(
-    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived" }, signal),
+    (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived", log: false }, signal),
     0,
   )
   // Every GitHub project's open pull requests, on the Git page's minute, for
@@ -194,6 +245,7 @@ function Fleet() {
   const narrowed = query.trim() !== "" || filter !== "all"
   const archivedCount = archive.data?.length ?? 0
   const empty = Boolean(fleet.data) && deployments.length === 0
+  const loading = fleet.loading && !fleet.data
 
   // Tracked per run id, not a single flag: more than one deployment can be
   // in progress at once, and a click on one row must not disable another.
@@ -217,8 +269,8 @@ function Fleet() {
     }
   }
 
-  // Behind a menu on a phone, where three links and the command broke into
-  // two ragged rows; each page is its word (§13).
+  // Keep the same destinations when a phone turns sideways, even when its
+  // in-progress rows have room for more detail.
   const pages: Verb[] = [
     {
       key: "notifications",
@@ -249,37 +301,35 @@ function Fleet() {
     },
   ]
 
-  // The sidebar carries Notifications and Credentials on a desktop. Keep
-  // them beside Archived on a phone, where the sidebar is a drawer away.
-  const actions = (
-    // The chips reach 8px above their line, taking the toolbar's whole gap.
-    // Reserve the full 44px of the compact buttons on their own line.
-    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:py-0.5">
-      {narrowed && (
-        <span role="status" className="numeric text-hint text-muted-foreground">
-          {filtered.length} of {deployments.length}
-        </span>
-      )}
-      {admin && (
-        <Button size="sm" asChild>
-          <Link href="/deploy/new">
-            <Plus className="size-3.5" />
-            New project
-          </Link>
-        </Button>
-      )}
-      <VerbMenu
-        label="More deployment pages"
-        verbs={roomy ? pages.filter((verb) => verb.key === "archived") : pages}
-      />
-    </div>
-  )
-
   return (
     <Page>
-      <PageContext title="Deployments" />
+      <FleetHead
+        deployments={fleet.data ? deployments : undefined}
+        failed={Boolean(fleet.error && !fleet.data)}
+        // With no project the empty page's own command is the one.
+        command={
+          admin &&
+          !empty &&
+          (loading || (
+            <Button size="sm" asChild>
+              <Link href="/deploy/new">
+                <Plus className="size-3.5" />
+                New project
+              </Link>
+            </Button>
+          ))
+        }
+        menu={
+          // The sidebar carries Notifications and Credentials on a desktop.
+          <VerbMenu
+            label="More deployment pages"
+            phoneTitle="Deployment pages"
+            verbs={phone ? pages : pages.filter((verb) => verb.key === "archived")}
+          />
+        }
+      />
 
-      {fleet.loading && !fleet.data && <FleetSkeleton />}
+      {loading && <FleetSkeleton />}
       {fleet.error && !fleet.data && (
         <ErrorState what="deployments" error={fleet.error} onRetry={fleet.refresh} />
       )}
@@ -307,16 +357,25 @@ function Fleet() {
             <div className="flex min-w-0 flex-col gap-4">
               <ListToolbar
                 search={
-                  <SearchInput
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Name, domain or source"
-                    aria-label="Search deployments"
-                    clearable
-                    clearLabel="Clear search"
-                  />
+                  <>
+                    <SearchInput
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Name, domain or source"
+                      aria-label="Search deployments"
+                      clearable
+                      clearLabel="Clear search"
+                    />
+                    {narrowed && (
+                      <span
+                        role="status"
+                        className="numeric ml-auto text-hint text-muted-foreground phone-screen:sr-only"
+                      >
+                        {filtered.length} of {deployments.length}
+                      </span>
+                    )}
+                  </>
                 }
-                actions={actions}
                 chips={
                   <ChipStrip role="group" aria-label="Filter deployments">
                     {FLEET_FILTERS.map(({ key, label }) =>
@@ -344,7 +403,7 @@ function Fleet() {
                 <EmptyState
                   icon={MagnifyingGlass}
                   title="No deployments match"
-                  className="border-0 py-6"
+                  className="py-6"
                   action={
                     <Button
                       size="sm"
@@ -424,7 +483,7 @@ function InProgressPanel({
   const now = useNow(1000)
   const queued = work.filter((item) => item.queuePosition).length
   return (
-    <Panel plain aria-labelledby="in-progress-title">
+    <Panel aria-labelledby="in-progress-title">
       <PanelHeader
         title={<span id="in-progress-title">In progress</span>}
         actions={
@@ -437,7 +496,7 @@ function InProgressPanel({
           elapsed-time column re-renders every second, and a screen reader
           tied to that read every row back once a second. */}
       <StatusWords>{plural(work.length, "deployment")} in progress</StatusWords>
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         <ChoiceList>
           {work.map((item) => {
             const { run } = item
@@ -448,7 +507,10 @@ function InProgressPanel({
             const elapsed = (
               <span
                 data-run-clock
-                className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground"
+                className={cn(
+                  "numeric shrink-0 text-right text-hint text-muted-foreground",
+                  wide ? "w-16" : "ml-auto @max-3xs/choice:ml-0",
+                )}
               >
                 {runClock(run, item, now)}
               </span>
@@ -503,7 +565,7 @@ function InProgressPanel({
                   </span>
                 }
                 trailing={
-                  wide ? (
+                  wide && (
                     <>
                       {roomy && path}
                       <span className="w-28 min-w-0 truncate text-xs">
@@ -511,8 +573,6 @@ function InProgressPanel({
                       </span>
                       {elapsed}
                     </>
-                  ) : (
-                    elapsed
                   )
                 }
                 actions={
@@ -540,6 +600,7 @@ function InProgressPanel({
                     <TextShimmer className="text-hint font-medium @max-3xs/choice:wrap-anywhere @3xs/choice:truncate">
                       {stage}
                     </TextShimmer>
+                    {elapsed}
                   </div>
                 )}
               </ChoiceRow>
@@ -602,7 +663,7 @@ function FleetEmpty({ admin, archivedCount }: { admin: boolean; archivedCount?: 
   return (
     <>
       <EmptyState
-        className="border-0 py-6"
+        className="py-6"
         mark={<ProductLogos ids={["github", "docker", "docker-compose"]} size="md" />}
         title={admin && archivedCount === 0 ? "Deploy your first project" : "No active projects"}
         action={

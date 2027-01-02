@@ -9,6 +9,7 @@ import { bytes, plural } from "@/lib/format"
 import { usePanelSize } from "@/lib/panel-size"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import { useMemoryState } from "@/lib/view-state"
 import type { ComposeValidation, StackDetail } from "@/lib/types"
 import { CodeEditor, type EditorCommands } from "@/components/code-editor"
@@ -291,8 +292,8 @@ const SIDE = { base: 240, min: 180, max: 420 }
  * on disk, compose refusing it, a save nothing runs yet — is one line across
  * the top of the editor, never a paragraph.
  *
- * On a phone the outline is a pane of its own over a bar at the foot; picking
- * a line in it goes back to the file at that line.
+ * On a phone the outline is a pane of its own under one switcher; picking a
+ * line in it goes back to the file at that line.
  */
 export function ComposeFileView({
   file,
@@ -419,6 +420,7 @@ export function ComposeFileView({
         </Pane>
       </div>
       <PaneBar
+        className="px-2 pt-2"
         until="tool"
         label="Compose file"
         stops={[
@@ -446,8 +448,7 @@ function FileLine({
   onDiscard: () => void
   onDeploy?: () => void
 }) {
-  const line =
-    "flex min-h-9 shrink-0 items-center gap-2 border-b border-hairline px-3 text-hint pointer-coarse:min-h-11"
+  const line = "flex min-h-9 shrink-0 items-center gap-2 px-3 text-hint pointer-coarse:min-h-11"
   if (file.conflict) {
     return (
       <div role="alert" className={line}>
@@ -564,7 +565,7 @@ function Outline({
   onJump: (line: number) => void
 }) {
   const row =
-    "flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11"
+    "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11"
   if (!outline.length) return <EmptyNote dense>No sections in this file.</EmptyNote>
   return (
     <nav aria-label="Outline" className="min-h-0 flex-1 overflow-y-auto p-1.5">
@@ -577,8 +578,8 @@ function Outline({
             title={section.key}
             className={cn(
               row,
-              "font-mono text-hint text-muted-foreground",
-              at.section === section.key && !at.child && "bg-accent text-foreground",
+              "font-id text-hint text-muted-foreground",
+              at.section === section.key && !at.child && [rowChosen, "text-foreground"],
             )}
           >
             <span className="min-w-0 flex-1 truncate">{section.key}</span>
@@ -597,7 +598,7 @@ function Outline({
                       onClick={() => onJump(child.line)}
                       title={child.key}
                       aria-current={here || undefined}
-                      className={cn(row, "pl-4", here && "bg-accent")}
+                      className={cn(row, "pl-4", here && rowChosen)}
                     >
                       {section.key === "services" ? (
                         <ServiceLabel
@@ -607,7 +608,7 @@ function Outline({
                           className="flex-1"
                         />
                       ) : (
-                        <span className="min-w-0 flex-1 truncate font-mono text-hint">
+                        <span className="min-w-0 flex-1 truncate font-id text-hint">
                           {child.key}
                         </span>
                       )}

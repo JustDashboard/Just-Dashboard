@@ -14,7 +14,7 @@ import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import {
   ProductGlyph,
   hasProductLogo,
@@ -71,6 +71,7 @@ export type OverviewProps = {
   memTotal: number
   onOpen: (pid: number) => void
   onTab: (tab: string) => void
+  onDeletedFiles: () => void
 }
 
 /**
@@ -130,7 +131,7 @@ export function ProcessOverview(props: OverviewProps) {
   )
 }
 
-function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: OverviewProps) {
+function ProcessNotices({ process: row, gone, inspect, onOpen, onDeletedFiles }: OverviewProps) {
   const kind = uncontrollable(row)
   const stale = staleCode(inspect)
   const warnings = gone ? [] : processWarnings(row, inspect)
@@ -241,7 +242,7 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
       >
         <p>{warning.body}</p>
         {warning.key === "deleted" && (
-          <Button size="xs" variant="outline" className="mt-2" onClick={() => onTab("files")}>
+          <Button size="xs" variant="outline" className="mt-2" onClick={onDeletedFiles}>
             Show the files
           </Button>
         )}
@@ -377,7 +378,7 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
         icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
         eyebrow: `Listens · ${protos.join(" and ")}`,
         title: (
-          <span className="font-mono">
+          <span className="font-id">
             {ports
               .slice(0, 4)
               .map((port) => `:${port}`)
@@ -387,7 +388,7 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
             )}
           </span>
         ),
-        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "open connection")}`,
+        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(connections, "connection")}`,
         open: () => onTab("network"),
         label: `Show what it listens on and its ${plural(connections, "connection")}`,
         tone: open ? "warning" : undefined,
@@ -423,15 +424,17 @@ function ProcessWhere({ process: row, gone, tree, inspect, onOpen, onTab }: Over
   }, [children, row, live, inspect, onOpen, onTab])
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
-      right={{
-        title: "Below and around it",
-        nodes: below,
-        empty: "Nothing: it has started no process and listens on no port",
-      }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{ title: "Above it", nodes: above, empty: "Reading its parents…" }}
+        right={{
+          title: "Below and around it",
+          nodes: below,
+          empty: "Nothing: it has started no process and listens on no port",
+        }}
+      />
+    </Panel>
   )
 }
 
@@ -509,7 +512,7 @@ function CommandBlock({
       }
     >
       {row.cmdline && (
-        <Well className="max-h-40 text-xs leading-relaxed break-all whitespace-pre-wrap">
+        <Well className="max-h-40 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           <ShellWords command={row.cmdline} />
         </Well>
       )}
@@ -519,13 +522,13 @@ function CommandBlock({
             {plural(argv.length - 1, "argument")} after the program
           </Detail>
         )}
-        <Detail label="Executable" className="font-mono break-all">
+        <Detail label="Executable" mono className="wrap-anywhere">
           {row.exe || inspect?.exe || "Not readable"}
           {inspect?.exeDeleted && (
             <span className="ml-2 font-sans text-warning">replaced on disk since it started</span>
           )}
         </Detail>
-        <Detail label="Working directory" className="font-mono break-all">
+        <Detail label="Working directory" mono className="wrap-anywhere">
           {row.cwd ? (
             <Link href={`/files?path=${encodeURIComponent(row.cwd)}`} className="hover:underline">
               {row.cwd}
@@ -535,7 +538,7 @@ function CommandBlock({
           )}
         </Detail>
         {root && root !== "/" && (
-          <Detail label="Root directory" className="font-mono break-all">
+          <Detail label="Root directory" mono className="wrap-anywhere">
             {root}{" "}
             <span className="font-sans text-muted-foreground">· a chroot or a container</span>
           </Detail>
@@ -565,7 +568,7 @@ function WhoItRunsAs({
   return (
     <Section title="Who it runs as">
       <DetailList stackOnNarrow>
-        <Detail label="User" className="font-mono">
+        <Detail label="User" className="font-id">
           {id?.ready ? idWords(id.user) : row.username || "unknown"}
           {changed && (
             <span className="ml-2 font-sans text-warning">acts as {idWords(id.effectiveUser)}</span>
@@ -573,11 +576,11 @@ function WhoItRunsAs({
         </Detail>
         {id?.ready && (
           <>
-            <Detail label="Group" className="font-mono">
+            <Detail label="Group" className="font-id">
               {idWords(id.group)}
             </Detail>
             {id.groups.length > 0 && (
-              <Detail label="Also in" className="font-mono break-words">
+              <Detail label="Also in" className="font-id break-words">
                 {id.groups
                   .filter((g) => g.id !== id.group.id)
                   .map((g) => g.name || g.id)
@@ -586,7 +589,7 @@ function WhoItRunsAs({
             )}
             <Detail label="Terminal">
               {id.terminal ? (
-                <span className="font-mono">
+                <span className="font-id">
                   {id.terminal}
                   {id.foreground ? (
                     <span className="font-sans text-muted-foreground"> · in the foreground</span>
@@ -596,7 +599,7 @@ function WhoItRunsAs({
                 <span className="text-muted-foreground">none — it runs detached</span>
               )}
             </Detail>
-            <Detail label="Session · group" className="numeric font-mono">
+            <Detail label="Session · group" className="numeric font-id">
               {id.session} · {id.processGroup}
             </Detail>
           </>
@@ -625,7 +628,7 @@ function WhoItRunsAs({
           </Detail>
         )}
         {inspect?.cgroup.path && (
-          <Detail label="Control group" className="font-mono break-all">
+          <Detail label="Control group" mono>
             {inspect.cgroup.path}
           </Detail>
         )}
@@ -671,7 +674,7 @@ function HowItIsScheduled({
     <Section title="How it is scheduled">
       <DetailList stackOnNarrow>
         <Detail label="Priority">
-          nice <span className="numeric font-mono">{row.nice}</span>
+          nice <span className="numeric font-id">{row.nice}</span>
           {s?.ready && s.policy !== "normal" && (
             <span className="text-warning">
               {" "}
@@ -685,7 +688,7 @@ function HowItIsScheduled({
             <Detail label="Processors">
               {s.cpuCount > 0 && s.cpuCount < s.hostCpus ? (
                 <span className="text-warning">
-                  {s.cpuCount} of {s.hostCpus} · <span className="font-mono">{s.cpus}</span>
+                  {s.cpuCount} of {s.hostCpus} · <span className="font-id">{s.cpus}</span>
                 </span>
               ) : (
                 <span>any of {s.hostCpus}</span>
@@ -714,7 +717,7 @@ function HowItIsScheduled({
               </Detail>
             )}
             {inspect?.waitChannel && row.state !== "running" && (
-              <Detail label="Waiting in" className="font-mono">
+              <Detail label="Waiting in" className="font-id">
                 {inspect.waitChannel}
               </Detail>
             )}
@@ -722,22 +725,24 @@ function HowItIsScheduled({
         )}
       </DetailList>
       {s?.ready && (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 pt-1">
-          <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
-          <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
-          <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
-          <Counter label="Of them from disk">{count(s.majorFaults)}</Counter>
-          <Counter label="Read from disk">{bytes(io?.readBytes ?? row.ioReadBytes ?? 0)}</Counter>
-          <Counter label="Written to disk">
-            {bytes(io?.writeBytes ?? row.ioWriteBytes ?? 0)}
-          </Counter>
-          {io?.ready && (
-            <>
-              <Counter label="Read in all">{bytes(io.charsRead)}</Counter>
-              <Counter label="Written in all">{bytes(io.charsWritten)}</Counter>
-            </>
-          )}
-        </dl>
+        <div className="@container/run">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 pt-1 @sm/run:grid-cols-2">
+            <Counter label="Gave way to wait">{count(s.voluntarySwitches)}</Counter>
+            <Counter label="Made to give way">{count(s.involuntarySwitches)}</Counter>
+            <Counter label="Page faults">{count(s.minorFaults + s.majorFaults)}</Counter>
+            <Counter label="Of them from disk">{count(s.majorFaults)}</Counter>
+            <Counter label="Read from disk">{bytes(io?.readBytes ?? row.ioReadBytes ?? 0)}</Counter>
+            <Counter label="Written to disk">
+              {bytes(io?.writeBytes ?? row.ioWriteBytes ?? 0)}
+            </Counter>
+            {io?.ready && (
+              <>
+                <Counter label="Read in all">{bytes(io.charsRead)}</Counter>
+                <Counter label="Written in all">{bytes(io.charsWritten)}</Counter>
+              </>
+            )}
+          </dl>
+        </div>
       )}
     </Section>
   )
@@ -796,11 +801,11 @@ function MemoryBlock({ process: row, inspect }: { process: ProcessRow; inspect?:
           {memory.rollupReady && (
             <>
               <Detail label="Only its own">
-                <span className="numeric font-mono">{bytes(memory.unique)}</span>
+                <span className="numeric font-id">{bytes(memory.unique)}</span>
                 <span className="text-muted-foreground"> · what ending it gives back</span>
               </Detail>
               <Detail label="Its fair share">
-                <span className="numeric font-mono">{bytes(memory.proportional)}</span>
+                <span className="numeric font-id">{bytes(memory.proportional)}</span>
                 <span className="text-muted-foreground">
                   {" "}
                   · shared pages split between their users
@@ -809,16 +814,16 @@ function MemoryBlock({ process: row, inspect }: { process: ProcessRow; inspect?:
             </>
           )}
           <Detail label="Most it has held">
-            <span className="numeric font-mono">{bytes(memory.peak)}</span>
+            <span className="numeric font-id">{bytes(memory.peak)}</span>
             {memory.peak > row.rss * 1.5 && (
               <span className="text-muted-foreground"> · {bytes(row.rss)} now</span>
             )}
           </Detail>
-          <Detail label="Address space" className="numeric font-mono">
+          <Detail label="Address space" className="numeric font-id">
             {bytes(memory.virtual)}
           </Detail>
           {memory.locked > 0 && (
-            <Detail label="Locked in RAM" className="numeric font-mono">
+            <Detail label="Locked in RAM" className="numeric font-id">
               {bytes(memory.locked)}
             </Detail>
           )}

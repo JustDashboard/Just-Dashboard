@@ -46,6 +46,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { useNow } from "@/hooks/use-now"
 import {
   DATA_COPY_HOURS,
@@ -228,6 +229,7 @@ export function DataCopiesPanel({
   const router = useRouter()
   const { can } = useAuth()
   const now = useNow(30_000)
+  const phone = useBelow("sm")
   const { confirm, dialog } = useConfirm()
   const [connection, setConnection] = useState<DataCopy>()
   const [comparing, setComparing] = useState<DataCopy>()
@@ -331,7 +333,7 @@ export function DataCopiesPanel({
 
   return (
     <div id="data-copies" className="scroll-mt-6">
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Data copies"
           actions={
@@ -349,7 +351,7 @@ export function DataCopiesPanel({
                   key={copy.id}
                   leading={<ProductLogo id={copy.engine} size="sm" />}
                   title={copy.name}
-                  subtitle={copyLine(copy, now)}
+                  subtitle={copyLine(copy, now, phone)}
                   trailing={
                     <>
                       <Status tone={status.tone} label={status.label} live={copyBusy(copy.state)} />
@@ -460,7 +462,7 @@ function CopyConnectionDialog({
           </FormFact>
         </FormFacts>
         <Well className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 break-all" aria-label="Connection URL">
+          <span className="min-w-0 flex-1 wrap-anywhere" aria-label="Connection URL">
             {shown ? shown.url : "••••••••••••••••••••••••"}
           </span>
         </Well>
@@ -511,7 +513,7 @@ function CopyComparison({
   copy: DataCopy
 }) {
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover phoneTitle={`${copy.name}: copy and live`} open={open} onOpenChange={onOpenChange}>
       {/* The row's end is where the menu that opened it stands. */}
       <PopoverAnchor asChild>
         <span aria-hidden className="size-0" />
@@ -539,9 +541,11 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
   const comparison = result.data
   return (
     <div className="space-y-3">
-      <p className="text-body font-medium">{copy.name}: copy and live</p>
+      <p className="text-body font-medium in-[[data-screen-content]]:hidden">
+        {copy.name}: copy and live
+      </p>
       {result.error ? (
-        <ErrorState error={result.error} />
+        <ErrorState what="the comparison" error={result.error} onRetry={result.refresh} />
       ) : !comparison ? (
         <LoadingRows />
       ) : (
@@ -580,7 +584,7 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
                   const differs = tableDiffers(table)
                   return (
                     <TableRow key={`${table.schema}.${table.name}`}>
-                      <TableCell className="font-mono">
+                      <TableCell className="font-id">
                         {table.schema ? `${table.schema}.${table.name}` : table.name}
                       </TableCell>
                       <TableCell className="numeric text-right">
@@ -632,9 +636,10 @@ function RestoreInPlaceDialog({
       open
       onOpenChange={onOpenChange}
       title={`Restore ${copy.name} in place`}
+      initialFocus="body"
       description="Restore production's database to the point this copy was made from."
       footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:[&>*]:flex-1">
+        <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -646,15 +651,15 @@ function RestoreInPlaceDialog({
               </Link>
             </Button>
           )}
-        </div>
+        </>
       }
     >
       <div className="space-y-4">
         <div className="flex min-w-0 items-center gap-3">
           <ProductLogo id={copy.engine} size="sm" />
           <div className="min-w-0 space-y-0.5">
-            <p className="truncate text-body font-medium">{copy.name}</p>
-            <p className="truncate text-hint text-muted-foreground">
+            <p className="text-body font-medium wrap-anywhere">{copy.name}</p>
+            <p className="text-hint wrap-anywhere text-muted-foreground">
               {dataPointWords({ ...copy.source })}
             </p>
           </div>
@@ -683,11 +688,12 @@ export function RunDataCopies({
   enabled: boolean
 }) {
   const now = useNow(30_000)
+  const phone = useBelow("sm")
   const { copies } = useDataCopies({ projectId, environmentId, run: runId, enabled })
   const mine = copies.filter((copy) => copy.afterRunId === runId)
   if (mine.length === 0) return null
   return (
-    <Panel plain aria-label="Side copies">
+    <Panel aria-label="Side copies">
       <PanelHeader title="Side copy of the database" />
       <PanelBody flush>
         <RowList aria-label="Side copies of this rollback">
@@ -699,7 +705,7 @@ export function RunDataCopies({
                 href={`/deploy/${projectId}/deployments#data-copies`}
                 leading={<ProductLogo id={copy.engine} size="sm" />}
                 title={copy.name}
-                subtitle={copyLine(copy, now)}
+                subtitle={copyLine(copy, now, phone)}
                 trailing={
                   <Status tone={status.tone} label={status.label} live={copyBusy(copy.state)} />
                 }

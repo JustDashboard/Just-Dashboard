@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import type { SSHDConfig } from "@/lib/types"
 import { sshRunning, sshVerdict } from "@/components/security/ssh-model"
-import { HEAD_LINE } from "@/components/security/view-frame"
 
 /**
  * sshd's state says how a login gets in. The facts start with any Match
@@ -48,7 +47,6 @@ export function SSHIdentity({
     <IdentityHeader
       label="About sshd"
       slot="ssh-identity"
-      className={HEAD_LINE}
       fallback={SecureConnection}
       title="sshd"
       state={<Status tone={verdict.tone} label={verdict.label} />}
@@ -67,11 +65,11 @@ export function SSHIdentity({
           )}
           <Fact mono className="numeric">
             {ports.length === 1 ? "port" : "ports"}{" "}
-            <span className="text-tag-pink">{ports.join(", ")}</span>
+            <span className="text-foreground">{ports.join(", ")}</span>
           </Fact>
           {config.socket?.unit && (
             <Fact title="The systemd socket that holds the listener">
-              held by <span className="font-mono text-foreground">{config.socket.unit}</span>
+              held by <span className="font-id text-foreground">{config.socket.unit}</span>
             </Fact>
           )}
           {fromFile && (
@@ -80,7 +78,7 @@ export function SSHIdentity({
                 read from the file
                 <Explain label="Why the file was read">
                   sshd would not print its configuration, so these are the values in{" "}
-                  <span className="font-mono">{config.configFile ?? "sshd_config"}</span>, with
+                  <span className="font-id">{config.configFile ?? "sshd_config"}</span>, with
                   sshd&rsquo;s defaults for what it leaves out.
                 </Explain>
               </span>
@@ -114,7 +112,6 @@ export function SSHIdentityWaiting() {
   return (
     <IdentityHeader
       slot="ssh-identity"
-      className={HEAD_LINE}
       fallback={SecureConnection}
       title="sshd"
       state={<Status tone="unknown" label="reading" />}

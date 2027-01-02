@@ -695,8 +695,11 @@ func (s *Server) handleBackupRunLog(w http.ResponseWriter, r *http.Request) erro
 		return httpx.BadRequest("invalid run id")
 	}
 	log, err := s.modules.backupStore.RunLog(r.Context(), runID)
+	if errors.Is(err, backups.ErrNotFound) {
+		return httpx.ErrNotFound
+	}
 	if err != nil {
-		return mapBackupError(err)
+		return httpx.Internal(err)
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"log": log})
 	return nil

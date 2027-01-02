@@ -180,7 +180,7 @@ export function StatementsView() {
   )
 
   return (
-    <Panel plain aria-label="Statements" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Statements" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {dialog}
       <PanelHeader
         title="Statements"
@@ -241,6 +241,7 @@ export function StatementsView() {
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                 <Segments
                   label="Order the statements by"
+                  scrollable
                   value={sort}
                   options={statementSorts(answer.statements).map((entry) => ({
                     value: entry.id,
@@ -391,13 +392,18 @@ function NotCounting({
       reason={reason}
       action={
         extension && onEnable ? (
-          <Button size="sm" pending={enabling} onClick={() => onEnable(extension)}>
+          <Button
+            size="sm"
+            variant="outline"
+            pending={enabling}
+            onClick={() => onEnable(extension)}
+          >
             Turn on statement statistics
           </Button>
         ) : (
           guided &&
           onSetup && (
-            <Button size="sm" onClick={onSetup}>
+            <Button size="sm" variant="outline" onClick={onSetup}>
               Turn on statement statistics
             </Button>
           )

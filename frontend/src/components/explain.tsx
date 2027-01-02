@@ -6,7 +6,7 @@ import { Popover as PopoverPrimitive } from "radix-ui"
 import { Information, Question } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useCollisionPadding, usePortalContainer } from "@/lib/portal-container"
-import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
+import { popoverSurfaceClasses, tipClasses } from "@/components/ui/menu-styles"
 import { keepMovedFocus } from "@/components/ui/popover"
 
 /**
@@ -94,6 +94,11 @@ type Opened = "hover" | "focus" | "press"
 /** How long a resting mouse waits before it opens, and how long it is away before it closes. */
 const OPEN_MS = 80
 const CLOSE_MS = 150
+/** How long the Tab loop outlives the popover: Radix hands the dialog its own
+ * loop back in a timeout after the unmount has settled, which a busy machine
+ * runs late. */
+const LOOP_HANDOVER_MS = 1000
+const DIALOG = '[role="dialog"], [role="alertdialog"]'
 
 /** A deliberate press holds its place across incidental pointer movement. */
 let current: { key: string; pinned: boolean; close: () => void } | null = null
@@ -103,12 +108,41 @@ let current: { key: string; pinned: boolean; close: () => void } | null = null
 // that single focus event so it neither reopens one tip nor closes the other.
 const returningFocus = new WeakSet<HTMLElement>()
 
+// Radix pauses a dialog's focus scope while a child popover is mounted. An
+// explanation can leave focus on the mark instead, including during its
+// fade. Keep Tab looping at the two edges of that dialog for that interval.
+function keepDialogLoop(dialog: HTMLElement, event: KeyboardEvent) {
+  if (
+    event.key !== "Tab" ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey
+  )
+    return
+  const stops = Array.from(dialog.querySelectorAll<HTMLElement>("*")).filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(":disabled") &&
+      !el.closest("[inert]") &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === "visible",
+  )
+  const first = stops[0]
+  const last = stops.at(-1)
+  if (event.target !== (event.shiftKey ? first : last)) return
+  event.preventDefault()
+  const next = event.shiftKey ? last : first
+  next?.focus()
+}
+
 export function Explain(props: ExplainProps) {
   const { label, entry, side = "top", align = "center", className, contentClassName } = props
   const face = props.face ?? "icon"
   const key = React.useId()
   const bodyId = `${key}-explain`
   const [opened, setOpened] = React.useState<Opened | null>(null)
+  const [skipExit, setSkipExit] = React.useState(false)
   // How it last opened, kept past the close: the close's focus rule reads it
   // after the state has already gone back to null.
   const how = React.useRef<Opened | null>(null)
@@ -132,6 +166,9 @@ export function Explain(props: ExplainProps) {
       if (current && current.key !== key) current.close()
       current = { key, pinned: next === "press", close }
       how.current = next
+      // A fading popover still owns Escape in Radix. Once focus leaves a tip,
+      // the next Escape belongs to the dialog. A pinned explanation owns its own exit.
+      setSkipExit(next !== "press" && !!mark.current?.closest(DIALOG))
       setOpened(next)
     },
     [key, close],
@@ -215,19 +252,42 @@ export function Explain(props: ExplainProps) {
   const asTip = opened === "hover" || opened === "focus"
   const describedBy = asTip ? bodyId : undefined
 
+  const guardDialog = React.useCallback((content: HTMLDivElement | null) => {
+    if (!content) return
+    const dialog = mark.current?.closest<HTMLElement>(DIALOG)
+    if (!dialog) return
+    // A second explanation can open before the first has finished fading.
+    const loop = (event: KeyboardEvent) => keepDialogLoop(dialog, event)
+    dialog.addEventListener("keydown", loop)
+    // Taken away with the popover, it left a gap: a Tab pressed before Radix
+    // resumed the dialog's scope walked out of the dialog. For as long as both
+    // listen this one runs first and moves the focus, so Radix finds it off the
+    // edge and does nothing.
+    return () => {
+      setTimeout(() => dialog.removeEventListener("keydown", loop), LOOP_HANDOVER_MS)
+    }
+  }, [])
+
   // A press can pin an already open tooltip without mounting a new focus scope.
   // Once Radix measures the available height, long text needs focus for Page
   // Down and End. Leave a short dialog or a focused control where it is.
   const pinnedText = opened === "press" && !entry && face !== "wrap"
   const focusOverflow = React.useCallback((body: HTMLDivElement | null) => {
     if (!body) return
-    const observer = new ResizeObserver(() => {
+    const frame = body.parentElement
+    const take = () => {
       const active = document.activeElement
-      if (active !== mark.current && active !== body.parentElement) return
+      if (active !== mark.current && active !== frame) return
       if (body.scrollHeight > body.clientHeight) body.focus({ preventScroll: true })
-    })
+    }
+    // The height can be known before Radix focuses the frame, or after.
+    const observer = new ResizeObserver(take)
     observer.observe(body)
-    return () => observer.disconnect()
+    frame?.addEventListener("focus", take)
+    return () => {
+      observer.disconnect()
+      frame?.removeEventListener("focus", take)
+    }
   }, [])
 
   return (
@@ -280,6 +340,7 @@ export function Explain(props: ExplainProps) {
       )}
       <PopoverPrimitive.Portal container={usePortalContainer()}>
         <PopoverPrimitive.Content
+          ref={guardDialog}
           data-slot="explain-content"
           data-opened={opened ?? undefined}
           role={asTip ? "tooltip" : "dialog"}
@@ -323,15 +384,19 @@ export function Explain(props: ExplainProps) {
           }}
           className={cn(
             // eslint-disable-next-line design-system/tokens -- the frame is focused only to hold focus (tabIndex -1); its controls draw their own ring
-            "z-overlay origin-(--radix-popover-content-transform-origin) text-xs leading-relaxed outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none!",
+            "z-overlay leading-relaxed outline-hidden",
             entry
-              ? [popoverSurfaceClasses, "w-80 wrap-anywhere"]
-              : "flex max-h-(--radix-popover-content-available-height) w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] flex-col rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
+              ? [popoverSurfaceClasses, "w-80 text-xs wrap-anywhere"]
+              : [
+                  tipClasses,
+                  "flex max-h-(--radix-popover-content-available-height) max-w-[min(20rem,var(--radix-popover-content-available-width))] flex-col data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none!",
+                ],
             contentClassName,
+            skipExit && "data-[state=closed]:animate-none!",
           )}
         >
-          {/* The frame includes its padding in the height limit. Scroll only
-              the words so the arrow can still reach beyond that frame. */}
+          {/* The frame includes its padding in the height limit, so the words
+              scroll inside it and keep that padding round them. */}
           <div
             id={bodyId}
             ref={pinnedText ? focusOverflow : undefined}
@@ -347,9 +412,6 @@ export function Explain(props: ExplainProps) {
               tip
             )}
           </div>
-          {!entry && (
-            <PopoverPrimitive.Arrow className="z-overlay size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-xs bg-foreground fill-foreground" />
-          )}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

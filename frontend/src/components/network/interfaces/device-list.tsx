@@ -23,7 +23,7 @@ export { GROUPS } from "./device-facts"
  * its line: its height then does not depend on which fonts stand in it.
  */
 export const SECOND_LINE =
-  "inline-flex h-4 max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
+  "inline-flex h-lh max-w-full min-w-0 items-center gap-2 align-top @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap @max-3xs/choice:gap-y-1"
 
 /**
  * Every device, grouped by what it is for. Each row opens the device's page
@@ -53,7 +53,7 @@ export function DeviceList({
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {groups.map((group) => (
-        <Panel plain key={group.key}>
+        <Panel key={group.key}>
           <PanelHeader
             title={group.title}
             actions={
@@ -78,6 +78,7 @@ export function DeviceList({
 function DeviceRow({ link }: { link: NetworkLink }) {
   const state = deviceState(link)
   const address = primaryDeviceAddress(link.addresses)
+  const longAddress = address?.cidr.includes(":") && !state.up
   const unjoined = link.dockerJoin === "unresolved" || link.dockerJoin === "unknown"
   return (
     <ChoiceRow
@@ -85,24 +86,41 @@ function DeviceRow({ link }: { link: NetworkLink }) {
       // The role is said by the Tag and the section, not by a tick under the mark.
       leading={<LinkMark link={link} />}
       title={
-        <span className="inline-flex min-w-0 items-center gap-2 @max-3xs/choice:max-w-full @max-3xs/choice:flex-wrap">
-          <span className="truncate font-mono @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
+        // One line high: a tag that does not fit beside the name goes whole
+        // rather than being cut through its word.
+        <span className="flex max-h-lh min-w-0 flex-wrap items-center gap-x-2 overflow-hidden @max-3xs/choice:max-h-none">
+          <span className="truncate font-id @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal">
             {link.name}
           </span>
-          <Tag>{kindLabel(link)}</Tag>
-          {link.managed && <Tag>made here</Tag>}
+          {!state.up && (
+            <Status tone={state.tone} label={state.label} className="shrink-0 @2xl/choice:hidden" />
+          )}
+          <Tag className={!state.up ? "@max-2xl/choice:hidden" : undefined}>{kindLabel(link)}</Tag>
+          {link.managed && (
+            <Tag className={!state.up ? "@max-2xl/choice:hidden" : undefined}>made here</Tag>
+          )}
         </span>
       }
       verb={`Open ${link.name}`}
       description={
         // One height whether it holds a mono address or "no address": a mono
         // word raised the line a pixel, so a card with an address was taller.
-        <span className={SECOND_LINE}>
+        <span
+          className={
+            longAddress
+              ? "inline-flex max-w-full flex-wrap items-center gap-x-2 align-top whitespace-normal"
+              : SECOND_LINE
+          }
+        >
           {address ? (
             <>
               <Cidr
                 cidr={address.cidr}
-                className="min-w-0 truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+                className={
+                  longAddress
+                    ? "min-w-0 wrap-anywhere"
+                    : "min-w-0 truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+                }
               />
               {link.addresses.length > 1 && (
                 <span className="numeric shrink-0">+{link.addresses.length - 1}</span>
@@ -121,7 +139,11 @@ function DeviceRow({ link }: { link: NetworkLink }) {
       trailing={
         <span className="flex items-center gap-4">
           <InOut rx={link.rxRate} tx={link.txRate} unit="rate" layout="stacked" />
-          <Status tone={state.tone} label={state.label} className="hidden w-20 md:inline-flex" />
+          <Status
+            tone={state.tone}
+            label={state.label}
+            className="hidden w-20 @2xl/choice:inline-flex"
+          />
         </span>
       }
       href={deviceHref(link.name)}

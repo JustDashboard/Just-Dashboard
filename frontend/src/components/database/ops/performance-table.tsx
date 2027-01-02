@@ -10,6 +10,7 @@ import { bytes, compactCount, relativeTime, sharePercent, timestamp } from "@/li
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
+import { TABLE_FACTS } from "@/components/database/ops/fact-columns"
 import { PageViewsWaiting } from "@/components/page-views"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { SplitBar } from "@/components/rank-list"
@@ -18,6 +19,7 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Tile } from "@/components/tile"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
 import { EngineMark } from "@/components/database/kit"
@@ -123,16 +125,16 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
         head={head}
         identity={
           named && !stats.data && !stats.error ? (
-            // The loaded line's form, with a place for its command and verbs
-            // (empty until they are known), so nothing under it moves when it is read.
+            // The loaded line's form, with the room its command and its menu take
+            // on a phone: a long name steps down beside them, and steps down before
+            // they are known too, so nothing under it moves when it is read.
             <IdentityHeader
               loading
-              className="border-b-0 pb-0"
               logo={<TableTile />}
-              title={<ObjectName schema={named.schema || undefined} name={named.name} />}
+              title={<ObjectName plain schema={named.schema || undefined} name={named.name} />}
               state={<TextShimmer className="text-xs">Reading its figures…</TextShimmer>}
               command
-              menu={false}
+              menu={<span aria-hidden className="size-[32px] sm:hidden" />}
             />
           ) : undefined
         }
@@ -197,9 +199,9 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
       identity={
         <IdentityHeader
           label={`About ${qualified(table.schema, table.table)}`}
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           logo={<TableTile kind={table.kind} />}
-          title={<ObjectName schema={table.schema || undefined} name={table.table} />}
+          title={<ObjectName plain schema={table.schema || undefined} name={table.table} />}
           state={
             due ? (
               <Status tone="warning" label="a vacuum is due" />
@@ -220,7 +222,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
                   ? "rows not counted"
                   : `${compactCount(table.rows, { exactBelow: 10_000 })} rows`}
               </Fact>
-              {table.engine && <Fact className="font-mono">{table.engine}</Fact>}
+              {table.engine && <Fact className="font-id">{table.engine}</Fact>}
               {table.kind && table.kind !== "table" && <Fact>{table.kind}</Fact>}
               {every.has("vacuum") && (
                 <Fact title={vacuumed ? timestamp(vacuumed.at) : undefined}>
@@ -231,7 +233,11 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
           }
           command={
             <Button size="sm" asChild>
-              <Link href={href("data", { schema: table.schema, table: table.table })}>
+              <Link
+                href={href("data", { schema: table.schema, table: table.table })}
+                aria-label={`Open in Data: ${qualified(table.schema, table.table)}`}
+                title={`Open in Data: ${qualified(table.schema, table.table)}`}
+              >
                 <GridSquare />
                 <span>
                   <span className="max-sm:sr-only">Open in </span>Data
@@ -262,10 +268,9 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
             <MaintenanceUnread maintenance={maintenance} />
             {housekept && <Housekeeping table={table} columns={every} />}
             {verbs.length > 0 && (
-              <Panel plain aria-label="Maintenance">
+              <Panel aria-label="Maintenance">
                 <PanelHeader title="Run" />
-                {/* The list's own top rule is the title's hairline. */}
-                <PanelBody flush className="[&>ul]:border-t-0">
+                <PanelBody flush>
                   <MaintenanceList
                     verbs={verbs}
                     maintenance={maintenance}
@@ -285,17 +290,11 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
 }
 
 /** A table's mark: what kind of thing it is, in its hue, on the identity line's tile. */
-function TableTile({ kind, small }: { kind?: string; small?: boolean }) {
+function TableTile({ kind }: { kind?: string }) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex shrink-0 items-center justify-center border border-hairline bg-card",
-        small ? "size-7 rounded-md" : "size-10 rounded-lg",
-      )}
-    >
-      <KindGlyph kind={rowObjectKind(kind)} className={small ? "size-3.5" : "size-5"} />
-    </span>
+    <Tile aria-hidden>
+      <KindGlyph kind={rowObjectKind(kind)} className="size-5" />
+    </Tile>
   )
 }
 
@@ -316,7 +315,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
   const rowsKept = columns.has("dead") || counted(table.inserts) !== undefined
   return (
     <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2 [&>*]:min-w-0" data-slot="table-figures">
-      <Panel plain aria-label="Size" className="lg:col-span-2">
+      <Panel aria-label="Size" className="lg:col-span-2">
         <PanelHeader
           title="Size"
           actions={<span className="numeric text-hint">{bytes(table.totalBytes)}</span>}
@@ -344,7 +343,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
           {(counted(table.bloatBytes) !== undefined ||
             ratio !== undefined ||
             table.parts !== undefined) && (
-            <DetailList>
+            <DetailList className={TABLE_FACTS}>
               {counted(table.bloatBytes) !== undefined && (
                 <Detail label="Unused, estimated">{bytes(table.bloatBytes)}</Detail>
               )}
@@ -362,7 +361,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
       </Panel>
 
       {rowsKept && (
-        <Panel plain aria-label="Rows">
+        <Panel aria-label="Rows">
           <PanelHeader
             title="Rows"
             actions={
@@ -372,7 +371,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
             }
           />
           <PanelBody>
-            <DetailList>
+            <DetailList className={TABLE_FACTS}>
               {columns.has("dead") && (
                 <Detail label="Dead">
                   {dead === undefined ? (
@@ -405,7 +404,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
       )}
 
       {columns.has("scans") && (
-        <Panel plain aria-label="How it is read">
+        <Panel aria-label="How it is read">
           <PanelHeader
             title="How it is read"
             actions={
@@ -415,7 +414,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
             }
           />
           <PanelBody>
-            <DetailList>
+            <DetailList className={TABLE_FACTS}>
               <Detail label="Sequential scans">
                 {figure(table.seqScans)}
                 {counted(table.seqRowsRead) !== undefined && (
@@ -457,10 +456,10 @@ function Housekeeping({
       <span className="text-muted-foreground">never</span>
     )
   return (
-    <Panel plain aria-label="Housekeeping">
+    <Panel aria-label="Housekeeping">
       <PanelHeader title="Housekeeping" />
       <PanelBody>
-        <DetailList>
+        <DetailList className={TABLE_FACTS}>
           {columns.has("vacuum") && (
             <>
               <Detail label="Vacuumed by hand">{when(table.lastVacuum)}</Detail>

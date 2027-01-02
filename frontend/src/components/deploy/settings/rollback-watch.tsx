@@ -50,25 +50,38 @@ function settingDigestOf(draft: PolicyDraft) {
   return JSON.stringify(draft)
 }
 
-/** The bounds the server holds the terms to (`validateRollbackPolicy`). */
-function policyOf(draft: PolicyDraft): RollbackPolicy | string {
+/** What is outside the bounds the server holds the terms to (`validateRollbackPolicy`). */
+function problemsOf(draft: PolicyDraft) {
   const minutes = Number(draft.windowMinutes)
   const margin = Number(draft.errorRateMargin)
   const factor = Number(draft.latencyFactor)
   const requests = Number(draft.minRequests)
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 60)
-    return "The window is between 1 and 60 minutes."
-  if (!(margin >= 0.5 && margin <= 50)) return "The 5xx margin is between 0.5 and 50 points."
-  if (!(factor >= 1.2 && factor <= 10)) return "The slowdown factor is between 1.2 and 10."
-  if (!Number.isInteger(requests) || requests < 5 || requests > 100000)
-    return "At least 5 requests decide."
+  return {
+    windowMinutes:
+      !Number.isInteger(minutes) || minutes < 1 || minutes > 60
+        ? "The window is between 1 and 60 minutes."
+        : undefined,
+    errorRateMargin:
+      margin >= 0.5 && margin <= 50 ? undefined : "The 5xx margin is between 0.5 and 50 points.",
+    latencyFactor:
+      factor >= 1.2 && factor <= 10 ? undefined : "The slowdown factor is between 1.2 and 10.",
+    minRequests:
+      !Number.isInteger(requests) || requests < 5 || requests > 100000
+        ? "At least 5 requests decide."
+        : undefined,
+  }
+}
+
+function policyOf(draft: PolicyDraft): RollbackPolicy | string {
+  const problem = Object.values(problemsOf(draft)).find(Boolean)
+  if (problem) return problem
   return {
     keepWarm: draft.keepWarm,
     automatic: draft.keepWarm && draft.automatic,
-    windowSeconds: minutes * 60,
-    errorRateMargin: margin,
-    latencyFactor: factor,
-    minRequests: requests,
+    windowSeconds: Number(draft.windowMinutes) * 60,
+    errorRateMargin: Number(draft.errorRateMargin),
+    latencyFactor: Number(draft.latencyFactor),
+    minRequests: Number(draft.minRequests),
   }
 }
 
@@ -148,7 +161,13 @@ export function RollbackWatchForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const parsed = policyOf(value)
+  const problems = problemsOf(value)
   const invalid = typeof parsed === "string"
+  // A value out of bounds is said under its field, and the head keeps the
+  // terms in force. Under a switch that is off the field is folded away, so
+  // the head says it instead.
+  const shown = value.keepWarm && (value.automatic || Boolean(problems.windowMinutes))
+  const said = typeof parsed === "string" && shown ? saved : parsed
 
   if (read.data?.preview) return null
 
@@ -193,7 +212,7 @@ export function RollbackWatchForm({
         type="number"
         value={String(value[field])}
         readOnly={!canEdit}
-        className="font-mono"
+        className="font-id"
         onChange={(event) => patch({ [field]: event.target.value })}
         {...props}
       />
@@ -220,12 +239,12 @@ export function RollbackWatchForm({
         title="After a release goes live"
         state={
           <FactsLine
-            line={typeof parsed === "string" ? parsed : factsLine(parsed, value.skewProtection)}
+            line={typeof said === "string" ? said : factsLine(said, value.skewProtection)}
             about="What happens after a release goes live"
           >
-            {typeof parsed === "string" ? parsed : policyLine(parsed)}
-            {typeof parsed !== "string" && skewLine(value.skewProtection, parsed) && (
-              <> {skewLine(value.skewProtection, parsed)}</>
+            {typeof said === "string" ? said : policyLine(said)}
+            {typeof said !== "string" && skewLine(value.skewProtection, said) && (
+              <> {skewLine(value.skewProtection, said)}</>
             )}{" "}
             With skew protection, each visitor&apos;s first answer sets a jd_release cookie naming
             the release that gave it, and the previous release keeps answering the visitors whose
@@ -248,6 +267,7 @@ export function RollbackWatchForm({
                 label="Window"
                 htmlFor="rollback-window"
                 info="How long the previous release is held, with its memory and doing no work. A new deployment, or less than a tenth of the server's memory left, removes it early."
+                error={problems.windowMinutes}
               >
                 {number("rollback-window", "windowMinutes", "minutes", { min: 1, max: 60 })}
               </Field>
@@ -260,35 +280,44 @@ export function RollbackWatchForm({
             onCheckedChange={(automatic) => patch({ automatic })}
             disabled={!canEdit || !value.keepWarm}
           >
-            <FieldRow>
-              <Field
-                label="5xx share above the previous release"
-                htmlFor="rollback-margin"
-                info="During the window the new release's requests are read against the previous release's own, and a rollback tells every channel that hears about failures. In percentage points: with 5, a release whose 5xx share is more than five points above the previous release's is rolled back. A previous release that served too little to trust is taken as clean."
-              >
-                {number("rollback-margin", "errorRateMargin", "points", {
-                  min: 0.5,
-                  max: 50,
-                  step: 0.5,
-                })}
-              </Field>
-              <Field
-                label="Slowdown against the previous release"
-                htmlFor="rollback-factor"
-                info="A multiple of the time 19 in 20 of the previous release's requests finished inside, and always at least a quarter of a second slower, so 4 ms becoming 9 ms is not a regression. An nginx ingress records no durations, so there only the 5xx share decides."
-              >
-                {number("rollback-factor", "latencyFactor", "×", { min: 1.2, max: 10, step: 0.1 })}
-              </Field>
-            </FieldRow>
-            <FieldRow>
-              <Field
-                label="Requests before deciding"
-                htmlFor="rollback-requests"
-                info="Nothing is decided over fewer requests than this, so three unlucky ones cannot roll a release back."
-              >
-                {number("rollback-requests", "minRequests", "requests", { min: 5, max: 100000 })}
-              </Field>
-            </FieldRow>
+            <div className="space-y-4">
+              <FieldRow>
+                <Field
+                  label="5xx share above the previous release"
+                  htmlFor="rollback-margin"
+                  info="During the window the new release's requests are read against the previous release's own, and a rollback tells every channel that hears about failures. In percentage points: with 5, a release whose 5xx share is more than five points above the previous release's is rolled back. A previous release that served too little to trust is taken as clean."
+                  error={problems.errorRateMargin}
+                >
+                  {number("rollback-margin", "errorRateMargin", "points", {
+                    min: 0.5,
+                    max: 50,
+                    step: 0.5,
+                  })}
+                </Field>
+                <Field
+                  label="Slowdown against the previous release"
+                  htmlFor="rollback-factor"
+                  info="A multiple of the time 19 in 20 of the previous release's requests finished inside, and always at least a quarter of a second slower, so 4 ms becoming 9 ms is not a regression. An nginx ingress records no durations, so there only the 5xx share decides."
+                  error={problems.latencyFactor}
+                >
+                  {number("rollback-factor", "latencyFactor", "×", {
+                    min: 1.2,
+                    max: 10,
+                    step: 0.1,
+                  })}
+                </Field>
+              </FieldRow>
+              <FieldRow>
+                <Field
+                  label="Requests before deciding"
+                  htmlFor="rollback-requests"
+                  info="Nothing is decided over fewer requests than this, so three unlucky ones cannot roll a release back."
+                  error={problems.minRequests}
+                >
+                  {number("rollback-requests", "minRequests", "requests", { min: 5, max: 100000 })}
+                </Field>
+              </FieldRow>
+            </div>
           </OptionRow>
           <OptionRow
             title="Keep each visitor on the release that answered them"

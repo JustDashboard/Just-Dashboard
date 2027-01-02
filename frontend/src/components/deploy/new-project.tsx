@@ -8,6 +8,7 @@ import { Clock, Database, GridMasonry, Monorepo, Trash } from "@/components/icon
 import { ApiError, get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDraftSummary } from "@/lib/types"
@@ -127,7 +128,7 @@ function expiringSoon(iso: string | undefined) {
   return !Number.isNaN(at) && at - Date.now() < 3 * 24 * 60 * 60 * 1000
 }
 
-const BACK = { href: "/deploy", label: "Deployments" }
+const BACK = { href: "/deploy", label: "Projects" }
 
 // A standalone database has its own outcome. It never opens a project draft.
 const DATABASE_STEPS = [
@@ -389,7 +390,7 @@ export function NewProject({
       search={false}
       rows={false}
     >
-      <Page rise register="flow" fill="xl">
+      <SetupPage importing={choosing && tab === "git"}>
         {choosing ? (
           <>
             {/* The screen asks something, and the question is the page's own
@@ -421,12 +422,11 @@ export function NewProject({
                 )
               }
             />
-            <div className="flex min-w-0 shrink-0 flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:border-b xl:border-hairline">
+            <div className="flex min-w-0 shrink-0 flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4">
               <ViewTabs
                 mode="buttons"
                 size="lg"
                 label="Project source"
-                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-(--page-inset) max-sm:px-(--page-inset)"
                 value={tab}
                 onValueChange={setTab}
                 views={TABS.map((option) => ({
@@ -435,11 +435,7 @@ export function NewProject({
                     <>
                       <option.icon
                         aria-hidden
-                        className={
-                          tab === option.key
-                            ? "size-3.5 text-brand"
-                            : "size-3.5 text-muted-foreground"
-                        }
+                        className={cn("size-3.5", tab !== option.key && "text-muted-foreground")}
                       />
                       {option.label}
                     </>
@@ -496,8 +492,27 @@ export function NewProject({
             </div>
           </>
         )}
-      </Page>
+      </SetupPage>
     </Workspace>
+  )
+}
+
+// The 22rem provider column and the import list must fit together before
+// either can own a scroller. A large font can leave less room than xl implies.
+function SetupPage({ importing, children }: { importing: boolean; children: React.ReactNode }) {
+  return (
+    <div className="@container/setup min-w-0 xl:h-full">
+      <Page
+        rise
+        register="flow"
+        fill="xl"
+        className={
+          importing ? "xl:@max-4xl/setup:h-auto xl:@max-4xl/setup:overflow-visible" : undefined
+        }
+      >
+        {children}
+      </Page>
+    </div>
   )
 }
 
@@ -517,7 +532,7 @@ function UnfinishedSetups({
   onDiscard: (id: string) => Promise<void>
 }) {
   return (
-    <Popover>
+    <Popover phoneTitle="Unfinished setups">
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" aria-label={`Unfinished setups ${drafts.length}`}>
           <Clock className="size-4" />
@@ -538,12 +553,10 @@ function UnfinishedSetups({
           resume?.focus()
         }}
       >
-        <h2 className="px-1 text-title leading-tight font-medium tracking-tight">
-          Unfinished setups
-        </h2>
+        <h2 className="px-1 text-title font-semibold phone-screen:hidden">Unfinished setups</h2>
         <ChoiceList
           aria-label="Unfinished setups"
-          className="max-h-[min(20rem,50dvh)] overflow-y-auto"
+          className="max-h-[min(20rem,50dvh)] overflow-y-auto phone-screen:max-h-none phone-screen:overflow-visible"
         >
           {drafts.map((entry) => (
             <ChoiceRow

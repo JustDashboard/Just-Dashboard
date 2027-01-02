@@ -4,6 +4,7 @@ import { useCallback, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useViewState } from "@/lib/view-state"
 import { Page, PageContext, type Back } from "@/components/page"
+import { useHistoryVisit } from "@/components/workspace/history"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 
 /**
@@ -29,9 +30,12 @@ export function useDetailTab<T extends string>(
   // A bare address opens on the remembered view, or the first.
   const bare = remember ? remembered : first
   const [chosen, setChosen] = useState<string>(asked ?? bare)
-  const [seen, setSeen] = useState(asked)
-  if (asked !== seen) {
-    setSeen(asked)
+  // Back can arrive before the router has drawn the tab just pressed. The
+  // address then names the last tab we saw, even though we chose another.
+  const visit = useHistoryVisit()
+  const [seen, setSeen] = useState({ asked, visit })
+  if (asked !== seen.asked || visit !== seen.visit) {
+    setSeen({ asked, visit })
     // The bare address is followed too, by the rule it opens on: a page
     // left mounted on `?tab=ports` and handed its bare address showed Ports.
     setChosen(asked ?? bare)
@@ -58,6 +62,9 @@ export function useDetailTab<T extends string>(
   )
   return [tab, setTab, visited]
 }
+
+/** A view that scrolls by itself inside the body: it takes the body's foot over. */
+export const DETAIL_VIEW_SCROLL = "xl:-mb-(--detail-foot) xl:overflow-y-auto xl:pb-(--detail-foot)"
 
 /**
  * One item owns the available width. Back returns to its list, while the
@@ -94,8 +101,16 @@ export function DetailPage({
 }) {
   return (
     <Workspace name={name} stateKey={stateKey} refresh={refresh} escape={escape}>
-      <Page fill="xl">
-        <div className="flex min-w-0 shrink-0 flex-col gap-4">
+      {/* From xl the body keeps the page's foot inside it, so it runs to the
+          window's edge as a page that scrolls whole does. */}
+      <Page
+        fill="xl"
+        className="xl:pb-0 xl:[--detail-foot:calc(var(--page-foot)+var(--page-extra))]"
+      >
+        {/* The body holds its scrollbar's room from xl, in the page's own gutter. The head
+            holds the same, whatever a browser gives a scrollbar, so both end on one edge;
+            the 4px around it is what a focus ring needs of a box that clips. */}
+        <div className="flex min-w-0 shrink-0 flex-col gap-4 xl:-my-1 xl:-mr-3.5 xl:-ml-1 xl:[scrollbar-gutter:stable] xl:overflow-hidden xl:p-1">
           {head ?? (
             <PageContext
               back={back}
@@ -115,7 +130,7 @@ export function DetailPage({
         <div
           data-detail-scroll
           data-workspace-scroll={rememberScroll || undefined}
-          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto"
+          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:-mr-2.5 xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto xl:pb-(--detail-foot) xl:*:shrink-0"
         >
           {children}
         </div>

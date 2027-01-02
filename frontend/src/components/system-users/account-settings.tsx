@@ -9,6 +9,7 @@ import { LoadingRows } from "@/components/loading"
 import { accountHref } from "@/components/system-users/access"
 import { useAccount } from "@/components/system-users/account-page"
 import { countChanged, validDays, validLimit, validWhole } from "@/components/system-users/fields"
+import { Unit } from "@/components/system-users/form-parts"
 import { ShellGlyph } from "@/components/system-users/marks"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -20,11 +21,6 @@ import type { AccountLimits, SystemGroup, SystemUser } from "@/lib/types"
 
 const NO_LOGIN = "/usr/sbin/nologin"
 
-/** The unit a box counts in, at the end of its label's line. */
-function Unit({ children }: { children: React.ReactNode }) {
-  return <span className="text-hint text-muted-foreground">{children}</span>
-}
-
 /**
  * The fields nobody needs twice a year, as one column of sections under one
  * bar: what the account is, the rules its password lives under, and how much
@@ -33,33 +29,57 @@ function Unit({ children }: { children: React.ReactNode }) {
  *
  * They are still three writes, because they are three different things on the
  * host: a change of shell has nothing to do with a memory limit, and a typo in
- * one must not refuse the other. The bar saves each form that holds an edit,
- * in this order, and a form the server turned down stays on it.
+ * one must not refuse the other. A rename waits for the other edits to save
+ * under the current username, so a refused form stays here for another try.
  *
  * A package's account is shown and cannot be changed until its changes are
  * allowed, which is said once at the head of the page.
  */
-export function AccountSettings() {
-  const { user } = useAccount()
+export function AccountSettings({ onReveal }: { onReveal: () => void }) {
   return (
-    <SaveBarProvider>
-      <div data-slot="account-settings" className="settings-column animate-rise pb-(--form-foot)">
-        <FormSections>
-          <ProfileForm
-            key={JSON.stringify([
-              user.username,
-              user.comment,
-              user.shell,
-              user.home,
-              user.uid,
-              user.primaryGroup,
-            ])}
-          />
-          <AgingForm key={JSON.stringify([user.expiresOn, user.disabled, user.aging])} />
-          <LimitsForm />
-        </FormSections>
-      </div>
+    <SaveBarProvider guard="page" onReveal={onReveal}>
+      {(saving) => <AccountForms saving={saving} />}
     </SaveBarProvider>
+  )
+}
+
+function AccountForms({ saving }: { saving: boolean }) {
+  const { user } = useAccount()
+  // Limits belong to the numeric account. Saving them before a deferred
+  // rename that also renumbers it would leave them on the old number.
+  const [uidDraft, setUidDraft] = useState<string>()
+  // The host can have changed the number while the page still draws the
+  // former row. Typing that number again cannot make its limits current.
+  const [renumberedFrom, setRenumberedFrom] = useState<SystemUser>()
+  const uid = uidDraft ?? String(user.uid)
+  // Once the host echoes the draft, let later reads supply the number again.
+  if (uidDraft === String(user.uid)) setUidDraft(undefined)
+  return (
+    <fieldset
+      data-slot="account-settings"
+      aria-label="Account settings"
+      className="settings-column animate-rise pb-(--form-foot)"
+      disabled={saving}
+    >
+      <FormSections>
+        <ProfileForm
+          key={JSON.stringify([
+            user.username,
+            user.comment,
+            user.shell,
+            user.home,
+            user.uid,
+            user.primaryGroup,
+          ])}
+          uid={uid}
+          setUid={setUidDraft}
+          onRenumbered={() => setRenumberedFrom(user)}
+          saving={saving}
+        />
+        <AgingForm key={JSON.stringify([user.expiresOn, user.disabled, user.aging])} />
+        <LimitsForm renumbering={uid !== String(user.uid) || renumberedFrom === user} />
+      </FormSections>
+    </fieldset>
   )
 }
 
@@ -72,7 +92,17 @@ function agingFacts(user: SystemUser) {
   return parts.length > 0 ? parts.join(" · ") : "No expiry"
 }
 
-function ProfileForm() {
+function ProfileForm({
+  uid,
+  setUid,
+  onRenumbered,
+  saving,
+}: {
+  uid: string
+  setUid: (value: string) => void
+  onRenumbered: () => void
+  saving: boolean
+}) {
   const router = useRouter()
   const { user, path, query, refresh, readOnly } = useAccount()
   const [name, setName] = useState(user.username)
@@ -80,7 +110,6 @@ function ProfileForm() {
   const [shell, setShell] = useState(user.shell)
   const [home, setHome] = useState(user.home)
   const [moveHome, setMoveHome] = useState(true)
-  const [uid, setUid] = useState(String(user.uid))
   const [primary, setPrimary] = useState(user.primaryGroup ?? "")
   const [busy, setBusy] = useState(false)
   const { data: groups } = usePoll(
@@ -130,6 +159,7 @@ function ProfileForm() {
         ...(primary !== (user.primaryGroup ?? "") ? { primaryGroup: primary } : {}),
       }
       const updated = await patch<SystemUser>(path, body, { query })
+      if (body.uid !== undefined && updated.uid !== user.uid) onRenumbered()
       notify.success("Saved")
       // A renamed account lives at another address, and its settings with it.
       if (updated.username !== user.username) {
@@ -148,6 +178,7 @@ function ProfileForm() {
     <SettingForm
       name="Profile"
       onSave={save}
+      saveLast={name !== user.username}
       dirty={changes > 0}
       changes={changes}
       saving={busy}
@@ -161,12 +192,12 @@ function ProfileForm() {
         className="@container/profile"
         state={
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <span className="inline-flex items-center gap-1.5 font-mono">
+            <span className="inline-flex items-center gap-1.5 font-id">
               <ShellGlyph shell={user.shell} />
               {user.shell}
             </span>
             <span className="text-faint">·</span>
-            <span className="font-mono">{user.primaryGroup ?? `gid ${user.gid}`}</span>
+            <span className="font-id">{user.primaryGroup ?? `gid ${user.gid}`}</span>
           </span>
         }
         status={settingStatus({ dirty: changes > 0 })}
@@ -180,7 +211,7 @@ function ProfileForm() {
           >
             <Input
               id="profile-name"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               value={name}
               disabled={readOnly || user.protected}
@@ -201,12 +232,12 @@ function ProfileForm() {
             <Select
               value={shell}
               onValueChange={setShell}
-              disabled={readOnly}
+              disabled={readOnly || saving}
               id="profile-shell"
-              className="w-full font-mono @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
+              className="w-full font-id @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
             >
               {shells.map((option) => (
-                <SelectItem key={option} value={option} className="font-mono">
+                <SelectItem key={option} value={option} className="font-id">
                   <span className="inline-flex items-center gap-1.5 @max-3xs/profile:wrap-anywhere @max-3xs/profile:whitespace-normal">
                     <ShellGlyph shell={option} />
                     {option}
@@ -219,12 +250,12 @@ function ProfileForm() {
             <Select
               value={primary}
               onValueChange={setPrimary}
-              disabled={readOnly || user.protected}
+              disabled={readOnly || user.protected || saving}
               id="profile-primary"
-              className="w-full font-mono"
+              className="w-full font-id"
             >
               {(groups ?? []).map((group) => (
-                <SelectItem key={group.name} value={group.name} className="font-mono">
+                <SelectItem key={group.name} value={group.name} className="font-id">
                   {group.name}
                 </SelectItem>
               ))}
@@ -235,7 +266,7 @@ function ProfileForm() {
           <Field label="Home" htmlFor="profile-home" error={errors.home}>
             <Input
               id="profile-home"
-              className="font-mono"
+              className="font-id"
               value={home}
               disabled={readOnly || user.protected}
               onChange={(e) => setHome(e.target.value)}
@@ -244,7 +275,7 @@ function ProfileForm() {
           <Field
             label="Account number"
             htmlFor="profile-uid"
-            info="Files outside the home keep the old number."
+            info="Files outside the home and existing limits stay with the old number."
             error={errors.uid}
           >
             <Input
@@ -264,6 +295,7 @@ function ProfileForm() {
             hint="Otherwise the old directory stays where it is and the new one starts empty."
             checked={moveHome}
             onCheckedChange={setMoveHome}
+            disabled={readOnly || saving}
           />
         )}
       </SettingSection>
@@ -455,12 +487,12 @@ function limitFacts(limits: AccountLimits) {
   return parts.length > 0 ? parts.join(" · ") : "No limits"
 }
 
-function LimitsForm() {
+function LimitsForm({ renumbering }: { renumbering: boolean }) {
   const { path, query, user, readOnly } = useAccount()
   const { data, refresh } = usePoll(
     (signal) => get<AccountLimits>(`${path}/limits`, undefined, signal),
     0,
-    [path],
+    [path, user.uid],
   )
   if (!data) {
     return (
@@ -481,6 +513,7 @@ function LimitsForm() {
       }}
       protectedAccount={user.protected}
       readOnly={readOnly}
+      renumbering={renumbering}
     />
   )
 }
@@ -490,11 +523,13 @@ function LimitsFields({
   onSave,
   protectedAccount,
   readOnly,
+  renumbering,
 }: {
   limits: AccountLimits
   onSave: (body: object) => Promise<void>
   protectedAccount: boolean
   readOnly: boolean
+  renumbering: boolean
 }) {
   const initial = {
     cpu: limits.cpuPercent ? String(limits.cpuPercent) : "",
@@ -550,6 +585,9 @@ function LimitsFields({
     <SettingForm
       name="Limits"
       onSave={save}
+      held={
+        renumbering && changes > 0 ? "Save the account number and limits separately" : undefined
+      }
       dirty={changes > 0}
       changes={changes}
       saving={busy}

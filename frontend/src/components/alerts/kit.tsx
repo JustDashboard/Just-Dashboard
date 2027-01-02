@@ -1,21 +1,25 @@
 "use client"
 
-import { useId } from "react"
-import Link from "next/link"
 import { Plus } from "@/components/icons"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { NotificationChannel } from "@/lib/types"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
-import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
+import { AlertChannels } from "@/components/alerts/alert-channels"
+import { RuleEditor } from "@/components/alerts/rule-editor"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
+import { Field } from "@/components/form"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
-import { ChannelGlyph } from "@/components/deploy/vocabulary"
 import { Bone } from "@/components/bone"
-import { WireMark, WirePlaceholder } from "@/components/wire/wire"
+import { WirePlaceholder } from "@/components/wire/wire"
 import { Panel, PanelHeader } from "@/components/panel"
-import { ReadingLine, ReadingLines } from "@/components/reading-line"
-import { SidePanel, SidePanelFooter } from "@/components/side-panel"
-import { Button } from "@/components/ui/button"
+import { ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import { SidePanel } from "@/components/side-panel"
 import { isFiring, type AlertSubjectView, type AlertTone } from "@/components/alerts/alert-parts"
 import {
   NOT_HERE,
@@ -48,6 +52,11 @@ import {
  */
 export const PAIRED_HEAD = "min-h-8"
 
+// At large text sizes a subject or channel can lose its entire name to
+// its mark and button. Keep the mark together and give each action a line.
+export const ALERT_CARDS =
+  "@container/alerts @max-3xs/alerts:[&>ul>li]:grid @max-3xs/alerts:[&>ul>li]:grid-cols-1 @max-3xs/alerts:[&>ul>li]:wrap-anywhere @max-3xs/alerts:[&>ul>li>:first-child]:justify-self-start @max-3xs/alerts:[&_[data-slot=status]]:whitespace-normal"
+
 /**
  * A rule's tile: what it watches, drawn as that product where it is one, with
  * the kind's own glyph in the corner (Let's Encrypt with a clock is a
@@ -77,31 +86,24 @@ export function KindTile<K extends string>({
         size={size}
         fallback={Glyph}
         className={cn(
-          tone === "danger" && "border-rule-danger [&_svg]:text-destructive",
-          tone === "warning" && "border-rule-warning [&_svg]:text-warning",
+          tone === "danger" && "bg-wash-danger text-destructive",
+          tone === "warning" && "bg-wash-warning text-warning",
           className,
         )}
       />
     )
   return (
     <span className={cn("relative flex shrink-0", className)}>
-      <ProductLogo
-        id={product}
-        size={size}
-        className={cn(
-          tone === "danger" && "border-rule-danger",
-          tone === "warning" && "border-rule-warning",
-        )}
-      />
+      <ProductLogo id={product} size={size} />
       <span
         aria-hidden
         className={cn(
-          "absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border bg-background",
+          "absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]",
           tone === "danger"
-            ? "border-rule-danger text-destructive"
+            ? "text-destructive"
             : tone === "warning"
-              ? "border-rule-warning text-warning"
-              : "border-hairline text-muted-foreground",
+              ? "text-warning"
+              : "text-muted-foreground",
         )}
       >
         <Glyph className="size-3" />
@@ -141,7 +143,7 @@ export function KindCard<K extends string>({
       <KindTile kinds={kinds} kind={kind} engine={engine} size="sm" />
       {/* The tooltip is the words' own: a ChoiceCard keeps `title` for its name. */}
       <span className="flex min-w-0 flex-1 flex-col" title={spec.detail ?? spec.hint}>
-        <ChoiceCardTitle className="truncate">{spec.label}</ChoiceCardTitle>
+        <ChoiceCardTitle className="wrap-anywhere">{spec.label}</ChoiceCardTitle>
         <ChoiceCardHint className="truncate leading-snug">
           {absent ? NOT_HERE : (spec.fact ?? spec.hint)}
         </ChoiceCardHint>
@@ -228,9 +230,9 @@ export function AlertsWatched<K extends string>({
 }) {
   const enabled = judging(rules, absent)
   return (
-    <Panel plain aria-label="What the rules watch">
+    <Panel aria-label="What the rules watch">
       <PanelHeader title="What the rules watch" />
-      <ReadingLines data-slot="alerts-watched">
+      <ReadingLines reflow data-slot="alerts-watched">
         {kinds.areas.map((area) => (
           <AreaLine
             key={area.key}
@@ -292,14 +294,16 @@ function AreaLine<K extends string>({
       {...press}
       mark={
         watched ? (
-          <WireMark tone={tone ?? "logo"} size="md">
+          <ReadingMark tone={tone}>
             {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Glyph aria-hidden />}
-          </WireMark>
+          </ReadingMark>
         ) : (
           <WirePlaceholder size="md" product={product} fallback={Glyph} />
         )
       }
       name={area.title}
+      // No area has a second line, so the first two stand beside the mark.
+      hint={null}
     >
       {waiting ? (
         <Bone className="w-24" />
@@ -390,15 +394,13 @@ export function RuleForm<K extends string>({
   /** The kind's own fields, between the kinds and the channels. */
   children?: React.ReactNode
 }) {
-  const formId = useId()
   return (
-    <form
-      id={formId}
-      className="flex flex-col gap-6"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSave()
-      }}
+    <RuleEditor
+      editing={editing}
+      onCancel={onCancel}
+      sentence={sentence}
+      saving={saving}
+      onSave={onSave}
     >
       <Field label="Watch for">
         <ChoiceGrid
@@ -417,14 +419,15 @@ export function RuleForm<K extends string>({
               className="min-h-0 flex-row gap-3 p-3"
             >
               <KindTile kinds={kinds} kind={option} engine={engine} size="sm" />
-              <span className="min-w-0 space-y-0.5" title={kinds.kinds[option].detail}>
-                <ChoiceCardTitle className="block truncate">
+              <span className="min-w-0 flex-1 space-y-0.5" title={kinds.kinds[option].detail}>
+                <ChoiceCardTitle className="block wrap-anywhere">
                   {kinds.kinds[option].label}
                 </ChoiceCardTitle>
                 <ChoiceCardHint className="line-clamp-2">
                   {absent?.has(option) ? NOT_HERE : kinds.kinds[option].hint}
                 </ChoiceCardHint>
               </span>
+              {kind === option && <ChoiceMark />}
             </ChoiceCard>
           ))}
         </ChoiceGrid>
@@ -432,60 +435,13 @@ export function RuleForm<K extends string>({
 
       {children}
 
-      <Field label="Tell">
-        {channels.length === 0 ? (
-          <FormNote>
-            No notification channels yet — the rule reaches every channel you add later.{" "}
-            <Link
-              href="/deploy/notifications"
-              className="text-foreground underline-offset-2 hover:underline"
-            >
-              Add a channel
-            </Link>
-          </FormNote>
-        ) : (
-          <div className="space-y-1.5">
-            <OptionList>
-              {channels.map((channel) => (
-                <OptionRow
-                  key={channel.id}
-                  title={
-                    <span className="inline-flex items-center gap-2">
-                      <ChannelGlyph channel={channel} />
-                      {channel.name}
-                    </span>
-                  }
-                  hint={`${channel.target || channel.url}${channel.enabled ? "" : " · paused"}`}
-                  checked={selected.includes(channel.id)}
-                  onCheckedChange={(on) =>
-                    onSelected(
-                      on ? [...selected, channel.id] : selected.filter((id) => id !== channel.id),
-                    )
-                  }
-                />
-              ))}
-            </OptionList>
-            <FormNote>
-              {selected.length === 0
-                ? "None chosen: every enabled channel is told."
-                : `${selected.length} chosen.`}
-            </FormNote>
-          </div>
-        )}
-      </Field>
-
-      <SidePanelFooter>
-        <p className="mr-auto min-w-0 basis-full text-hint text-muted-foreground sm:basis-auto">
-          {sentence}
-        </p>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" form={formId} pending={saving}>
-          {editing ? "Save alert" : "Add alert"}
-        </Button>
-      </SidePanelFooter>
-    </form>
+      <AlertChannels
+        detail="count"
+        channels={channels}
+        selected={selected}
+        onSelected={onSelected}
+      />
+    </RuleEditor>
   )
 }
 

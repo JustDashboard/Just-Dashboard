@@ -269,7 +269,7 @@ export function ChangeDialog({
         <div className="flex min-w-0 items-center gap-3">
           <EngineMark engine={engine} size="sm" />
           <div className="min-w-0 space-y-0.5">
-            <p className="truncate font-mono text-body font-medium">{subject.name}</p>
+            <p className="truncate font-id text-body font-medium">{subject.name}</p>
             {subject.facts && <FormFacts>{subject.facts}</FormFacts>}
           </div>
         </div>

@@ -58,7 +58,7 @@ export function ReplayView({ step, report }: { step: DeploymentStep; report: Rep
               className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-body"
             >
               <Tag mono>{drift.method}</Tag>
-              <span className="min-w-0 font-mono text-xs wrap-anywhere">
+              <span className="min-w-0 font-id wrap-anywhere">
                 {drift.path}
                 {drift.query && <span className="text-muted-foreground">?{drift.query}</span>}
               </span>
@@ -86,7 +86,7 @@ export function ReplayView({ step, report }: { step: DeploymentStep; report: Rep
       <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
         The last {plural(report.requests, "distinct GET and HEAD request")} the access log recorded
         for {report.domains?.join(", ") || "the environment's domains"}, sent to the candidate at{" "}
-        <span className="font-mono">{report.target}</span> with the recorded Host and no cookies,
+        <span className="font-id">{report.target}</span> with the recorded Host and no cookies,
         credentials or bodies. Nothing went through the public route, and no answer was kept.
         {tripped &&
           (report.recovery?.candidateStopped

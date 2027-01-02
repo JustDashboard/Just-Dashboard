@@ -17,6 +17,7 @@ import {
   SITES_SHOWN,
   cardAnswering,
   cardKind,
+  compactExposure,
   siteEncryption,
   siteHour,
   siteStanding,
@@ -142,7 +143,7 @@ export function OverviewSites({
   return (
     // A container of its own, so a card's readings are drawn as far as the
     // column it stands in has room for them.
-    <Panel plain aria-label="Sites" className="@container">
+    <Panel aria-label="Sites" className="@container">
       <PanelHeader
         title="Sites"
         // A control's height before the upstream check answers, so the cards
@@ -160,10 +161,9 @@ export function OverviewSites({
             rows={sites ? Math.max(1, Math.min(sites.length, SITES_SHOWN)) : waiting}
             mark="md"
             lines={2}
-            className="pt-3"
           />
         ) : error ? (
-          <ErrorState error={error} onRetry={onRetry} className="mt-3" />
+          <ErrorState error={error} onRetry={onRetry} />
         ) : total === 0 ? (
           <EmptyState
             icon={Globe}
@@ -176,17 +176,16 @@ export function OverviewSites({
             action={
               admin &&
               nginx && (
-                <Button asChild size="sm">
+                <Button asChild size="sm" variant="outline">
                   <Link href="/proxy/sites">
                     Add a site <ArrowRight />
                   </Link>
                 </Button>
               )
             }
-            className="mt-3"
           />
         ) : (
-          <ChoiceList aria-label="Sites" className="animate-rise pt-3">
+          <ChoiceList aria-label="Sites" className="animate-rise">
             {shown.map(({ key, vhost, backend, standing }) => (
               <SiteCard
                 key={key}
@@ -271,12 +270,7 @@ function SiteCard({
   const answering = cardAnswering(backend, { kind, destination })
   const line = [kind, answering, destination].filter(Boolean).join(" · ")
   // Keep exposure beside health whenever the TLS column no longer fits.
-  const risk =
-    encryption.word === "Plain HTTP"
-      ? encryption.word
-      : encryption.tone && encryption.detail
-        ? `TLS · ${encryption.detail}`
-        : undefined
+  const risk = compactExposure(encryption)
   return (
     <ChoiceRow
       href={target.href}
@@ -311,7 +305,7 @@ function SiteCard({
                 <span aria-hidden className="shrink-0">
                   ·
                 </span>
-                <span className="truncate font-mono">{destination}</span>
+                <span className="truncate font-id">{destination}</span>
               </>
             )}
           </span>

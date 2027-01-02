@@ -108,7 +108,7 @@ export function TableRail({
     <nav
       data-slot="table-rail"
       aria-label={`${engine.nouns.objects} of this ${engine.nouns.container}`}
-      className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}
+      className={cn("@container/rail flex min-h-0 min-w-0 flex-1 flex-col", className)}
     >
       <RailHead>
         {engine.can("schemas") && data ? (
@@ -175,7 +175,7 @@ export function TableRail({
             <EmptyNote className="px-2 py-6">Nothing is listed.</EmptyNote>
           ) : (
             <EmptyState
-              className="mt-2 border-0 px-2 py-8"
+              className="mt-2 px-2 py-8"
               icon={Table}
               title={`No ${engine.nouns.container} called ${schema}`}
               description={`This connection has no such ${engine.nouns.container}. It may have been dropped since the link was made.`}
@@ -196,7 +196,7 @@ export function TableRail({
           </EmptyNote>
         ) : total === 0 ? (
           <EmptyState
-            className="mt-2 border-0 px-2 py-8"
+            className="mt-2 px-2 py-8"
             icon={Table}
             title={`No ${engine.nouns.objects} in ${schema || `this ${engine.nouns.container}`}`}
             description={

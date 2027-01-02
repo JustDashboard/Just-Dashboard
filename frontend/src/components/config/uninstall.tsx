@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import {
   Archive,
   Check,
@@ -28,18 +28,21 @@ import {
   uninstallHeadline,
   uninstallStages,
 } from "@/lib/uninstall"
+import { RunNote, RunDetail } from "./run-message"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Disclosure, Field, FormFact, FormFacts, OptionList, OptionRow } from "@/components/form"
 import { LogoGlyph } from "@/components/logo"
 import { Modal } from "@/components/modal"
-import { Panel, Well } from "@/components/panel"
+import { Well } from "@/components/panel"
 import { RunPhases, phaseStates } from "@/components/run-phases"
 import { RunTranscript } from "@/components/run-transcript"
+import { DangerRow } from "@/components/settings/danger-row"
 import { ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Tag } from "@/components/tag"
+import { Tile } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -48,30 +51,23 @@ import { Skeleton } from "@/components/ui/skeleton"
  * The one act on the Configuration page that does not come back: taking the
  * dashboard off the server.
  *
- * A row in the danger rule, the way the deployment and database settings draw
- * their acts that end something — one red edge saying "careful" once. The
- * question that matters is asked in the dialog it opens, not here: whether
- * what the dashboard made stays for a reinstall or goes with it.
+ * One act of the page's danger zone, drawn as the deployment and database
+ * settings draw theirs. The question that matters is asked in the dialog it
+ * opens, not here: whether what the dashboard made stays for a reinstall or
+ * goes with it.
  */
 export function UninstallRow({ onUninstall }: { onUninstall: () => void }) {
   return (
-    <Panel framed className="border-rule-danger">
-      <div className="grid min-w-0 gap-x-8 gap-y-3 px-5 py-4 sm:grid-cols-main-end sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <h4 className="text-sm font-medium">Uninstall Just Dashboard</h4>
-          <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">
-            Takes the dashboard off this server. You choose whether its deployments and data stay
-            for a reinstall or go with it.
-          </p>
-        </div>
-        <div className="flex max-sm:[&>*]:w-full">
-          <Button variant="destructive" size="sm" onClick={onUninstall}>
-            <Trash />
-            Uninstall…
-          </Button>
-        </div>
-      </div>
-    </Panel>
+    <DangerRow
+      title="Uninstall Just Dashboard"
+      sentence="Takes the dashboard off this server. You choose whether its deployments and data stay for a reinstall or go with it."
+      action={
+        <Button variant="danger" size="sm" onClick={onUninstall}>
+          <Trash />
+          Uninstall…
+        </Button>
+      }
+    />
   )
 }
 
@@ -108,6 +104,7 @@ export function UninstallDialog({
   const [mode, setMode] = useState<UninstallMode>("keep")
   const [deleteBackups, setDeleteBackups] = useState(false)
   const [typed, setTyped] = useState("")
+  const cancel = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
 
   const wipe = mode === "wipe"
@@ -135,6 +132,7 @@ export function UninstallDialog({
       open
       size="lg"
       onOpenChange={(open) => !busy && onOpenChange(open)}
+      initialFocus={cancel}
       title="Uninstall Just Dashboard"
       description="Choose whether the deployments and data stay for a reinstall, then uninstall."
       footer={
@@ -142,7 +140,12 @@ export function UninstallDialog({
           <p className="mr-auto min-w-0 text-hint text-muted-foreground">
             This page loses the dashboard partway through.
           </p>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button
+            ref={cancel}
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button variant="destructive" onClick={run} disabled={!ready} pending={busy}>
@@ -162,14 +165,11 @@ export function UninstallDialog({
       ) : (
         <div className="space-y-5">
           <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-            >
+            <Tile aria-hidden size="sm">
               <LogoGlyph small className="h-4 w-auto text-brand" />
-            </span>
+            </Tile>
             <div className="min-w-0 space-y-0.5">
-              <p className="truncate text-body font-medium">Just Dashboard on {plan.phrase}</p>
+              <p className="text-body font-medium wrap-anywhere">Just Dashboard on {plan.phrase}</p>
               <FormFacts>
                 <FormFact label="Checkout" mono>
                   {plan.dir}
@@ -212,8 +212,8 @@ export function UninstallDialog({
                 title="Delete the backups too"
                 hint={
                   <>
-                    <span className="font-mono">{plan.backups.path}</span> ·{" "}
-                    {usageLine(plan.backups)}. Off keeps them for whatever comes next.
+                    <span className="font-id">{plan.backups.path}</span> · {usageLine(plan.backups)}
+                    . Off keeps them for whatever comes next.
                   </>
                 }
                 checked={deleteBackups}
@@ -241,7 +241,7 @@ export function UninstallDialog({
                   disabled={busy}
                   onChange={(e) => setTyped(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && run()}
-                  className="font-mono"
+                  className="font-id"
                   placeholder="Type the phrase above"
                 />
                 {matches && (
@@ -283,13 +283,13 @@ function Consequences({
     deployments.projects > 0 ? plural(deployments.projects, "deployment") : "Deployments"
   const data = (
     <>
-      <span className="font-mono">{plan.data.path}</span> · {usageLine(plan.data)} — accounts,
+      <span className="font-id">{plan.data.path}</span> · {usageLine(plan.data)} — accounts,
       settings, secrets, deployment history, audit trail
     </>
   )
   const backups = plan.backups && (
     <>
-      <span className="font-mono">{plan.backups.path}</span> · {usageLine(plan.backups)}
+      <span className="font-id">{plan.backups.path}</span> · {usageLine(plan.backups)}
     </>
   )
 
@@ -310,7 +310,7 @@ function Consequences({
             title: "Its key",
             detail: (
               <>
-                <span className="font-mono">{plan.envPath}</span> and its copies — what the data is
+                <span className="font-id">{plan.envPath}</span> and its copies — what the data is
                 sealed with
               </>
             ),
@@ -328,7 +328,7 @@ function Consequences({
             title: "Its key",
             detail: (
               <>
-                <span className="font-mono">{plan.envPath}</span>, with a copy beside the data
+                <span className="font-id">{plan.envPath}</span>, with a copy beside the data
               </>
             ),
           },
@@ -341,7 +341,7 @@ function Consequences({
             title: "The nginx cache",
             detail: (
               <>
-                <span className="font-mono">{plan.keptCache}</span> — a site on this server still
+                <span className="font-id">{plan.keptCache}</span> — a site on this server still
                 caches into it
               </>
             ),
@@ -357,7 +357,7 @@ function Consequences({
       title: "The checkout",
       detail: (
         <>
-          <span className="font-mono">{plan.dir}</span>
+          <span className="font-id">{plan.dir}</span>
           {wipe ? (
             " — delete it yourself afterwards"
           ) : (
@@ -439,7 +439,7 @@ function FootprintList({ footprint }: { footprint: DeploymentFootprint }) {
           <div key={label}>
             <p className="font-sans text-muted-foreground">{label}</p>
             {names.map((name) => (
-              <p key={name} className="break-all">
+              <p key={name} className="wrap-anywhere">
                 {name}
               </p>
             ))}
@@ -488,7 +488,7 @@ export function UninstallProgress({
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="flex min-w-0 items-start gap-3">
         <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-          <p className="text-sm leading-tight font-semibold tracking-tight">
+          <p className="text-sm font-semibold">
             {live && !gone && <Spinner className="message-mark text-primary" />}
             {gone && <Information aria-hidden className="message-mark text-muted-foreground" />}
             {run.status === "success" && (
@@ -536,11 +536,11 @@ function Outcome({ run, live, gone }: { run: UninstallRun; live: boolean; gone: 
   if (gone) {
     return (
       <div className="space-y-3">
-        <Note>
+        <RunNote>
           The page lost the dashboard, which is what stopping it does. The rest finishes on the
           server within a minute, where nothing here can watch it.
-        </Note>
-        <Well className="space-y-1 text-hint break-all">
+        </RunNote>
+        <Well className="space-y-1 text-hint wrap-anywhere">
           <p className="font-sans text-muted-foreground"># follow it to the end</p>
           <p>sudo tail -f {DURABLE_LOG}</p>
           {run.mode === "keep" ? (
@@ -564,45 +564,22 @@ function Outcome({ run, live, gone }: { run: UninstallRun; live: boolean; gone: 
   }
   if (live) {
     return (
-      <Note>
+      <RunNote>
         Keep this tab open: it follows the uninstall until the dashboard stops, then says what is
         left to do.
-      </Note>
+      </RunNote>
     )
   }
   return (
     <div className="space-y-2">
-      {run.status === "failed" && run.error && <Detail tone="danger">{run.error}</Detail>}
+      {run.status === "failed" && run.error && <RunDetail tone="danger">{run.error}</RunDetail>}
       {run.status === "failed" && (run.phase === "pausing" || run.phase === "deployments") && (
-        <Note>
+        <RunNote>
           Nothing past that step ran. The dashboard restarted to resume the deployments and
           schedules it had paused.
-        </Note>
+        </RunNote>
       )}
-      {warnings.length > 0 && <Detail tone="warning">{warnings.join("\n")}</Detail>}
+      {warnings.length > 0 && <RunDetail tone="warning">{warnings.join("\n")}</RunDetail>}
     </div>
-  )
-}
-
-function Note({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
-      <Information aria-hidden className="message-mark" />
-      {children}
-    </p>
-  )
-}
-
-/** The runner's own sentence about an outcome, coloured by it — text, not a box. */
-function Detail({ tone, children }: { tone: "warning" | "danger"; children: React.ReactNode }) {
-  return (
-    <p
-      className={cn(
-        "font-mono text-hint leading-relaxed break-words whitespace-pre-wrap",
-        tone === "danger" ? "text-destructive" : "text-warning",
-      )}
-    >
-      {children}
-    </p>
   )
 }

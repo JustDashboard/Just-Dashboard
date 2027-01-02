@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { frameFoot, tabBar } from "./phone-frame"
 import { expectSettingsColumn, expectToolFrame } from "./detail-frame"
 import { apiError, json, localRepos, repositories, repositoryDetail } from "./github-fixture-data"
 import {
@@ -12,6 +13,9 @@ import {
   runs as fixtureRuns,
 } from "./github-repo-fixture"
 import { risen, stillFrame } from "./risen"
+import { watchGitPane } from "./git-layout"
+import { expectPhoneScreen } from "./phone-screen"
+import { expectPressBox } from "./press-box"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -97,13 +101,18 @@ test.describe("the frame", () => {
     const view = page.getByRole("tabpanel", { name: /^Settings/ })
     await expectSettingsColumn(settings, view)
     const column = (await settings.boundingBox())!
-    const before = await view.boundingBox()
+    // The scroll area extends past the reading column to keep edge switches tappable.
+    // The tool starts where it does, on the edges of the content inside it.
+    const before = (await view.boundingBox())!
+    const { x, width } = (await view.locator(":scope > div").boundingBox())!
     expect((await page.locator("[data-slot=page]").boundingBox())!.width).toBe(1640)
     await page.getByRole("tab", { name: "Commits" }).click()
     const panel = page.getByRole("tabpanel", { name: "Commits", exact: true })
     await expect(panel).toBeVisible()
-    expect(await panel.boundingBox()).toEqual(before)
-    await expectToolFrame(page, panel)
+    // Same edges and top. The tool's own frame decides where it ends, which
+    // is the next line's.
+    expect(await panel.boundingBox()).toMatchObject({ x, y: before.y, width })
+    await expectToolFrame(page, panel, { group: true })
     await page.getByRole("tab", { name: /^Settings/ }).click()
     await expect(description).toHaveValue("Keep this draft")
     await risen(page)
@@ -227,6 +236,12 @@ test.describe("the frame", () => {
     await page.goBack()
     await expect(page).toHaveURL(/\?account=1&tab=pulls$/)
     await expect(views.getByRole("tab", { name: "Pull requests" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await page.goForward()
+    await expect(page).toHaveURL(/\?account=1&tab=commits$/)
+    await expect(views.getByRole("tab", { name: "Commits" })).toHaveAttribute(
       "aria-selected",
       "true",
     )
@@ -532,11 +547,13 @@ test.describe("the views", () => {
     await expect(facts).not.toContainText("Fork of")
     await expect(facts).not.toContainText("private")
 
+    await expectPressBox(page.getByRole("link", { name: "All commits" }), 24)
     const checkouts = about.locator("[data-slot=github-checkouts]")
     await expect(checkouts.getByRole("link", { name: "/srv/northwind-api" })).toHaveAttribute(
       "href",
       "/git?repo=%2Fsrv%2Fnorthwind-api",
     )
+    await expectPressBox(checkouts.getByRole("link", { name: "/srv/northwind-api" }), 24)
     // One checkout: no count in the head.
     await expect(about.getByRole("heading", { name: "On this server" })).toHaveText(
       "On this server",
@@ -655,7 +672,7 @@ test.describe("the views", () => {
     await risen(page)
     const top = (await next.boundingBox())!.y
     await release.languages()
-    await expect(languages.getByText("+1", { exact: true })).toBeVisible()
+    await expect(languages.getByText("+2", { exact: true })).toBeVisible()
     await risen(page)
     expect((await next.boundingBox())!.y).toBe(top)
     const box = (await languages.boundingBox())!
@@ -663,7 +680,6 @@ test.describe("the views", () => {
     for (const [name, percent] of [
       ["Go", "87%"],
       ["TypeScript", "10%"],
-      ["Shell", "2.3%"],
     ]) {
       const label = (await languages.getByText(name, { exact: true }).boundingBox())!
       const value = (await languages.getByText(percent, { exact: true }).boundingBox())!
@@ -1174,10 +1190,22 @@ test.describe("the views", () => {
       "aria-current",
       "page",
     )
-    // The bar sits at the foot of the window, the pane above it the whole height.
-    const foot = (await bar.boundingBox())!
-    expect(Math.abs(foot.y + foot.height - 844)).toBeLessThan(2)
+    // The bar is over the pane, which has the rest of the height.
+    const over = (await bar.boundingBox())!
+    const pane = (await page.locator('[aria-label="Branches"]').first().boundingBox())!
+    expect(Math.round(pane.y)).toBe(Math.round(over.y + over.height))
+    expect(Math.round(pane.y + pane.height)).toBe(await frameFoot(page))
     await oneHeight(branchList.getByRole("listitem"))
+
+    const shield = branchList.getByRole("button", { name: "Protection of main" })
+    await shield.click()
+    const rules = page.getByRole("dialog", { name: "Protection of main" })
+    await expectPhoneScreen(rules, "task", 390, 844)
+    await expect(rules).toContainText("1 approving review before merging")
+    await expect(rules).toContainText("Checks must pass: build, test")
+    await rules.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(shield).toBeFocused()
+    await expect(commitList).toBeHidden()
 
     await page.getByRole("button", { name: /^release\/2\.4/ }).click()
     await expect(commitList).toContainText("Pin the 2.4 tax tables")
@@ -1196,6 +1224,42 @@ test.describe("the views", () => {
     )
     // The pane is the whole width: no handle to widen it, and no stop for it in the Tab order.
     await expect(page.getByRole("separator", { name: "Branches width" })).toBeHidden()
+  })
+
+  test("a phone keeps Branches through reload and returns to it after a branch visit", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const list = `${API}&tab=branches`
+    const history = `${API}&tab=commits&branch=release%2F2.4`
+    const bar = page.getByRole("navigation", { name: "Commits" })
+    const branches = bar.getByRole("button", { name: "Branches" })
+    const entries = page.locator("[data-slot=github-branches]")
+    const log = page.locator("[data-slot=github-commits]")
+    await page.goto(list)
+    await expect(entries).toBeVisible()
+    await expect(page).toHaveURL(list)
+    await page.reload()
+    await expect(branches).toHaveAttribute("aria-current", "page")
+    await entries.getByRole("button", { name: /^release\/2\.4/ }).click()
+    await expect(log).toContainText("Pin the 2.4 tax tables")
+    await expect(log).toBeVisible()
+    await expect(page).toHaveURL(history)
+    await page.goBack()
+    await expect(page).toHaveURL(list)
+    await expect(entries).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL(history)
+    await expect(log).toBeVisible()
+    await branches.click()
+    await expect(page).toHaveURL(`${list}&branch=release%2F2.4`)
+    await entries.getByRole("button", { name: /^release\/2\.4/ }).click()
+    await expect(page).toHaveURL(history)
+    await expect(log).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(list)
+    await expect(entries).toBeVisible()
   })
 
   test("a branch the address names that GitHub does not know says so, with the way to the default", async ({
@@ -1494,10 +1558,14 @@ test.describe("the views", () => {
     expect(new Set(titles).size).toBe(1)
     // With every workflow listed, each run names its own.
     await expect(runs.getByRole("listitem").first()).toContainText("CI ·")
-    // The title opens the run on GitHub, in this tab, with no arrow.
-    const link = runs.getByRole("link", { name: "Bill annual plans on the renewal date" }).first()
+    // Keep the changing age in the description so the link has a stable name.
+    const link = runs
+      .getByRole("link", { name: "Bill annual plans on the renewal date", exact: true })
+      .first()
+    await expect(link).toHaveAccessibleDescription(/^CI · main · push · mira-dev · /)
     await expect(link).toHaveAttribute("href", "https://github.com/northwind/api/actions/runs/9103")
     await expect(link).not.toHaveAttribute("target", /.*/)
+    await expectPressBox(link, 24)
 
     // Only the runs pane scrolls; the shell holds still.
     const shell = await page.evaluate(() => {
@@ -1601,7 +1669,7 @@ test.describe("the views", () => {
     await expect(page.locator("[data-slot=github-runs] li")).toHaveCount(4)
   })
 
-  test("Actions: on a phone one pane at a time, the bar at the foot, nothing sideways", async ({
+  test("Actions: on a phone one pane at a time, under its bar, nothing sideways", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
@@ -2086,6 +2154,7 @@ test.describe("access", () => {
     await page.goto(ACCESS)
     await page.getByRole("button", { name: "Invite" }).click()
     const dialog = page.getByRole("dialog", { name: "Invite to api" })
+    await expect(dialog).toContainText("northwind/api · Write access")
     await dialog.getByLabel("GitHub username").fill("@lee-new")
     await dialog.getByRole("button", { name: "Invite" }).click()
     await expect
@@ -2363,7 +2432,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(page).toHaveURL(/tab=pulls$/)
     const first = list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / })
     await expect(first).toHaveAttribute("aria-current", "true")
-    await expect(first).toHaveClass(/\bbg-accent\b/)
+    await expect(first).toHaveClass(/\bbg-chosen\b/)
 
     // Side by side, the detail right of the list, and the shell holds still.
     const left = (await list.boundingBox())!
@@ -2402,7 +2471,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(detail.getByRole("heading", { name: "#37 Move to Go 1.26" })).toBeVisible()
   })
 
-  test("a request opened by its address is read with its checks and reviews, and merged with the sha shown", async ({
+  test("a request opened by its address is read with its checks and reviews, and merged with the target shown", async ({
     page,
   }) => {
     const mock = await mockGitHubRepo(page)
@@ -2420,6 +2489,8 @@ test.describe("Pull requests and Issues", () => {
 
     // No ↗ and no new tab: GitHub is a word in the ⋯, in the same tab.
     const pane = page.locator("[data-slot=github-detail-pane]")
+    // One thing is blue: Merge. The page's own Open is grey over a view with a command.
+    await expect(page.locator("main .command-face:visible")).toHaveText(["Merge"])
     await expect(pane.locator("a[target=_blank]")).toHaveCount(0)
     await pane.getByRole("button", { name: "More for #42" }).click()
     const github = page.getByRole("menuitem", { name: "Open on GitHub" })
@@ -2430,11 +2501,17 @@ test.describe("Pull requests and Issues", () => {
 
     await pane.getByRole("button", { name: "Merge", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "Merge #42" })
-    await expect(dialog).toContainText(HEAD_SHA.slice(0, 7))
+    await expect(dialog).toContainText(HEAD_SHA)
+    await expect(dialog).toContainText("northwind/api")
+    await expect(dialog).toContainText("feature/invoices into main")
+    // The same choice has the same name here and in a project's own dialog.
+    await expect(dialog.getByRole("radiogroup", { name: "Merge method" })).toBeVisible()
     await dialog.getByRole("button", { name: "Merge", exact: true }).click()
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
       method: "squash",
+      repository: "northwind/api",
+      base: "main",
       sha: HEAD_SHA,
     })
   })
@@ -2595,7 +2672,7 @@ test.describe("Pull requests and Issues", () => {
     ).toBeVisible()
     await expect(pane.getByText("for a GBP refund")).toBeVisible()
     await expect(list.getByRole("button", { name: /^Issue [a-z ]+ #51 / })).toHaveClass(
-      /\bbg-accent\b/,
+      /\bbg-chosen\b/,
     )
     await pane.getByRole("button", { name: "Close", exact: true }).click()
     await page.getByRole("menuitem", { name: "As not planned" }).click()
@@ -2649,6 +2726,8 @@ test.describe("Pull requests and Issues", () => {
       json(route, { issues: [issues[1]], hasMore: false }),
     )
     await pane.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(page).toHaveURL(/tab=issues&issue=51$/)
+    await expect(page.getByRole("menu")).toContainText("Close #51")
     await page.getByRole("menuitem", { name: "As completed" }).click()
     await expect
       .poll(() => mock.calls.find((c) => c.method === "PATCH")?.body)
@@ -2824,7 +2903,7 @@ test.describe("Pull requests and Issues", () => {
     await dialog.getByLabel("Title").fill("Totals round down")
     await dialog.getByLabel("Description").fill("By a cent.")
     await dialog.getByText("billing", { exact: true }).click()
-    await dialog.getByRole("button", { name: "Open", exact: true }).click()
+    await dialog.getByRole("button", { name: "Create issue", exact: true }).click()
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/issues")?.body).toEqual({
       title: "Totals round down",
@@ -3047,9 +3126,10 @@ test.describe("Pull requests and Issues", () => {
     await expect(page).toHaveURL(/pull=41$/)
     await list.getByRole("button", { name: /^Pull request [a-z ]+ #42 / }).click()
     await expect(page).toHaveURL(/pull=42$/)
-    // The window narrows to one pane (a tablet turned upright): the arrow
-    // goes to the list, not back to #41.
-    await page.setViewportSize({ width: 720, height: 1180 })
+    // The window narrows to one pane: the arrow goes to the list, not back to
+    // #41. A tool runs edge to edge below a desk, so an upright tablet's 720
+    // still holds both.
+    await page.setViewportSize({ width: 680, height: 1180 })
     const pane = page.locator("[data-slot=github-detail-pane]")
     await pane.getByRole("button", { name: "Back to the pull requests" }).click()
     await expect(page).toHaveURL(/tab=pulls$/)
@@ -3278,6 +3358,12 @@ test.describe("settings and the danger zone", () => {
         .getByLabel("Name")
         .fill("storefront")
       const save = page.getByRole("button", { name: "Save", exact: true })
+      // A browser can centre the focused control before pressing it. A switch's
+      // hidden checkbox used to give the shell itself room to scroll Save away.
+      await expect(save).toBeVisible()
+      await risen(page)
+      await save.evaluate((button) => button.scrollIntoView({ block: "center" }))
+      expect(await page.getByRole("main").evaluate((main) => main.scrollTop)).toBe(0)
       await save.click()
       const toast = page.locator("[data-sonner-toast]")
       await expect(toast).toContainText("GitHub did not save the settings")
@@ -3373,7 +3459,7 @@ test.describe("settings and the danger zone", () => {
     expect(after.y + after.height).toBeCloseTo(900 - 24, 0)
   })
 
-  test("on a phone with a home indicator a toast stands above the indicator", async ({
+  test("on a phone with a home indicator a toast stands above the tab bar", async ({
     page,
     browserName,
   }) => {
@@ -3396,7 +3482,7 @@ test.describe("settings and the danger zone", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click()
     const toast = page.locator("[data-sonner-toast]")
     await expect(toast).toContainText("GitHub did not save the settings")
-    // With nothing in the stack, sonner's 16px is counted from the indicator's top.
+    // Over the product's tabs it keeps the gap everything in the stack does.
     await page.getByRole("button", { name: "Discard", exact: true }).click()
     await expect(page.getByText("1 unsaved change")).toHaveCount(0)
     await toast.evaluate((el) =>
@@ -3408,7 +3494,9 @@ test.describe("settings and the danger zone", () => {
       ),
     )
     const box = (await toast.boundingBox())!
-    expect(844 - (box.y + box.height)).toBeCloseTo(34 + 16, 0)
+    const tabs = (await tabBar(page).boundingBox())!
+    expect(844 - (tabs.y + tabs.height)).toBeCloseTo(34, 0)
+    expect(tabs.y - (box.y + box.height)).toBeCloseTo(12, 0)
   })
 
   test("an edit left for another view is kept, and the Settings view says it waits", async ({
@@ -3438,8 +3526,13 @@ test.describe("settings and the danger zone", () => {
     await form.getByLabel("Description").fill("Orders and refunds")
     const save = page.getByRole("button", { name: "Save", exact: true })
     await expect(save).toBeInViewport()
-    const box = (await save.boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(844)
+    // The bar rises into place: where it comes to rest is what counts.
+    await expect
+      .poll(async () => {
+        const box = (await save.boundingBox())!
+        return (await tabBar(page).boundingBox())!.y - (box.y + box.height)
+      })
+      .toBeGreaterThan(0)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)
@@ -3549,6 +3642,7 @@ test.describe("settings and the danger zone", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click()
     // The rename has landed and the checkout's change waits; the reader goes back to the list.
     await expect.poll(() => mock.remotes.length).toBe(1)
+    await expect(page.getByText("Saving 1 change…", { exact: true })).toBeVisible()
     await page.getByRole("main").getByRole("link", { name: "GitHub", exact: true }).click()
     await expect(page).toHaveURL(/\/github\?account=1$/)
     answer()
@@ -3693,4 +3787,266 @@ test.describe("settings and the danger zone", () => {
       "northwind/api",
     )
   })
+})
+
+for (const reducedMotion of ["reduce", "no-preference"] as const) {
+  test(
+    "owner, repository and list keep their positions through a delayed read · " + reducedMotion,
+    async ({ page }) => {
+      await mockGitHubRepo(page)
+      await page.emulateMedia({ reducedMotion })
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(/\/repos\/northwind\/api(\?|$)/, async (route) => {
+        await held
+        return route.fallback()
+      })
+      await page.goto(API + "&tab=pulls&pull=42")
+      const before = page.locator("[data-slot=github-repo-identity-waiting]")
+      const name = before.locator('[title="northwind/api"]')
+      await expect(name).toBeVisible()
+      await risen(page)
+      const box = (await name.boundingBox())!
+      const identity = (await before.boundingBox())!
+      const stable = await watchGitPane(page, "[data-slot=github-list-pane]")
+      release()
+      await stable()
+      const after = page.locator("[data-slot=github-repo-identity]")
+      await expect(after).toContainText("private")
+      await risen(page)
+      const next = (await after.locator('[title="northwind/api"]').boundingBox())!
+      expect(Math.abs(box.x - next.x)).toBeLessThanOrEqual(1)
+      expect(Math.abs(box.y - next.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(identity.height - (await after.boundingBox())!.height)).toBeLessThanOrEqual(1)
+    },
+  )
+}
+
+test.describe("GitHub repository links on touch", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  for (const width of [320, 390]) {
+    test(`run titles and controls keep separate targets at ${width} with 200% text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 700 : 844 })
+      await mockGitHubRepo(page)
+      await page.goto(`${API}&tab=actions`)
+      await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+      const runs = page.locator("[data-slot=github-runs]")
+      const row = runs.getByRole("listitem").first()
+      const link = row.getByRole("link", {
+        name: "Bill annual plans on the renewal date",
+        exact: true,
+      })
+      const cancel = row.getByRole("button", { name: "Cancel run 103" })
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+      await cancel.tap({ trial: true })
+      await expectPressBox(cancel)
+      await oneHeight(runs.getByRole("listitem"))
+      expect(await runs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    })
+  }
+
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+  ]) {
+    test(`repository switches keep the outer edge of their press box at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockGitHubRepo(page)
+      await page.goto(API + "&tab=settings")
+
+      const title = "Require sign-off on web commits"
+      const toggle = page.getByRole("switch", { name: title })
+      await toggle.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(toggle)
+      const label = page.getByText(title, { exact: true })
+      expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+
+      // The tab panel used to clip the part of the switch outside the text column.
+      const before = await toggle.isChecked()
+      const box = (await toggle.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2 + 21, box.y + box.height / 2)
+      await expect(toggle).toBeChecked({ checked: !before })
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+    })
+  }
+
+  test("the checkout, grant and run links keep their own touch targets", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.goto(API)
+    await expectPressBox(page.getByRole("link", { name: "All commits" }))
+    const pulls = page.getByRole("link", { name: "All pulls" })
+    await pulls.scrollIntoViewIfNeeded()
+    await expectPressBox(pulls)
+    const checkout = page.getByRole("link", { name: "/srv/northwind-api" })
+    await checkout.tap({ trial: true })
+    await expectPressBox(checkout)
+    for (const [url, name] of [
+      [`${API}&tab=access`, "Change what the App reaches on GitHub"],
+      [`${API}&tab=actions`, "Bill annual plans on the renewal date"],
+    ]) {
+      await page.goto(url)
+      const link = page.getByRole("link", { name }).first()
+      await link.tap({ trial: true })
+      await expectPressBox(link)
+    }
+  })
+})
+
+test.describe("GitHub issue and pull headings on touch", () => {
+  test.use({ hasTouch: true, isMobile: true })
+  for (const [tab, kind, number, title, verb] of [
+    ["pulls", "pull", 42, "Send invoices as PDF", "Merge"],
+    ["issues", "issue", 51, "Refunds show the wrong currency", "Close"],
+  ] as const) {
+    test(
+      "the " + kind + " keeps its number, title and author clear of the action",
+      async ({ page }) => {
+        await mockGitHubRepo(page)
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.goto(API + "&tab=" + tab + "&state=open&" + kind + "=" + number)
+        const pane = page.locator("[data-slot=github-detail-pane]")
+        const heading = pane.getByRole("heading", { name: "#" + number + " " + title })
+        const primary = pane.getByRole("button", { name: verb, exact: true })
+        await expect(heading).toBeVisible()
+        await expect(
+          page
+            .locator("[data-slot=github-repo-identity] [data-slot=identity-facts]")
+            .getByText("northwind", { exact: true }),
+        ).toBeVisible()
+        const facts = pane.locator("[data-slot=github-" + kind + "-facts]")
+        await expect(facts).toContainText("sam-k")
+        await expect(facts).toContainText(kind === "issue" ? "bug" : "feature/invoices into main")
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 780 })
+          await risen(page)
+          const h = (await heading.boundingBox())!
+          expect(h.y + h.height).toBeLessThanOrEqual((await primary.boundingBox())!.y + 1)
+          expect(
+            await heading.evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+            ),
+          ).toBe(true)
+          await expectPressBox(primary)
+          await expectPressBox(pane.getByRole("button", { name: "More for #" + number }))
+          await expectPressBox(pane.getByRole("button", { name: /^Back to the / }))
+        }
+        await primary.tap()
+        if (kind === "issue") {
+          await expect(page.getByRole("menu")).toContainText("Close #51")
+          await page.keyboard.press("Escape")
+        } else {
+          await expect(page.getByRole("dialog", { name: "Merge #42" })).toContainText(
+            "northwind/api",
+          )
+          await page.getByRole("button", { name: "Cancel", exact: true }).tap()
+        }
+        await pane.getByRole("button", { name: /^Back to the / }).tap()
+        await expect(page.locator("[data-slot=github-list-pane]")).toBeVisible()
+        await expect(page).toHaveURL(new RegExp("tab=" + tab + "&state=open$"))
+      },
+    )
+  }
+})
+
+test("a settled pull retargeted at the same commit needs a new review after the server refuses it", async ({
+  page,
+}) => {
+  await mockGitHubRepo(page)
+  let base = "release"
+  const submissions: unknown[] = []
+  await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) => {
+    const pull = pullDetail(42)!
+    return json(route, { ...pull, base: { ...pull.base, ref: base }, mergeable: true })
+  })
+  await page.route("**/repos/northwind/api/pulls/42/merge", (route) => {
+    submissions.push(route.request().postDataJSON())
+    return apiError(route, 409, "pull_request_changed", "Review the new base.")
+  })
+  await page.goto(API + "&tab=pulls&pull=42")
+  const pane = page.locator("[data-slot=github-detail-pane]")
+  const open = pane.getByRole("button", { name: "Merge", exact: true })
+  await open.click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText("into release")
+  base = "main"
+  const confirm = dialog.getByRole("button", { name: "Merge", exact: true })
+  await confirm.click()
+  await expect(dialog).toContainText("This request changed")
+  await expect(confirm).toBeDisabled()
+  await expect(dialog).toContainText("into release")
+  await expect(dialog).toContainText(HEAD_SHA)
+  expect(submissions).toEqual([
+    { method: "squash", repository: "northwind/api", base: "release", sha: HEAD_SHA },
+  ])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(pane.locator("[data-slot=github-pull-facts]")).toContainText("into main")
+  await open.click()
+  await expect(dialog).toContainText("into main")
+  await expect(confirm).toBeEnabled()
+})
+
+test("a late push cannot silently retarget a merge on the first row", async ({ page }) => {
+  const mock = await mockGitHubRepo(page)
+  let reads = 0
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, async (route) => {
+    const pull = pullDetail(42)!
+    if (++reads === 1) return json(route, { ...pull, mergeable: null })
+    await wait
+    return json(route, { ...pull, head: { ...pull.head, sha: "b".repeat(40) }, mergeable: true })
+  })
+  await page.goto(API + "&tab=pulls")
+  const pane = page.locator("[data-slot=github-detail-pane]")
+  await pane.getByRole("button", { name: "Merge", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText(HEAD_SHA)
+  await expect(page).toHaveURL(/tab=pulls&pull=42$/)
+  release()
+  await expect(dialog).toContainText("This request changed", { timeout: 20000 })
+  await expect(dialog).toContainText(HEAD_SHA)
+  await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toBeDisabled()
+  expect(mock.calls.some((c) => c.path.endsWith("/merge"))).toBe(false)
+})
+
+test("the phone header distinguishes repositories called api under two owners", async ({
+  page,
+}) => {
+  await mockGitHubRepo(page, {
+    patch: {
+      "acme-labs/design-system": {
+        name: "api",
+        fullName: "acme-labs/api",
+        htmlUrl: "https://github.com/acme-labs/api",
+      },
+    },
+  })
+  await page.setViewportSize({ width: 320, height: 740 })
+  for (const owner of ["northwind", "acme-labs"]) {
+    await page.goto("/github/" + owner + "/api?account=1")
+    const identity = page.getByRole("region", { name: "About " + owner + "/api" })
+    const visibleOwner = identity
+      .locator("[data-slot=identity-facts]")
+      .getByText(owner, { exact: true })
+    await expect(visibleOwner).toBeVisible()
+    await expect(visibleOwner).toBeInViewport()
+    await expect(identity.getByText("api", { exact: true })).toBeVisible()
+    await expect(
+      identity.getByRole("button", { name: "More actions for " + owner + "/api" }),
+    ).toBeVisible()
+    expect(await identity.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  }
 })

@@ -30,8 +30,8 @@ import {
   type Backup,
 } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
-import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DetailHead, READING } from "@/components/detail-frame"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -41,7 +41,7 @@ import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Workspace } from "@/components/workspace/workspace"
+import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 import { decodeSegment } from "@/lib/route-params"
 
 /**
@@ -71,33 +71,14 @@ type View = (typeof VIEWS)[number]
 export function VolumePage() {
   const params = useParams<{ name: string }>()
   const name = decodeSegment(params.name)
-  const refresh = useRef<() => void>(() => {})
-  const onRefresh = useCallback((run: () => void) => {
-    refresh.current = run
-  }, [])
   return (
-    <Workspace
-      name="Volume"
-      stateKey={`volume.${name}`}
-      refresh={() => refresh.current()}
-      search={false}
-      rows={false}
-    >
-      <DetailFrame>
-        <VolumeBody key={name} name={name} onRefresh={onRefresh} />
-      </DetailFrame>
-    </Workspace>
+    <DetailWorkspace name="Volume" stateKey={`volume.${name}`}>
+      <VolumeBody key={name} name={name} />
+    </DetailWorkspace>
   )
 }
 
-function VolumeBody({
-  name,
-  onRefresh,
-}: {
-  name: string
-  /** Hands the page what its refresh key reads again. */
-  onRefresh: (run: () => void) => void
-}) {
+function VolumeBody({ name }: { name: string }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [entry, setEntry] = useState<string>()
@@ -175,7 +156,7 @@ function VolumeBody({
     refreshDetail()
     refreshReport()
   }, [refreshDetail, refreshReport])
-  useEffect(() => onRefresh(changed), [onRefresh, changed])
+  useDetailRefresh(changed)
 
   // A volume whose files are never on this server (another driver's, with no
   // mountpoint) has no Files view, and an address that asks for one opens
@@ -320,7 +301,7 @@ function VolumeBody({
             )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={DOCKER_TOOL}>
+          <TabsContent value="configuration" className={DOCKER_SECTIONS}>
             {tab === "configuration" && (
               <VolumeConfiguration
                 key={asked}

@@ -13,10 +13,7 @@ export default function ComparePage() {
   if (!pair)
     return (
       <Page>
-        <PageContext
-          back={{ href: "/deploy", label: "Deployments" }}
-          title="Comparison unavailable"
-        />
+        <PageContext back={{ href: "/deploy", label: "Projects" }} title="Comparison unavailable" />
         <EmptyNote>This link needs one environment and two different releases.</EmptyNote>
       </Page>
     )

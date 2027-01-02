@@ -3,18 +3,8 @@
 import { useMemo, useState } from "react"
 import { Explain } from "@/components/explain"
 import { Fact, FactLine } from "@/components/fact-line"
-import { cpuModes } from "@/components/metrics/cpu-modes"
-import {
-  Connection,
-  Cpu,
-  Database,
-  Download,
-  Gauge,
-  Information,
-  Layers,
-  Pause,
-  Play,
-} from "@/components/icons"
+import { HostReadings } from "@/components/metrics/host-readings"
+import { Cpu, Download, Information, Pause, Play } from "@/components/icons"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import type { MetricEvent, Snapshot } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
@@ -47,7 +37,7 @@ import {
 } from "@/lib/metrics/summary"
 import { Page, PageContext, PageState } from "@/components/page"
 import { Section } from "@/components/section"
-import { ReadingLevel, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { utilisationTone } from "@/components/meter"
 import type { Tone } from "@/components/tone"
 import { ChartPanel } from "@/components/chart-panel"
@@ -75,7 +65,7 @@ import {
   SensorsPanel,
 } from "@/components/metrics/hardware-panels"
 import type { Series } from "@/components/metrics/metric-chart"
-import { CoreBars, HUE, LiveBytes, LiveFigure, StreamState } from "@/components/live-figure"
+import { HUE, StreamState } from "@/components/live-figure"
 import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { IdentityHeader, platformName } from "@/components/identity-header"
@@ -316,13 +306,13 @@ export default function MetricsPage() {
             <Resources
               controls={controls}
               span={span}
-              pause={live && <Skeleton className="size-8 rounded-md pointer-coarse:size-10" />}
+              pause={live && <Skeleton className="size-8 rounded-full pointer-coarse:size-10" />}
             >
               <ReadingLines reflow aria-hidden>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <ReadingLine
                     key={i}
-                    mark={<Skeleton className="size-11 rounded-xl" />}
+                    mark={<Skeleton className="size-11 rounded-full" />}
                     name={<Bone className="w-12" />}
                     hint={<Bone className="w-40" />}
                   >
@@ -331,8 +321,8 @@ export default function MetricsPage() {
                 ))}
               </ReadingLines>
             </Resources>
-            <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="h-64 rounded-xl" />
+            <Skeleton className="h-64 rounded-group" />
+            <Skeleton className="h-64 rounded-group" />
           </>
         }
       />
@@ -446,7 +436,6 @@ export default function MetricsPage() {
         >
           <Readings
             snapshot={snapshot}
-            cores={cores}
             stats={stats}
             prior={priorStats}
             priorLabel={prior ? rangeSpec(win.key).label : null}
@@ -495,7 +484,6 @@ export default function MetricsPage() {
               swapColor={HUE.disk}
             />
             <ChartPanel
-              plain
               title="Memory and swap"
               actions={<MemoryReading snapshot={snapshot} />}
               rows={rows}
@@ -522,7 +510,6 @@ export default function MetricsPage() {
         <Section title="Network">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
-              plain
               title="Throughput"
               rows={rows}
               series={netSeries}
@@ -535,7 +522,6 @@ export default function MetricsPage() {
               height={180}
             />
             <ChartPanel
-              plain
               title="Sockets"
               actions={<SocketReading snapshot={snapshot} />}
               rows={rows}
@@ -550,7 +536,6 @@ export default function MetricsPage() {
           </div>
           <div className="grid gap-8 lg:grid-cols-3 [&>*]:min-w-0">
             <ChartPanel
-              plain
               title="Resent segments"
               actions={<ConnectionReading snapshot={snapshot} />}
               rows={rows}
@@ -563,7 +548,6 @@ export default function MetricsPage() {
               note={live ? RECORDED_ONLY : note}
             />
             <ChartPanel
-              plain
               title="Connection RTT"
               rows={rows}
               series={rttSeries}
@@ -575,7 +559,6 @@ export default function MetricsPage() {
               note={live ? RECORDED_ONLY : note}
             />
             <ChartPanel
-              plain
               title="Failed connections"
               rows={rows}
               series={failureSeries}
@@ -598,7 +581,6 @@ export default function MetricsPage() {
               axes invite the reader to relate two lines that have nothing to
               do with each other. */}
             <ChartPanel
-              plain
               title="Capacity"
               rows={storage.rows as { ts: number }[]}
               series={storageSeries}
@@ -613,7 +595,6 @@ export default function MetricsPage() {
               thresholds={DISK_THRESHOLD}
             />
             <ChartPanel
-              plain
               title="Disk throughput"
               rows={rows}
               series={ioSeries}
@@ -626,7 +607,6 @@ export default function MetricsPage() {
               height={165}
             />
             <ChartPanel
-              plain
               title="Disk operations"
               rows={rows}
               series={iopsSeries}
@@ -638,7 +618,6 @@ export default function MetricsPage() {
               note={note}
             />
             <ChartPanel
-              plain
               title="Disk latency and busy time"
               rows={rows}
               series={latencySeries}
@@ -676,7 +655,6 @@ export default function MetricsPage() {
         <Section title="Saturation">
           <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
             <ChartPanel
-              plain
               title="Pressure"
               actions={<PressureReading snapshot={snapshot} />}
               rows={rows}
@@ -695,7 +673,6 @@ export default function MetricsPage() {
               }
             />
             <ChartPanel
-              plain
               title="Load average"
               actions={<ProcessReading snapshot={snapshot} />}
               rows={rows}
@@ -850,142 +827,35 @@ function Change({
  */
 function Readings({
   snapshot,
-  cores,
   stats,
   prior,
   priorLabel,
   graphics,
 }: {
   snapshot: Snapshot
-  cores: number
   stats: Summary
   prior: Summary | null
   priorLabel: string | null
   /** The GPUs; a host without one has none, and the run keeps its five. */
   graphics: Graphics
 }) {
-  const modes = snapshot.cpu.modes
-  const rx = snapshot.net.reduce((sum, n) => sum + n.recvRate, 0)
-  const tx = snapshot.net.reduce((sum, n) => sum + n.sendRate, 0)
-  const up = snapshot.net.filter((n) => n.isUp).length
-  const disk = snapshot.mounts.reduce(
-    (acc, m) => ({
-      rate: acc.rate + m.readRate + m.writeRate,
-      reads: acc.reads + (m.readOps ?? 0),
-      writes: acc.writes + (m.writeOps ?? 0),
-      // The busiest device and the slowest request, not the mean: one
-      // saturated disk is the problem and three idle ones do not dilute it.
-      busy: Math.max(acc.busy, m.busyPercent ?? 0),
-      await: Math.max(acc.await, m.readLatencyMs ?? 0, m.writeLatencyMs ?? 0),
-    }),
-    { rate: 0, reads: 0, writes: 0, busy: 0, await: 0 },
+  const compare = (key: keyof Summary) => (
+    <Change now={stats[key]} before={prior?.[key]} label={priorLabel} />
   )
-  const availPercent =
-    snapshot.memory.total > 0 ? (snapshot.memory.available / snapshot.memory.total) * 100 : 0
-  const memTone: Tone = availPercent <= 5 ? "danger" : availPercent <= 10 ? "warning" : "default"
-  const cpuTone = utilisationTone(snapshot.cpu.totalPercent)
-  const loadShare = (snapshot.cpu.loadAvg1 / cores) * 100
-  const loadTone = utilisationTone((snapshot.cpu.loadAvg5 / cores) * 100)
-  const diskTone = utilisationTone(disk.busy)
-
-  const gpuShown = gpuTileShown(graphics.cards)
 
   return (
     <ReadingLines reflow data-testid="metrics-readings">
-      <ReadingLine
-        mark={<ReadingMark tone={cpuTone} hue={HUE.cpu} glyph={Cpu} />}
-        name="CPU"
-        hint={
-          <>
-            {modes ? cpuModes(modes) : `${cores} cores`}
-            {modes && modes.steal >= 1 ? (
-              <span className="numeric font-medium text-destructive">
-                {" · "}
-                {percent(modes.steal, 0)} steal
-              </span>
-            ) : (
-              <Change now={stats.cpu} before={prior?.cpu} label={priorLabel} />
-            )}
-          </>
-        }
-        meter={<ReadingLevel value={snapshot.cpu.totalPercent} tone={cpuTone} label="CPU" />}
-      >
-        <span className="numeric">
-          <LiveFigure value={snapshot.cpu.totalPercent} decimals={1} unit="%" />
-        </span>{" "}
-        busy
-        {/* Every core from the same frame, on the reading's own line, held to
-            the words' height so the line stays one. */}
-        <span className="ml-2 inline-flex align-[-2px] @max-3xs/readings:max-w-[calc(100%-0.5rem)] [&>span]:h-3.5 @max-3xs/readings:[&>span]:min-w-0">
-          <CoreBars cores={snapshot.cpu.perCore} color={HUE.cpu} />
-        </span>
-      </ReadingLine>
-      <ReadingLine
-        mark={<ReadingMark tone={memTone} hue={HUE.mem} glyph={Layers} />}
-        name="Memory"
-        hint={
-          <>
-            {`${percent(snapshot.memory.usedPercent, 0)} used · ${bytes(snapshot.memory.cached)} cached`}
-            <Change now={stats.mem} before={prior?.mem} label={priorLabel} />
-          </>
-        }
-        meter={<ReadingLevel value={snapshot.memory.usedPercent} tone={memTone} label="Memory" />}
-      >
-        <span className="numeric">
-          <LiveBytes value={snapshot.memory.available} />
-        </span>{" "}
-        free
-      </ReadingLine>
-      <ReadingLine
-        mark={<ReadingMark tone={loadTone} hue={HUE.load} glyph={Gauge} />}
-        name="Load"
-        hint={
-          <>
-            {`${snapshot.cpu.loadAvg5.toFixed(2)} · ${snapshot.cpu.loadAvg15.toFixed(2)} over 5 and 15 min`}
-            <Change now={stats.load} before={prior?.load} label={priorLabel} />
-          </>
-        }
-        meter={<ReadingLevel value={loadShare} tone={loadTone} label="Load" />}
-      >
-        <span className="numeric">
-          <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
-          {", "}
-          {(snapshot.cpu.loadAvg1 / cores).toFixed(2)}
-        </span>{" "}
-        a core
-      </ReadingLine>
-      <ReadingLine
-        mark={<ReadingMark hue={HUE.net} glyph={Connection} />}
-        name="Network"
-        hint={
-          <>
-            {`${rate(tx)} out · ${up} of ${snapshot.net.length} interface${snapshot.net.length === 1 ? "" : "s"} up`}
-            <Change now={stats.net} before={prior?.net} label={priorLabel} />
-          </>
-        }
-      >
-        <span className="numeric">
-          <LiveBytes value={rx} suffix="/s" />
-        </span>{" "}
-        in
-      </ReadingLine>
-      <ReadingLine
-        mark={<ReadingMark tone={diskTone} hue={HUE.disk} glyph={Database} />}
-        name="Disk I/O"
-        hint={
-          <>
-            {`${Math.round(disk.reads)}/s reads · ${Math.round(disk.writes)}/s writes · ${disk.await.toFixed(1)} ms`}
-            <Change now={stats.disk} before={prior?.disk} label={priorLabel} />
-          </>
-        }
-        meter={<ReadingLevel value={disk.busy} tone={diskTone} label="Disk busy" />}
-      >
-        <span className="numeric">
-          <LiveBytes value={disk.rate} suffix="/s" />
-        </span>
-        <span className="numeric text-muted-foreground"> · {disk.busy.toFixed(0)}% busy</span>
-      </ReadingLine>
-      {gpuShown && <GraphicsReading graphics={graphics} />}
+      <HostReadings
+        snapshot={snapshot}
+        comparisons={{
+          cpu: compare("cpu"),
+          mem: compare("mem"),
+          load: compare("load"),
+          net: compare("net"),
+          disk: compare("disk"),
+        }}
+      />
+      {gpuTileShown(graphics.cards) && <GraphicsReading graphics={graphics} />}
     </ReadingLines>
   )
 }
@@ -1157,7 +1027,6 @@ function ProcessorPanel({
 
   return (
     <ChartPanel
-      plain
       title="Utilisation"
       rows={rows}
       series={breakdown ? cpuModeSeries : cpuSeries}
@@ -1219,7 +1088,6 @@ function InodePanel({
 }) {
   return (
     <ChartPanel
-      plain
       title="Inodes"
       rows={rows}
       series={series}

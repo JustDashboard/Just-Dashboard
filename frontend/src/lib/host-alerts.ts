@@ -54,6 +54,31 @@ export type HostAlertSubject = {
   muted: boolean
 }
 
+/** The same destination as a notification (hostAlertPage in api/host_alerts.go).
+ * Never use a subject as an address. Each kind accepts only its own identifier. */
+export function hostAlertHref({ kind, subject }: Pick<HostAlertSubject, "kind" | "subject">) {
+  switch (kind) {
+    case "container_down":
+      return subject !== "test" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(subject)
+        ? `/docker/containers/${encodeURIComponent(subject)}`
+        : "/docker"
+    case "backup_failed": {
+      const job = /^job:(\d+)$/.exec(subject)
+      return job ? `/backups/${job[1]}` : "/backups"
+    }
+    case "image_vulnerable": {
+      const env = /^env:(\d+):\d+$/.exec(subject)
+      return env ? `/deploy/${env[1]}#vulnerabilities` : "/deploy"
+    }
+    case "tunnel_down":
+      return "/proxy/tunnel"
+    case "account_changed":
+      return "/system-users"
+    default:
+      return "/metrics"
+  }
+}
+
 export type HostAlertEvent = {
   id: number
   ruleId: number

@@ -28,7 +28,7 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
   When zoomed out, select a system in the sidebar and use **⋯** in the inspector to fold or customise the frame.
 - Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
 - Arranged however you like, remembered against your account, and the map says when it is saved
-- On a phone, open **Systems** or **Inspector** from the bottom bar. **Map** or browser Back returns to your selection at the same zoom and position.
+- On a phone, tap a box and choose **Zoom to node** to read it. **Fit** brings its system back into view. Open **Systems** or **Inspector** from the row under the title. **Map** or browser Back returns to your selection at the same zoom and position.
 
 <a href="../readme/map.png"><img src="../readme/map.png" alt="The server map with a project selected, its containers, domains and databases wired together"></a>
 
@@ -48,16 +48,17 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
 - Processes, PM2 apps, systemd services and scheduled jobs, each with its verbs
 - Who was using the machine, then as now: the heaviest workloads by CPU, memory, disk or network over the last hour, day or week, and the workloads at any moment you pin
 - How much each process and each workload sends and receives, counted from its open TCP connections, with a container measured at its own network
-- Open a process to see what supervises it, what it started and listens on, its threads, open files, limits, environment and the signals it handles. If it still holds deleted files open, **Show the files** takes you to them.
+- Open a process to see what supervises it, what it started and listens on, its threads, open files, limits, environment and the signals it handles. If it still holds deleted files open, **Show the files** takes you to them. Opening a folder and returning keeps the selected file filter and descriptor.
 - Signals that say what they will do to that process before they are sent, sent to its children too when asked, plus its priority, its out-of-memory bias and its supervisor's restart and stop
 - Open a systemd service to see what starts it and what it needs, its processes and ports, its journal and runs, its unit file and drop-ins, its environment and how exposed it is.
 - Every verb on a service says what it does first: start, stop, restart, reload, freeze, enable, mask, signals sent through systemd, and its memory, processor and task limits
 - In Services or PM2, choose **Restart** or **Stop** from a row’s menu and confirm the named unit or worker. Open a PM2 application to see its daemon, boot hook, workers, ports, resource use, logs and environment, or act on the whole cluster.
-- Open a scheduled job for its upcoming runs and week ahead. **Clock** shows which time zone a cron job uses. For timers with a random delay, only the next start time is confirmed.
+- Open a scheduled job for its next start, later runs and week ahead. A cron job shows its time zone beside the expression. For timers with a random delay, only the next start time is confirmed.
 - One log viewer for files, containers, stacks, PM2 and the journal, with insights
 - A server with no systemd, Docker or PM2 says so in one sentence with the next step, on Services, Scheduled, the logs and the map
 - **Stream** shows **Live** once the source responds. If the source ends, the viewer shows any lines held during a pause and offers **Reconnect**. It retries a dropped connection automatically.
-- On a phone, switch between **Log** and **Sources** at the foot. Tap the source name for details or **Filters** to narrow the log.
+- On a phone, switch between **Log** and **Sources** under the title. Tap the source name for details or **Filters** to narrow the log.
+- Open a request or database statement to inspect it beside the list. On a phone, tap **Back** or use the phone’s Back gesture where supported to return to the same row and scroll position. In **Runs**, tap the count of identical runs to choose one and read its journal.
 - Every service shows its own logs on its own page
 
 <table>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   Copy,
   Download,
@@ -18,7 +18,8 @@ import { SecretField } from "@/components/secret-field"
 import { generatePassword } from "@/lib/password"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { Address } from "@/components/security/marks"
@@ -33,10 +34,13 @@ import {
   writeRestrictions,
   type KeyRestrictions,
 } from "@/components/system-users/access"
+import { AccountActions } from "@/components/system-users/form-parts"
 import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { CredentialValue } from "@/components/credential-value"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { Textarea } from "@/components/ui/textarea"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
@@ -73,36 +77,36 @@ export function SignInPanel() {
     refresh()
   }
   return (
-    <Panel plain aria-label="Sign-in">
-      <PanelHeader
-        title="Sign-in"
-        actions={
-          !readOnly && (
-            <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
-              <Plus className="size-3" />
-              Add key
-            </Button>
-          )
-        }
-      />
-      <PanelBody flush>
+    <Section
+      label="Sign-in"
+      title="Sign-in"
+      actions={
+        !readOnly && (
+          <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
+            <Plus className="size-3" />
+            Add key
+          </Button>
+        )
+      }
+    >
+      <Panel framed>
         <RowList className="@container/access animate-rise">
           <PasswordRow onSet={() => setPasswording(true)} />
-          {loading && !data && <LoadingRows rows={2} className="py-3" />}
+          {loading && !data && <LoadingRows rows={2} className="px-5 py-3" />}
           {error && <ErrorState error={error} />}
           {data?.keys.map((key) => (
             <KeyRow key={key.fingerprint} sshKey={key} onChanged={changed} />
           ))}
         </RowList>
         {data && data.keys.length === 0 && (
-          <EmptyNote className="px-0 py-3 text-left">
+          <EmptyNote className="px-5 pt-1 pb-4 text-left">
             No SSH keys yet. Paste one, import it from GitHub, or generate a new pair.
           </EmptyNote>
         )}
-      </PanelBody>
+      </Panel>
       {adding && <AddKeyDialog onClose={() => setAdding(false)} onAdded={changed} query={query} />}
       {passwording && <SetPasswordDialog onClose={() => setPasswording(false)} />}
-    </Panel>
+    </Section>
   )
 }
 
@@ -247,7 +251,7 @@ function PasswordRow({ onSet }: { onSet: () => void }) {
   return (
     <>
       <Row
-        className={cn(ACCESS_ROW, "@max-3xs/access:[&_.truncate]:whitespace-normal")}
+        className={ACCESS_ROW}
         leading={<ProductLogo size="sm" fallback={LockClosed} />}
         title={
           <span className="flex flex-wrap items-center gap-x-2.5">
@@ -283,6 +287,7 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
       description: (
         <p>
           Whoever holds this key loses SSH access as <b>{user.username}</b>.
+          <span className="mt-1 block font-mono wrap-anywhere">{sshKey.fingerprint}</span>
         </p>
       ),
       action: async (typed) => {
@@ -320,6 +325,8 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
         ]),
   ]
 
+  const limits = [...restrictions, sshKey.weak].filter(Boolean).join(" · ")
+
   return (
     <>
       <Row
@@ -353,17 +360,28 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
               .join(" · ")}
             className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap"
           >
-            <span className="min-w-0 shrink-[999] truncate font-mono">{sshKey.fingerprint}</span>
+            <span
+              className={cn(
+                "min-w-0 shrink-[999] truncate font-mono",
+                // Squeezed to nothing it still held its gap, and pushed the limits in.
+                limits && "@max-lg/access:hidden",
+              )}
+            >
+              {sshKey.fingerprint}
+            </span>
             {sshKey.file && (
-              <span className="min-w-0 shrink-[99] truncate font-mono">{sshKey.file}</span>
+              <span
+                className={cn(
+                  "min-w-0 shrink-[99] truncate font-id",
+                  limits && "@max-lg/access:hidden",
+                )}
+              >
+                {sshKey.file}
+              </span>
             )}
             {/* One run of words, so a phone cuts the last of them and not
                 the middle of each. */}
-            {(restrictions.length > 0 || sshKey.weak) && (
-              <span className="min-w-0 truncate text-warning">
-                {[...restrictions, sshKey.weak].filter(Boolean).join(" · ")}
-              </span>
-            )}
+            {limits && <span className="min-w-0 truncate text-warning">{limits}</span>}
           </span>
         }
         trailing={
@@ -394,9 +412,9 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
 function KeyDetails({ sshKey }: { sshKey: SSHKey }) {
   const restrictions = restrictionWords(sshKey.options, "full")
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 wrap-anywhere select-text">
       <p className="font-mono">{sshKey.fingerprint}</p>
-      {sshKey.file && <p className="font-mono">{sshKey.file}</p>}
+      {sshKey.file && <p className="font-id">{sshKey.file}</p>}
       {sshKey.weak && <p className="text-warning">{sshKey.weak}</p>}
       {restrictions.length > 0 ? (
         <ul aria-label="Restrictions" className="space-y-1">
@@ -423,6 +441,7 @@ function SetPasswordDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
 
   const save = async () => {
+    if (busy || password.length < 8) return
     setBusy(true)
     try {
       await post(`${path}/password`, { password, mustChange }, { query })
@@ -438,15 +457,20 @@ function SetPasswordDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       title={`Set a password for ${user.username}`}
       footer={
-        <Button onClick={() => void save()} disabled={password.length < 8} pending={busy}>
+        <AccountActions
+          busy={busy}
+          onCancel={onClose}
+          onSubmit={save}
+          disabled={password.length < 8}
+        >
           Set password
-        </Button>
+        </AccountActions>
       }
     >
-      <div className="grid gap-4">
+      <div className="grid min-w-0 gap-4" inert={busy}>
         <SecretField
           id="account-password"
           label="Password"
@@ -485,8 +509,19 @@ function AddKeyDialog({
   const [restrictions, setRestrictions] = useState<KeyRestrictions>(() => readRestrictions(""))
   const [busy, setBusy] = useState(false)
   const [privateKey, setPrivateKey] = useState("")
+  const guard = useDiscardGuard({
+    dirty: useMoved(key, label, github, passphrase, restrictions),
+    oneTime: privateKey ? "private key" : undefined,
+    oneTimePending: busy && mode === "generate",
+    busy,
+    onClose,
+  })
+
+  const ready =
+    mode === "paste" ? key.trim() !== "" : mode === "github" ? github.trim() !== "" : true
 
   const add = async () => {
+    if (busy || !ready) return
     setBusy(true)
     try {
       if (mode === "paste") {
@@ -535,25 +570,16 @@ function AddKeyDialog({
     return (
       <Modal
         open
-        onOpenChange={(open) => !open && onClose()}
+        onOpenChange={guard.dismiss}
         title="Save the private key now"
-        footer={<Button onClick={onClose}>I have saved it</Button>}
+        footer={guard.footer}
       >
         <div className="grid gap-3" data-slot="private-key-shown">
           <Notice tone="warning" title="This is the only time it is shown">
             The server kept the public half and never stored this. Whoever holds it can sign in as{" "}
             {user.username}.
           </Notice>
-          <Textarea readOnly value={privateKey} rows={8} className="font-mono text-xs" />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void copyText(privateKey, "Private key copied")}
-            >
-              <Copy className="size-4" />
-              Copy
-            </Button>
+          <CredentialValue label="Private key" value={privateKey} multiline>
             <Button
               size="sm"
               variant="outline"
@@ -562,31 +588,31 @@ function AddKeyDialog({
               <Download className="size-4" />
               Download
             </Button>
-          </div>
+          </CredentialValue>
         </div>
       </Modal>
     )
   }
 
-  const ready =
-    mode === "paste" ? key.trim() !== "" : mode === "github" ? github.trim() !== "" : true
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={guard.dismiss}
       title={`Add a key to ${user.username}`}
       footer={
-        <Button onClick={() => void add()} disabled={!ready} pending={busy}>
-          {mode === "generate" ? "Generate" : mode === "github" ? "Import" : "Add key"}
-        </Button>
+        guard.footer ?? (
+          <AccountActions busy={busy} onCancel={onClose} onSubmit={add} disabled={!ready}>
+            {mode === "generate" ? "Generate" : mode === "github" ? "Import" : "Add key"}
+          </AccountActions>
+        )
       }
     >
-      <div className="grid gap-4">
+      <div className="grid min-w-0 gap-4" inert={busy}>
         <Segments
           label="Where the key comes from"
           value={mode}
           onChange={setMode}
-          fill
+          fill="auto"
           options={[
             { value: "paste", label: "Paste" },
             {
@@ -699,7 +725,7 @@ function RestrictionFields({
         <Field label="Only from" htmlFor="key-from" hint="Addresses or networks, comma-separated.">
           <Input
             id="key-from"
-            className="font-mono"
+            className="font-id"
             value={value.from}
             onChange={(e) => set({ from: e.target.value })}
             placeholder="203.0.113.0/24"
@@ -731,6 +757,19 @@ function RestrictionFields({
   )
 }
 
+/** Which key a dialog is about, and whose: one key can open several accounts. */
+function KeySubject({ sshKey }: { sshKey: SSHKey }) {
+  const { user } = useAccount()
+  return (
+    <div className="min-w-0 wrap-anywhere">
+      <p className="text-body font-medium">
+        {sshKey.comment || "No label"} · {user.username}
+      </p>
+      <p className="font-mono text-hint text-muted-foreground select-text">{sshKey.fingerprint}</p>
+    </div>
+  )
+}
+
 function EditKeyDialog({
   sshKey,
   onClose,
@@ -744,7 +783,13 @@ function EditKeyDialog({
   const [label, setLabel] = useState(sshKey.comment)
   const [restrictions, setRestrictions] = useState(() => readRestrictions(sshKey.options))
   const [busy, setBusy] = useState(false)
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(label, restrictions),
+    busy,
+    onClose,
+  })
   const save = async () => {
+    if (busy || asking) return
     setBusy(true)
     try {
       const options = writeRestrictions(restrictions)
@@ -769,16 +814,19 @@ function EditKeyDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={dismiss}
       title="Label and restrictions"
       footer={
-        <Button onClick={() => void save()} pending={busy}>
-          Save
-        </Button>
+        footer ?? (
+          <AccountActions busy={busy} onCancel={onClose} onSubmit={save}>
+            Save
+          </AccountActions>
+        )
       }
     >
-      <div className="grid gap-4">
-        <Field label="Label" htmlFor="edit-key-label" hint={sshKey.fingerprint}>
+      <div className="grid min-w-0 gap-4" inert={busy}>
+        <KeySubject sshKey={sshKey} />
+        <Field label="Label" htmlFor="edit-key-label">
           <Input id="edit-key-label" value={label} onChange={(e) => setLabel(e.target.value)} />
         </Field>
         <RestrictionFields value={restrictions} onChange={setRestrictions} />
@@ -789,15 +837,19 @@ function EditKeyDialog({
 
 function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => void }) {
   const { user, path, query } = useAccount()
+  const cancel = useRef<HTMLButtonElement>(null)
   const [chosen, setChosen] = useState<string[]>([])
+  const [given, setGiven] = useState<string[]>([])
+  const [failures, setFailures] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const { data } = usePoll(
+  const { data, loading, error, refresh } = usePoll(
     (signal) => get<SystemUser[]>("/system-users/", undefined, signal),
     0,
     [],
   )
   const others = (data ?? []).filter((u) => u.username !== user.username)
   const give = async () => {
+    if (busy || !chosen.length) return
     setBusy(true)
     try {
       const { results } = await post<{ results: Record<string, string> }>(
@@ -805,14 +857,25 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
         { fingerprint: sshKey.fingerprint, to: chosen },
         { query },
       )
-      const refused = Object.entries(results).filter(([, error]) => error)
-      if (refused.length === 0) notify.success(`Key given to ${chosen.join(", ")}`)
-      else
-        notify.error(
-          "Not every account took it",
-          new Error(refused.map(([n, e]) => `${n}: ${e}`).join("; ")),
-        )
-      onClose()
+      // Each account is a separate write. A retry must never re-send the
+      // accounts which received the key, even if a later account refused it.
+      const succeeded = chosen.filter((name) => results[name] === "")
+      const failed = chosen.filter((name) => results[name] !== "")
+      if (!failed.length) {
+        notify.success(`Key given to ${chosen.join(", ")}`)
+        onClose()
+        return
+      }
+      setGiven((before) => [...before, ...succeeded])
+      setChosen(failed)
+      setFailures(
+        Object.fromEntries(
+          failed.map((name) => [
+            name,
+            Object.hasOwn(results, name) ? results[name] : "No result reported.",
+          ]),
+        ),
+      )
     } catch (err) {
       notify.error("The key was not given", err)
     } finally {
@@ -822,27 +885,58 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
+      initialFocus={cancel}
       title="Give this key to other accounts"
       footer={
-        <Button onClick={() => void give()} disabled={chosen.length === 0} pending={busy}>
+        <AccountActions
+          busy={busy}
+          onCancel={onClose}
+          onSubmit={give}
+          disabled={!chosen.length}
+          cancelRef={cancel}
+        >
           Give key
-        </Button>
+        </AccountActions>
       }
     >
-      <div className="grid gap-1">
-        {others.map((other) => (
-          <OptionRow
-            key={other.username}
-            title={<span className="font-mono">{other.username}</span>}
-            checked={chosen.includes(other.username)}
-            onCheckedChange={(on) =>
-              setChosen((now) =>
-                on ? [...now, other.username] : now.filter((name) => name !== other.username),
-              )
-            }
-          />
-        ))}
+      <div className="grid min-w-0 gap-3 wrap-anywhere">
+        <KeySubject sshKey={sshKey} />
+        {Object.keys(failures).length > 0 && (
+          <Notice live="alert" tone="danger" title="Some accounts did not receive the key">
+            {given.length > 0 && <p>Already given to {given.join(", ")}.</p>}
+            {Object.entries(failures).map(([name, reason]) => (
+              <p key={name}>
+                <span className="font-id">{name}</span> · {reason}
+              </p>
+            ))}
+          </Notice>
+        )}
+        {loading && !data && <LoadingRows rows={3} />}
+        {error && !data && <ErrorState what="the accounts" error={error} onRetry={refresh} />}
+        {data && !others.length && <EmptyNote>There are no other accounts.</EmptyNote>}
+        <div className="grid min-w-0 gap-1">
+          {others.map((other) => (
+            <OptionRow
+              key={other.username}
+              title={<span className="font-id">{other.username}</span>}
+              hint={
+                given.includes(other.username)
+                  ? "Key given"
+                  : other.uid === 0
+                    ? "Authorises this key for root"
+                    : undefined
+              }
+              disabled={busy || given.includes(other.username)}
+              checked={chosen.includes(other.username)}
+              onCheckedChange={(on) =>
+                setChosen((now) =>
+                  on ? [...now, other.username] : now.filter((name) => name !== other.username),
+                )
+              }
+            />
+          ))}
+        </div>
       </div>
     </Modal>
   )

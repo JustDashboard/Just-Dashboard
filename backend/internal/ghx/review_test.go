@@ -11,6 +11,10 @@ import (
 
 const reviewSHA = "0123456789012345678901234567890123456789"
 
+func reviewTarget() PullTarget {
+	return PullTarget{Repository: "https://github.example/owner/repo", Base: "main", HeadSHA: reviewSHA}
+}
+
 func reviewService(t *testing.T, api func(string, string) (string, error)) *Service {
 	t.Helper()
 	s := New()
@@ -22,7 +26,10 @@ func reviewService(t *testing.T, api func(string, string) (string, error)) *Serv
 			return `{"nameWithOwner":"owner/repo","url":"https://github.example/owner/repo"}`, nil
 		}
 		if args[0] == "pr" {
-			return `{"number":7,"state":"OPEN","headRefOid":"` + reviewSHA + `","baseRefOid":"` + reviewSHA + `","changedFiles":101}`, nil
+			if !strings.HasPrefix(strings.Join(args, " "), "pr view 7 --repo github.example/owner/repo --json ") {
+				t.Fatal(args)
+			}
+			return `{"number":7,"url":"https://github.example/owner/repo/pull/7","state":"OPEN","baseRefName":"main","headRefOid":"` + reviewSHA + `","baseRefOid":"` + reviewSHA + `","changedFiles":101}`, nil
 		}
 		if args[0] == "api" {
 			if args[2] != "github.example" {
@@ -50,11 +57,13 @@ func TestReviewPinsCommitAndSendsBodyThroughStdin(t *testing.T) {
 		}
 		return `{}`, nil
 	})
-	err := s.ReviewPull(context.Background(), "checkout", 7, ReviewRequest{HeadSHA: reviewSHA, Event: "REQUEST_CHANGES", Body: "$(never execute)\n`literal`"})
+	err := s.ReviewPull(context.Background(), "checkout", 7, ReviewRequest{PullTarget: reviewTarget(), Event: "REQUEST_CHANGES", Body: "$(never execute)\n`literal`"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, req := range []ReviewRequest{{HeadSHA: strings.Repeat("a", 40), Event: "APPROVE"}, {HeadSHA: reviewSHA, Event: "EXEC"}, {HeadSHA: reviewSHA, Event: "COMMENT"}} {
+	stale := reviewTarget()
+	stale.HeadSHA = strings.Repeat("a", 40)
+	for _, req := range []ReviewRequest{{PullTarget: stale, Event: "APPROVE"}, {PullTarget: reviewTarget(), Event: "EXEC"}, {PullTarget: reviewTarget(), Event: "COMMENT"}} {
 		if s.ReviewPull(context.Background(), "checkout", 7, req) == nil {
 			t.Fatal("accepted unsafe/stale review")
 		}
@@ -70,14 +79,14 @@ func TestPullFilePaginationAndMissingPatch(t *testing.T) {
 		}
 		return `[{"filename":"image.png","status":"added","additions":0,"deletions":0}]`, nil
 	})
-	result, err := s.PullFiles(context.Background(), "checkout", 7, 1, reviewSHA)
+	result, err := s.PullFiles(context.Background(), "checkout", 7, 1, reviewTarget())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !result.HasMore || result.Limited || result.Files[0].Patch != "" {
 		t.Fatal(result)
 	}
-	if _, err := s.PullFiles(context.Background(), "checkout", 7, 31, reviewSHA); err == nil {
+	if _, err := s.PullFiles(context.Background(), "checkout", 7, 31, reviewTarget()); err == nil {
 		t.Fatal("allowed unsupported page")
 	}
 }

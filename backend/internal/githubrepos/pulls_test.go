@@ -97,7 +97,7 @@ func TestPullDetailFoldsReviewsChecksAndMergeMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Mergeable != nil || got.Body != "Text" || got.Additions != 3 || got.ChangedFiles != 2 {
+	if got.Base.Repo != "octo-org/widgets" || got.Mergeable != nil || got.Body != "Text" || got.Additions != 3 || got.ChangedFiles != 2 {
 		t.Fatalf("pull = %+v", got)
 	}
 	if len(got.Reviews) != 2 || got.Reviews[0].Author != "bob" || got.Reviews[1].Author != "ann" || got.Reviews[1].State != "APPROVED" {
@@ -141,34 +141,111 @@ func TestPullDetailKeepsStatusesWhenCheckRunsAreRefused(t *testing.T) {
 	}
 }
 
+const mergePull = `{"number":5,"state":"open","head":{"sha":"` + sha40 + `","repo":{"full_name":"sam/fork"}},"base":{"ref":"release","repo":{"full_name":"octo-org/widgets"}}}`
+
+func reviewedMerge() MergeRequest {
+	return MergeRequest{Method: "squash", Repository: "octo-org/widgets", Base: "release", SHA: sha40, Title: "Squash"}
+}
+
+func TestPullDetailCannotReviewAnotherNumber(t *testing.T) {
+	fake := newFake(t)
+	fake.json("GET /repos/octo-org/widgets/pulls/4", 200, mergePull)
+	if _, err := testAccess(t, fake).Pull(t.Context(), 4); err != ErrPullChanged || fake.callCount() != 1 {
+		t.Fatalf("mismatched detail = %v, calls = %v", err, fake.calls)
+	}
+}
+
+func TestMergeNeedsReadAccessToConfirmTheTarget(t *testing.T) {
+	fake := newFake(t)
+	access := testAccess(t, fake)
+	delete(access.Installation.Permissions, "pull_requests")
+	_, err := withRole(access, "write").Merge(t.Context(), 5, reviewedMerge())
+	wantNotPermitted(t, err, "Pull requests: read")
+	if fake.callCount() != 0 {
+		t.Fatalf("GitHub was asked: %v", fake.calls)
+	}
+	access.Installation.Permissions["pull_requests"] = "read"
+	can := withRole(access, "write").Repository.Can
+	if !can.Merge || can.Pulls {
+		t.Fatalf("reading the base should allow merging without granting other changes: %+v", can)
+	}
+}
+
 func TestMergeSendsTheHeadAndRefusesWithoutIt(t *testing.T) {
 	fake := newFake(t)
+	fake.json("GET /repos/octo-org/widgets/pulls/5", 200, mergePull)
 	fake.json("PUT /repos/octo-org/widgets/pulls/5/merge", 200, `{"merged":true,"sha":"`+sha40+`","message":"Pull Request successfully merged"}`)
 	access := testAccess(t, fake)
-	result, err := access.Merge(context.Background(), 5, MergeRequest{Method: "squash", SHA: sha40, Title: "Squash"})
+	req := reviewedMerge()
+	req.SHA = strings.ToUpper(req.SHA)
+	req.Repository = "Octo-Org/Widgets"
+	result, err := access.Merge(t.Context(), 5, req)
 	if err != nil || !result.Merged || result.SHA != sha40 {
 		t.Fatalf("merge = %+v %v", result, err)
 	}
-	if body := fake.body("PUT /repos/octo-org/widgets/pulls/5/merge"); body["sha"] != sha40 || body["merge_method"] != "squash" || body["commit_title"] != "Squash" {
+	if body := fake.body("PUT /repos/octo-org/widgets/pulls/5/merge"); len(body) != 3 || body["sha"] != sha40 || body["merge_method"] != "squash" || body["commit_title"] != "Squash" {
 		t.Fatalf("body = %v", body)
 	}
 	calls := fake.callCount()
-	_, err = access.Merge(context.Background(), 5, MergeRequest{Method: "squash"})
-	wantInvalid(t, err)
-	_, err = access.Merge(context.Background(), 5, MergeRequest{Method: "octopus", SHA: sha40})
-	wantInvalid(t, err)
-	_, err = withRole(testAccess(t, fake), "triage").Merge(context.Background(), 5, MergeRequest{Method: "merge", SHA: sha40})
+	if calls != 2 || fake.calls[0] != "GET /repos/octo-org/widgets/pulls/5" {
+		t.Fatalf("merge requests = %v", fake.calls)
+	}
+	for _, change := range []func(*MergeRequest){
+		func(r *MergeRequest) { r.SHA = "" },
+		func(r *MergeRequest) { r.SHA += " " },
+		func(r *MergeRequest) { r.SHA = "abc123" },
+		func(r *MergeRequest) { r.SHA = strings.Repeat("x", 40) },
+		func(r *MergeRequest) { r.Base = "" },
+		func(r *MergeRequest) { r.Base = "refs/heads/main" },
+		func(r *MergeRequest) { r.Base = "release/.hidden" },
+		func(r *MergeRequest) { r.Repository = "" },
+		func(r *MergeRequest) { r.Repository = "octo-org/.." },
+		func(r *MergeRequest) { r.Repository = "octo-org/widgets/fork" },
+		func(r *MergeRequest) { r.Method = "octopus" },
+	} {
+		bad := reviewedMerge()
+		change(&bad)
+		_, err = access.Merge(t.Context(), 5, bad)
+		wantInvalid(t, err)
+	}
+	req.Repository = "sam/fork"
+	if _, err := access.Merge(t.Context(), 5, req); err != ErrPullChanged {
+		t.Fatalf("wrong repository = %v", err)
+	}
+	_, err = withRole(testAccess(t, fake), "triage").Merge(t.Context(), 5, reviewedMerge())
 	wantNotPermitted(t, err, "needs write")
 	if fake.callCount() != calls {
 		t.Fatalf("GitHub was asked: %v", fake.calls)
 	}
 }
 
+func TestMergeRechecksRepositoryBaseAndHeadBeforeTheWrite(t *testing.T) {
+	for _, tc := range []struct{ old, now string }{
+		{`"release"`, `"main"`},
+		{`"release"`, `"Release"`},
+		{`"octo-org/widgets"`, `"sam/fork"`},
+		{`{"full_name":"octo-org/widgets"}`, `null`},
+		{sha40, strings.Repeat("a", 40)},
+		{`"number":5`, `"number":6`},
+		{`"open"`, `"closed"`},
+		{`"open"`, `"open","draft":true`},
+		{`"open"`, `"open","mergeable":false`},
+	} {
+		fake := newFake(t)
+		fake.json("GET /repos/octo-org/widgets/pulls/5", 200, strings.Replace(mergePull, tc.old, tc.now, 1))
+		_, err := testAccess(t, fake).Merge(t.Context(), 5, reviewedMerge())
+		if err != ErrPullChanged || fake.callCount() != 1 {
+			t.Fatalf("changed %q to %q: calls = %v, err = %v", tc.old, tc.now, fake.calls, err)
+		}
+	}
+}
+
 func TestMergeConflictsAreConflicts(t *testing.T) {
 	for _, status := range []int{405, 409} {
 		fake := newFake(t)
+		fake.json("GET /repos/octo-org/widgets/pulls/5", 200, mergePull)
 		fake.json("PUT /repos/octo-org/widgets/pulls/5/merge", status, `{"message":"Head branch was modified"}`)
-		_, err := testAccess(t, fake).Merge(context.Background(), 5, MergeRequest{Method: "merge", SHA: sha40})
+		_, err := testAccess(t, fake).Merge(t.Context(), 5, reviewedMerge())
 		if KindOf(err) != KindConflict {
 			t.Fatalf("%d = %v", status, err)
 		}

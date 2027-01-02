@@ -179,7 +179,7 @@ export function TileContextMark({ path }: { path: string }) {
       role="img"
       aria-label={words}
       title={words}
-      className="absolute top-1.5 right-1.5 z-raised flex size-5 items-center justify-center rounded-md border border-hairline bg-card"
+      className="absolute top-1.5 right-1.5 z-raised flex size-5 items-center justify-center rounded-full bg-card"
     >
       <FactMark fact={fact} />
     </span>

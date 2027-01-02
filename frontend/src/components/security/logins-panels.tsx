@@ -9,6 +9,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import type { MetricsState } from "@/lib/metrics/store"
 import type { AttackSummary, BlocksView, LoginHistory, LoginSession } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useMetricsValue } from "@/hooks/use-metrics"
@@ -32,7 +33,7 @@ import {
 } from "@/components/security/logins-reading"
 import { SessionsView } from "@/components/security/logins-sessions"
 import { HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
-import { HEAD_LINE, ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
+import { ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { Status } from "@/components/status-dot"
@@ -120,9 +121,10 @@ export function LoginsPanels() {
   }, [sessions, history, summary, blocks, refreshFirewall])
 
   const failedCount = summary.data?.addresses
+  const compact = useBelow("lg")
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
-      <Page fill="workspace">
+      <Page fill="workspace" under>
         {/* Each reading scrolls under the fixed header so table headings stay reachable. */}
         <ViewHead>
           <PageContext title="Logins" />
@@ -132,7 +134,7 @@ export function LoginsPanels() {
             sessions={sessions}
             history={history}
             summary={summary}
-            admin={admin}
+            admin={admin && !compact}
             refresh={refresh}
           />
         </ViewHead>
@@ -145,6 +147,20 @@ export function LoginsPanels() {
           >
             <ViewTabList
               label="Views of the login record"
+              trailing={
+                admin && compact && tab !== "failed" ? (
+                  <button
+                    type="button"
+                    // Its words end where the views' do, which keep a scrollbar's room.
+                    // At large text the picker leaves a column one word wide, so the
+                    // reading takes the line under it and starts where the picker does.
+                    className="ml-auto min-h-11 min-w-0 flex-[1_1_9rem] rounded-md text-right text-hint text-balance wrap-anywhere text-muted-foreground focus-ring hover:underline md:[scrollbar-gutter:stable] md:overflow-hidden @max-2xs/view-controls:text-left"
+                    onClick={() => setTab("failed")}
+                  >
+                    <FailedSummary summary={summary} />
+                  </button>
+                ) : undefined
+              }
               views={[
                 { key: "sessions", label: "Sessions", count: sessions.data?.length, countRoom: 2 },
                 { key: "history", label: "History" },
@@ -235,14 +251,12 @@ function LoginsIdentity({
   const records = history.data?.records
   const odd = list && unexpectedSession(list, records)
   const latest = records?.find((record) => record.kind === "login" && record.loginTime)
-  const attacks = summary.data
   const waiting = !list && !sessions.error
   return (
     <IdentityHeader
       mark={platformProduct(platform)}
       fallback={SignIn}
       label="Logins on this server"
-      className={HEAD_LINE}
       title={<span className="truncate">{hostname || "This server"}</span>}
       loading={waiting}
       state={
@@ -272,7 +286,7 @@ function LoginsIdentity({
               {latest ? (
                 <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
                   <span>last login</span>
-                  <span className="font-mono text-foreground">{latest.user}</span>
+                  <span className="font-id text-foreground">{latest.user}</span>
                   <span className="numeric" title={timestamp(latest.loginTime)}>
                     {relativeTime(latest.loginTime)}
                   </span>
@@ -295,21 +309,7 @@ function LoginsIdentity({
             </Fact>
             {admin && (
               <Fact>
-                {attacks ? (
-                  <span className="numeric">
-                    <span className={cn(attacks.attempts > 0 && "text-foreground")}>
-                      {attemptsWords(attacks)}
-                    </span>{" "}
-                    failed {attacks.attempts === 1 ? "attempt" : "attempts"} in{" "}
-                    {windowWords(attacks.windowHours)}
-                  </span>
-                ) : noRecord(summary.error) ? (
-                  <span>no failed-login record</span>
-                ) : summary.error ? (
-                  <span className="text-warning">failed attempts unread</span>
-                ) : (
-                  <span>counting failed attempts</span>
-                )}
+                <FailedSummary summary={summary} />
               </Fact>
             )}
           </>
@@ -323,5 +323,25 @@ function LoginsIdentity({
         />
       }
     />
+  )
+}
+
+/** The switcher counts source addresses. This reading counts attempts,
+ * including the window and a lower bound when the record was capped. */
+function FailedSummary({ summary }: { summary: PollState<AttackSummary> }) {
+  const attacks = summary.data
+  return attacks ? (
+    <span className="numeric">
+      <span className={cn(attacks.attempts > 0 && "text-foreground")}>
+        {attemptsWords(attacks)}
+      </span>{" "}
+      failed {attacks.attempts === 1 ? "attempt" : "attempts"} in {windowWords(attacks.windowHours)}
+    </span>
+  ) : noRecord(summary.error) ? (
+    <span>no failed-login record</span>
+  ) : summary.error ? (
+    <span className="text-warning">failed attempts unread</span>
+  ) : (
+    <span>counting failed attempts</span>
   )
 }

@@ -11,7 +11,7 @@ a database's Home.
 **Components:** `Page`, `PageContext`, `PageState` (`components/page.tsx`); `IdentityHeader`,
 `IdentityVerbs` and `Fact` ([`../components/page-header.md`](../components/page-header.md));
 `ReadingLine`, `RankList`, `ChartPanel`
-([`../components/readings.md`](../components/readings.md)); `Panel plain`
+([`../components/readings.md`](../components/readings.md)); `Panel`
 with `PanelHeader` ([`../components/section-head.md`](../components/section-head.md)); `ChoiceList`
 and `RowList` for what the sections hold.
 
@@ -20,7 +20,7 @@ and `RowList` for what the sections hold.
 1. **The back line**, only where the page sits under a list: the way back at the start, the walk
    and the shortcuts' `?` at the end (`PageContext back`, `actions`).
 2. **The identity line**: the thing's mark, its name, its state as a dot and a word, one line of
-   live facts, then one brand-faced command and a `⋯` ([`../patterns/identity-line.md`](../patterns/identity-line.md)).
+   live facts, then one blue command and a `⋯` ([`../patterns/identity-line.md`](../patterns/identity-line.md)).
 3. **What needs a look**, when something does: one-line notices under the line (`NoticeLines`), or
    a `Notice`. Nothing is drawn when all is well.
 4. **Its facts**, not a picture of them: what is connected to what is a sentence, a list or a
@@ -59,7 +59,7 @@ export default function ThingPage() {
           {data ? `${rate(data)} requests a minute` : <NoReading />}
         </ReadingLine>
       </ReadingLines>
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Sites" count={data?.sites.length} link={{ href: "/proxy/sites", label: "All sites" }} />
         <PanelBody>{data ? <SiteCards sites={data.sites} /> : <ChoiceListSkeleton rows={3} />}</PanelBody>
       </Panel>
@@ -92,16 +92,18 @@ A log at the foot is a card per source into the Logs page. Nothing scrolls sidew
 - [ ] The page opens on an identity line, not a text title, and then its facts. No diagram (the
       project Overview's chain is the one kept).
 - [ ] The identity line follows its rules: one row and one line of facts on a phone, with danger
-      and warning facts first; the command an icon on a phone; no destructive verb in the brand
-      face; `?` at the line's end, or on the back line where there is a back link.
+      and warning facts first; the command an icon on a phone; no destructive verb in blue;
+      `?` at the line's end, or on the back line where there is a back link.
 - [ ] No row of tiles opens the page. Every figure is a fact, a reading line, a rank or a
       chart.
 - [ ] Latency is in words, and every value goes through its one helper.
-- [ ] Every section title has clear space below it. A framed block says why.
+- [ ] Every section title has clear space below it. Related things share one group, and no group
+      stands inside another.
 - [ ] Things you open are `ChoiceRow`s, one height in every state. Nothing expands under a row.
 - [ ] No sentence under a title. A verb is one word.
 - [ ] Loading, empty, unavailable and failed are designed, and the page holds still through all
       four.
+- [ ] One blue command on the page. Everything else is grey, and nothing but the sidebar and bars is glass.
 - [ ] One `h1`, sections as `h2`, every control named ([`../patterns/accessibility.md`](../patterns/accessibility.md)).
 - [ ] At 390 on a touch device: one column, no sideways scroll, press boxes of 44px.
 
@@ -128,10 +130,10 @@ on the host Overview in 0.6.7. Since 0.9.0 the reference is a project's Overview
 and the yardstick is [`../standard.md`](../standard.md), which wins wherever a pass below disagrees:
 open the reference beside the page being redesigned and make the second one read like the first.
 
-**The look in one sentence: readings on the page, not boxes on the page.** One dark ground. A hairline
-where two things meet. Type doing the hierarchy. One blue. Motion only to say something arrived.
-"Modern and clean" here means *fewer edges*, never more decoration — no gradients, no glow, no glass,
-no shadows, no icon plates, no badges, no rounded cards floating over the ground.
+**The look in one sentence: calm opaque groups on near-black, with glass only on what floats.** Type and
+space do the hierarchy. There is one blue command. Motion shows a change and never an arrival. "Modern
+and clean" here means *fewer edges*, never more decoration. No gradients, no glow, no shadow in the page,
+no glass in the page, no illustrations and no badges.
 
 **What the 0.8.7 run settled.** The run that brought every page to the deploy pages' look closed
 questions these passes had left open. Each is written once, where the list points, and a page
@@ -154,67 +156,55 @@ redesigned now starts from them:
   ([`../components/states.md`](../components/states.md#a-thing-that-is-not-there-has-one-screen)).
   The proxy's `EngineSetup` is that screen (`MissingThing size="page"` with the install as its
   step, the certbot option and the job console); a new page takes `MissingThing`.
-- **On a phone a page of several panels is one pane at a time** over a bar at the foot
+- **On a phone a page of several panels is one pane at a time** under a switcher below its title
   (`components/phone-panes.tsx`; the pages on it are listed in `patterns/keyboard-and-place.md`).
-- **A workbench runs to the sheet's edges and draws no frame**, the sheet being its frame; a
-  Remote Desktop session was the first to (§16's table, [`../foundations/surfaces.md`](../foundations/surfaces.md)).
+- **A workbench runs to the window's edges and draws no frame**
+  ([`../foundations/surfaces.md`](../foundations/surfaces.md)).
 - **Every page of one database opens on the database's header**, with the exceptions decided in
   `shell/header-rule.ts`
   ([`../decisions/databases.md`](../decisions/databases.md#every-page-of-one-database-opens-on-the-databases-header)).
 
 The passes, in order. Each one is a diff you can review on its own.
 
-1. **Remove the frames.** Every `Panel` becomes `Panel plain` unless it is one of the exceptions in §7:
-   a `Pane` (a working region with its own scrolling), a **table** (a region with its own scrolling
-   that happens to sit in the page's flow — §2), a `Well` (output you read), a `Group` (a fence
-   inside a body), or something that genuinely floats (popover, dropdown, dialog). "It is a card" is
-   not a reason. A block that is the whole of a section is a title with space below it. Two blocks side by
-   side are both plain; the gap between them is the separation. A framed block that survives this pass
-   has a sentence in a comment saying why.
+1. **Group what belongs together.** One group holds one set of related things: a table, a list, a
+   section's readings, a settings section. It is a step of fill with no edge and no shadow (§7). Pass
+   `framed` to a `Panel` that is a group. A block that is a sentence or a run of cards is a title with
+   space below it and no group. Take out every border, every line under a title and every group inside
+   a group. Code and output inside a group stand on the darker `Well` fill.
 2. **Figures are readings.** Put a current fact on the identity line (*9 containers running,
    2 stopped*). Give each measure a `ReadingLine` with its value in words. Link to the full
    chart where the operator can inspect history. Before moving a figure, name its new home and
    explain in the page's doc comment how it still answers the same question.
 
-   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` pairs each
-   `FilterChip` with a `ChipCount`. Keep all four buttons visible. Let labels and values wrap
-   when necessary. Pressing the button opens the matching log lines. On SSH, pressing the
-   selected filter again opens the whole log.
+   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` is one
+   group of four labels and figures with no edge round any of them. Keep all four visible. Let
+   labels and values wrap when necessary. Pressing a count opens the matching log lines. On SSH,
+   pressing the selected count again opens the whole log.
 
    Where each page's figures went, page by page, is in [`../decisions/`](../decisions/README.md).
 
-3. **Lists are rows — and a row you *take* is not a row you read.** `RowList`/`Row` for things with
-   a title and a second line, `FindingList` for verdicts, a table for columns. Never a grid of framed
+3. **Lists are rows, and a row you *take* is not a row you read.** `RowList`/`Row` for things with
+   a title and a second line, `FindingList` for verdicts, a table for columns. Never a grid of
    cards standing in for rows. A scroll container that holds plain rows pads by the rows' bleed
    (`-mx-3 px-3`), or it grows a sideways scrollbar.
 
    **Then ask of every list on the page whether its rows are destinations.** A row that carries an
-   `href` — a project to enter, a site to open, a stack to look inside — is a choice, and the last
-   subsection of §16 gives it a `ChoiceList` of `ChoiceRow`s and the lit edge. A row that is a
+   `href` — a project to enter, a site to open, a stack to look inside — is a choice, and
+   §16 (*A choice is not register B's property*) gives it a `ChoiceList` of `ChoiceRow`s. A row that is a
    *reading* keeps its hairlines and its wash, and a table of readings is never touched.
 
-   This is the pass that was missed everywhere, and the 2026-09-21 revamp exists because of it. The
-   lit edge shipped with `/deploy/new` and stayed there: `ChoiceRow` appeared in three files, all of
-   them under `new-project/`, so the git import panel was the only surface in the product that
-   answered the pointer with an edge — and the complaint that arrived, that one screen had depth and
-   the rest were flat, was a correct reading of exactly that. The proxy overview's sites, the Docker
-   overview's compose projects and its idle containers were all `Row`s with an `href` on them. It is
-   a numbered pass here rather than a sentence in §16 because a sentence in §16 is read by somebody
-   redesigning a **flow** page, which is precisely the reader who does not need it.
-4. **No decorative glyphs.** Headers, sections, tiles and modals carry no icon (§14). The glyphs that
-   stay are wayfinding — the sidebar entry and a module tile's mark, drawn as a 12px `text-brand`
-   glyph inline before the tile's eyebrow — and the ones that *are* the message: a `Status`, a
+4. **No decorative glyphs.** Headers, sections and modals carry no icon (§14). The glyphs that
+   stay are wayfinding, such as a sidebar entry, and the ones that *are* the message: a `Status`, a
    `Notice`, an `EmptyState`, a verb on a button.
-5. **Type on the ladder.** A flow question or headline figure 24 → identity name 18 → section head
-   and surface title 16 → body 14 → hint 12 → micro 11. The [type ladder](../foundations/type.md)
-   reserves 15 for an option row's title and 13 for table cells, status words and tooltips.
-   Reading page names stay available to screen readers. Remove invented sizes.
-6. **Colour by role.** Brand blue is a command's face or a location mark. Amber, red and green arrive
-   only attached to a reading — a figure's `tone`, a `Status` dot and word, a `Notice`. Selection is
-   `bg-accent`; hover is `bg-row-hover` on a row or tile and a border step on a framed destination;
-   never both, never movement.
-7. **Motion says one of four things** (§11). Add `animate-rise` where a fetch settles: the page once,
-   each block once, a figure once (swap its `key`). `transition-colors` on hover. Nothing else moves.
+5. **Type on the ladder.** The page's name takes `text-page`, a section head `text-title`, the name of a
+   card you pick `text-sm`, body text `text-body`, hints and table cells `text-hint` and the smallest
+   labels `text-micro` ([type](../foundations/type.md)). Labels are sentence case. Monospace is for code and its
+   output only. Names, hosts, paths and numbers use the interface font. Remove invented sizes.
+6. **Colour by role.** Blue is the page's one command, where you are, and focus. Links are text colour.
+   Amber, red and green arrive only attached to a reading: a figure's `tone`, a `Status` dot and word, a
+   `Notice`. Hover is a lighter fill, and so is what is chosen, never both and never movement.
+7. **Motion says something changed** (§11). A chosen segment, a switch and a menu move. Nothing moves
+   because a page loaded or a reading updated.
 8. **Show the data.** No sentence under a title (§5). Use a `Tag`, a `Status`, a reading's detail
    or a `Notice`. Give a hostname, kernel or platform its own row.
 
@@ -238,10 +228,10 @@ The passes, in order. Each one is a diff you can review on its own.
 
 ### Where the page's name and its controls go
 
-Reading pages now keep their page name in a screen-reader-only `h1` through `PageContext`. The rail
-provides the visible location. A linked parent remains as a compact way back (`back`), while pages
+A reading page keeps its name in an `h1` through `PageContext`. Beside the sidebar it is for a screen
+reader only, because the sidebar shows the location. On a phone it is the title. A linked parent remains as a compact way back (`back`), while pages
 without one begin directly with their content. Put a control beside the data it changes: list commands in
-their section header or filter bar, workbench commands in the workbench strip, and empty-list commands
+their section header or filter bar, workbench commands in the workbench's head, and empty-list commands
 in the empty state. Metrics keeps export in the machine identity line and puts the range and pause
 controls beside Resources. Proxy service verbs sit with the engine facts. A detail page's verbs are on its identity line
 (one command, the rest behind `⋯`), never beside the way back. The deployment fleet puts its related

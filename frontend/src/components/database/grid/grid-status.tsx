@@ -42,14 +42,14 @@ export function GridStatusBar({
         ))}
         {figures.map(([label, figure]) => (
           <span key={label} className="whitespace-nowrap">
-            {label} <span className="font-mono text-foreground">{figure}</span>
+            {label} <span className="font-id text-foreground">{figure}</span>
           </span>
         ))}
         {status?.aggregate && !status.aggregate.exact && (
           <span className="whitespace-nowrap">approximate</span>
         )}
         {counts && counts.total > 0 && (
-          <span className="flex items-center gap-2 font-mono whitespace-nowrap">
+          <span className="flex items-center gap-2 font-id whitespace-nowrap">
             {counts.inserts > 0 && (
               <span className={CHANGE_STATE.inserted.hue}>
                 {CHANGE_STATE.inserted.sign}

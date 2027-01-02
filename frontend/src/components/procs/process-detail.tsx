@@ -19,6 +19,7 @@ import {
   ReadingLines,
   ReadingMark,
 } from "@/components/reading-line"
+import { Section } from "@/components/section"
 import type { Tone } from "@/components/tone"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -95,7 +96,12 @@ export function useProcessInspect(row: ProcessRow | undefined, live: boolean) {
     { enabled: pid !== null && live },
   )
   const data =
-    inspect.data && row && inspect.data.createTime === row.createTime ? inspect.data : undefined
+    inspect.data &&
+    row &&
+    inspect.data.pid === row.pid &&
+    inspect.data.createTime === row.createTime
+      ? inspect.data
+      : undefined
   return { data, error: data ? undefined : inspect.error, refresh: inspect.refresh }
 }
 
@@ -134,129 +140,142 @@ export function ProcessReadings({
   const gpu = (row.gpuMemory ?? 0) > 0 ? row.gpuMemory : undefined
   const measuring = <NoReading>Measuring</NoReading>
   const joined = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ")
-  // One line to a row: beside the rail, two columns left the Memory line too
-  // narrow to say both what is on the GPU and what is swapped.
   return (
-    <ReadingLines data-testid="process-readings" className="xl:grid-cols-1">
-      <ReadingLine
-        mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
-        name="CPU"
-        hint={plural(row.threads, "thread")}
+    <Section title="What it takes">
+      {/* On a phone the words reach the section's edge: memory on the GPU beside
+          the swap needs all of it. */}
+      <ReadingLines
+        reflow
+        data-testid="process-readings"
+        className="max-sm:[&_[data-slot=reading-line]]:pr-0"
       >
-        {row.cpuReady === false ? (
-          measuring
-        ) : (
-          <>
-            <span className="numeric">
-              <LiveFigure value={row.cpuPercent} decimals={1} unit="%" />
-            </span>{" "}
-            <span className="text-muted-foreground">of a core</span>
-          </>
-        )}
-      </ReadingLine>
-      {kind !== "kernel" && (
-        <>
-          <ReadingLine
-            mark={
-              <ReadingMark
-                glyph={Layers}
-                hue={HUE.mem}
-                tone={memShare >= 25 ? "warning" : "default"}
-              />
-            }
-            name="Memory"
-            // The address space is the Memory section's, further down: beside
-            // the GPU's share and the swap it pushed the line's detail past
-            // its width beside the rail.
-            hint={
-              joined([
-                gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
-                row.swap ? `${bytes(row.swap)} swapped` : null,
-              ]) || undefined
-            }
-          >
-            <span className="numeric">
-              <LiveBytes value={row.rss} />
-            </span>
-            {memTotal > 0 && (
-              <span className="text-muted-foreground"> {percent(memShare)} of host</span>
-            )}
-          </ReadingLine>
-          <ReadingLine
-            mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
-            name="Disk I/O"
-            hint={
-              row.ioReady
-                ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
-                : undefined
-            }
-          >
-            {row.ioReady ? (
+        <ReadingLine
+          mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone(row.cpuPercent)} />}
+          name="CPU"
+          hint={plural(row.threads, "thread")}
+        >
+          {row.cpuReady === false ? (
+            measuring
+          ) : (
+            <>
               <span className="numeric">
-                <LiveBytes value={io} suffix="/s" />
-              </span>
-            ) : (
-              measuring
-            )}
-          </ReadingLine>
-          {network && (
+                <LiveFigure value={row.cpuPercent} decimals={1} unit="%" />
+              </span>{" "}
+              <span className="text-muted-foreground">of a core</span>
+            </>
+          )}
+        </ReadingLine>
+        {kind !== "kernel" && (
+          <>
             <ReadingLine
-              mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
-              name="Network"
+              mark={
+                <ReadingMark
+                  glyph={Layers}
+                  hue={HUE.mem}
+                  tone={memShare >= 25 ? "warning" : "default"}
+                />
+              }
+              name="Memory"
+              // The address space is the Memory section's, further down: beside
+              // the GPU's share and the swap it pushed the line's detail past
+              // its width beside the rail.
               hint={
-                row.netReady
-                  ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
+                joined([
+                  gpu !== undefined ? `${bytes(gpu)} on the GPU` : null,
+                  row.swap ? `${bytes(row.swap)} swapped` : null,
+                ]) || undefined
+              }
+            >
+              <span className="numeric">
+                <LiveBytes value={row.rss} />
+              </span>
+              {memTotal > 0 && (
+                <span className="text-muted-foreground"> {percent(memShare)} of host</span>
+              )}
+            </ReadingLine>
+            <ReadingLine
+              mark={<ReadingMark glyph={Database} hue={HUE.disk} />}
+              name="Disk I/O"
+              hint={
+                row.ioReady
+                  ? `read ${bytes(row.ioReadRate ?? 0)}/s · write ${bytes(row.ioWriteRate ?? 0)}/s`
                   : undefined
               }
             >
-              {row.netReady ? (
+              {row.ioReady ? (
                 <span className="numeric">
-                  <LiveBytes value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)} suffix="/s" />
+                  <LiveBytes value={io} suffix="/s" />
                 </span>
               ) : (
                 measuring
               )}
             </ReadingLine>
-          )}
-          <ReadingLine
-            mark={<ReadingMark glyph={File} hue={HUE.load} tone={fdTone} />}
-            name="Open files"
-            meter={
-              fdShare !== undefined && (
-                <ReadingLevel value={fdShare} tone={fdTone} label="Open files against the limit" />
-              )
-            }
-            hint={
-              row.fdReady === false
-                ? "this account cannot read them"
-                : row.fileDescriptors === undefined
-                  ? // Its connections are counted with its files: none yet is not none.
-                    undefined
-                  : row.connections
-                    ? plural(row.connections, "connection")
-                    : "no connections"
-            }
-          >
-            {row.fdReady === false ? (
-              <NoReading>Not readable</NoReading>
-            ) : row.fileDescriptors === undefined ? (
-              measuring
-            ) : (
-              <>
-                <span className="numeric">
-                  <LiveFigure value={row.fileDescriptors} />
-                </span>
-                {row.openFilesLimit ? (
-                  <span className="numeric text-muted-foreground"> of {row.openFilesLimit}</span>
+            {network && (
+              <ReadingLine
+                mark={<ReadingMark glyph={Connection} hue={HUE.net} />}
+                name="Network"
+                hint={
+                  row.netReady
+                    ? `in ${bytes(row.netRecvRate ?? 0)}/s · out ${bytes(row.netSendRate ?? 0)}/s`
+                    : undefined
+                }
+              >
+                {row.netReady ? (
+                  <span className="numeric">
+                    <LiveBytes
+                      value={(row.netRecvRate ?? 0) + (row.netSendRate ?? 0)}
+                      suffix="/s"
+                    />
+                  </span>
                 ) : (
-                  " open"
+                  measuring
                 )}
-              </>
+              </ReadingLine>
             )}
-          </ReadingLine>
-        </>
-      )}
-    </ReadingLines>
+            <ReadingLine
+              mark={<ReadingMark glyph={File} hue={HUE.load} tone={fdTone} />}
+              name="Open files"
+              meter={
+                fdShare !== undefined && (
+                  <ReadingLevel
+                    value={fdShare}
+                    tone={fdTone}
+                    label="Open files against the limit"
+                  />
+                )
+              }
+              hint={
+                row.fdReady === false
+                  ? "this account cannot read them"
+                  : row.fileDescriptors === undefined
+                    ? // Its connections are counted with its files: none yet is not none.
+                      undefined
+                    : row.connections
+                      ? plural(row.connections, "connection")
+                      : "no connections"
+              }
+            >
+              {row.fdReady === false ? (
+                <NoReading>Not readable</NoReading>
+              ) : row.fileDescriptors === undefined ? (
+                measuring
+              ) : (
+                <>
+                  <span className="numeric">
+                    <LiveFigure value={row.fileDescriptors} />
+                  </span>
+                  {row.openFilesLimit ? (
+                    <span className="numeric text-muted-foreground"> of {row.openFilesLimit}</span>
+                  ) : (
+                    " open"
+                  )}
+                </>
+              )}
+            </ReadingLine>
+          </>
+        )}
+      </ReadingLines>
+    </Section>
   )
 }
 
@@ -265,7 +284,7 @@ export function Counter({ label, children }: { label: string; children: React.Re
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3 border-b border-hairline py-1">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="numeric truncate font-mono text-xs">{children}</dd>
+      <dd className="numeric truncate font-id text-xs">{children}</dd>
     </div>
   )
 }
@@ -327,7 +346,7 @@ export function PriorityControl({
         </Button>
         <span
           aria-label="Nice value"
-          className="numeric w-10 text-center font-mono text-title font-medium"
+          className="numeric w-10 text-center font-id text-title font-medium"
         >
           {nice}
         </span>
@@ -340,7 +359,9 @@ export function PriorityControl({
         >
           <Plus className="size-3.5" />
         </Button>
-        <span className="min-w-0 flex-1 truncate text-body text-muted-foreground">
+        {/* A phone has no room for both the words and the command: the
+            command goes to the next line rather than cutting the words. */}
+        <span className="min-w-0 flex-[1_1_9rem] truncate text-body text-muted-foreground">
           {niceMeaning(nice)}
         </span>
         {allowed && (
@@ -403,11 +424,11 @@ export function OOMControl({
   return (
     <div className="space-y-3">
       <p className="text-body">
-        Scored <span className="numeric font-mono font-medium">{memory.oomScore}</span>
+        Scored <span className="numeric font-id font-medium">{memory.oomScore}</span>
         {memory.oomScoreAdj !== 0 && (
           <span className="text-muted-foreground">
             {" "}
-            with a bias of <span className="numeric font-mono">{memory.oomScoreAdj}</span>
+            with a bias of <span className="numeric font-id">{memory.oomScoreAdj}</span>
           </span>
         )}
         :{" "}
@@ -434,7 +455,7 @@ export function OOMControl({
               onClick={() => void set(preset.adj)}
             >
               {saving === preset.adj ? "Saving…" : preset.label}
-              <span className="numeric font-mono text-muted-foreground">{preset.adj}</span>
+              <span className="numeric font-id text-muted-foreground">{preset.adj}</span>
             </Button>
           )
         })}
@@ -458,7 +479,7 @@ export function ProcessLinkRow({ link, onClick }: { link: ProcessLink; onClick: 
       title={
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">{link.name}</span>
-          <span className="numeric font-mono text-hint font-normal text-muted-foreground">
+          <span className="numeric font-id text-hint font-normal text-muted-foreground">
             {link.pid}
           </span>
         </span>
@@ -468,15 +489,13 @@ export function ProcessLinkRow({ link, onClick }: { link: ProcessLink; onClick: 
         <>
           <span
             className={cn(
-              "numeric font-mono text-hint",
+              "numeric font-id text-hint",
               cpuTone(link.cpuPercent) === "default" ? "text-muted-foreground" : "text-warning",
             )}
           >
             {link.cpuReady === false ? "—" : percent(link.cpuPercent)}
           </span>
-          <span className="numeric font-mono text-hint text-muted-foreground">
-            {bytes(link.rss)}
-          </span>
+          <span className="numeric font-id text-hint text-muted-foreground">{bytes(link.rss)}</span>
           <Status state={processStateTone(link.state)} label={link.state} />
         </>
       }

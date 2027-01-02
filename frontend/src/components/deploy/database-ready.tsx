@@ -98,7 +98,7 @@ export function DatabaseReady({
             autoComplete="off"
             spellCheck={false}
             value={created.url}
-            className="font-mono"
+            className="font-id"
           />
           <InputGroupAddon align="inline-end" className="gap-0 p-0">
             <InputGroupButton
@@ -148,7 +148,7 @@ export function DatabaseReady({
 
   if (inSheet) {
     return (
-      <Panel plain className="animate-rise">
+      <Panel className="animate-rise">
         <PanelHeader title={title} actions={state} />
         <PanelBody className="space-y-4">{details}</PanelBody>
         <SidePanelFooter>{actions}</SidePanelFooter>

@@ -11,7 +11,7 @@ import { statementVerb } from "@/components/database/home/kinds"
  * ("writes", "removes data", "not run here") and coloured nothing. Each class
  * now has one word, one tag tone and one hue, the hue being the statement
  * legend's (`home/kinds.ts`), so a write is the violet it is in every list of
- * statements. A read is the ordinary case: it has its hue and no tag.
+ * statements. A read is the ordinary case: it has no hue and no tag.
  */
 export type CommandClass = "read" | "write" | "removes" | "refused"
 
@@ -19,7 +19,8 @@ export const COMMAND_CLASS: Record<
   CommandClass,
   { word: string; tone: "default" | "warning" | "danger"; color: string | undefined }
 > = {
-  read: { word: "reads", tone: "default", color: statementVerb("select")?.color },
+  // The ordinary case. A statement's blue on a lone word reads as something to press.
+  read: { word: "reads", tone: "default", color: undefined },
   write: { word: "writes", tone: "default", color: statementVerb("update")?.color },
   removes: { word: "removes or stops", tone: "warning", color: statementVerb("delete")?.color },
   // Never sent: nothing it would do happens, so it takes no effect's hue.

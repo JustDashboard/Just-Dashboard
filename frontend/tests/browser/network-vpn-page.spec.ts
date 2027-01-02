@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
@@ -183,6 +184,36 @@ for (const width of [1280, 390]) {
 
 test.describe("VPN on a small phone", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 800 } })
+
+  for (const width of [320, 360, 390, 430, 820]) {
+    test(`only the tapped subnet is withdrawn and Keep restores the same draft at ${width}px`, async ({
+      page,
+    }) => {
+      const mutations: Mutation[] = []
+      await openMaturity(page, mutations)
+      await page.goto("/network/vpn?tab=tailscale")
+      const routes = page.getByRole("list", { name: "Offered subnet routes" })
+      const prefixes = ["10.0.4.0/24", "192.168.60.0/24"]
+      await page.setViewportSize({ width, height: 830 })
+      await routes.evaluate((list) => list.scrollIntoView({ block: "center" }))
+      for (const prefix of prefixes) {
+        const stop = routes.getByRole("button", { name: `Stop offering ${prefix}` })
+        const keep = routes.getByRole("button", { name: `Keep offering ${prefix}` })
+        await expectPressBox(stop)
+        const box = (await stop.boundingBox())!
+        const edge = box.y + box.height / 2 + (prefix === prefixes[0] ? 21 : -21)
+        await page.touchscreen.tap(box.x + box.width / 2, edge)
+        await expect(keep).toBeVisible()
+        await expect(routes.getByRole("button", { name: /^Keep offering/ })).toHaveCount(1)
+        await expect(keep.locator("..")).toContainText(prefix)
+        await expectPressBox(keep)
+        await keep.tap()
+        await expect(stop).toBeVisible()
+        await expect(page.getByRole("region", { name: "Save changes" })).toHaveCount(0)
+      }
+      expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
+    })
+  }
 
   test("a direct refresh reads VPN without opening the tunnel's menu", async ({ page }) => {
     const mutations: Mutation[] = []
@@ -390,13 +421,74 @@ test("a tunnel's menu takes it down, brings it up and removes it, each after its
 
   await menu.click()
   await page.getByRole("menuitem", { name: "Join a site" }).click()
-  await expect(page.getByRole("dialog", { name: "Join a site" })).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Join a site" })).toContainText("wg0 · 10.8.0.0/24")
   await page.keyboard.press("Escape")
 
   await menu.click()
   await page.getByRole("menuitem", { name: "Create another tunnel" }).click()
   await expect(page.getByRole("dialog", { name: "Create WireGuard tunnel" })).toBeVisible()
 })
+
+test("a device keeps its tunnel and draft when cancelling a nested discard", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNetwork(page, mutations)
+  await page.goto("/network/vpn")
+  const launcher = page.getByRole("button", { name: "Add a device", exact: true })
+  await launcher.click()
+  const form = page.getByRole("dialog", { name: "Add a device" })
+  await expect(form).toContainText("wg0 · 10.8.0.0/24")
+  const name = form.getByLabel("Name", { exact: true })
+  await name.fill("Courier")
+  await name.press("Escape")
+  const discard = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: "Discard changes?" }))
+  await expect(discard).toContainText("Courier on wg0")
+  await discard.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue("Courier")
+  await form.getByRole("button", { name: "Cancel", exact: true }).click()
+  await discard.getByRole("button", { name: "Discard", exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(launcher).toBeFocused()
+  expect(mutations).toEqual([])
+})
+
+for (const width of [390, 1440]) {
+  test(`a device without recorded routes only asks to discard real edits at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const writes: Mutation[] = []
+    await mockNetwork(page, writes)
+    await page.goto("/network/vpn/wg0/peers/1")
+    const edit = page
+      .getByRole("region", { name: "About Ana's phone" })
+      .getByRole("button", { name: "Edit", exact: true })
+    const dialog = page.getByRole("dialog", { name: "Edit Ana's phone" })
+    const name = dialog.getByLabel("Name", { exact: true })
+    const discard = page.getByRole("dialog", { name: "Discard changes?" })
+    await edit.click()
+    await expect(name).toHaveValue("Ana's phone")
+    await name.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(discard).toHaveCount(0)
+    await expect(edit).toBeFocused()
+
+    await edit.click()
+    await name.fill("Travel phone")
+    await name.press("Escape")
+    await expect(discard).toBeVisible()
+    await discard.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(name).toHaveValue("Travel phone")
+    await name.fill("Ana's phone")
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(edit).toBeFocused()
+    expect(writes).toEqual([])
+  })
+}
 
 test("a tunnel that is down offers to bring it up", async ({ page }) => {
   const mutations: Mutation[] = []
@@ -533,6 +625,87 @@ async function mockSession(page: Page, session: typeof admin) {
   await page.route("**/api/v1/auth/session", (route) => json(route, session))
 }
 
+test("tunnel History asks before leaving a hidden Tailscale draft", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await openMaturity(page, mutations)
+  await page.goto("/network/vpn?tab=tailscale")
+  const draft = page.getByRole("textbox", { name: "A network to offer" })
+  await draft.fill("10.99.0.0/24")
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  const openHistory = async () => {
+    await kind(page, "WireGuard")
+    await page.getByRole("button", { name: "wg0 actions" }).click()
+    await page.getByRole("menuitem", { name: "History" }).click()
+    await expect(leave).toContainText("Tailscale offers")
+    await expect(page).toHaveURL(/\/network\/vpn$/)
+  }
+  await openHistory()
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await kind(page, "Tailscale")
+  await expect(draft).toHaveValue("10.99.0.0/24")
+  await openHistory()
+  await leave.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/network\/vpn\/wg0\?tab=history$/)
+  await expect(page.getByLabel("wg0 lifecycle")).toContainText("Created")
+  expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
+})
+
+test("a failed Tailscale poll keeps the last offers and reconciles the draft on recovery", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await mockNetwork(page, mutations)
+  let reading = vpn
+  await page.route("**/api/v1/network/vpn", (route) => json(route, reading))
+  await page.goto("/network/vpn?tab=tailscale")
+  const draft = page.getByRole("textbox", { name: "A network to offer" })
+  const refresh = page.getByRole("button", { name: "Refresh VPN" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: /^Save/ })
+  await draft.fill("10.99.0.0/24")
+  await page.getByRole("button", { name: "Stop offering 10.0.4.0/24" }).click()
+  await expect(bar).toContainText("2 unsaved changes")
+
+  const failed = {
+    ...vpn.tailscale,
+    error: "Could not read Tailscale status",
+    prefsReadable: false,
+    prefs: { ...vpn.tailscale.prefs, advertiseRoutes: [], advertisingExitNode: false },
+  }
+  reading = { ...vpn, tailscale: failed }
+  await refresh.click()
+  await expect(page.getByText("Tailscale could not be read")).toBeVisible()
+  await expect(draft).toHaveValue("10.99.0.0/24")
+  await expect(page.getByRole("button", { name: "Keep offering 10.0.4.0/24" })).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Offered" })).toBeChecked()
+  await expect(bar).toContainText("2 unsaved changes")
+  await expect(save).toBeDisabled()
+  await draft.press("Enter")
+  expect(mutations).toEqual([])
+
+  const recovered = {
+    ...vpn.tailscale,
+    prefs: { ...vpn.tailscale.prefs, advertiseRoutes: ["10.0.4.0/24", "10.0.5.0/24"] },
+  }
+  reading = { ...vpn, tailscale: recovered }
+  await refresh.click()
+  await expect(page.getByText("Tailscale could not be read")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Stop offering 10.0.5.0/24" })).toBeVisible()
+  await expect(draft).toHaveValue("10.99.0.0/24")
+  await expect(bar).toContainText("2 unsaved changes")
+  await expect(save).toBeEnabled()
+  expect(mutations).toEqual([])
+  await save.click()
+  await expect(draft).toHaveValue("")
+  expect(mutations).toEqual([
+    {
+      method: "POST",
+      path: "/network/vpn/tailscale",
+      body: { advertiseRoutes: ["10.0.5.0/24", "10.99.0.0/24"] },
+    },
+  ])
+})
+
 test("the tailnet's offers are edited, counted on the save bar and written in one request", async ({
   page,
 }) => {
@@ -597,6 +770,16 @@ test("a route that is no network holds the save, and Discard puts the offers bac
   await expect(form.getByText("Use a network such as 10.0.4.0/24.")).toBeVisible()
   await expect(form.getByRole("button", { name: "Offer it" })).toBeDisabled()
   await expect(bar.getByRole("button", { name: /^Save/ })).toBeDisabled()
+  await kind(page, "WireGuard")
+  await expect(form).toBeHidden()
+  await bar.getByRole("button", { name: /Fix .*A network to offer/ }).click()
+  await expect(kinds(page).getByRole("tab", { name: /^Tailscale/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await expect(page).toHaveURL(/\/network\/vpn\?tab=tailscale$/)
+  await expect(draft).toBeFocused()
+  await expect(draft).toHaveValue("office")
   await draft.fill("0.0.0.0/0")
   await expect(form.getByText("Every address is the exit node, not a subnet route.")).toBeVisible()
   await form.getByRole("radio", { name: "Off", exact: true }).click()
@@ -866,4 +1049,11 @@ test.describe("a peer's page", () => {
     await page.getByRole("link", { name: "Back to wg0" }).click()
     await expect(page).toHaveURL(/\/network\/vpn\/wg0$/)
   })
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await openMaturity(page, [])
+  await page.goto("/network/vpn/wg0")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
 })

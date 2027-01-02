@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Where a project's checkout stands is one git status: the page that shows it
@@ -35,7 +36,10 @@ func TestInspectReadsACheckoutInOneProcess(t *testing.T) {
 	}
 	bin := t.TempDir()
 	log := filepath.Join(bin, "log")
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$1\" >> '"+log+"'\nexec '"+real+"' \"$@\"\n"), 0o755); err != nil {
+	script := "#!/bin/sh\necho \"$1\" >> '" + log + "'\n" +
+		"if [ \"$1\" = status ] && [ -n \"$JD_TEST_SLOW_STATUS\" ]; then trap '' TERM; exec sleep 60; fi\n" +
+		"exec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -61,8 +65,27 @@ func TestInspectReadsACheckoutInOneProcess(t *testing.T) {
 	inspect(1, GitState{Dirty: true})
 	git("add", "-A")
 	git("commit", "-qm", "one")
+	git("branch", "upstream")
+	git("branch", "--set-upstream-to=upstream", "main")
+	git("commit", "--allow-empty", "-qm", "local change")
 	head := git("rev-parse", "HEAD")
 	inspect(1, GitState{SHA: head, Ref: "main"})
+	t.Run("slow status leaves time to read HEAD", func(t *testing.T) {
+		t.Setenv("JD_TEST_SLOW_STATUS", "1")
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		got, err := d.Inspect(ctx, &Project{RepoPath: dir})
+		if err != nil || ctx.Err() != nil || got == nil || got.SHA != head || got.Ref != "main" {
+			t.Fatalf("state: %+v, %v, request: %v", got, err, ctx.Err())
+		}
+	})
+	t.Run("cancelled inspection", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if got, err := d.Inspect(ctx, &Project{RepoPath: dir}); err != context.Canceled || got != nil {
+			t.Fatalf("cancelled inspection: %+v, %v", got, err)
+		}
+	})
 	write("a.txt", "two\n")
 	inspect(1, GitState{SHA: head, Ref: "main", Dirty: true})
 	git("checkout", "-q", "--", "a.txt")
@@ -72,4 +95,8 @@ func TestInspectReadsACheckoutInOneProcess(t *testing.T) {
 	// record it started from.
 	write(".git/index", "not an index")
 	inspect(3, GitState{SHA: head, Ref: "HEAD"})
+	write(".git/HEAD", "not a revision\n")
+	if got, err := d.Inspect(t.Context(), &Project{RepoPath: dir}); err == nil || got != nil {
+		t.Fatalf("unreadable checkout: %+v, %v", got, err)
+	}
 }

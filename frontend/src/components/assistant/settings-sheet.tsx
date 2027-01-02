@@ -103,7 +103,9 @@ export function AssistantSettingsSheet({
       size="md"
       footer={
         <>
-          <FormNote className="mr-auto">Saved once the provider answers a check.</FormNote>
+          <FormNote className="mr-auto max-sm:basis-full">
+            Saved once the provider answers a check.
+          </FormNote>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -322,7 +324,7 @@ function SettingsForm({
               value={draft.baseUrl}
               aria-invalid={Boolean(errorOf("baseUrl"))}
               onChange={(event) => change({ baseUrl: event.target.value })}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}
@@ -343,7 +345,10 @@ function SettingsForm({
                   href={preset.keyUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(INLINE_LINK, "inline-flex items-center gap-1")}
+                  className={cn(
+                    INLINE_LINK,
+                    "inline-flex min-h-6 items-center gap-1 pointer-coarse:min-h-[44px]",
+                  )}
                 >
                   Get a key from {preset.label} <External className="size-3" />
                 </a>
@@ -407,7 +412,7 @@ function SettingsForm({
               value={draft.model}
               aria-invalid={Boolean(errorOf("model"))}
               onChange={(event) => change({ model: event.target.value })}
-              className="font-mono"
+              className="font-id"
             />
           )}
           {listing && <LoadingLine />}
@@ -491,7 +496,7 @@ function KeyField({
           value={value}
           aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
-          className={cn(shown && "font-mono")}
+          className={cn(shown && "font-id")}
         />
         <InputGroupAddon align="inline-end" className="gap-0 p-0">
           <InputGroupToggle

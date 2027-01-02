@@ -115,7 +115,7 @@ export function RowField({
       className="min-w-0 space-y-1 py-2 pr-3 pl-3"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <label htmlFor={id} className="min-w-0 truncate font-mono text-xs font-medium">
+        <label htmlFor={id} className="min-w-0 truncate font-id text-body font-medium">
           {column.name}
         </label>
         {keyWord && <Tag className="shrink-0">{keyWord}</Tag>}
@@ -222,7 +222,7 @@ function Reading({
   const shown = formatCell(value, column)
   if (shown.tone !== "value") {
     return (
-      <p id={id} className="font-mono text-xs text-faint italic">
+      <p id={id} className="font-id text-body text-faint italic">
         {shown.text}
       </p>
     )
@@ -239,7 +239,7 @@ function Reading({
   }
   if (column.kind === "binary") {
     return (
-      <p id={id} className={cn("font-mono text-xs break-all", KIND_HUE.binary)}>
+      <p id={id} className={cn("font-id text-body wrap-anywhere", KIND_HUE.binary)}>
         {shown.lead && <span className="text-muted-foreground">{shown.lead} </span>}
         {shown.text}
       </p>
@@ -373,7 +373,7 @@ function TextControl({ id, column, value, onStage }: ControlProps) {
             {...shared}
             inputMode={numeric ? "decimal" : undefined}
             className={cn(
-              "px-2 font-mono placeholder:italic sm:h-7 sm:text-xs",
+              "px-2 font-id placeholder:italic sm:h-7 sm:text-xs",
               KIND_HUE[column.kind],
             )}
             onChange={(event) => setDraft(event.target.value)}
@@ -415,7 +415,7 @@ function BooleanControl({ column, value, onStage }: Omit<ControlProps, "id">) {
         onChange={(next) => onStage(next === "true")}
       />
       {current === "" && (
-        <span className="font-mono text-xs text-faint italic">{vacancy(value)}</span>
+        <span className="font-id text-body text-faint italic">{vacancy(value)}</span>
       )}
     </div>
   )
@@ -432,7 +432,7 @@ function EnumControl({ id, column, value, onStage }: ControlProps) {
       }}
       id={id}
       size="sm"
-      className={cn("w-full font-mono text-xs sm:h-7", KIND_HUE.enum)}
+      className={cn("w-full font-id text-xs sm:h-7", KIND_HUE.enum)}
       placeholder={
         <span className="text-faint italic">
           {vacancy(value) || (typeof value === "string" ? value : "")}
@@ -440,14 +440,14 @@ function EnumControl({ id, column, value, onStage }: ControlProps) {
       }
     >
       {labels.map((label) => (
-        <SelectItem key={label} value={label} className="font-mono text-xs">
+        <SelectItem key={label} value={label} className="font-id">
           {label}
         </SelectItem>
       ))}
       {column.nullable !== false && (
         <>
           <SelectSeparator />
-          <SelectItem value={NULL_CHOICE} className="font-mono text-xs italic">
+          <SelectItem value={NULL_CHOICE} className="font-id italic">
             NULL
           </SelectItem>
         </>
@@ -472,7 +472,8 @@ function JsonControl({ id, column, value, onStage }: ControlProps) {
               { value: "tree", label: "Tree" },
               { value: "text", label: "Text" },
             ]}
-            className="p-0.5 [&_[data-slot=toggle-group-item]]:h-4.5"
+            size="inline"
+            className="pointer-coarse:[&_[data-slot=toggle-group-item]]:min-h-11 pointer-coarse:[&_[data-slot=toggle-group-item]]:min-w-11"
             onChange={setMode}
           />
         )}
@@ -577,7 +578,7 @@ function BinaryControl({ id, column, value, onStage }: ControlProps) {
           }}
         />
       ) : (
-        <p id={id} className={cn("font-mono text-xs break-all", KIND_HUE.binary)}>
+        <p id={id} className={cn("font-id text-body wrap-anywhere", KIND_HUE.binary)}>
           {shown.lead && <span className="text-muted-foreground">{shown.lead} </span>}
           {shown.text}
         </p>

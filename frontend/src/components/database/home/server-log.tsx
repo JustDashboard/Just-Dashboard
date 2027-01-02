@@ -13,12 +13,10 @@ import { LEVEL_WORD, LogText } from "@/components/logs/log-text"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
-import Link from "next/link"
 import { Block } from "@/components/database/home/blocks"
 import { RowsSkeleton } from "@/components/row-list"
 import { EngineMark } from "@/components/database/kit"
 import { MissingThing } from "@/components/missing-thing"
-import { Button } from "@/components/ui/button"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState } from "@/components/state"
 import { SectionLink } from "@/components/section-link"
@@ -77,18 +75,11 @@ export function ServerLog() {
           size="block"
           mark={<EngineMark engine={engine} size="md" />}
           title="The server log is not here"
-          step={
-            engine.has("logs") && (
-              <Button size="sm" variant="outline" asChild>
-                <Link href={href("logs")}>Open Logs</Link>
-              </Button>
-            )
-          }
         >
           {found.data.reason ??
             (found.data.refused?.length
               ? `${found.data.refused[0].path} is ${found.data.refused[0].reason}.`
-              : "This server's log is not on this machine.")}
+              : "No log source was found for this connection.")}
         </MissingThing>
       </Block>
     )
@@ -169,7 +160,7 @@ function Tail({ source, link }: { source: DbLogSource; link?: React.ReactNode })
     >
       <div className="space-y-2">
         <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="truncate font-mono" title={source.path ?? source.label}>
+          <span className="truncate font-id" title={source.path ?? source.label}>
             {source.path ?? source.label}
           </span>
           {source.detail && <span className="truncate max-md:hidden">· {source.detail}</span>}
@@ -240,7 +231,7 @@ function Lines({ lines, waiting }: { lines: Held[]; waiting: boolean }) {
                 >
                   {line.timestamp ? formatLogTime(line.timestamp, "clock") : ""}
                 </span>
-                <span className={cn("w-8 shrink-0 uppercase select-none", LEVEL_WORD[level])}>
+                <span className={cn("w-8 shrink-0 select-none", LEVEL_WORD[level])}>
                   {LEVEL_MARK[level]}
                 </span>
                 <LogText

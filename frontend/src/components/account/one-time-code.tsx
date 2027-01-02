@@ -1,5 +1,6 @@
 "use client"
 
+import { useLayoutEffect, useRef } from "react"
 import { Check, Copy, Key } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useCopy } from "@/hooks/use-copy"
@@ -24,16 +25,15 @@ export function codeDigits(text: string): string {
 /**
  * The size of a code field in each register (§16). On the sign-in flow the
  * code is the whole step, so it is set large across the card; in a settings
- * column it is one field among others, at a field's height. One letter
- * spacing for both, and the same indent at its start, so six digits centred
- * in the box are centred and not pushed left by the space after the last.
+ * column it is one field among others, at a field's height. Six digits of one
+ * width in both, centred, so the line does not shift as they are typed.
  *
  * The heights are given at every breakpoint and pointer: `Input` sets its
  * own there, and a code field is the one place its size is not a field's.
  */
 const SIZE = {
-  flow: "h-14 text-2xl sm:h-14 sm:text-2xl pointer-coarse:h-14",
-  reading: "h-11 max-w-48 text-lg sm:h-11 sm:text-lg pointer-coarse:h-11",
+  flow: "h-14 text-name sm:h-14 sm:text-name pointer-coarse:h-14",
+  reading: "h-11 max-w-48 text-title sm:h-11 sm:text-title pointer-coarse:h-11",
 } as const
 
 /**
@@ -79,7 +79,7 @@ export function OneTimeCodeInput({
       pattern="[0-9]*"
       placeholder="000000"
       spellCheck={false}
-      className={cn("text-center indent-[0.4em] font-mono tracking-[0.4em]", SIZE[size], className)}
+      className={cn("numeric text-center font-id", SIZE[size], className)}
       value={value}
       onChange={(event) => onChange(codeDigits(event.target.value))}
     />
@@ -110,17 +110,27 @@ export function RecoveryCodes({
 }) {
   const { copy, copied } = useCopy()
   const size = framed ? "sm" : "lg"
+  const notice = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    notice.current?.focus()
+  }, [])
   return (
-    <div data-slot="recovery-codes" className="space-y-4">
+    <div data-slot="recovery-codes" className="@container/codes min-w-0 space-y-4">
       {framed && (
-        <Notice tone="warning" icon={Key} title="Save these recovery codes">
+        <Notice
+          ref={notice}
+          tabIndex={-1}
+          tone="warning"
+          icon={Key}
+          title="Save these recovery codes"
+        >
           Each one works once, in place of your authenticator. Any previous set no longer works, and
           this is the only time these are shown.
         </Notice>
       )}
-      <Well className="grid max-w-md grid-cols-2 gap-x-4 gap-y-1.5">
+      <Well className="grid max-w-md grid-cols-1 gap-x-4 gap-y-1.5 @xs/codes:grid-cols-2">
         {codes.map((code) => (
-          <span key={code} className="tracking-wider">
+          <span key={code} className="wrap-anywhere">
             {code}
           </span>
         ))}
@@ -130,7 +140,10 @@ export function RecoveryCodes({
           type="button"
           size={size}
           variant="outline"
-          className={cn(!framed && "sm:flex-1")}
+          className={cn(
+            "h-auto min-h-(--control-h) max-w-full py-2 whitespace-normal",
+            !framed && "sm:flex-1",
+          )}
           onClick={() => void copy(codes.join("\n"))}
         >
           {copied ? <Check /> : <Copy />}
@@ -139,7 +152,10 @@ export function RecoveryCodes({
         <Button
           type="button"
           size={size}
-          className={cn(!framed && "sm:flex-1")}
+          className={cn(
+            "h-auto min-h-(--control-h) max-w-full py-2 whitespace-normal",
+            !framed && "sm:flex-1",
+          )}
           onClick={onDone}
           pending={busy}
         >

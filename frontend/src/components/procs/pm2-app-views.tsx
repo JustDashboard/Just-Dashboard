@@ -13,11 +13,12 @@ import { Section } from "@/components/section"
 import { Panel, PanelHeader } from "@/components/panel"
 import { ProductLogo, pm2Product } from "@/components/product-logo"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { FilterChip } from "@/components/chips"
+import { Tile } from "@/components/tile"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { usePM2Verbs, type ConfirmFn, type PendingMap } from "@/components/procs/pm2-actions"
 import { pm2Lead, pm2RestartWords, pm2VerbWords } from "@/components/procs/pm2-facts"
 import {
@@ -77,7 +78,7 @@ export function PM2AppInstances({
   const { can } = useAuth()
   const workers = useMemo(() => [...app.instances].sort((a, b) => a.id - b.id), [app.instances])
   return (
-    <Panel plain className="gap-4 pb-6">
+    <Panel className="gap-4 pb-6">
       <PanelHeader
         title={
           <>
@@ -174,7 +175,7 @@ function WorkerRow({
           <ProductLogo id={pm2Product(worker.interpreter)} size="sm" fallback={ChartActivity} />
           <span
             aria-hidden
-            className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-choice-surface"
+            className="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]"
           >
             <StatusDot state={worker.status} className="size-1.5" />
           </span>
@@ -183,13 +184,13 @@ function WorkerRow({
       title={
         <>
           Worker {position}{" "}
-          <span className="numeric font-mono text-hint font-normal text-muted-foreground">
+          <span className="numeric font-id text-hint font-normal text-muted-foreground">
             #{worker.id}
           </span>
         </>
       }
       description={
-        <span className="numeric font-mono">
+        <span className="numeric font-id">
           {worker.pid > 0 ? `PID ${worker.pid}` : "no process"}
           {up !== undefined && <span className="font-sans"> · up {duration(up)}</span>}
           {!online && pm2Failing(worker) && worker.unstableRestarts > 0 && (
@@ -201,7 +202,7 @@ function WorkerRow({
         <span className="flex items-center gap-4 text-hint">
           <span
             className={cn(
-              "numeric w-14 text-right font-mono max-sm:hidden",
+              "numeric w-14 text-right font-id max-sm:hidden",
               !online || cpuTone(cpu) === "default"
                 ? "text-muted-foreground"
                 : cpuTone(cpu) === "danger"
@@ -218,7 +219,7 @@ function WorkerRow({
                 : undefined
             }
             className={cn(
-              "numeric w-20 text-right font-mono max-sm:hidden",
+              "numeric w-20 text-right font-id max-sm:hidden",
               !online || share === undefined || share < 80
                 ? "text-muted-foreground"
                 : share >= 95
@@ -239,14 +240,7 @@ function WorkerRow({
               : plural(worker.restarts, "restart")}
           </span>
           <span className="flex w-20 items-center">
-            {busy ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                <StatusDot tone="notice" />
-                <TextShimmer>{`${busy}…`}</TextShimmer>
-              </span>
-            ) : (
-              <Status state={worker.status} />
-            )}
+            {busy ? <PendingStatus verb={busy} /> : <Status state={worker.status} />}
           </span>
         </span>
       }
@@ -386,7 +380,7 @@ export function PM2AppEnvironment({ app, row }: { app: PM2App; row?: ProcessRow 
         scope={
           app.instances.length > 1 && (
             <span title="Every worker is given the same, apart from its own instance number.">
-              of worker <span className="numeric font-mono">#{lead.id}</span>
+              of worker <span className="numeric font-id">#{lead.id}</span>
             </span>
           )
         }
@@ -432,12 +426,12 @@ export function PM2AppControl({
         </Section>
         <Section title="On boot">
           <ul aria-label="Startup" className="-mx-2 flex min-w-0 flex-col">
-            <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2">
+            <li className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body font-medium">Startup list</p>
                 <p
                   className={cn(
-                    "truncate text-hint",
+                    "text-hint text-pretty sm:truncate",
                     boot.ok ? "text-muted-foreground" : "text-warning",
                   )}
                 >
@@ -471,21 +465,20 @@ function VerbRow({ verb, cluster, pending }: { verb: Verb; cluster: boolean; pen
   const Icon = verb.icon
   const words = pm2VerbWords(verb.key, cluster)
   return (
-    <li className="flex h-14 min-w-0 items-center gap-3 rounded-md px-2 transition-colors hover:bg-row-hover">
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-        <Icon className="size-3.5" />
-      </span>
+    <li className="flex min-h-14 min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-row-hover">
+      <Tile size="sm">
+        <Icon />
+      </Tile>
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-medium">{verb.label}</p>
-        <p className="truncate text-hint text-muted-foreground" title={words}>
+        <p className="text-hint text-pretty text-muted-foreground" title={words}>
           {words}
         </p>
       </div>
       <Button
         size="xs"
-        variant="outline"
+        variant={verb.key === "stop" || verb.key === "delete" ? "danger" : "outline"}
         disabled={Boolean(pending)}
-        className={cn((verb.key === "stop" || verb.key === "delete") && "text-destructive")}
         onClick={verb.run}
       >
         {verb.label.split(" ")[0].replace("…", "")}

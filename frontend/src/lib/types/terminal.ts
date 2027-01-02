@@ -10,7 +10,18 @@ export type TerminalList = {
   persistent: boolean
   persistenceError?: string
   login: { user: string; home: string; shell: string; error?: string }
+  /** Why the last window opened ended before anybody used it, until another opens. */
+  refused?: TerminalRefusal | null
   sessions: TerminalWorkspace[]
+}
+
+/** A shell that ended as soon as it started: su, PAM or the shell turned the login away. */
+export type TerminalRefusal = {
+  user: string
+  shell: string
+  /** The last lines the login wrote, which is where the reason is. */
+  output?: string
+  at: string
 }
 
 /** One session: a named workspace containing one or more direct PTYs. */

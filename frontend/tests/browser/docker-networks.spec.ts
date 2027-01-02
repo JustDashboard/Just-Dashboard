@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 import { NETS, NETWORKS, mockNetworks, user } from "./docker-networks-fixture"
 import { risen } from "./risen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
@@ -128,10 +128,10 @@ test.describe("on a phone", () => {
 
   // The line is one line, and a fact it has no room for is left off whole:
   // "11 networks, 8 made here" pushed the containers off it. On a phone each
-  // count is said short, and every fact drawn is whole and on the line.
-  test("the opening line says Docker, the networks and the containers, each whole", async ({
-    page,
-  }) => {
+  // count is said short, and every fact drawn is whole and on the line. The
+  // verdict and the two counts fill it, so Docker's version, which is on the
+  // overview, comes after them where there is room.
+  test("the opening line says the networks and the containers, each whole", async ({ page }) => {
     await mockNetworks(page)
     await page.goto("/docker/networks")
     const identity = page.locator("[data-slot=host-identity]")
@@ -153,7 +153,6 @@ test.describe("on a phone", () => {
         }),
     )
     expect(facts.filter((fact) => !fact.inert && fact.on).map((fact) => fact.text)).toEqual([
-      "Docker 29.8.0",
       "11 networks",
       "16 containers",
     ])
@@ -278,10 +277,7 @@ test("the containers table answers which network each container is on, at what a
 
   // A network's chip narrows the table to the containers on it.
   const footer = page
-    .locator("[data-slot=panel]")
-    .filter({
-      has: page.getByRole("heading", { name: "Containers", exact: true }),
-    })
+    .getByRole("region", { name: "Containers", exact: true })
     .locator("[data-slot=panel-footer]")
   await expect(footer).not.toContainText("16 containers")
   await api.getByRole("button", { name: "Show the containers on shop_default" }).click()
@@ -324,6 +320,7 @@ test("Remove unused prunes the networks nothing is attached to, after reading th
   await page.getByRole("button", { name: "More actions for networks" }).click()
   await page.getByRole("menuitem", { name: "Remove unused" }).click()
   const dialog = page.getByRole("dialog", { name: "Remove unused networks" })
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
   const removed = dialog.getByRole("list", { name: "Networks removed" })
   await expect(removed.getByText("old-staging", { exact: true })).toBeVisible()
   await expect(removed.getByText("wiki_default", { exact: true })).toBeVisible()
@@ -428,20 +425,28 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   }
 
   // A network with traffic, one with none and one with nothing on it are one
-  // height, and so is every container, on one network or on two.
+  // height. A container is as tall as the networks it is on, so its state and
+  // its rates move nothing: running or stopped, one height for one network and
+  // one for two, and no room held in the first for the second.
   await expect(networks.getByText(/↓ .*\/s/).first()).toBeVisible({ timeout: 10_000 })
-  for (const list of [networks, containers]) {
-    const boxes = await list.getByRole("listitem").evaluateAll((all) =>
-      all
-        .filter((item) => item.parentElement?.getAttribute("aria-label"))
-        .map((item) => {
-          const box = item.getBoundingClientRect()
-          return { y: box.y, height: box.height }
-        }),
+  const heights = (list: Locator) =>
+    list.locator(":scope > li").evaluateAll((all) =>
+      all.map((item) => ({
+        lines: item.querySelectorAll("li").length,
+        height: Math.round(item.getBoundingClientRect().height),
+      })),
     )
-    expect(boxes.length).toBeGreaterThan(10)
-    expect(new Set(boxes.map((box) => Math.round(box.height))).size).toBe(1)
-  }
+  const networkRows = await heights(networks)
+  expect(networkRows.length).toBeGreaterThan(10)
+  expect(new Set(networkRows.map((row) => row.height)).size).toBe(1)
+  const containerRows = await heights(containers)
+  expect(containerRows.length).toBeGreaterThan(10)
+  const of = (lines: number) => [
+    ...new Set(containerRows.filter((row) => row.lines === lines).map((row) => row.height)),
+  ]
+  expect(of(1)).toHaveLength(1)
+  expect(of(2)).toHaveLength(1)
+  expect(of(2)[0] - of(1)[0]).toBeLessThanOrEqual(24)
 
   // A row opens the network's page.
   await networks.getByRole("link", { name: "shop_backend", exact: true }).click()
@@ -551,8 +556,10 @@ test.describe("network row touch targets", () => {
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
-      await expect(title).toHaveCSS("font-size", `${(14 * scale) / 100}px`)
-      await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      // A name is body text: 15px on a phone.
+      await expect(title).toHaveCSS("font-size", `${(15 * scale) / 100}px`)
+      // The row is taller than the screen at 200%: its name is what is pressed.
+      await title.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       await expectPressBoxes(title.or(menu))
       const cut = await row.evaluate((el) =>
         [el, ...el.querySelectorAll("a, div, span, p")]
@@ -592,13 +599,16 @@ test.describe("network row touch targets", () => {
     await menu.getByRole("menuitem", { name: "Attach a container", exact: true }).tap()
     const attach = page.getByRole("dialog", { name: "Attach a container" })
     await expect(attach).toBeVisible()
+    await expect(attach.locator("[data-slot=dialog-subject]")).toHaveText("shop_backend")
     await expect(attach.getByRole("combobox")).toBeEnabled()
     await expect(attach.getByRole("button", { name: "Attach", exact: true })).toBeDisabled()
     await page.keyboard.press("Escape")
     await expect(attach).toBeHidden()
     await page.getByRole("button", { name: "More actions for old-staging" }).tap()
     await menu.getByRole("menuitem", { name: "Remove", exact: true }).tap()
-    await expect(page.getByRole("dialog", { name: "Remove old-staging" })).toBeVisible()
+    const review = page.getByRole("dialog", { name: "Remove old-staging" })
+    await expect(review).toBeVisible()
+    await expect(review.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
     await expect(page).toHaveURL(/\/docker\/networks$/)
     expect(mocks.writes.filter((write) => write.path.startsWith("/docker/networks"))).toEqual([])
   })

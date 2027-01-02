@@ -1,8 +1,11 @@
+import { expectTextFits } from "./text-fit"
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
 import { openPageViews } from "./page-views"
 import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { stillFrame } from "./risen"
 
 /**
@@ -13,8 +16,12 @@ import { stillFrame } from "./risen"
  * answers, which is the part a Go test cannot see.
  */
 
+const clearPreview = { valid: true, impacts: [], flows: [] }
+
 const open = async (page: Page, path: string, mutations: Mutation[] = [], data = overrides) => {
   await mockNetwork(page, mutations, { overrides: data })
+  if (path === "/network/gateway")
+    await answer(page, "/network/gateway/preview", clearPreview, mutations)
   await page.goto(path)
 }
 
@@ -117,6 +124,10 @@ test("a forward made by hand sends exactly what the form says", async ({ page })
   await sheet.getByLabel("Target port").fill("3001")
   await sheet.getByRole("button", { name: /Always/ }).click()
   await sheet.getByLabel("Allowed sources").fill("203.0.113.0/24, 198.51.100.7")
+  const effect = sheet.locator("dl[aria-label=Translation]")
+  await expect(effect).toContainText("TCP on ens3 :3000 → 10.0.4.12:3001")
+  await expect(effect).toContainText("from 203.0.113.0/24, 198.51.100.7")
+  await expect(effect).toContainText("always replace")
   await sheet.getByRole("button", { name: "Forward port" }).click()
   const saves = () => mutations.filter((m) => m.path !== "/network/gateway/preview")
   await expect.poll(() => saves().length).toBe(1)
@@ -135,6 +146,123 @@ test("a forward made by hand sends exactly what the form says", async ({ page })
     },
   })
 })
+
+for (const editor of [
+  {
+    kind: "forward",
+    open: "Edit :25565 → 10.0.1.9:25565",
+    save: "Save forward",
+    field: "Target address",
+    changed: "10.0.1.20",
+    path: "/network/gateway/forwards/2",
+  },
+  {
+    kind: "nat",
+    open: "Edit 10.20.0.0/24 → ens3",
+    save: "Save entry",
+    field: "Network",
+    changed: "10.30.0.0/24",
+    path: "/network/gateway/nat/1",
+  },
+]) {
+  test(`${editor.kind} saves only the current, successfully previewed draft`, async ({ page }) => {
+    const mutations: Mutation[] = []
+    await page.clock.install()
+    await mockNetwork(page, mutations, {
+      overrides,
+      session: { ...admin, capabilities: ["read", "system.admin"] },
+    })
+    await page.goto("/network/gateway")
+    const previews: Record<string, unknown>[] = []
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/network/gateway/preview", async (route) => {
+      previews.push(route.request().postDataJSON())
+      switch (previews.length) {
+        case 2:
+          await held
+          return json(route, clearPreview)
+        case 3:
+          return json(
+            route,
+            { error: { code: "unavailable", message: "Preview unavailable" } },
+            503,
+          )
+        case 4:
+          return json(route, { ...clearPreview, valid: false, error: "Invalid address" })
+        case 5:
+          return json(route, {
+            ...clearPreview,
+            impacts: [{ severity: "refused", kind: "collision", message: "Already in use" }],
+          })
+        default:
+          return json(route, {
+            ...clearPreview,
+            impacts: [{ severity: "warning", kind: "listener", message: "A listener would move" }],
+          })
+      }
+    })
+    await page.getByRole("button", { name: editor.open }).click()
+    const sheet = page.getByRole("dialog")
+    const save = sheet.getByRole("button", { name: editor.save })
+    const field = sheet.getByLabel(editor.field, { exact: true })
+    const original = await field.inputValue()
+    const blocked = async () => {
+      await expect(save).toBeDisabled()
+      // Exercise the form handler independently of the disabled submit button.
+      await sheet.locator("form").evaluate((form) => (form as HTMLFormElement).requestSubmit())
+    }
+    await expect(save).toBeEnabled()
+    await expect(sheet.getByRole("button", { name: "Remove" })).toHaveCount(0)
+    await page.clock.pauseAt(new Date(Date.now() + 2_000))
+    await field.fill(editor.changed)
+    await blocked()
+    expect(previews).toHaveLength(1)
+    await expect(sheet.getByText("A listener would move")).toHaveCount(0)
+    await page.clock.resume()
+    await expect.poll(() => previews.length).toBe(2)
+    await blocked()
+    // Restoring the original while the second preview is in flight must not revive the first.
+    await field.fill(original)
+    await blocked()
+    release()
+    await expect(sheet.getByText(/Preview unavailable/)).toBeVisible()
+    await blocked()
+    await sheet.getByRole("button", { name: "Try again" }).click()
+    await expect(sheet.getByText(/Invalid address/)).toBeVisible()
+    await blocked()
+    await field.fill(editor.changed)
+    await expect(sheet.getByText("Already in use")).toBeVisible()
+    await blocked()
+    await sheet.getByRole("button", { name: "Check again" }).click()
+    await expect(sheet.getByText("A listener would move")).toBeVisible()
+    if (editor.kind === "forward")
+      await expect(sheet.getByRole("button", { name: "Decide again" })).toBeDisabled()
+    expect(mutations).toEqual([])
+    await save.click()
+    await expect(sheet).toBeHidden()
+    expect(mutations).toEqual([
+      { method: "PUT", path: editor.path, body: previews[5][editor.kind] },
+    ])
+  })
+
+  test(`a reader can inspect a ${editor.kind} without asking for an administrator's preview`, async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations, { overrides, session: { ...admin, capabilities: ["read"] } })
+    await page.goto("/network/gateway")
+    await page.getByRole("button", { name: editor.open }).click()
+    const sheet = page.getByRole("dialog")
+    await expect(sheet.getByLabel(editor.field, { exact: true })).toBeDisabled()
+    for (const name of [editor.save, "Remove", "Decide again", "Check the target"])
+      await expect(sheet.getByRole("button", { name })).toHaveCount(0)
+    await expect(sheet.getByRole("link", { name: "Run one from External checks" })).toHaveCount(0)
+    await page.clock.fastForward(1_000)
+    expect(mutations).toEqual([])
+  })
+}
 
 test("switching a forward off asks first and sends the whole forward with enabled false", async ({
   page,
@@ -163,12 +291,10 @@ test("switching a forward off asks first and sends the whole forward with enable
   })
 })
 
-test("forwarding being off is fixed in the form, and the form sends itself again", async ({
-  page,
-}) => {
+test("turning forwarding on after a refused save asks for a fresh review", async ({ page }) => {
   const mutations: Mutation[] = []
   await open(page, "/network/gateway", mutations)
-  // The first save is refused; once forwarding is on the same save goes through.
+  // Forwarding can switch off between a successful preview and the save.
   let refused = false
   await page.route("**/api/v1/network/gateway/forwards", async (route) => {
     if (route.request().method() !== "POST") return route.fallback()
@@ -196,10 +322,15 @@ test("forwarding being off is fixed in the form, and the form sends itself again
   await sheet.getByLabel("Name").fill("Grafana")
   await sheet.getByLabel("Public port").fill("3000")
   await sheet.getByLabel("Target address").fill("10.0.4.12")
-  await sheet.getByRole("button", { name: "Forward port" }).click()
+  const save = sheet.getByRole("button", { name: "Forward port" })
+  await save.click()
+  await expect(save).toBeDisabled()
+  await answer(page, "/network/gateway/preview", forwardPreview, mutations)
   await sheet.getByRole("button", { name: "Turn on IPv4 forwarding" }).click()
-  // The editor's preview reads while the refused form stays open; it changes nothing.
   const changes = () => mutations.filter((m) => m.path !== "/network/gateway/preview")
+  await expect(sheet.getByText(/caddy listens on/)).toBeVisible()
+  expect(changes()).toHaveLength(2)
+  await save.click()
   await expect.poll(() => changes().length).toBe(3)
   expect(changes().map((m) => `${m.method} ${m.path}`)).toEqual([
     "POST /network/gateway/forwards",
@@ -208,6 +339,48 @@ test("forwarding being off is fixed in the form, and the form sends itself again
   ])
   expect(changes()[2].body).toEqual(changes()[0].body)
   await expect(sheet).toBeHidden()
+})
+
+test("a NAT preview offers the forwarding fix without saving an earlier draft", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/gateway", mutations)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let turningOn = false
+  await page.route("**/api/v1/network/forwarding/ipv4/on", async (route) => {
+    turningOn = true
+    await held
+    return json(route, {})
+  })
+  await answer(page, "/network/gateway/preview", {
+    ...clearPreview,
+    impacts: [{ severity: "refused", kind: "forwarding", message: "IPv4 forwarding is off." }],
+  })
+  await page.getByRole("button", { name: "Edit 10.20.0.0/24 → ens3" }).click()
+  const sheet = page.getByRole("dialog")
+  const save = sheet.getByRole("button", { name: "Save entry" })
+  await sheet.getByRole("button", { name: "Turn on IPv4 forwarding" }).click()
+  await expect.poll(() => turningOn).toBe(true)
+  await expect(save).toBeDisabled()
+  await answer(page, "/network/gateway/preview", clearPreview, mutations)
+  await sheet.getByLabel("Network", { exact: true }).fill("10.31.0.0/24")
+  release()
+  await expect(save).toBeEnabled()
+  expect(mutations.at(-1)?.body).toMatchObject({
+    kind: "nat",
+    id: 1,
+    nat: { source: "10.31.0.0/24" },
+  })
+  expect(mutations.every((m) => m.path === "/network/gateway/preview")).toBe(true)
+  await save.click()
+  await expect(sheet).toBeHidden()
+  expect(mutations.at(-1)).toMatchObject({
+    method: "PUT",
+    path: "/network/gateway/nat/1",
+    body: { source: "10.31.0.0/24" },
+  })
 })
 
 test("a firewall that will not let the gateway write says why and turns the commands off", async ({
@@ -236,10 +409,48 @@ test("a firewall that will not let the gateway write says why and turns the comm
   await expect(page.getByText("ct mark 0x4a000000/0xff000000 accept")).toBeVisible()
   await expect(page.getByRole("button", { name: "Forward a port" })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Share a network" })).toBeDisabled()
+  await page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
+  const sheet = page.getByRole("dialog")
+  await expect(sheet.getByRole("button", { name: "Save forward" })).toBeDisabled()
+  await expect(sheet.getByRole("button", { name: "Remove" })).toBeDisabled()
+  await expect(sheet.getByText(/Checking what saving would do/)).toHaveCount(0)
 })
 
 test.describe("NAT on touch", () => {
   test.use({ hasTouch: true })
+
+  for (const scale of [1, 2]) {
+    test(`gateway evidence stays reachable and fills the phone at ${scale}x text`, async ({
+      page,
+    }) => {
+      const mutations: Mutation[] = []
+      await page.setViewportSize({ width: 320, height: 740 })
+      await open(page, "/network/gateway", mutations)
+      await loaded(page)
+      if (scale === 2) await page.addStyleTag({ content: "html { font-size: 32px !important }" })
+      const policy = page.getByRole("button", { name: "Policy evidence" })
+      await expectPressBox(policy)
+      await policy.tap()
+      const screen = page.getByRole("dialog", { name: "Policy evidence" })
+      await expectPhoneScreen(screen, "task", 320, 740)
+      await expect(screen).toContainText("IPv4 entry admission · 1 missing")
+      await expect(screen).toContainText("IPv4 forwarding")
+      await expect(screen).toContainText("Each entry’s flow")
+      const close = screen.getByRole("button", { name: "Close", exact: true })
+      await expectPressBox(close)
+      await close.tap()
+      await expect(screen).toHaveCount(0)
+      await expect(policy).toBeFocused()
+      const game = page.getByRole("button", { name: /Admission missing: evidence for :27015/ })
+      await game.tap()
+      const entry = page.getByRole("dialog", { name: "Entry evidence" })
+      await expectPhoneScreen(entry, "task", 320, 740)
+      await expect(entry).toContainText("Arriving: A checked layer may drop it")
+      await entry.getByRole("button", { name: "Close", exact: true }).tap()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      expect(mutations).toEqual([])
+    })
+  }
 
   for (const width of [320, 360]) {
     test(`counter help clears the lower edge of Share a network at ${width}px`, async ({
@@ -307,6 +518,38 @@ test("a NAT entry made by hand sends exactly what the form says", async ({ page 
   })
 })
 
+test("a country choice survives scrolling the list and the rest of the phone form", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await page.setViewportSize({ width: 360, height: 640 })
+  await open(page, "/network/protection", mutations)
+  await page.getByRole("button", { name: "New blocklist" }).click()
+  const dialog = page.getByRole("dialog")
+  const country = dialog.getByRole("checkbox", { name: /Zimbabwe/ })
+  const list = dialog
+    .getByRole("list")
+    .filter({ has: page.getByRole("checkbox", { name: /Zimbabwe/ }) })
+  const form = dialog.locator("form")
+  const firstTop = await form.evaluate((el) => el.getBoundingClientRect().top)
+  await country.click()
+  await expect(country).toBeChecked()
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  const name = dialog.getByRole("textbox", { name: "Name", exact: true })
+  await name.fill("Southern Africa")
+  const selection = dialog.getByLabel("Blocklist sources")
+  await selection.scrollIntoViewIfNeeded()
+  await expect(selection).toContainText("Zimbabwe")
+  expect(await form.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(firstTop)
+  await dialog.getByRole("searchbox", { name: "Search countries" }).fill("Zimbabwe")
+  await expect(country).toBeChecked()
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true })
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await cancel.click()
+  await expect(dialog).toHaveCount(0)
+  expect(mutations).toHaveLength(0)
+})
+
 test("a country blocklist sends lower-case codes", async ({ page }) => {
   const mutations: Mutation[] = []
   await open(page, "/network/protection", mutations)
@@ -317,6 +560,7 @@ test("a country blocklist sends lower-case codes", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: /China/ }).click()
   await search.fill("russia")
   await dialog.getByRole("checkbox", { name: /Russia/ }).click()
+  await expect(dialog.getByLabel("Blocklist sources")).toContainText("China · Russia")
   await dialog.getByRole("button", { name: "Make list" }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0]).toEqual({
@@ -341,6 +585,7 @@ test("a feed is picked by its preset and a manual list by its addresses", async 
   let dialog = page.getByRole("dialog")
   await dialog.getByRole("button", { name: /A feed/ }).click()
   await dialog.getByRole("button", { name: /FireHOL level 1/ }).click()
+  await expect(dialog.getByLabel("Blocklist sources")).toContainText("FireHOL level 1")
   await dialog.getByRole("button", { name: "Make list" }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0].body).toEqual({
@@ -357,6 +602,7 @@ test("a feed is picked by its preset and a manual list by its addresses", async 
   await dialog.getByRole("button", { name: /Addresses I type/ }).click()
   await dialog.getByLabel("Addresses and networks").fill("198.51.100.9\n203.0.113.0/24")
   await dialog.getByLabel("Name").fill("Noise")
+  await expect(dialog.getByLabel("Blocklist sources")).toContainText("198.51.100.9, 203.0.113.0/24")
   await dialog.getByRole("button", { name: "Make list" }).click()
   await expect.poll(() => mutations.length).toBe(2)
   expect(mutations[1].body).toEqual({
@@ -454,6 +700,10 @@ test("a rate limit sends what the form says", async ({ page }) => {
   await dialog.getByLabel("New connections").fill("30")
   await dialog.getByLabel("Open at once, per address").fill("20")
   await dialog.getByRole("radio", { name: "Reject" }).click()
+  await expect(dialog.getByLabel("Limit summary")).toContainText(
+    "Postgres · 5432/tcp · 30 new connections a minute per address",
+  )
+  await expect(dialog.getByLabel("Limit summary")).toContainText("reject")
   await dialog.getByRole("button", { name: "Make limit" }).click()
   await expect.poll(() => mutations.length).toBe(1)
   expect(mutations[0]).toEqual({
@@ -573,6 +823,13 @@ test.describe("installed, measured and previewed", () => {
     await expect(website).not.toContainText("reached from an external source")
     const minecraft = page.getByRole("listitem").filter({ hasText: "Minecraft" })
     await expect(minecraft.getByText("auto decision drifted")).toBeVisible()
+    // The chains can be in place even when one translation is missing admission.
+    const summary = page.getByRole("region", { name: "About the gateway" })
+    await expect(
+      summary.getByRole("button", { name: /^Chains Admission present Policy evidence$/ }),
+    ).toBeVisible()
+    await expect(summary.getByText("IPv4 entry admission · 1 missing")).toBeVisible()
+    await expect(summary).not.toContainText("IPv6 entry admission")
     // A forward whose admission rule is missing says so in its title.
     const game = page.getByRole("listitem").filter({ hasText: "Game server" })
     await expect(game.getByText("Admission missing")).toBeVisible()
@@ -611,6 +868,7 @@ test.describe("installed, measured and previewed", () => {
   test("the editor checks the target, shows external evidence and re-decides", async ({ page }) => {
     const mutations: Mutation[] = []
     await mockNetwork(page, mutations, { overrides })
+    await answer(page, "/network/gateway/preview", clearPreview, mutations)
     await answer(
       page,
       "/network/gateway/verify",
@@ -681,6 +939,9 @@ test.describe("installed, measured and previewed", () => {
         sources: [],
       },
     })
+    // Editing retires the previous result even before the new preview can be submitted.
+    await sheet.getByLabel("Target address").clear()
+    await expect(impacts).toHaveCount(0)
     // Previewing changes nothing.
     expect(mutations.filter((m) => m.path !== "/network/gateway/preview")).toEqual([])
   })
@@ -696,6 +957,9 @@ test.describe("installed, measured and previewed", () => {
     await page.getByRole("option", { name: "ens3" }).click()
     await sheet.getByRole("button", { name: /One-to-one/ }).click()
     await sheet.getByLabel("Public address or network").fill("203.0.113.26")
+    await expect(sheet.locator("dl[aria-label=Translation]")).toContainText(
+      "IPv4 on ens3 · 10.0.4.26 ↔ 203.0.113.26 · both directions",
+    )
     await sheet.getByRole("button", { name: "Share network" }).click()
     await expect
       .poll(() => mutations.filter((m) => m.path === "/network/gateway/nat").length)
@@ -864,7 +1128,8 @@ test.describe("protection lifecycle", () => {
       page.locator("#exceptions").getByText("120 let through").filter({ visible: true }),
     ).toBeVisible()
     await expect(page.getByText(/Partner monitoring · FireHOL level 1 · made by/)).toBeVisible()
-    await expect(page.getByText(/^Ends .* from now$/)).toBeVisible()
+    // A phone says it at the head of the row's second line, a desk in a column.
+    await expect(page.getByText(/^Ends .* from now$/).filter({ visible: true })).toBeVisible()
     await page.getByRole("button", { name: "New exception" }).click()
     const dialog = page.getByRole("dialog")
     await dialog.getByLabel("Address or network").fill("203.0.113.40")
@@ -981,3 +1246,102 @@ test.describe("protection lifecycle", () => {
     ).toBeVisible()
   })
 })
+
+for (const area of ["gateway", "protection"]) {
+  test(`${area} keeps row subjects operable at twice the text size`, async ({ page }) => {
+    await open(page, `/network/${area}`)
+    await loaded(page)
+    await doubleNetworkText(page)
+    await expectNetworkSubjects(page)
+    const edits = page.getByRole("button", { name: /^Edit / })
+    for (const edit of [edits.first(), edits.last()]) {
+      await edit.focus()
+      await edit.press("Enter")
+      await expect(page.getByRole("dialog")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+    }
+  })
+}
+
+test("every period fits in a limit without squeezing the connection or burst fields", async ({
+  page,
+}) => {
+  await open(page, "/network/protection")
+  await page.getByRole("button", { name: "New limit" }).click()
+  const dialog = page.getByRole("dialog")
+  const period = dialog.getByRole("radio", { name: "a second" })
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await period.scrollIntoViewIfNeeded()
+    const burst = await dialog.getByLabel("Burst", { exact: true }).boundingBox()
+    const choice = await period.boundingBox()
+    expect(choice!.y).toBeGreaterThanOrEqual(burst!.y + burst!.height)
+    for (const name of ["a second", "a minute", "an hour"]) {
+      const option = dialog.getByRole("radio", { name })
+      await option.click()
+      await expect(option).toBeChecked()
+      await expectTextFits(option)
+    }
+  }
+})
+
+for (const width of [320, 1280]) {
+  test.describe(`NAT translations at ${width}px`, () => {
+    test.use({ hasTouch: width === 320, viewport: { width, height: 800 } })
+
+    for (const mode of ["snat", "nptv6"] as const) {
+      test(`${mode} reviews and submits only its active addresses`, async ({ page }) => {
+        const mutations: Mutation[] = []
+        await open(page, "/network/gateway", mutations)
+        await page.getByRole("button", { name: "Share a network" }).click()
+        const sheet = page.getByRole("dialog", { name: "Share a network out" })
+        const share = sheet.getByRole("button", { name: "Share network", exact: true })
+        const source = sheet.getByLabel("Network", { exact: true })
+        const effect = sheet.locator("dl[aria-label=Translation]")
+        const saves = () => mutations.filter((m) => m.path !== "/network/gateway/preview")
+        await sheet.getByLabel("Name", { exact: true }).fill("Lab traffic")
+        await source.fill("10.30.0.0/24")
+        await sheet.getByLabel("Leaves through").click()
+        await page.getByRole("option", { name: "ens3" }).click()
+        await sheet.getByRole("button", { name: /A fixed address/ }).click()
+        await expect(share).toBeDisabled()
+        await sheet.getByLabel("Address", { exact: true }).fill("203.0.113.20")
+        await sheet.getByLabel("Only to these destinations").fill("192.0.2.0/24")
+        await expect(effect).toContainText(
+          "IPv4 on ens3 · 10.30.0.0/24 → 203.0.113.20 · outbound, only to 192.0.2.0/24",
+        )
+        if (mode === "nptv6") {
+          await sheet.getByRole("button", { name: /IPv6 prefix/ }).click()
+          await expect(share).toBeDisabled()
+          await expect(sheet.getByLabel("Address", { exact: true })).toHaveCount(0)
+          await expect(sheet.getByLabel("Only to these destinations")).toHaveCount(0)
+          await source.fill("fd42:1:2::/48")
+          await sheet.getByLabel("Public IPv6 network").fill("2001:db8:3::/48")
+          await expect(effect).toContainText(
+            "IPv6 on ens3 · fd42:1:2::/48 ↔ 2001:db8:3::/48 · both directions",
+          )
+        }
+        await expect(share).toBeInViewport({ ratio: 1 })
+        expect(saves()).toEqual([])
+        await share.click()
+        await expect(sheet).toBeHidden()
+        expect(saves()).toEqual([
+          {
+            method: "POST",
+            path: "/network/gateway/nat",
+            body: {
+              name: "Lab traffic",
+              interface: "ens3",
+              mode,
+              source: mode === "snat" ? "10.30.0.0/24" : "fd42:1:2::/48",
+              toAddress: mode === "snat" ? "203.0.113.20" : "",
+              translated: mode === "nptv6" ? "2001:db8:3::/48" : "",
+              destinations: mode === "snat" ? ["192.0.2.0/24"] : [],
+            },
+          },
+        ])
+      })
+    }
+  })
+}

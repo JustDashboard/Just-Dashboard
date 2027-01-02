@@ -93,19 +93,17 @@ export function BlockDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       title={`Block ${address}`}
       description={`Deny ${address} at the firewall with a reason and an end`}
       footer={
         <>
-          <FormNote className="mr-auto">
-            Refused for the address this browser arrives from.
-          </FormNote>
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="destructive"
+            className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
             onClick={() => void submit()}
             disabled={Boolean(problem) || busy}
             pending={busy}
@@ -122,6 +120,7 @@ export function BlockDialog({
           void submit()
         }}
       >
+        <FormNote>Refused for the address this browser arrives from.</FormNote>
         <Field label="Reason" htmlFor="block-reason" error={reason ? problem : undefined}>
           <Input
             id="block-reason"

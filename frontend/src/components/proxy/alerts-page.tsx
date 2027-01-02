@@ -21,7 +21,6 @@ import {
 import { del, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import type {
   NotificationChannel,
   ProxyAlertKind,
@@ -33,30 +32,18 @@ import type {
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Disclosure, Field, FieldRow, FormNote } from "@/components/form"
-import { ProductLogo } from "@/components/product-logo"
 import { ChannelNames } from "@/components/deploy/settings/traffic-alerts"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { IdentityHeader } from "@/components/identity-header"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  AllClear,
-  ChannelTests,
-  HistoryRow,
-  NothingTold,
-  SubjectCard,
-} from "@/components/alerts/alert-parts"
-import {
-  AlertsWatched,
-  KindTile,
-  PAIRED_HEAD,
-  RuleForm,
-  RuleSheet,
-  isFiring,
-} from "@/components/alerts/kit"
+import { AllClear } from "@/components/alerts/alert-parts"
+import { AlertChannelPanel } from "@/components/alerts/alert-channel-panel"
+import { AlertHistory } from "@/components/alerts/alert-history"
+import { AlertList } from "@/components/alerts/alert-list"
+import { useRuleSheet } from "@/components/alerts/use-rule-sheet"
+import { AlertsWatched, KindTile, RuleForm, RuleSheet, isFiring } from "@/components/alerts/kit"
 import {
   NOT_HERE,
   judging,
@@ -76,7 +63,7 @@ import {
 import { Segments } from "@/components/segments"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, type Verb } from "@/components/verbs"
+import type { Verb } from "@/components/verbs"
 import { useProxy } from "@/components/proxy/proxy-context"
 import { engineProduct } from "@/components/proxy/marks"
 
@@ -216,11 +203,6 @@ const AREAS: AlertArea<ProxyAlertKind>[] = [
 /** The proxy's kinds, as the alerts kit reads them. */
 const PROXY_KINDS: AlertKinds<ProxyAlertKind> = { kinds: KINDS, order: KIND_ORDER, areas: AREAS }
 
-// At large text sizes a subject or channel can lose its entire name to
-// its mark and button. Keep the mark together and give each action a line.
-const ALERT_CARDS =
-  "@container/alerts @max-3xs/alerts:[&>ul>li]:grid @max-3xs/alerts:[&>ul>li]:grid-cols-1 @max-3xs/alerts:[&>ul>li]:wrap-anywhere @max-3xs/alerts:[&>ul>li>:first-child]:justify-self-start @max-3xs/alerts:[&_[data-slot=status]]:whitespace-normal"
-
 export function AlertsPage() {
   const { status } = useProxy()
   const engine = status ? engineProduct(status) : undefined
@@ -242,29 +224,15 @@ export function AlertsPage() {
     { enabled: admin },
   )
   const { confirm, dialog } = useConfirm()
-  const [editing, setEditing] = useState<{ rule?: ProxyAlertRule }>()
-  // A counter keyed into the form, so a New form never inherits a stale draft.
-  const [session, setSession] = useState(0)
+  const { edit, sheet, form, session } = useRuleSheet<ProxyAlertRule>(alerts.refresh)
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState<string>()
 
   const data = alerts.data
   const channelList = channels.data ?? []
   const rules = data?.rules ?? []
-  const ruleOf = (id: number) => rules.find((rule) => rule.id === id)
   const subjects = data?.subjects ?? []
-  // Firing first, then those holding before they are told.
-  const active = subjects
-    .filter((s) => s.state !== "quiet")
-    .sort((a, b) => Number(b.state === "firing") - Number(a.state === "firing"))
-  const muted = subjects.filter((s) => s.state === "quiet" && s.muted)
-  const firingOf = (rule: ProxyAlertRule) =>
-    subjects.filter((s) => s.ruleId === rule.id && isFiring(s)).length
-
-  const edit = (next: { rule?: ProxyAlertRule }) => {
-    setSession((n) => n + 1)
-    setEditing(next)
-  }
+  const history = data?.history ?? []
 
   const check = async () => {
     setChecking(true)
@@ -372,9 +340,8 @@ export function AlertsPage() {
     },
   ]
 
-  const closeForm = () => setEditing(undefined)
-  const firing = active.filter(isFiring).length
-  const holding = active.filter((s) => s.state === "pending").length
+  const firing = subjects.filter(isFiring).length
+  const holding = subjects.filter((s) => s.state === "pending").length
   const paused = rules.filter((rule) => !rule.enabled).length
   const every = Math.round((data?.intervalSeconds ?? 300) / 60)
 
@@ -455,252 +422,93 @@ export function AlertsPage() {
       ) : alerts.loading && !data ? (
         <LoadingPanel plain rows={4} />
       ) : (
-        <>
-          <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:gap-x-10 [&>*]:min-w-0">
-            <div className="min-w-0 space-y-8">
-              <Panel plain aria-label="Firing">
-                <PanelHeader
-                  title="Firing"
-                  className={PAIRED_HEAD}
-                  actions={
-                    <span className="flex flex-wrap items-center gap-3">
-                      {data?.lastPass && (
-                        <span className="numeric text-hint text-muted-foreground">
-                          checked {relativeTime(data.lastPass)}
-                        </span>
-                      )}
-                      {admin && (
-                        <Button size="xs" variant="outline" onClick={check} pending={checking}>
-                          <RefreshClockwise className="size-3.5" />
-                          Check now
-                        </Button>
-                      )}
-                    </span>
-                  }
-                />
-                <PanelBody className={ALERT_CARDS}>
-                  {active.length === 0 ? (
-                    on === 0 && idle === 0 ? (
-                      <EmptyNote>
-                        {paused > 0
-                          ? "All rules are paused."
-                          : available
-                            ? "Checks start when you add a rule."
-                            : "No alert targets on this server."}
-                      </EmptyNote>
-                    ) : (
-                      <AllClear rules={on} idle={idle} cadence={`every ${every} minutes`} />
-                    )
-                  ) : (
-                    <ul aria-label="Firing" className="animate-rise space-y-2">
-                      {active.map((subject) => (
-                        <SubjectCard
-                          key={`${subject.ruleId}:${subject.subject}`}
-                          subject={subject}
-                          kindLabel={KINDS[subject.kind].label}
-                          tile={(tone) => (
-                            <KindTile
-                              kinds={PROXY_KINDS}
-                              kind={subject.kind}
-                              engine={engine}
-                              tone={tone}
-                            />
-                          )}
-                          admin={admin}
-                          busy={busy === `mute:${subject.ruleId}:${subject.subject}`}
-                          onMute={(on) => void setMuted(subject, on)}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                </PanelBody>
-              </Panel>
-
-              <Panel plain aria-label="Rules">
-                <PanelHeader
-                  title="Rules"
-                  className={PAIRED_HEAD}
-                  count={
-                    rules.length > 0
-                      ? `${plural(rules.length, "rule")}${paused > 0 ? ` · ${paused} paused` : ""}`
-                      : `${available} available`
-                  }
-                />
-                <PanelBody className="space-y-3">
-                  {rules.length > 0 && (
-                    <ChoiceList aria-label="Alert rules" className="animate-rise">
-                      {rules.map((rule) => {
-                        const fires = firingOf(rule)
-                        return (
-                          <ChoiceRow
-                            key={rule.id}
-                            leading={
-                              <KindTile
-                                kinds={PROXY_KINDS}
-                                kind={rule.kind}
-                                engine={engine}
-                                tone={fires > 0 ? "danger" : undefined}
-                                className={cn(!rule.enabled && "opacity-50 grayscale")}
-                              />
-                            }
-                            title={KINDS[rule.kind].label}
-                            verb={`Edit ${KINDS[rule.kind].label}`}
-                            onSelect={admin ? () => edit({ rule }) : undefined}
-                            disabled={!admin}
-                            description={
-                              <>
-                                {KINDS[rule.kind].describe(rule.params)}
-                                {" · "}
-                                <ChannelNames ids={rule.channels} channels={channelList} />
-                              </>
-                            }
-                            trailing={
-                              !rule.enabled ? (
-                                <Status tone="stopped" label="Paused" />
-                              ) : fires > 0 ? (
-                                <Status tone="danger" label={`${fires} firing`} />
-                              ) : absent.has(rule.kind) ? (
-                                <Status tone="unknown" label="Not on this server" />
-                              ) : (
-                                <Status tone="running" label="Watching" />
-                              )
-                            }
-                            actions={
-                              admin && (
-                                <VerbActions
-                                  dim
-                                  verbs={verbsFor(rule)}
-                                  menuLabel={`Actions for ${KINDS[rule.kind].label}, ${KINDS[rule.kind].describe(rule.params)}`}
-                                />
-                              )
-                            }
-                          />
-                        )
-                      })}
-                    </ChoiceList>
-                  )}
-                  <Disclosure quiet summary="Rule coverage">
-                    <AlertsWatched
-                      kinds={PROXY_KINDS}
-                      rules={rules}
-                      subjects={subjects}
-                      engine={engine}
-                      absent={absent}
-                    />
-                  </Disclosure>
-                </PanelBody>
-              </Panel>
-
-              {muted.length > 0 && (
-                <Panel plain aria-label="Muted">
-                  <PanelHeader
-                    title="Muted"
-                    className={PAIRED_HEAD}
-                    count={`${muted.length} nobody is told about`}
-                  />
-                  <PanelBody className={ALERT_CARDS}>
-                    <ul aria-label="Muted" className="space-y-2">
-                      {muted.map((subject) => (
-                        <SubjectCard
-                          key={`${subject.ruleId}:${subject.subject}`}
-                          subject={subject}
-                          kindLabel={KINDS[subject.kind].label}
-                          tile={(tone) => (
-                            <KindTile
-                              kinds={PROXY_KINDS}
-                              kind={subject.kind}
-                              engine={engine}
-                              tone={tone}
-                            />
-                          )}
-                          admin={admin}
-                          busy={busy === `mute:${subject.ruleId}:${subject.subject}`}
-                          onMute={(on) => void setMuted(subject, on)}
-                        />
-                      ))}
-                    </ul>
-                  </PanelBody>
-                </Panel>
+        <AlertList
+          kinds={PROXY_KINDS}
+          rules={rules}
+          subjects={subjects}
+          admin={admin}
+          busy={busy}
+          onMute={setMuted}
+          firingActions={
+            <span className="flex flex-wrap items-center gap-3">
+              {data?.lastPass && (
+                <span className="numeric text-hint text-muted-foreground">
+                  checked {relativeTime(data.lastPass)}
+                </span>
               )}
-            </div>
+              {admin && (
+                <Button size="xs" variant="outline" onClick={check} pending={checking}>
+                  <RefreshClockwise className="size-3.5" />
+                  Check now
+                </Button>
+              )}
+            </span>
+          }
+          engine={engine}
+          emptyCount={`${available} available`}
+          quiet={
+            on === 0 && idle === 0 ? (
+              <EmptyNote>
+                {paused > 0
+                  ? "All rules are paused."
+                  : available
+                    ? "Checks start when you add a rule."
+                    : "No alert targets on this server."}
+              </EmptyNote>
+            ) : (
+              <AllClear rules={on} idle={idle} cadence={`every ${every} minutes`} />
+            )
+          }
+          lineFor={(rule) => ({
+            condition: KINDS[rule.kind].describe(rule.params),
+            audience: <ChannelNames ids={rule.channels} channels={channelList} />,
+            status: absent.has(rule.kind) ? (
+              <Status tone="unknown" label="Not on this server" />
+            ) : undefined,
+            verbs: verbsFor(rule),
+            onEdit: () => edit({ rule }),
+          })}
+          belowRules={
+            <Disclosure quiet summary="Rule coverage">
+              <AlertsWatched
+                kinds={PROXY_KINDS}
+                rules={rules}
+                subjects={subjects}
+                engine={engine}
+                absent={absent}
+              />
+            </Disclosure>
+          }
+        >
+          <AlertHistory
+            kinds={PROXY_KINDS}
+            engine={engine}
+            events={history.slice(0, 12)}
+            count={Math.min(history.length, 100)}
+            rules={rules}
+            firing={(event) => event.event === "proxy.alert.firing"}
+          />
 
-            <div className="min-w-0 space-y-8">
-              <Panel plain aria-label="Recently told">
-                <PanelHeader
-                  title="Recently told"
-                  className={PAIRED_HEAD}
-                  count={
-                    (data?.history ?? []).length > 0 &&
-                    `newest ${Math.min((data?.history ?? []).length, 100)}`
-                  }
-                />
-                <PanelBody>
-                  {(data?.history ?? []).length === 0 ? (
-                    <NothingTold />
-                  ) : (
-                    <ul aria-label="Alert history" className="animate-rise">
-                      {(data?.history ?? []).slice(0, 12).map((event) => (
-                        <HistoryRow
-                          key={event.id}
-                          event={event}
-                          firing={event.event === "proxy.alert.firing"}
-                          kindLabel={KINDS[event.kind]?.label ?? event.kind}
-                          tile={
-                            KINDS[event.kind] ? (
-                              <KindTile
-                                kinds={PROXY_KINDS}
-                                kind={event.kind}
-                                engine={engine}
-                                size="sm"
-                              />
-                            ) : (
-                              <ProductLogo size="sm" fallback={Bell} />
-                            )
-                          }
-                          ruleGone={!ruleOf(event.ruleId)}
-                        />
-                      ))}
-                    </ul>
-                  )}
-                </PanelBody>
-              </Panel>
-
-              <Panel plain aria-label="Channels">
-                <PanelHeader
-                  title="Channels"
-                  className={PAIRED_HEAD}
-                  link={{ href: "/deploy/notifications", label: "Notifications" }}
-                />
-                <PanelBody className={ALERT_CARDS}>
-                  <ChannelTests
-                    channels={channelList}
-                    rules={data ? rules : undefined}
-                    error={channels.error && !channels.data ? channels.error : undefined}
-                    onRetry={channels.refresh}
-                    admin={admin}
-                    busy={busy}
-                    onTest={(channel) => void test(channel)}
-                  />
-                </PanelBody>
-              </Panel>
-            </div>
-          </div>
-        </>
+          <AlertChannelPanel
+            channels={channelList}
+            rules={data ? rules : undefined}
+            error={channels.error && !channels.data ? channels.error : undefined}
+            onRetry={channels.refresh}
+            admin={admin}
+            busy={busy}
+            onTest={test}
+          />
+        </AlertList>
       )}
 
-      <RuleSheet open={Boolean(editing)} editing={Boolean(editing?.rule)} onClose={closeForm}>
-        {editing && (
+      <RuleSheet {...sheet}>
+        {form && (
           <ProxyRuleForm
             key={session}
-            rule={editing.rule}
+            {...form}
+            channels={channelList}
             absent={absent}
             engine={engine}
-            channels={channelList}
-            onDone={() => {
-              closeForm()
-              alerts.refresh()
-            }}
-            onCancel={closeForm}
           />
         )}
       </RuleSheet>

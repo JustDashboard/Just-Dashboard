@@ -213,6 +213,7 @@ export function PublicAddress({
         <div className="space-y-3">
           {choices.length > 1 && (
             <Segments
+              activation="manual"
               label="Address"
               className="max-sm:[&>button]:px-2 [&>button:not(:last-child)]:shrink"
               value={chosen?.value ?? "own"}
@@ -240,8 +241,7 @@ export function PublicAddress({
               drifted next to the field. In an `InputGroup` they are one box
               with one border, one height and one focus ring, and the scheme
               is a `Toggle` the size of the field it belongs to, lit with the
-              same `bg-accent` every other chosen thing in the product wears
-              (§3). */}
+              same fill every other chosen thing in the product wears (§3). */}
           <Field
             label="Hostname"
             htmlFor="public-hostname"
@@ -272,7 +272,7 @@ export function PublicAddress({
                 onChange={(event) => update({ hostname: event.target.value })}
                 onBlur={(event) => void recheck(event.target.value)}
                 placeholder="app.example.com"
-                className="font-mono"
+                className="font-id"
               />
               <InputGroupAddon align="inline-end" className="gap-0 p-0">
                 <HttpsToggle
@@ -327,7 +327,7 @@ export function PublicAddress({
                   id="public-protection-user"
                   value={protection?.username ?? ""}
                   autoComplete="off"
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) =>
                     update({
                       protection: {
@@ -348,7 +348,7 @@ export function PublicAddress({
                   type="password"
                   autoComplete="new-password"
                   value={protection?.password ?? ""}
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) =>
                     update({
                       protection: {
@@ -390,7 +390,7 @@ export function PublicAddress({
                         spellCheck={false}
                         value={entry.hostname}
                         placeholder="www.example.com"
-                        className="font-mono"
+                        className="font-id"
                         onChange={(event) =>
                           onChange(
                             domains.map((item, position) =>

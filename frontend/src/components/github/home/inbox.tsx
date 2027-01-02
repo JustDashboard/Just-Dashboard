@@ -113,7 +113,7 @@ export function InboxRow({
       title={item.title}
       description={
         <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 truncate font-mono">{item.repository}</span>{" "}
+          <span className="min-w-0 truncate">{item.repository}</span>{" "}
           <span className="numeric shrink-0">#{item.number}</span>{" "}
           <span aria-hidden className="shrink-0">
             ·
@@ -121,7 +121,7 @@ export function InboxRow({
           <span className="shrink-0 truncate max-sm:hidden">
             {when.open ? <>opened {at} by</> : "by"}
           </span>{" "}
-          <span className="min-w-0 shrink-0 truncate font-mono max-sm:hidden">{item.author}</span>{" "}
+          <span className="min-w-0 shrink-0 truncate max-sm:hidden">{item.author}</span>{" "}
           {!when.open && (
             <span className="shrink-0 truncate max-sm:hidden">
               was {when.verb} {at}
@@ -276,7 +276,7 @@ export function InboxView({
   const total = pages.last?.total
   return (
     <div className="flex min-w-0 flex-col gap-4" data-slot={`github-inbox-${kind}`}>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
         <ChipStrip aria-label={`Which ${many}`}>
           {filters.map((option) => (
             <FilterChip
@@ -285,7 +285,9 @@ export function InboxView({
               onClick={() => choose({ filter: option.key })}
             >
               {option.label}
-              {filter === option.key && total !== undefined && <ChipCount>{total}</ChipCount>}
+              {filter === option.key && (
+                <ChipCount className="min-w-[3ch] text-center">{total}</ChipCount>
+              )}
             </FilterChip>
           ))}
         </ChipStrip>

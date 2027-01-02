@@ -69,7 +69,7 @@ export function UsagePingSection() {
               title="Count this server"
               info={`Once a day, adds this server to the public install numbers on ${site}. No ID and no hostname, and the site keeps no IP address.`}
               checked={on}
-              disabled={answering}
+              pending={answering}
               onCheckedChange={(next) =>
                 answer(next).catch((err) => notify.error("Could not save that", errorMessage(err)))
               }
@@ -81,7 +81,7 @@ export function UsagePingSection() {
                 ? `Everything sent, ${relativeTime(status.lastSentAt)}:`
                 : "Everything it would send:"}
             </p>
-            <Well className="text-hint break-all whitespace-pre-wrap">
+            <Well className="text-hint wrap-anywhere whitespace-pre-wrap">
               {status.lastBody ?? status.nextBody}
             </Well>
             {status.lastError && (

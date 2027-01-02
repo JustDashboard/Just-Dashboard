@@ -5,7 +5,6 @@ import { useMemoryState } from "@/lib/view-state"
 import {
   Bell,
   ClockRewind,
-  Copy,
   Envelope,
   Eye,
   EyeOff,
@@ -17,7 +16,6 @@ import {
   Trash,
 } from "@/components/icons"
 import { del, errorMessage, get, post, put } from "@/lib/api"
-import { copyText } from "@/lib/clipboard"
 import { calendarDate, duration, plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { notify } from "@/lib/toast"
@@ -40,11 +38,15 @@ import { Row, RowList, RowsSkeleton } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { Status, StatusDot } from "@/components/status-dot"
+import { DeliveryDays, HistoryResults, HistorySheet } from "@/components/deploy/history-sheet"
 import { SidePanel } from "@/components/side-panel"
+import { CredentialValue } from "@/components/credential-value"
+import { CopyButton } from "@/components/copy"
+import { useDiscardGuard } from "@/components/discard-guard"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceGrid, ProductCard } from "@/components/choice-card"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Field,
   FieldCheck,
@@ -77,10 +79,12 @@ import {
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
-import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { VerbActions, type Verb } from "@/components/verbs"
 import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
-import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
+import { ChannelGlyph, channelMark, hostOf, mailProduct } from "@/components/deploy/vocabulary"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { useBreakpoint } from "@/lib/breakpoints"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Where a deployment outcome is announced.
@@ -472,7 +476,7 @@ function withinDay(iso: string) {
 function retryLabel(next: string) {
   const seconds = (Date.parse(next) - Date.now()) / 1000
   // To the minute: a retry is minutes away, and "9m 59s" reads as a countdown.
-  return seconds > 45 ? `retrying in ${duration(Math.round(seconds / 60) * 60)}` : "retrying now"
+  return seconds > 45 ? `Retrying in ${duration(Math.round(seconds / 60) * 60)}` : "Retrying now"
 }
 
 /**
@@ -520,7 +524,8 @@ export function NotificationsPage() {
   // Discord/Slack's stored address is shown masked on Edit until it is
   // replaced; e-mail and Telegram show their fields regardless (ALWAYS_OPEN).
   const [revealDelivery, setRevealDelivery] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<"save" | "issue">()
+  const saving = pending !== undefined
   const [error, setError] = useState("")
   // A signed webhook's secret, shown once in the sheet that made it.
   const [issued, setIssued] = useState<{ name: string; secret: string }>()
@@ -533,7 +538,8 @@ export function NotificationsPage() {
   const { confirm, dialog } = useConfirm()
   // On a phone the last delivery goes under the name, which otherwise had the
   // width the outcome and the verbs left it. Chosen once, so it is drawn once.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 38
 
   const list = channels.data ?? []
   // The open sheet's log, held here so a test or a pause sent from the sheet
@@ -569,9 +575,17 @@ export function NotificationsPage() {
     setError("")
   }
 
+  const creation = useDiscardGuard({
+    oneTime: issued ? "signing secret" : undefined,
+    oneTimePending: pending === "issue",
+    busy: saving,
+    acknowledge: "Done",
+    onClose: closeForm,
+  })
+
   const save = async () => {
     if (!draft) return
-    setSaving(true)
+    setPending(!draft.id && draft.kind === "webhook" ? "issue" : "save")
     setError("")
     const to = recipientsOf(draft.config.toText)
     const signsIn = draft.config.smtpSecurity !== "none"
@@ -620,7 +634,7 @@ export function NotificationsPage() {
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
-      setSaving(false)
+      setPending(undefined)
     }
   }
 
@@ -675,8 +689,8 @@ export function NotificationsPage() {
       description: (
         <p>
           Deployment events and alerts will stop reaching{" "}
-          <span className="font-mono wrap-anywhere">{channel.target || channel.url}</span>. This
-          also deletes the channel’s delivery history.
+          <span className="font-id wrap-anywhere">{channel.target || channel.url}</span>. This also
+          deletes the channel’s delivery history.
         </p>
       ),
       action: async () => {
@@ -774,7 +788,7 @@ export function NotificationsPage() {
 
   return (
     <Page rise className="@container">
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Notifications" />
+      <PageContext title="Notifications" />
 
       <ChannelIdentity channels={channels} onAdd={admin ? () => add("discord") : undefined} />
 
@@ -785,7 +799,7 @@ export function NotificationsPage() {
           (channels.loading || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
         )}
       >
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title={admin && channels.data && !list.length ? "Choose a service" : "Channels"}
             count={
@@ -797,7 +811,7 @@ export function NotificationsPage() {
               ) : undefined
             }
           />
-          <PanelBody>
+          <PanelBody ref={column}>
             <Stale
               form="strip"
               subject="channels"
@@ -844,9 +858,9 @@ export function NotificationsPage() {
 
       <SidePanel
         open={Boolean(draft) || Boolean(issued)}
-        onOpenChange={(open) => !open && !saving && closeForm()}
+        onOpenChange={creation.dismiss}
         title={
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 wrap-anywhere">
             {issued
               ? `${issued.name} is ready`
               : draft?.id
@@ -862,9 +876,7 @@ export function NotificationsPage() {
         initialFocus={draft?.id ? "body" : "first"}
         size="md"
         footer={
-          issued ? (
-            <Button onClick={closeForm}>Done</Button>
-          ) : (
+          creation.footer ?? (
             <>
               {error && (
                 <FormNote
@@ -994,6 +1006,14 @@ function ChannelIdentity({
   const list = channels.data ?? []
   const failing = list.filter((channel) => channelRank(channel) === 0).length
   const retrying = list.filter((channel) => channelRank(channel) === 1).length
+  const state =
+    failing > 0
+      ? ({ tone: "danger", label: `${failing} failing` } as const)
+      : retrying > 0
+        ? ({ tone: "warning", label: `${retrying} retrying` } as const)
+        : list.every((channel) => !channel.enabled)
+          ? ({ tone: "stopped", label: "All paused" } as const)
+          : ({ tone: "running", label: "Delivering" } as const)
   return (
     <IdentityHeader
       label="About notifications"
@@ -1001,22 +1021,14 @@ function ChannelIdentity({
       fallback={Bell}
       loading={channels.loading}
       oneLine
+      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : channels.loading}
       facts={
         !channels.loading ? (
           <>
             {channels.error && !channels.data && (
               <Fact className="text-warning">Channels unavailable</Fact>
             )}
-            {failing > 0 && (
-              <Fact className="text-destructive">{plural(failing, "channel")} failing</Fact>
-            )}
-            {retrying > 0 && (
-              <Fact className="text-warning">{plural(retrying, "channel")} retrying</Fact>
-            )}
             {channels.data && list.length === 0 && <Fact>No channels yet</Fact>}
-            {list.length > 0 && list.every((channel) => !channel.enabled) && (
-              <Fact className="text-warning">All channels paused</Fact>
-            )}
             <Fact>All projects</Fact>
             {!onAdd && <Fact>Read only</Fact>}
           </>
@@ -1024,9 +1036,7 @@ function ChannelIdentity({
       }
       {...IdentityVerbs({
         name: "notifications",
-        verbs: onAdd
-          ? [{ key: "add", label: "Add channel", short: "Add", icon: Plus, run: onAdd }]
-          : [],
+        verbs: onAdd ? [{ key: "add", label: "Add channel", icon: Plus, run: onAdd }] : [],
       })}
     />
   )
@@ -1072,7 +1082,7 @@ function RecentMessages({
   ).length
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Recent messages"
         count={
@@ -1114,7 +1124,7 @@ function RecentMessages({
         ) : shown.length === 0 ? (
           <EmptyNote>No messages sent yet</EmptyNote>
         ) : (
-          <RowList aria-label="Recent messages" className="animate-rise">
+          <RowList reflow aria-label="Recent messages" className="animate-rise">
             {shown.map(({ channel, delivery }) => (
               <AttemptRow
                 key={delivery.id}
@@ -1138,7 +1148,7 @@ function FirstChannel({ onAdd }: { onAdd: (kind: NotificationChannelKind) => voi
       columns="compact"
       role="group"
       aria-label="Add a channel"
-      className="animate-rise gap-2"
+      className="animate-rise gap-2 max-sm:[&_.truncate]:whitespace-normal"
     >
       {KINDS.map((item) => (
         <ProductCard
@@ -1175,7 +1185,7 @@ function ChannelTile({
       {channel.kind === "email" && product && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           <Envelope className="size-2.5 text-muted-foreground" />
         </span>
@@ -1213,6 +1223,7 @@ function ChannelCard({
   wide: boolean
   onOpen: () => void
 }) {
+  const target = channel.target || channel.url
   const last = <LastDelivery channel={channel} sending={sending} switching={switching} />
   const strip = (
     <RecentStrip
@@ -1232,8 +1243,12 @@ function ChannelCard({
       description={
         <>
           {wide && `${eventLabel(channel.events)} · `}
-          <span className="font-mono">{channel.target || channel.url}</span>
-          {channel.via && ` · via ${channel.via}`}
+          {wide && channel.via && `via ${channel.via} · `}
+          {/* Where it posts, last so that a long one is all that is cut. A phone
+              has room for the host; the whole address is in the channel's sheet. */}
+          <span className="font-id" title={target}>
+            {wide ? target : (hostOf(target) ?? target)}
+          </span>
         </>
       }
       trailing={
@@ -1288,12 +1303,12 @@ function LastDelivery({
   if (!channel.enabled) return <Status tone="stopped" label="Paused" />
   const last = channel.lastDelivery
   if (!last)
-    return <span className="text-xs whitespace-nowrap text-muted-foreground">never sent</span>
-  if (last.status === "pending") return <Status tone="warning" label="sending" />
+    return <span className="text-xs whitespace-nowrap text-muted-foreground">Never sent</span>
+  if (last.status === "pending") return <Status tone="warning" label="Sending" />
   if (last.status === "delivered")
-    return <Status tone="running" label={`delivered ${relativeTime(last.createdAt)}`} />
+    return <Status tone="running" label={`Delivered ${relativeTime(last.createdAt)}`} />
   if (last.nextAttemptAt) return <Status tone="warning" label={retryLabel(last.nextAttemptAt)} />
-  return <Status tone="danger" label={`failed ${relativeTime(last.createdAt)}`} />
+  return <Status tone="danger" label={`Failed ${relativeTime(last.createdAt)}`} />
 }
 
 /**
@@ -1335,13 +1350,6 @@ function DeliveryStatus({ delivery }: { delivery: NotificationDelivery }) {
   return <Status tone="danger" label="Failed" />
 }
 
-function dayOf(iso: string) {
-  const day = (date: Date) =>
-    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
-  const days = Math.round((day(new Date()) - day(new Date(iso))) / 86_400_000)
-  return days === 0 ? "Today" : days === 1 ? "Yesterday" : calendarDate(iso)
-}
-
 /**
  * A channel's own sheet: what it is — its service, where it posts, what it
  * hears about, how its last message went — then its attempts, counted, as a
@@ -1367,13 +1375,6 @@ function ChannelSheet({
   const wide = useBreakpoint("sm")
   const log = deliveries.data ?? []
   const arrived = useArrivals(log.map((delivery) => String(delivery.id)))
-  const days: { label: string; rows: NotificationDelivery[] }[] = []
-  for (const delivery of log) {
-    const label = dayOf(delivery.createdAt)
-    const day = days.at(-1)
-    if (day?.label === label) day.rows.push(delivery)
-    else days.push({ label, rows: [delivery] })
-  }
   const delivered = log.filter((delivery) => delivery.status === "delivered").length
   // An attempt with a retry ahead has not been given up on.
   const retrying = log.filter(
@@ -1385,31 +1386,19 @@ function ChannelSheet({
   const strip = wide ? oldestFirst : oldestFirst.slice(-36)
 
   return (
-    <SidePanel
-      open={Boolean(channel)}
-      onOpenChange={(open) => !open && onClose()}
-      title={
-        <span className="min-w-0 truncate">
-          {channel ? `${channel.name} · history` : "History"}
-        </span>
-      }
+    <HistorySheet
+      name={channel?.name}
       description="Recent delivery attempts for this channel."
-      initialFocus="body"
-      size="md"
-      actions={
-        channel &&
-        verbs.length > 0 && (
-          <VerbBar verbs={verbs} menuLabel={`Actions for ${channel.name} in its sheet`} />
-        )
-      }
+      verbs={verbs}
+      onClose={onClose}
     >
       {channel && (
         <div className="space-y-6">
           <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
             <ChannelTile channel={channel} size="md" />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{kindTitle(channel.kind)}</p>
-              <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+              <p className="text-title font-semibold">{kindTitle(channel.kind)}</p>
+              <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                 {channel.target || channel.url}
                 {channel.via && ` · via ${channel.via}`}
               </p>
@@ -1425,79 +1414,58 @@ function ChannelSheet({
             </span>
           </div>
 
-          <Stale
-            form="strip"
-            error={deliveries.data ? deliveries.error : undefined}
+          <HistoryResults
+            source={deliveries}
             subject="delivery history"
-            onRetry={deliveries.refresh}
-          />
-          {deliveries.error && !deliveries.data ? (
-            <ErrorState
-              what="delivery history"
-              error={deliveries.error}
-              onRetry={deliveries.refresh}
-            />
-          ) : deliveries.loading && !deliveries.data ? (
-            <RowsSkeleton rows={3} />
-          ) : log.length === 0 ? (
-            <EmptyNote>No deliveries have been attempted yet.</EmptyNote>
-          ) : (
-            <>
-              <div className="space-y-2">
-                <p className="numeric text-hint text-muted-foreground">
-                  <span className="numeric font-medium text-foreground">{delivered}</span> delivered
-                  ·{" "}
-                  <span
-                    className={cn(
-                      "font-medium",
-                      failed > 0 ? "text-destructive" : "text-foreground",
-                    )}
-                  >
-                    {failed}
-                  </span>{" "}
-                  failed
-                  {retrying > 0 && (
-                    <>
-                      {" "}
-                      · <span className="font-medium text-warning">{retrying}</span> retrying
-                    </>
-                  )}{" "}
-                  · {plural(log.length, "attempt")}
-                </p>
-                <OutcomeStrip
-                  label={`Last ${plural(strip.length, "attempt")}`}
-                  items={strip.map((delivery) => ({
-                    key: String(delivery.id),
-                    tone: attemptTone(delivery),
-                    title: `${EVENT_WORD[delivery.event] ?? delivery.event} · ${delivery.status === "failed" && delivery.nextAttemptAt ? "retrying" : delivery.status} · ${relativeTime(delivery.createdAt)}`,
-                  }))}
-                />
-              </div>
+            empty={
+              log.length === 0 && <EmptyNote>No deliveries have been attempted yet.</EmptyNote>
+            }
+          >
+            <div className="space-y-2">
+              <p className="numeric text-hint text-muted-foreground">
+                <span className="numeric font-medium text-foreground">{delivered}</span> delivered ·{" "}
+                <span
+                  className={cn("font-medium", failed > 0 ? "text-destructive" : "text-foreground")}
+                >
+                  {failed}
+                </span>{" "}
+                failed
+                {retrying > 0 && (
+                  <>
+                    {" "}
+                    · <span className="font-medium text-warning">{retrying}</span> retrying
+                  </>
+                )}{" "}
+                · {plural(log.length, "attempt")}
+              </p>
+              <OutcomeStrip
+                label={`Last ${plural(strip.length, "attempt")}`}
+                items={strip.map((delivery) => ({
+                  key: String(delivery.id),
+                  tone: attemptTone(delivery),
+                  title: `${EVENT_WORD[delivery.event] ?? delivery.event} · ${delivery.status === "failed" && delivery.nextAttemptAt ? "retrying" : delivery.status} · ${relativeTime(delivery.createdAt)}`,
+                }))}
+              />
+            </div>
 
-              {/* A plain panel's ground, so the rows bleed to the sheet's own
-                  edge the way they do on a page. */}
-              <Panel plain className="space-y-4">
-                {days.map((day) => (
-                  <section key={day.label} className="space-y-1">
-                    <GroupRule label={day.label} count={day.rows.length} />
-                    <RowList aria-label={`Delivery attempts, ${day.label}`}>
-                      {day.rows.map((delivery) => (
-                        <AttemptRow
-                          key={delivery.id}
-                          delivery={delivery}
-                          arrived={arrived.has(String(delivery.id))}
-                          wide={wide}
-                        />
-                      ))}
-                    </RowList>
-                  </section>
-                ))}
-              </Panel>
-            </>
-          )}
+            <DeliveryDays
+              rows={log}
+              timestamp={(delivery) => delivery.createdAt}
+              label="Delivery attempts"
+            >
+              {(delivery) => (
+                <AttemptRow
+                  key={delivery.id}
+                  delivery={delivery}
+                  arrived={arrived.has(String(delivery.id))}
+                  wide={wide}
+                />
+              )}
+            </DeliveryDays>
+          </HistoryResults>
         </div>
       )}
-    </SidePanel>
+    </HistorySheet>
   )
 }
 
@@ -1535,17 +1503,26 @@ function AttemptRow({
       // The event is not the row's state: the one coloured mark on the row
       // is its outcome at the edge (§4).
       leading={channel && <ChannelGlyph channel={channel} />}
-      title={`${event}${run}`}
-      subtitle={[
-        channel?.name,
-        relativeTime(delivery.createdAt),
-        retryAttempt(delivery),
-        delivery.status === "delivered" && delivery.responseClass === "2xx"
-          ? undefined
-          : (RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—")),
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      title={
+        <span className="block wrap-anywhere whitespace-normal">
+          {event}
+          {run}
+        </span>
+      }
+      subtitle={
+        <span className="block wrap-anywhere whitespace-normal">
+          {[
+            channel?.name,
+            relativeTime(delivery.createdAt),
+            retryAttempt(delivery),
+            delivery.status === "delivered" && delivery.responseClass === "2xx"
+              ? undefined
+              : (RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—")),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      }
       trailing={
         <>
           {wide && <Tag mono>{delivery.event}</Tag>}
@@ -1575,7 +1552,9 @@ function KindPicker({
         columns="compact"
         mode="single"
         label="Deliver to"
-        className="gap-2 xl:grid-cols-3"
+        // Two columns on a phone: a service's name takes a second line there
+        // rather than losing its end, and every card is as tall as that one.
+        className="auto-rows-fr gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1! max-sm:[&_.truncate]:whitespace-normal [&_[data-slot=choice-card]]:h-full"
       >
         {KINDS.map((item) => (
           <ProductCard
@@ -1724,7 +1703,11 @@ function ChannelFields({
               </Button>
             }
           >
-            {storedTarget && <p className="font-mono text-body wrap-anywhere">{storedTarget}</p>}
+            {storedTarget && (
+              <p className="font-id text-body wrap-anywhere">
+                <MonoValue value={storedTarget} />
+              </p>
+            )}
             <FormNote>{stored.hint}</FormNote>
           </FormSection>
         )
@@ -1771,7 +1754,7 @@ function ChannelFields({
               placeholder="-1001234567890 or @channel"
               value={draft.config.chatId ?? ""}
               onChange={(event) => config({ chatId: event.target.value })}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -1908,7 +1891,7 @@ function SecretInput({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        className={cn(shown && "font-mono")}
+        className={cn(shown && "font-id")}
       />
       <InputGroupAddon align="inline-end" className="gap-0 p-0">
         <InputGroupToggle
@@ -2007,7 +1990,7 @@ function PushFields({
                 placeholder="jd-deploys-…"
                 value={draft.config.topic ?? ""}
                 onChange={(event) => config({ topic: event.target.value })}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -2328,39 +2311,14 @@ function SigningSecret({ secret }: { secret: string }) {
   const verify = `openssl dgst -sha256 -hmac "$JD_SIGNING_SECRET" < body.json`
   return (
     <div className="space-y-5">
-      <Field
-        label="Signing secret"
-        hint="Copy it now. It is sealed on this server and cannot be shown again."
-        trailing={
-          <Button
-            size="xs"
-            variant="outline"
-            aria-label="Copy signing secret"
-            onClick={() => void copyText(secret, "Secret copied")}
-          >
-            <Copy />
-            Copy
-          </Button>
-        }
-      >
-        <Well className="break-all select-all">{secret}</Well>
-      </Field>
+      <FormNote tone="warning">Copy the signing secret now. It is shown only once.</FormNote>
+      <CredentialValue label="Signing secret" value={secret} />
       <Field
         label="Verify it"
         hint="Every request carries X-JD-Signature-256: sha256= and this digest of its raw body, with the secret exported as JD_SIGNING_SECRET."
-        trailing={
-          <Button
-            size="xs"
-            variant="outline"
-            aria-label="Copy verify command"
-            onClick={() => void copyText(verify, "Command copied")}
-          >
-            <Copy />
-            Copy
-          </Button>
-        }
+        trailing={<CopyButton label="Copy verify command" text={verify} />}
       >
-        <Well className="break-all">{verify}</Well>
+        <Well className="wrap-anywhere">{verify}</Well>
       </Field>
     </div>
   )

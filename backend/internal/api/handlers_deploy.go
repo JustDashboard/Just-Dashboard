@@ -456,13 +456,25 @@ func (s *Server) enrichProject(r *http.Request, p *deploy.Project) {
 	}
 }
 
-// readsRunLog is whether a project's last run is answered with its log. The
-// log is most of the answer, no page reads it there (a run has its own page)
-// and the browser polls a project every five seconds, so a signed-in person's
-// session is answered without. A key's script is answered what the API has
-// always said, and so is the assistant, which reads what it asks for.
-func readsRunLog(p *httpx.Principal) bool {
-	return p.Kind != "session" || p.Assistant
+// A page that polls a project asks for log=false. Shadow the log only on
+// those reads: an empty string on an ordinary read means the run wrote nothing.
+type projectRunWithoutLog struct {
+	*deploy.Run
+	Log *string `json:"log,omitempty"`
+}
+
+func projectAnswer(p *deploy.Project, log bool, facts *deploy.DeploymentFacts) any {
+	if !log && p.LastRun != nil {
+		return struct {
+			*deploy.Project
+			*deploy.DeploymentFacts
+			LastRun projectRunWithoutLog `json:"lastRun"`
+		}{p, facts, projectRunWithoutLog{Run: p.LastRun}}
+	}
+	if facts != nil {
+		return archivedDeployment{Project: p, DeploymentFacts: *facts}
+	}
+	return p
 }
 
 func (s *Server) lastRunOf(ctx context.Context, projectID int64, log bool) *deploy.Run {
@@ -478,6 +490,10 @@ func (s *Server) lastRunOf(ctx context.Context, projectID int64, log bool) *depl
 }
 
 func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error {
+	logs, err := httpx.QueryBoolOr(r, "log", true)
+	if err != nil {
+		return err
+	}
 	// A deploy key narrowed to some deployments lists those and no others,
 	// in every view: the rest are not its to know about.
 	principal := httpx.MustPrincipal(r)
@@ -498,24 +514,26 @@ func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	projects = slices.DeleteFunc(projects, func(project *deploy.Project) bool { return !keyReaches(principal, project.ID) })
-	if readsRunLog(principal) {
+	archived := r.URL.Query().Get("view") == "archived"
+	projects = slices.DeleteFunc(projects, func(project *deploy.Project) bool {
+		return !keyReaches(principal, project.ID) || archived && project.ArchivedAt == nil
+	})
+	if logs {
 		for _, p := range projects {
 			p.LastRun = s.lastRunOf(r.Context(), p.ID, true)
 		}
 	}
-	if r.URL.Query().Get("view") == "archived" {
+	if archived {
 		facts, err := s.modules.deployRuns.ArchivedDeploymentFacts(r.Context())
 		if err != nil {
 			return httpx.Internal(err)
 		}
-		archived := make([]archivedDeployment, 0)
-		for _, p := range projects {
-			if p.ArchivedAt != nil {
-				archived = append(archived, archivedDeployment{Project: p, DeploymentFacts: facts[p.ID]})
-			}
+		answer := make([]any, len(projects))
+		for i, p := range projects {
+			fact := facts[p.ID]
+			answer[i] = projectAnswer(p, logs, &fact)
 		}
-		httpx.JSON(w, http.StatusOK, archived)
+		httpx.JSON(w, http.StatusOK, answer)
 		return nil
 	}
 	var wg sync.WaitGroup
@@ -529,11 +547,19 @@ func (s *Server) handleDeployList(w http.ResponseWriter, r *http.Request) error 
 		})
 	}
 	wg.Wait()
-	httpx.JSON(w, http.StatusOK, projects)
+	answer := make([]any, len(projects))
+	for i, p := range projects {
+		answer[i] = projectAnswer(p, logs, nil)
+	}
+	httpx.JSON(w, http.StatusOK, answer)
 	return nil
 }
 
 func (s *Server) handleDeployGet(w http.ResponseWriter, r *http.Request) error {
+	logs, err := httpx.QueryBoolOr(r, "log", true)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
@@ -543,7 +569,7 @@ func (s *Server) handleDeployGet(w http.ResponseWriter, r *http.Request) error {
 		return mapDeployError(err)
 	}
 	s.enrichProject(r, p)
-	p.LastRun = s.lastRunOf(r.Context(), id, readsRunLog(httpx.MustPrincipal(r)))
+	p.LastRun = s.lastRunOf(r.Context(), id, logs)
 	running, err := s.modules.deployRuns.ProjectActive(r.Context(), id)
 	if err != nil {
 		return httpx.Internal(err)
@@ -565,7 +591,7 @@ func (s *Server) handleDeployGet(w http.ResponseWriter, r *http.Request) error {
 	}
 	runtime := deploy.ObserveRuntimeServices(r.Context(), runtimeOwner, summary.EnvironmentID, summary.LiveReleaseID)
 	httpx.JSON(w, http.StatusOK, map[string]any{
-		"project": p, "running": running, "deployment": summary, "runtime": runtime,
+		"project": projectAnswer(p, logs, nil), "running": running, "deployment": summary, "runtime": runtime,
 	})
 	return nil
 }

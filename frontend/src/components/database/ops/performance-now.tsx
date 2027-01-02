@@ -28,6 +28,7 @@ import type {
   DbServerStats,
   DbSessionStatus,
 } from "@/components/database/ops/performance-types"
+import { NotAvailable } from "./performance-parts"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { staleOf } from "@/components/database/kit/read"
 
@@ -97,7 +98,7 @@ export function NowBlock({
     <Block
       title="Right now"
       count={
-        waiting
+        !sessions
           ? undefined
           : ceiling
             ? `${open.toLocaleString()} of ${ceiling.toLocaleString()} sessions`
@@ -108,9 +109,14 @@ export function NowBlock({
     >
       {activity.error && !activity.data ? (
         <ErrorState what="the sessions" error={activity.error} onRetry={activity.refresh} />
+      ) : activity.data && !activity.data.supported ? (
+        <NotAvailable title="The sessions cannot be listed" reason={activity.data.reason} />
       ) : (
         <>
-          <ul aria-label="Doing" className="grid grid-cols-2 gap-x-6 gap-y-2 lg:grid-cols-4">
+          <ul
+            aria-label="Doing"
+            className="grid grid-cols-2 gap-x-3 gap-y-2 sm:gap-x-6 lg:grid-cols-4"
+          >
             {DOING.map((state) => {
               const { count, longest } = doing[state.id]
               return (
@@ -119,7 +125,7 @@ export function NowBlock({
                     href={href("performance", { view: "sessions", state: state.id })}
                     className="hit-area block min-w-0 rounded-sm text-body focus-ring hover:underline"
                   >
-                    <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="flex min-w-0 items-baseline gap-1.5 sm:gap-2">
                       <span
                         className={cn(
                           "numeric font-semibold",
@@ -132,7 +138,9 @@ export function NowBlock({
                       {/* Heard as "3 sessions Running a statement": the name is the words
                           seen, with the noun the figure counts (WCAG 2.5.3). */}
                       <span className="sr-only">{` ${count === 1 ? "session" : "sessions"} `}</span>
-                      <span className="truncate text-muted-foreground">{state.label}</span>
+                      <span className="min-w-0 text-muted-foreground sm:truncate">
+                        {state.label}
+                      </span>
                     </span>
                     {/* Count and duration open the same sessions. Hold the space even
                         before a session has been in the state for a full second. */}

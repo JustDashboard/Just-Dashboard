@@ -1,4 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 
 /**
@@ -137,7 +139,10 @@ const ORACLE: DatabaseMock = {
 const READ = { destructive: false, level: "read", reasons: [] as string[] }
 
 /** The Query page's routes for connections 1 and 2. Hands back what the page asked to explain. */
-async function mockPlans(page: Page, options: DatabaseMock & { explainFails?: string } = {}) {
+async function mockPlans(
+  page: Page,
+  options: DatabaseMock & { explainFails?: string; measured?: Step } = {},
+) {
   const shell = await mockDatabases(page, options)
   const explained: Record<string, unknown>[] = []
   await page.route(/\/api\/v1\/databases\/(1|2)\/.+/, async (route) => {
@@ -209,7 +214,7 @@ async function mockPlans(page: Page, options: DatabaseMock & { explainFails?: st
         })
       }
       const plan = asked.analyze
-        ? [{ Plan: MEASURED, "Planning Time": 0.6, "Execution Time": 58.9 }]
+        ? [{ Plan: options.measured ?? MEASURED, "Planning Time": 0.6, "Execution Time": 58.9 }]
         : [{ Plan: planned(MEASURED), "Planning Time": 0.5 }]
       return json(route, {
         result: result([[JSON.stringify(plan)]], "QUERY PLAN"),
@@ -314,22 +319,28 @@ test("a measured plan says where the time went and which estimates were far off"
     .poll(() => steps(page))
     .toEqual(["0", "0.0", "0.0.0", "0.0.0.0", "0.0.0.1", "0.0.0.1.0"])
 
-  // A step opens on its condition, then its time in words beside what is under it.
-  await tree(page)
-    .getByRole("button", { name: /Hash Join/ })
-    .click()
-  const join = tree(page).locator('[data-plan-step="0.0.0"]')
+  // Reading a step keeps all the same children under it, at their
+  // original positions and scroll offset.
+  const trigger = tree(page).getByRole("button", { name: /Hash Join/ })
+  await trigger.focus()
+  const childTop = (await orders.boundingBox())!.y
+  const offset = await tree(page).evaluate((el) => el.scrollTop)
+  await page.keyboard.press("Enter")
+  const join = page.getByRole("dialog", { name: "Hash Join" })
+  await expect(join).toHaveAttribute("data-slot", "popover-content")
+  await expect(join.locator("[data-slot=row-popover]")).toBeVisible()
   await expect(join).toContainText("Hash Cond: (o.customer_id = c.id)")
   await expect(join).toContainText("Time in this step17 ms · 28%")
   await expect(join).toContainText("With the steps under it50 ms · 85%")
   await expect(join).toContainText("Rows expected12")
+  expect((await orders.boundingBox())!.y).toBeCloseTo(childTop, 0)
+  expect(await tree(page).evaluate((el) => el.scrollTop)).toBe(offset)
   // Opened, it stays open in the other order.
   await results(page).getByRole("radio", { name: "Slowest first" }).click()
   await expect(join).toContainText("Hash Cond: (o.customer_id = c.id)")
-  await tree(page)
-    .getByRole("button", { name: /Hash Join/ })
-    .click()
-  await expect(join).not.toContainText("Hash Cond")
+  await join.getByRole("button", { name: "Back to the plan" }).click()
+  await expect(join).toBeHidden()
+  await expect(trigger).toBeFocused()
 })
 
 test("a plan that was only planned has no time, no order and nothing far off", async ({ page }) => {
@@ -368,9 +379,10 @@ test("a plan Oracle prints is drawn as the tree of its steps", async ({ page }) 
   await tree(page)
     .getByRole("button", { name: /HASH JOIN/ })
     .click()
-  await expect(tree(page).locator('[data-plan-step="0.0.0"]')).toContainText(
+  await expect(page.getByRole("dialog", { name: "HASH JOIN" })).toContainText(
     'access("O"."CUSTOMER_ID"="C"."ID")',
   )
+  await page.keyboard.press("Escape")
   // The print itself is one press away.
   await results(page).getByRole("radio", { name: "Text" }).click()
   await expect(results(page)).toContainText("Plan hash value: 2851340561")
@@ -422,8 +434,57 @@ test("at a phone's width a measured plan keeps its figures and does not scroll s
   await tree(page)
     .getByRole("button", { name: /Seq Scan\s*orders o/ })
     .click()
-  await expect(tree(page).locator('[data-plan-step="0.0.0.0"]')).toContainText("Time in this step")
+  await expect(page.getByRole("dialog", { name: "Seq Scan" })).toContainText("Time in this step")
   expect(await sideways(page)).toBe(false)
+})
+
+test.describe("with a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("each plan step keeps its own hit area, figures and place with large text", async ({
+    page,
+  }) => {
+    const measured = structuredClone(MEASURED)
+    const scan = measured.Plans![0].Plans![0].Plans![0]
+    const table = "long_table_name_".repeat(12)
+    scan["Relation Name"] = table
+    scan["Actual Loops"] = 0
+    await mockPlans(page, { measured })
+    await openWith(page, SQL)
+    await measure(page)
+    const join = tree(page).getByRole("button", { name: /Hash Join/ })
+    const child = tree(page).getByRole("button", { name: /long_table_name/ })
+    await join.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(join)
+    const childRow = tree(page).locator('[data-plan-step="0.0.0.0"]')
+    const position = (await childRow.boundingBox())!.y
+    await join.tap()
+    const detail = page.getByRole("dialog", { name: "Hash Join" })
+    await expectPhoneScreen(detail, "task", 390, 844)
+    await expect(detail.getByRole("heading", { name: "Hash Join" })).toBeVisible()
+    await expect(detail).toContainText("Hash Cond")
+    expect((await childRow.boundingBox())!.y).toBeCloseTo(position, 0)
+    const back = detail.getByRole("button", { name: "Back to the plan", exact: true })
+    await expect(back).toHaveAttribute("data-screen-close", "")
+    await expectPressBox(back)
+    await back.tap()
+    await expect(join).toBeFocused()
+    expect((await childRow.boundingBox())!.y).toBeCloseTo(position, 0)
+
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await child.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(child)
+    await child.tap()
+    const facts = page.getByRole("dialog", { name: "Seq Scan" })
+    await expectPhoneScreen(facts, "task", 390, 844)
+    await expect(facts).toContainText(table)
+    await expect(facts).toContainText("Never ran")
+    await expect(facts).toContainText("Cost")
+    const body = facts.locator("[data-screen-content]")
+    expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await facts.getByRole("button", { name: "Back to the plan" }).tap()
+    await expect(child).toBeFocused()
+  })
 })
 
 test("the plan's states, for the pull request @shots", async ({ page }) => {
@@ -440,7 +501,7 @@ test("the plan's states, for the pull request @shots", async ({ page }) => {
   await tree(page)
     .getByRole("button", { name: /Hash Join/ })
     .click()
-  await expect(tree(page)).toContainText("Time in this step")
+  await expect(page.getByRole("dialog", { name: "Hash Join" })).toContainText("Time in this step")
   await shot("step-open-1440")
   await commands(page).getByRole("button", { name: "Explain", exact: true }).click()
   await expect(results(page)).toContainText("estimated")

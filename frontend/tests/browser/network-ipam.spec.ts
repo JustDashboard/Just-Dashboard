@@ -1,3 +1,4 @@
+import { doubleNetworkText } from "./network-reflow"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { ipamEmpty, ipamView } from "./network-evidence-fixture"
@@ -613,6 +614,7 @@ test("an incomplete planning refresh keeps the selected Docker draft and blocks 
 test("WireGuard reservation opts IPv6 addressing in while leaving IPv6 exit off", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   await setup(page)
   const row = {
     ...fixture.reservations[0],
@@ -635,6 +637,11 @@ test("WireGuard reservation opts IPv6 addressing in while leaving IPv6 exit off"
   await page.goto(`/network/vpn?ipamReservation=${row.id}`)
   const dialog = page.getByRole("dialog", { name: "Create WireGuard tunnel" })
   await expect(dialog.getByLabel("Tunnel name")).toHaveValue(row.resource)
+  await expect(dialog.getByLabel("Tunnel name")).toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await expect(
+    dialog.getByRole("button", { name: "Set up WireGuard", exact: true }),
+  ).toBeInViewport({ ratio: 1 })
   await expect(dialog.getByLabel("IPv6 tunnel network", { exact: true })).toHaveValue(row.prefix)
   await expect(dialog.getByRole("switch", { name: "IPv6 addressing", exact: true })).toBeChecked()
   await expect(dialog.getByRole("switch", { name: "IPv6 exit", exact: true })).not.toBeChecked()
@@ -905,4 +912,17 @@ test("a creation link initializes after delayed admin authentication", async ({ 
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(row.resource)
   await expect(dialog.getByLabel("IPv6 subnet (optional)")).toHaveValue(row.prefix)
   await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled()
+})
+
+test("the planning prefix keeps a readable line at twice the text size", async ({ page }) => {
+  await mockNetwork(page, [], { overrides: { "/network/ipam/": ipamView } })
+  await page.goto("/network/ipam")
+  await doubleNetworkText(page)
+  const prefix = page
+    .getByRole("list", { name: "Planning reservations" })
+    .getByText("10.240.9.0/24", { exact: true })
+  await expectTextFits(prefix, { scroll: true })
+  await expect
+    .poll(() => prefix.evaluate((node) => node.getBoundingClientRect().width))
+    .toBeGreaterThan(150)
 })

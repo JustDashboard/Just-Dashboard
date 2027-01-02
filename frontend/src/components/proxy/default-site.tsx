@@ -7,7 +7,7 @@ import { del, get, put } from "@/lib/api"
 import type { DefaultChoice, DefaultListener, DefaultSite, DefaultSiteResult } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid, ChoiceMark } from "@/components/choice-card"
 import { Field, FormNote } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -34,7 +34,9 @@ function outcome(choice: DefaultChoice, redirectTo: string, pageDir: string) {
     case "not_found":
       return "404 Not Found."
     case "redirect":
-      return `A 301 to ${redirectTo.trim() || "the address below"}, keeping the path asked for.`
+      return redirectTo.trim()
+        ? `A 301 to ${redirectTo.trim()}, keeping the path asked for.`
+        : "Enter a destination for the 301 redirect."
     case "page":
       return `${pageDir}/index.html, for every path. A plain one is written if there is none.`
   }
@@ -126,7 +128,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
     (choice !== "redirect" || redirectTo === data.redirectTo)
   const blocked = !data || Boolean(data.error) || data.others.length > 0
   const dirty = Boolean(data) && (draft !== undefined || redirectDraft !== undefined) && !unchanged
-  const invalid = blocked || (choice === "redirect" && !redirectTo.trim())
+  const missingAddress = choice === "redirect" && !redirectTo.trim()
 
   const apply = async (): Promise<boolean> => {
     setBusy(true)
@@ -158,7 +160,15 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
 
   useSaveBarEntry(
     admin,
-    { name: "Unknown hosts", dirty, changes: 1, saving: busy, invalid, applies: "immediately" },
+    {
+      name: "Unknown hosts",
+      dirty,
+      changes: 1,
+      saving: busy,
+      invalid: blocked || missingAddress,
+      note: missingAddress ? "Enter a redirect destination to save" : undefined,
+      applies: "immediately",
+    },
     {
       save: apply,
       discard: () => {
@@ -174,8 +184,8 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       confirmLabel: "Remove and reload",
       description: (
         <p>
-          <code className="font-mono break-all">{data?.path}</code> is deleted, and unknown hosts go
-          back to whichever site nginx reads first on each port — on 443 with that site&apos;s
+          <code className="font-id wrap-anywhere">{data?.path}</code> is deleted, and unknown hosts
+          go back to whichever site nginx reads first on each port — on 443 with that site&apos;s
           certificate. The page directory stays.
         </p>
       ),
@@ -190,12 +200,13 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
   return (
     <SettingSection
       id="unknown-hosts"
+      sectionPending={loading}
       title="Unknown hosts"
       status={settingStatus({ dirty })}
       actions={
         admin &&
         data?.installed && (
-          <Button variant="outline" size="xs" onClick={remove}>
+          <Button variant="danger" size="xs" onClick={remove}>
             Remove
           </Button>
         )
@@ -233,7 +244,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
             {data.others.length > 0 && (
               <Notice tone="warning" title="Another file already claims default_server">
                 {data.others.map((c) => (
-                  <span key={`${c.file}:${c.line}:${c.listen}`} className="block font-mono text-xs">
+                  <span key={`${c.file}:${c.line}:${c.listen}`} className="block font-id text-xs">
                     {c.file}:{c.line} on {socketLabel(c.listen)}
                   </span>
                 ))}
@@ -254,7 +265,10 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
                       onClick={() => setDraft(value)}
                       className="min-h-16 justify-center"
                     >
-                      <Icon aria-hidden className="size-4 text-muted-foreground" />
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <Icon aria-hidden className="size-4 text-muted-foreground" />
+                        {choice === value && <ChoiceMark />}
+                      </span>
                       <span className="text-body font-medium">{label}</span>
                     </ChoiceCard>
                   ))}
@@ -263,11 +277,12 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
                   <Field
                     label="Send them to"
                     htmlFor="default-site-redirect"
-                    hint="A scheme and host only; the path asked for is added to it."
+                    hint="Enter the scheme and host. The requested path is added automatically."
                   >
                     <Input
                       id="default-site-redirect"
-                      className="font-mono text-xs"
+                      required
+                      className="font-id text-xs"
                       placeholder="https://example.com"
                       value={redirectTo}
                       onChange={(e) => setRedirectDraft(e.target.value)}

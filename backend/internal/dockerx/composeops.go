@@ -967,7 +967,10 @@ func (c *Client) DeclaredServices(ctx context.Context, project ComposeProject) (
 		return nil, err
 	}
 	asked := time.Now()
-	stamp, known := declaredInputs(filepath.Clean(project.Dir), base)
+	stamp, known, err := declaredInputs(filepath.Clean(project.Dir), base)
+	if err != nil {
+		return nil, err
+	}
 	if known {
 		if kept, ok := c.declaredFor(base, stamp, asked); ok {
 			return kept, nil

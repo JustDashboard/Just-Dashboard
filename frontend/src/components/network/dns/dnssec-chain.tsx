@@ -86,9 +86,9 @@ export function DNSSECChainCheck({
           aria-label={`Chain of trust for ${chain.name}`}
           className="flex min-w-0 flex-col gap-4"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-hairline pb-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
             <p className="min-w-0 text-body font-medium">
-              <span className="font-mono">{chain.name}</span>
+              <span className="font-id">{chain.name}</span>
               <span className="numeric font-normal text-muted-foreground">
                 {" "}
                 · {chain.questions} native questions
@@ -102,7 +102,7 @@ export function DNSSECChainCheck({
               <li key={level.zone} className="flex min-w-0 flex-col gap-1 py-3">
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
                   <p className="min-w-0 text-body font-medium">
-                    <span className="font-mono">{level.zone}</span>
+                    <span className="font-id">{level.zone}</span>
                     {level.scope && (
                       <span className="font-normal text-muted-foreground"> · {level.scope}</span>
                     )}

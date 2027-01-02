@@ -47,14 +47,14 @@ export function RouteHistoryPanel({
   )
   const data = history.data
   return (
-    <Panel plain aria-label="Route history">
+    <Panel aria-label="Route history">
       <PanelHeader
         title="Route history"
         actions={
           <>
             {target && (
               <FilterChip selected aria-label="Show every change" onClick={onClearTarget}>
-                <span className="font-mono">{target}</span>
+                <span className="font-id">{target}</span>
                 <Cross aria-hidden className="size-3" />
               </FilterChip>
             )}
@@ -97,15 +97,17 @@ export function RouteHistoryPanel({
         {!data && history.error ? (
           <ErrorState error={history.error} onRetry={history.refresh} retryable />
         ) : !data ? (
-          <ul aria-busy className="divide-y divide-hairline">
-            {Array.from({ length: 3 }, (_, i) => (
-              <li key={i} className="flex h-14 items-center gap-4">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-3 w-72 max-w-[50%]" />
-                <Skeleton className="ml-auto h-3 w-20" />
-              </li>
-            ))}
-          </ul>
+          <Panel framed>
+            <ul aria-busy className="divide-y divide-hairline px-5 py-1">
+              {Array.from({ length: 3 }, (_, i) => (
+                <li key={i} className="flex h-14 items-center gap-4">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-3 w-72 max-w-[50%]" />
+                  <Skeleton className="ml-auto h-3 w-20" />
+                </li>
+              ))}
+            </ul>
+          </Panel>
         ) : data.events.length === 0 ? (
           <EmptyState
             icon={RouteGlyph}
@@ -119,11 +121,13 @@ export function RouteHistoryPanel({
             }
           />
         ) : (
-          <ol className="divide-y divide-hairline">
-            {data.events.map((event) => (
-              <Change key={event.id} event={event} />
-            ))}
-          </ol>
+          <Panel framed>
+            <ol className="divide-y divide-hairline px-5 py-1">
+              {data.events.map((event) => (
+                <Change key={event.id} event={event} />
+              ))}
+            </ol>
+          </Panel>
         )}
       </PanelBody>
     </Panel>
@@ -141,7 +145,7 @@ function Change({ event }: { event: NetworkRouteEvent }) {
       {/* On a phone the change and when share the first line, and what
           changed has the whole width under them. */}
       <div className="min-w-0 space-y-1 max-sm:order-3 max-sm:col-span-2">
-        <p className="font-mono text-xs break-all">
+        <p className="font-id text-body wrap-anywhere">
           {event.before && (
             <span
               className={cn(
@@ -164,7 +168,7 @@ function Change({ event }: { event: NetworkRouteEvent }) {
               : ""}
             {event.family === "inet6" ? " · IPv6" : ""}
           </span>
-          <span className={event.managed ? "text-brand" : undefined}>
+          <span className={event.managed ? "text-foreground" : undefined}>
             {event.managed ? "made here" : event.owner}
           </span>
         </p>

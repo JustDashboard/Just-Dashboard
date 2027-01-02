@@ -54,10 +54,7 @@ export function ConnectionString({
   className?: string
 }) {
   const { copy: write, copied } = useCopy()
-  const press = async () => {
-    const value = onCopy ? await onCopy() : text
-    if (value !== null) await write(value, "Connection string copied")
-  }
+  const press = () => write(onCopy ?? text, "Connection string copied")
   return (
     <div data-slot="connection-string-block" className={cn("min-w-0 space-y-2", className)}>
       {/* The controls step under the shapes where both do not fit: a
@@ -65,6 +62,7 @@ export function ConnectionString({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Segments
           label="Shape"
+          scrollable
           value={formats.some((one) => one.id === shape) ? shape : ""}
           onChange={onShape}
           options={formats.map((one) => ({
@@ -96,7 +94,7 @@ export function ConnectionString({
       <Well
         data-slot="connection-string"
         className={cn(
-          "max-h-48 break-all whitespace-pre-wrap select-all",
+          "max-h-48 wrap-anywhere whitespace-pre-wrap select-all",
           muted ? "text-muted-foreground" : "text-foreground",
         )}
       >

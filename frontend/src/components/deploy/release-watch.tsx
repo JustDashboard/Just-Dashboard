@@ -111,7 +111,7 @@ export function ReleaseWatch({
   const actionable = watch.state === "watching" && !watch.rollbackRunId
   const lead = watchLead(watch)
   return (
-    <Panel plain data-testid="release-watch">
+    <Panel data-testid="release-watch">
       <PanelHeader
         title={watchTitle(watch)}
         actions={
@@ -151,7 +151,7 @@ export function ReleaseWatch({
               )
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      <PanelBody className="space-y-4">
         <WireNode
           mark={
             <span className="relative flex">

@@ -7,6 +7,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { EmptyNote, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -51,7 +52,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
   const self = vlans?.ports.find((p) => p.self)
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-6">
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Ports"
           actions={<span className="numeric text-hint text-muted-foreground">{ports.length}</span>}
@@ -74,7 +75,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
                     leading={<LinkMark link={port} />}
                     title={
                       <span className="inline-flex min-w-0 items-center gap-2">
-                        <span className="truncate font-mono">{port.name}</span>
+                        <span className="truncate font-id">{port.name}</span>
                         <Tag>{kindLabel(port)}</Tag>
                       </span>
                     }
@@ -119,64 +120,58 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
         </PanelBody>
       </Panel>
 
-      <Panel plain>
-        <PanelHeader title="Switch" />
-        <PanelBody>
-          {v && (
-            <StaleNotice
-              error={bridge.error}
-              refresh={bridge.refresh}
-              lastSuccess={bridge.lastSuccess}
-              reading="bridge"
-            />
-          )}
-          {!v ? (
-            bridge.error ? (
-              <Notice tone="warning" title="The bridge could not be read">
-                {bridge.error.message}
-              </Notice>
-            ) : (
-              <LoadingRows rows={4} />
-            )
+      <GroupSection title="Switch">
+        {v && (
+          <StaleNotice
+            error={bridge.error}
+            refresh={bridge.refresh}
+            lastSuccess={bridge.lastSuccess}
+            reading="bridge"
+          />
+        )}
+        {!v ? (
+          bridge.error ? (
+            <Notice tone="warning" title="The bridge could not be read">
+              {bridge.error.message}
+            </Notice>
           ) : (
-            <div className="flex flex-col gap-3">
-              {v.settingsRead.state === "ok" ? (
-                <DetailList>
-                  <Detail label="Spanning tree">{v.stp ? "on" : "off"}</Detail>
-                  <Detail label="VLAN filtering">
-                    {v.vlanFiltering ? `on · ${v.vlanProtocol ?? "802.1Q"}` : "off"}
+            <LoadingRows rows={4} />
+          )
+        ) : (
+          <div className="flex flex-col gap-3">
+            {v.settingsRead.state === "ok" ? (
+              <DetailList>
+                <Detail label="Spanning tree">{v.stp ? "on" : "off"}</Detail>
+                <Detail label="VLAN filtering">
+                  {v.vlanFiltering ? `on · ${v.vlanProtocol ?? "802.1Q"}` : "off"}
+                </Detail>
+                {v.vlanFiltering && <Detail label="Default native VLAN">{v.defaultPvid}</Detail>}
+                <Detail label="Multicast snooping">{v.multicastSnooping ? "on" : "off"}</Detail>
+                <Detail label="Learned entries age out">{v.ageingSeconds} s</Detail>
+                {self && (
+                  <Detail label="Its own VLANs">
+                    {describeVlans(self.vlans)}
+                    {self.desired && !sameVlans(self.desired, self.vlans) && (
+                      <span className="text-warning"> · wanted {describeVlans(self.desired)}</span>
+                    )}
                   </Detail>
-                  {v.vlanFiltering && <Detail label="Default native VLAN">{v.defaultPvid}</Detail>}
-                  <Detail label="Multicast snooping">{v.multicastSnooping ? "on" : "off"}</Detail>
-                  <Detail label="Learned entries age out">{v.ageingSeconds} s</Detail>
-                  {self && (
-                    <Detail label="Its own VLANs">
-                      {describeVlans(self.vlans)}
-                      {self.desired && !sameVlans(self.desired, self.vlans) && (
-                        <span className="text-warning">
-                          {" "}
-                          · wanted {describeVlans(self.desired)}
-                        </span>
-                      )}
-                    </Detail>
-                  )}
-                </DetailList>
-              ) : (
-                <ReadingWords reading={v.settingsRead} />
-              )}
-              {v.vlansRead.state !== "ok" && (
-                <p>
-                  <span className="text-body text-muted-foreground">VLANs by port: </span>
-                  <ReadingWords reading={v.vlansRead} />
-                </p>
-              )}
-            </div>
-          )}
-        </PanelBody>
-      </Panel>
+                )}
+              </DetailList>
+            ) : (
+              <ReadingWords reading={v.settingsRead} />
+            )}
+            {v.vlansRead.state !== "ok" && (
+              <p>
+                <span className="text-body text-muted-foreground">VLANs by port: </span>
+                <ReadingWords reading={v.vlansRead} />
+              </p>
+            )}
+          </div>
+        )}
+      </GroupSection>
 
       {v && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Forwarding database"
             actions={
@@ -195,28 +190,37 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
             ) : v.fdb.length === 0 ? (
               <EmptyNote>Nothing learned or configured.</EmptyNote>
             ) : (
-              <div className="overflow-hidden rounded-xl border">
-                <Table aria-label="Forwarding database" containerClassName="max-h-72">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Address</TableHead>
-                      <TableHead>Port</TableHead>
-                      <TableHead>VLAN</TableHead>
-                      <TableHead>Kind</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {v.fdb.map((e, i) => (
-                      <TableRow key={`${e.mac}-${e.port}-${e.vlan ?? 0}-${i}`}>
-                        <TableCell className="font-mono">{e.mac}</TableCell>
-                        <TableCell className="font-mono">{e.port}</TableCell>
-                        <TableCell className="numeric">{e.vlan ?? "—"}</TableCell>
-                        <TableCell>{e.static ? "configured" : e.state || "learned"}</TableCell>
+              <Panel framed>
+                <PanelBody flush>
+                  <Table aria-label="Forwarding database" containerClassName="max-h-72">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Address</TableHead>
+                        <TableHead>Port</TableHead>
+                        <TableHead>VLAN</TableHead>
+                        <TableHead className="max-sm:hidden">Kind</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                    </TableHeader>
+                    <TableBody>
+                      {v.fdb.map((e, i) => (
+                        <TableRow key={`${e.mac}-${e.port}-${e.vlan ?? 0}-${i}`}>
+                          <TableCell>
+                            <span className="block font-id">{e.mac}</span>
+                            <span className="block text-hint text-muted-foreground sm:hidden">
+                              {e.static ? "configured" : e.state || "learned"}
+                            </span>
+                          </TableCell>
+                          <TableCell className="font-id">{e.port}</TableCell>
+                          <TableCell className="numeric">{e.vlan ?? "—"}</TableCell>
+                          <TableCell className="max-sm:hidden">
+                            {e.static ? "configured" : e.state || "learned"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </PanelBody>
+              </Panel>
             )}
           </PanelBody>
         </Panel>

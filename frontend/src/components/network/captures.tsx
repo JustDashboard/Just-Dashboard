@@ -5,13 +5,10 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useConfirm } from "@/components/confirm-dialog"
-import { WireMark } from "@/components/wire/wire"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Crosshair,
   Download,
-  File,
-  Filter,
   NetworkDevice,
   Plus,
   RefreshClockwise,
@@ -50,7 +47,7 @@ import {
 import type { NetworkLink } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 import { CaptureCreate } from "./capture-create"
-import { PhoneState, interfaceMark } from "./diagnostic-marks"
+import { DiagnosticFacts, interfaceMark } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 
 const CAPTURE_QUERY_KEY = "network.captures.query"
@@ -139,22 +136,7 @@ export function Captures() {
         <ErrorState error={poll.error} onRetry={poll.refresh} retryable />
       ) : list && runs.length === 0 ? (
         <EmptyState
-          // What a capture is, before there is one: an interface, a filter, a file.
-          mark={
-            <span aria-hidden className="flex items-center gap-1.5">
-              <WireMark tone="logo" size="sm">
-                <NetworkDevice />
-              </WireMark>
-              <span className="w-5 border-t border-dashed" />
-              <WireMark tone="logo" size="sm">
-                <Filter />
-              </WireMark>
-              <span className="w-5 border-t border-dashed" />
-              <WireMark tone="logo" size="sm">
-                <File />
-              </WireMark>
-            </span>
-          }
+          icon={NetworkDevice}
           title="No packet captures"
           description="A capture keeps what one interface sees, bounded and private, for 24 hours."
           action={
@@ -170,7 +152,7 @@ export function Captures() {
           }
         />
       ) : (
-        <Panel plain aria-label="Captures">
+        <Panel aria-label="Captures">
           <PanelHeader
             title="Captures"
             count={list ? runs.length : undefined}
@@ -311,15 +293,16 @@ function CaptureRow({
       href={captureHref(run.id)}
       busy={!captureFinished(run)}
       description={
-        <span className="font-mono">
-          <PhoneState tone={reading.tone}>{word}</PhoneState>
-          <span>{captureFilter(run.request).title}</span> · {run.request.interface} ·{" "}
-          {familyWord(run.request.family)}
-        </span>
+        <DiagnosticFacts
+          tone={reading.tone}
+          state={word}
+          subject={<span className="font-id">{captureFilter(run.request).title}</span>}
+          target={`${run.request.interface} · ${familyWord(run.request.family)}`}
+        />
       }
       trailing={
         <span className="flex items-center gap-4">
-          <span className="numeric w-32 truncate text-right text-hint text-muted-foreground max-md:hidden">
+          <span className="numeric w-32 truncate text-right text-hint text-muted-foreground @max-3xl/choice:hidden">
             {run.result
               ? `${plural(run.result.packets, "packet")} · ${bytes(run.result.bytes)}`
               : "—"}
@@ -329,9 +312,9 @@ function CaptureRow({
             at={run.createdAt}
             units={2}
             live={false}
-            className="w-24 truncate text-right text-hint text-muted-foreground max-lg:hidden"
+            className="w-24 truncate text-right text-hint text-muted-foreground @max-4xl/choice:hidden"
           />
-          <span className="flex w-28 justify-end max-sm:hidden">
+          <span className="flex w-28 justify-end @max-2xl/choice:hidden">
             <Status tone={reading.tone} label={word} />
           </span>
         </span>
@@ -395,7 +378,7 @@ export function useCaptureActions(
               subject: {
                 mark: <StateMark glyph={NetworkDevice} tone={captureReading(run).tone} size="sm" />,
                 name: run.name,
-                facts: <span className="font-mono">{captureLine(run)}</span>,
+                facts: <span className="font-id">{captureLine(run)}</span>,
               },
               description: `Delete the retained packet bytes and metadata for ${run.name}.`,
               confirmLabel: "Delete capture",

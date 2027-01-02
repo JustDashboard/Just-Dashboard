@@ -67,7 +67,7 @@ export function ConnectionsReadings({
       data-loading={waiting || undefined}
       className="flex min-w-0 flex-col gap-8 max-sm:order-last"
     >
-      <Panel plain aria-label="Where the callers are">
+      <Panel aria-label="Where the callers are">
         <PanelHeader
           title="Where the callers are"
           actions={
@@ -89,7 +89,7 @@ export function ConnectionsReadings({
           }
         />
         <PanelBody>
-          <ReadingLines>
+          <ReadingLines reflow>
             {waiting
               ? PLACES.map((place) => <WaitingLine key={place.kind} />)
               : places.map((place) => (
@@ -105,13 +105,13 @@ export function ConnectionsReadings({
           </ReadingLines>
         </PanelBody>
       </Panel>
-      <Panel plain aria-label="What they reached">
+      <Panel aria-label="What they reached">
         <PanelHeader title="What they reached" count={data ? programs.length : undefined} />
         <PanelBody>
           {!waiting && programs.length === 0 ? (
             <p className="text-hint text-muted-foreground">Nothing reached.</p>
           ) : (
-            <ReadingLines>
+            <ReadingLines reflow>
               {waiting
                 ? Array.from({ length: drawn }, (_, i) => <WaitingLine key={i} />)
                 : shown.map((program) => (
@@ -180,7 +180,7 @@ function PlaceLine({
         quiet ? (
           `nobody ${PLACE_WORD[place.kind] ?? ""}`.trim()
         ) : (
-          <span className="font-mono" title={place.peers.map((p) => p.address).join(", ")}>
+          <span className="font-id" title={place.peers.map((p) => p.address).join(", ")}>
             {busiest.join(", ")}
             {rest > 0 && <span className="ml-1.5 font-sans">+{rest}</span>}
           </span>
@@ -222,12 +222,12 @@ function ProgramLine({
         </span>
       }
       hint={
-        <span className="font-mono">
+        <span className="font-id">
           {program.ports.slice(0, 4).map((p, i) => (
             <span key={p}>
               {i > 0 && <span className="text-muted-foreground">, </span>}
               <span className="text-muted-foreground">:</span>
-              <span className="text-tag-pink">{p}</span>
+              {p}
             </span>
           ))}
           {program.ports.length > 4 && (

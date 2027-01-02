@@ -1,5 +1,6 @@
 import type { BackupJob } from "@/lib/types"
 import type { JobBody } from "@/components/backups/job-draft"
+import { Well } from "@/components/panel"
 
 const FIELDS = [
   ["name", "Name"],
@@ -45,7 +46,7 @@ export function JobSaveReview({ current, draft }: { current: BackupJob; draft: J
   const changes = changedSettings(current as unknown as Record<string, unknown>, draft)
   if (changes.length === 0) return <p>The saved settings match your draft.</p>
   return (
-    <div className="max-h-72 overflow-auto rounded-md border border-hairline">
+    <Well plain className="max-h-72 p-1">
       <table className="w-full text-left text-xs">
         <caption className="sr-only">Differences from the current saved backup job</caption>
         <thead>
@@ -60,17 +61,17 @@ export function JobSaveReview({ current, draft }: { current: BackupJob; draft: J
             <tr key={key} className="border-b border-hairline last:border-b-0">
               <th className="p-2 align-top font-medium">{label}</th>
               <td className="p-2 align-top">
-                <pre className="break-all whitespace-pre-wrap">
+                <pre className="wrap-anywhere whitespace-pre-wrap">
                   {shown((current as unknown as Record<string, unknown>)[key], key)}
                 </pre>
               </td>
               <td className="p-2 align-top">
-                <pre className="break-all whitespace-pre-wrap">{shown(draft[key], key)}</pre>
+                <pre className="wrap-anywhere whitespace-pre-wrap">{shown(draft[key], key)}</pre>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </Well>
   )
 }

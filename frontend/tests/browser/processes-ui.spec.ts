@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneScreen } from "./phone-screen"
 import { createHash } from "node:crypto"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixture"
@@ -1111,10 +1112,15 @@ test("one resource control ranks the picture and the table, and the users are ch
   const picture = page.locator("[data-slot='activity']")
   await expect(picture.getByText("Disk, disk wait is holding work up")).toBeVisible()
   await expect.poll(() => drawn.at(-1)?.get("by")).toBe("disk")
+  const table = page.getByRole("table").filter({ has: page.getByRole("row", { name: /nginx/ }) })
+  await expect(table.getByRole("columnheader", { name: "Disk I/O" })).toBeVisible()
+  const original = await table.elementHandle()
 
   await resource.getByRole("radio", { name: "Memory" }).click()
   await expect.poll(() => asked.at(-1)?.get("sort")).toBe("memory")
   await expect.poll(() => drawn.at(-1)?.get("by")).toBe("memory")
+  await expect(table).toBeVisible()
+  expect(await original?.evaluate((node) => node.isConnected)).toBe(true)
   // Said once, beside the control: the table's footer keeps its count.
   await expect(picture.getByText(/holding work up/)).toHaveCount(0)
   await expect(page.getByText(/sorted by/)).toHaveCount(0)
@@ -1330,6 +1336,18 @@ test("a kernel thread and a zombie are not offered signals they cannot take", as
   await expect(page).toHaveURL(/\/processes\/1$/)
 })
 
+test("the process title copies the PID by keyboard", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await mockHost(page)
+  await page.goto("/processes/4021")
+  const pid = page.getByRole("button", { name: "Copy PID 4021", exact: true })
+  await expect(pid).toHaveText("4021")
+  await pid.press("Enter")
+  await expect(page.getByText("PID copied", { exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("4021")
+  await expect(page).toHaveURL(/\/processes\/4021$/)
+})
+
 test("a process keeps its own address and Files view until the reader leaves", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1487,7 +1505,7 @@ test("the workloads hold their place while the first read is out", async ({ page
   // was held while there was nothing to sum.
   const totals = picture.locator("[data-slot='activity-totals']")
   await expect(totals.getByRole("columnheader")).toHaveText(["Series", "Min", "Mean", "Max", "Now"])
-  await expect(totals.getByRole("row", { name: /Every workload/ })).toBeVisible()
+  await expect(totals.getByRole("row", { name: /Total/ })).toBeVisible()
   await risen(page)
   expect(await picture.boundingBox()).toEqual(before)
 })
@@ -1655,6 +1673,7 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(identity).toContainText("deploy")
   await expect(identity).toContainText("Node 24.0.0")
   await expect(identity).toContainText("2 applications")
+  await expect(identity).toContainText("3 workers")
   await expect(identity.getByText("Resurrects on boot")).toBeVisible()
   await expect(identity.getByRole("button", { name: "Save list" })).toHaveCount(0)
 
@@ -1716,8 +1735,20 @@ test("PM2 says whether it survives a reboot and offers the housekeeping verbs", 
   await expect(start).toContainText(
     "pm2 start /srv/api/server.js --name api2 --interpreter python3 -i max",
   )
-  // An ecosystem file is handed over whole.
+  await start.getByRole("button", { name: /Node.js/ }).click()
+  await start.getByRole("button", { name: /A cluster/ }).click()
+  const instances = start.getByRole("spinbutton", { name: /Instances/ })
+  await instances.fill("2")
+  await expect(start.getByRole("button", { name: "One worker fewer" })).toBeDisabled()
+  await start.getByRole("button", { name: "One worker more" }).click()
+  await expect(instances).toHaveValue("3")
+  await expect(start).toContainText("--interpreter node -i 3")
+  await instances.fill("129")
+  const submit = start.getByRole("button", { name: "Start", exact: true })
+  await expect(submit).toBeDisabled()
+  // An ecosystem file is handed over whole. The hidden worker draft is not sent.
   await page.getByLabel("Script or ecosystem file").fill("/srv/ecosystem.config.js")
+  await expect(submit).toBeEnabled()
   await expect(start.getByRole("button", { name: /Python/ })).toHaveCount(0)
   await expect(start).toContainText("pm2 start /srv/ecosystem.config.js --only api2")
   await page.keyboard.press("Escape")
@@ -1777,7 +1808,7 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(readings).toHaveCount(4)
   await readings.first().scrollIntoViewIfNeeded()
   await expect(readings.first()).toContainText("45.6% of one core")
-  await expect(readings.nth(1)).toContainText("of the 300 MB")
+  await expect(readings.nth(1)).toContainText("of its 300 MB limit")
   await expect(readings.nth(3)).toContainText("Restarted 6 times")
   await expect(readings.locator("svg[role=img]")).toHaveCount(0)
   const picture = page.getByRole("group", { name: "Where it runs" })
@@ -1976,7 +2007,7 @@ test("scheduled says what each schedule means and builds a new one in words", as
   ).toContainText("Next run")
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
-  await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Edit" })).toBeVisible()
   const facts = line.locator("[data-slot=fact-line]")
   await expect(facts).toContainText(/root's crontab · next in /)
   await expect(facts.locator("[data-slot=fact]")).toHaveCount(2)
@@ -2003,10 +2034,13 @@ test("a cron line keeps its own clock when the crontab changes zone", async ({ p
   )
   await page.goto("/processes/scheduled/cron/root%3A3")
   await expect(page.getByText("Asia/Tokyo time", { exact: true })).toBeVisible()
-  await expect(page.getByTestId("schedule-readings")).toContainText("03:00")
+  const next = page.getByTestId("schedule-readings").locator("time")
+  await expect(next).toHaveText("Sun 27 Dec, 03:00")
+  await expect(next).toHaveAttribute("datetime", "2026-12-26T18:00:00.000Z")
+  await expect(page.getByText(/^(next )?in \d+[hdms]/i)).toHaveCount(1)
   await expect(
     page.getByRole("list", { name: "Upcoming" }).getByRole("listitem").first(),
-  ).toContainText("03:00")
+  ).toContainText("Mon 28 Dec, 03:00")
 })
 
 test("scheduled says what systemd runs instead and when each timer fires", async ({ page }) => {
@@ -2092,8 +2126,9 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   // example is no job, the daily line is the daily scripts, and certbot's
   // line says the timer runs its work.
   const files = page
-    .locator("[data-slot=panel]")
+    .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^System cron files/ }) })
+    .last()
   await expect(files.getByRole("table")).toHaveCount(1)
   await expect(files).not.toContainText("command to be executed")
   await expect(files.getByRole("row", { name: /Daily scripts/ })).toContainText(
@@ -2122,7 +2157,11 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   await expect(identity).not.toContainText(schedule)
   await expect(page.getByText(schedule, { exact: true })).toHaveCount(1)
   await expect(page.getByText("UTC time", { exact: true })).toBeVisible()
-  await expect(page.getByRole("list", { name: "Upcoming" }).getByRole("listitem")).toHaveCount(1)
+  await expect(page.getByTestId("schedule-readings").locator("time")).toHaveAttribute(
+    "datetime",
+    timers.timers[0].next!,
+  )
+  await expect(page.getByRole("list", { name: "Upcoming" })).toHaveCount(0)
   await expect(page.getByText(/Only the next run has a confirmed start time/)).toContainText(
     "Shading shows when each run could start",
   )
@@ -2147,9 +2186,11 @@ test("a delay known only from the timer's unit leaves just one exact time", asyn
   )
   await page.goto("/processes/scheduled/timers/certbot.timer")
   await expect(page.getByText(/Only the next run has a confirmed start time/)).toBeVisible()
-  const upcoming = page.getByRole("list", { name: "Upcoming" }).getByRole("listitem")
-  await expect(upcoming).toHaveCount(1)
-  await expect(upcoming).toContainText("06:00")
+  const exact = page.getByTestId("schedule-readings").locator("time")
+  await expect(exact).toHaveText("Sat 26 Dec, 06:00")
+  await expect(page.getByText(/^(next )?in \d+[hdms]/i)).toHaveCount(1)
+  await expect(page.getByRole("list", { name: "Upcoming" })).toHaveCount(0)
+  await expect(page.getByTestId("schedule-readings")).toContainText("Not measured")
 })
 
 const RUN_PREDICATES = [
@@ -2211,14 +2252,32 @@ test("a unit's journal reads its runs, folds a loop and opens one run's own line
   await expect(rows.nth(2)).toContainText("stopped")
   await expect(rows.nth(2)).toContainText("1.2 GB peak")
   await expect(rows.nth(2)).toContainText("1m 4s CPU")
-  await rows.nth(1).getByRole("button", { name: "List the 3 identical runs" }).click()
-  await expect(rows.nth(1).locator("ul > li")).toHaveCount(3)
+  const fold = rows.nth(1).getByRole("button", { name: "List the 3 identical runs" })
+  const sample = page.getByRole("dialog", { name: "3 identical runs" })
+  await fold.scrollIntoViewIfNeeded()
+  await risen(page)
+  const y = (await rows.nth(2).boundingBox())!.y
+  await fold.click()
+  await expect(sample.getByRole("listitem")).toHaveCount(3)
+  expect((await rows.nth(2).boundingBox())!.y).toBeCloseTo(y, 0)
 
   // The week is read again on a press, not every minute.
   await sheet.getByRole("button", { name: "Read the runs again" }).click()
   await expect.poll(() => logs.searches.filter((s) => s.get("lens") === "systemd").length).toBe(2)
   // The fold the reader opened stays open over the new read.
-  await expect(rows.nth(1).locator("ul > li")).toHaveCount(3)
+  await expect(sample.getByRole("listitem")).toHaveCount(3)
+
+  // History returns to the individual invocation inside the same group.
+  const middle = sample.getByRole("listitem").nth(1).getByRole("button")
+  await middle.click()
+  await expect.poll(() => logs.searches.at(-1)?.getAll("f")).toContain("invocation:c2")
+  const back = sheet.getByRole("button", { name: "Back to Runs" })
+  await expect(back).toBeFocused()
+  await back.click()
+  await expect(middle).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(fold).toBeFocused()
+  expect((await rows.nth(2).boundingBox())!.y).toBeCloseTo(y, 0)
 
   // A run opens History on its own lines: its span, narrowed to its invocation.
   const before = logs.searches.length
@@ -2397,6 +2456,15 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
   await expect(rows.nth(1)).toContainText("failed")
   await expect(rows.nth(1)).toContainText("exit 1")
   await expect(rows.nth(1)).toContainText("2.11s CPU")
+  const group = rows.first().getByRole("button", { name: "List the 2 identical runs" })
+  await group.click()
+  const selected = page.getByRole("list", { name: "Identical runs" }).getByRole("button").last()
+  await selected.click()
+  await expect.poll(() => logs.searches.at(-1)?.getAll("f")).toContain("invocation:r3")
+  await sheet.getByRole("button", { name: "Back to Runs" }).click()
+  await expect(selected).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(group).toBeFocused()
   await expect(sheet.getByRole("button", { name: "Run now" })).toBeVisible()
 })
 
@@ -2501,20 +2569,46 @@ test.describe("with no hover available", () => {
     await expect(editor.getByText("0 * * * *", { exact: true })).toBeVisible()
   })
 
-  test("stacked owner and job filters leave room for a finger", async ({ page }) => {
+  test("process filters stay in reach without crowding the first row", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 })
     await mockHost(page)
     await page.goto("/processes")
+    const filters = page.getByRole("button", { name: "Filters", exact: true })
+    await expect(page.locator("[aria-label=Owner]")).toHaveCount(0)
+    await filters.tap()
+    const sheet = page.getByRole("dialog", { name: "Filters" })
+    await expect(sheet.getByRole("button", { name: /Zombie/ })).toContainText("1")
     const owner = page.locator("[aria-label=Owner]").getByRole("button", { name: /^All\s*143$/ })
     await expect(owner).toBeVisible()
     await owner.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectPressBox(owner)
-    await expectPressBox(page.locator("[aria-label=User]").getByRole("button", { name: /^root/ }))
+    const root = sheet.getByRole("button", { name: /^root/ })
+    await expectPressBox(root)
+    await root.tap()
+    await sheet.getByRole("button", { name: "Done" }).tap()
+    await expect(filters).toContainText("1")
+    await filters.tap()
+    await page.setViewportSize({ width: 780, height: 360 })
+    await expect(root).toHaveAttribute("aria-pressed", "true")
+    await sheet.getByRole("button", { name: "Clear filters" }).tap()
+    await expect(root).toHaveAttribute("aria-pressed", "false")
+    await page.keyboard.press("Escape")
+    await expect(filters).toBeFocused()
+    await page.setViewportSize({ width: 360, height: 780 })
     await page.goto("/processes/scheduled")
     const jobs = page.locator('[aria-label="Job state"]').getByRole("button", { name: /^All/ })
     await jobs.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectPressBox(jobs)
-    await expectPressBox(page.getByLabel("Crontab account"))
+    const account = page.getByRole("combobox", { name: "Crontab account" })
+    await expectPressBox(account)
+    await account.tap()
+    const accounts = page.getByRole("dialog", { name: "Crontab account" })
+    await expect(accounts).toHaveAttribute("data-phone-screen", "destinations")
+    await expect(accounts.getByRole("option", { name: "deploy", exact: true })).toBeVisible()
+    await accounts.getByRole("button", { name: "Back", exact: true }).tap()
+    await expect(account).toBeFocused()
+    await expect(account).toHaveText("root")
+    await expect(jobs).toBeVisible()
   })
 
   test("refresh and pause share the host row and leave the first PID in view", async ({ page }) => {
@@ -2525,6 +2619,7 @@ test.describe("with no hover available", () => {
     const pause = line.getByRole("button", { name: "Pause updates" })
     const first = page.locator("li[data-workspace-item]").first()
     await expect(first.getByText(/^\d+$/, { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(first).toBeInViewport({ ratio: 1 })
     await expect(settings).toBeInViewport()
     await expect(pause).toBeInViewport()
     const host = (await line.getByText("srv-1", { exact: true }).boundingBox())!
@@ -2533,6 +2628,7 @@ test.describe("with no hover available", () => {
       expect(Math.abs(box.y + box.height / 2 - (host.y + host.height / 2))).toBeLessThan(3)
     }
     await settings.tap()
+    await expectPhoneScreen(page.getByRole("menu"), "destinations", 390, 844)
     await page.getByRole("menuitemradio", { name: "10 seconds" }).tap()
     await expect(settings).toHaveAccessibleName(/Every 10s/)
     await pause.tap()
@@ -3063,9 +3159,13 @@ for (const surface of ["pm2", "services"] as const) {
     expect(await table.evaluate((element) => element.isConnected)).toBe(true)
     await expect(row.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
     await row.getByRole("button", { name: /More actions for/ }).click()
-    for (const name of ["Restart", "Stop"]) {
+    // Red is for what stops or removes: a restart brings its own subject back.
+    for (const [name, variant] of [
+      ["Restart", "default"],
+      ["Stop", "destructive"],
+    ]) {
       const item = page.getByRole("menuitem", { name, exact: true })
-      await expect(item).toHaveAttribute("data-variant", "destructive")
+      await expect(item).toHaveAttribute("data-variant", variant)
       await expect(item.locator("svg")).toHaveCount(0)
     }
     await page.getByRole("menuitem", { name: "Stop", exact: true }).click()
@@ -3120,10 +3220,9 @@ test("a cron job's page follows its job when an edit adds or removes its note", 
   })
   const line = page.locator("[data-slot='host-identity']")
   const form = page.getByRole("dialog", { name: "Edit cron job" })
-  // Edit is in the line's menu at this width, beside Disable.
+  // Edit is the line's one command; Disable is in the menu beside it.
   const edit = async () => {
-    await line.getByRole("button", { name: /^More actions for / }).click()
-    await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
+    await line.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(form).toBeVisible()
   }
 
@@ -3325,6 +3424,36 @@ test("Network is offered where the server reads it, ranks the table and says wha
   // No row reads a measured zero it was never measured to be (the chart's
   // axis may well start at zero).
   await expect(page.locator("tbody td").filter({ hasText: /^0 B\/s$/ })).toHaveCount(0)
+})
+
+test("a remembered Network stays in sight on arrival and falls back without measurements", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let available = true
+  await page.route("**/api/v1/processes/inventory*", (route) =>
+    json(route, networkInventory(available ? "measured" : "unavailable")),
+  )
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto("/processes")
+  const resource = page.locator("[aria-label='Resource']")
+  const network = resource.getByRole("radio", { name: "Network" })
+  await network.click()
+  await expect(network).toBeChecked()
+  await page.reload()
+  await expect(network).toBeChecked()
+  await expect(network).toBeInViewport({ ratio: 1 })
+  const rate = page
+    .locator("li[data-workspace-item]")
+    .filter({ hasText: /4021/ })
+    .getByText("3.0 KB/s", { exact: true })
+  await expect(rate).toBeVisible()
+  expect(await rate.evaluate((el) => el.getClientRects().length)).toBe(1)
+  available = false
+  await page.reload()
+  await expect(resource.getByRole("radio", { name: "Automatic" })).toBeChecked()
+  await expect(page.getByText(/Disk, disk wait/)).toBeVisible()
+  await expect(network).toHaveCount(0)
 })
 
 test("Network is not offered where the server cannot read it", async ({ page }) => {
@@ -3549,3 +3678,183 @@ for (const [label, size, gpuMemory] of [
     expect(new Set(heights).size).toBe(1)
   })
 }
+
+// A wide window with enlarged type can leave a smaller sheet than a phone.
+// Check the actual cells, since an overflow:auto wrapper hides a collapsed
+// first column from a document-wide overflow check.
+async function processInspections(page: Page) {
+  await mockHost(page)
+  const read = inspectFor(processes[0])
+  const remote = "[2001:db8:ffff:1234:abcd:5678:ffff:ffff]:65535"
+  read.connections[0].remote = remote
+  read.threads[0].name = "worker-with-an-unbroken-thread-name"
+  read.limits[0].hard = ""
+  await page.route("**/api/v1/processes/4021/inspect", (route) => json(route, read))
+  await page.setViewportSize({ width: 1440, height: 960 })
+  async function fits(name: string) {
+    const table = page.getByRole("table", { name, exact: true })
+    await expect(table).toBeVisible()
+    await expect
+      .poll(() =>
+        table.evaluate((node) => {
+          const container = node.parentElement!
+          const box = container.getBoundingClientRect()
+          return (
+            container.scrollWidth <= container.clientWidth + 1 &&
+            Array.from(node.querySelectorAll("tbody td")).every((cell) => {
+              const rect = cell.getBoundingClientRect()
+              return (
+                rect.width > 0 &&
+                rect.left >= box.left - 1 &&
+                rect.right <= box.right + 1 &&
+                cell.scrollWidth <= cell.clientWidth + 1
+              )
+            })
+          )
+        }),
+      )
+      .toBe(true)
+  }
+
+  async function compact(...names: string[]) {
+    for (const [width, scale] of [
+      [1440, 200],
+      [390, 200],
+      [430, 100],
+      [390, 100],
+      [360, 100],
+      [320, 100],
+    ]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      for (const name of names) await fits(name)
+    }
+  }
+
+  return { read, remote, compact }
+}
+
+test("process inspections compare threads and keep file details at phone widths", async ({
+  page,
+}) => {
+  const { read, compact } = await processInspections(page)
+  await page.goto("/processes/4021?tab=threads")
+  const threads = page.getByRole("table", { name: "Threads", exact: true })
+  await expect(threads.getByRole("columnheader", { name: "Processor time" })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  )
+  await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "table-row")
+
+  await compact("Threads")
+  await expect(threads.locator("tbody tr").first()).toHaveCSS("display", "grid")
+  const thread = threads.locator("tbody tr").first()
+  await expect(thread).toContainText(read.threads[0].name)
+  await expect(thread.getByText("Last CPU")).toBeVisible()
+  await choosePageView(page, /Files/)
+  await compact("Open descriptors")
+})
+
+test("process inspections keep both socket addresses and limits at phone widths", async ({
+  page,
+}) => {
+  const { remote, compact } = await processInspections(page)
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto("/processes/4021?tab=files")
+  await choosePageView(page, /Network/)
+  await compact("Listening sockets", "Connections")
+  const connection = page.getByRole("table", { name: "Connections" }).locator("tbody tr").first()
+  await expect(connection.getByText("Local")).toBeVisible()
+  await expect(connection.getByText("Remote")).toBeVisible()
+  await expect(connection).toContainText(remote)
+  await choosePageView(page, /Limits/)
+  await compact("Resource limits")
+  const limits = page.getByRole("table", { name: "Resource limits" })
+  await expect(limits.locator("tbody tr").first()).toContainText(/Soft\s*unlimited.*Hard\s*Unknown/)
+  await expect(limits.getByRole("row").filter({ hasText: "open files" })).toContainText(
+    "1020 open now",
+  )
+})
+
+test("the deleted-file warning follows the descriptor through a folder and back", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/processes/4021")
+  await page.getByRole("button", { name: "Show the files" }).click()
+  const deleted = page.getByRole("button", { name: /Deleted/ })
+  await expect(deleted).toHaveAttribute("aria-pressed", "true")
+  const search = page.getByRole("textbox", { name: "Filter the descriptors" })
+  await search.fill("app.log")
+  const file = page.getByRole("link", { name: "/srv/api/logs/app.log", exact: true })
+  await expect(page.getByText("anon_inode:[eventpoll]")).toHaveCount(0)
+  await file.click()
+  await expect(page).toHaveURL(/\/files\?path=%2Fsrv%2Fapi%2Flogs/)
+  await page.goBack()
+  await expect(deleted).toHaveAttribute("aria-pressed", "true")
+  await expect(search).toHaveValue("app.log")
+  await expect(file).toBeFocused()
+  await expect(page.getByRole("row").filter({ has: file })).toContainText(/FD\s*4/)
+})
+
+test("a reused PID closes its signal confirmation and retires its supervisor controls", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let replaced = false
+  await page.route("**/api/v1/processes/812", (route) =>
+    json(route, {
+      ...processes[1],
+      ...DETAIL[812],
+      history,
+      createTime: replaced ? now : earlier,
+    }),
+  )
+  await page.goto("/processes/812?tab=control")
+  const send = page.getByRole("button", { name: "Send SIGTERM to nginx (PID 812)", exact: true })
+  const restart = page.getByRole("button", { name: "Restart", exact: true })
+  await expect(restart).toBeVisible()
+  await send.click()
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+  await expect(dialog).toContainText("Send SIGTERM to nginx (PID 812)")
+  replaced = true
+  await expect(dialog).toHaveCount(0)
+  await expect(restart).toHaveCount(0)
+  await expect(send).toBeDisabled()
+})
+
+test("the midnight label yields to Now without losing the repeated hour or its markers", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.clock.setFixedTime(new Date("2026-10-24T21:55:00Z"))
+  await page.route("**/api/v1/cron/user/root", (route) =>
+    json(route, {
+      ...guardedCrontab,
+      timeZone: "Europe/Berlin",
+      jobs: [{ ...crontab.jobs[0], schedule: "0 * * * *", timeZone: "Europe/Berlin" }],
+    }),
+  )
+  await page.route("**/api/v1/systemd/timers", (route) =>
+    json(route, { available: true, timers: [] }),
+  )
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await page.goto("/processes/scheduled")
+  const chart = page.locator("[data-hour]")
+  await expect(chart).toHaveCount(24)
+  const markers = page.locator("[data-hour] > span[aria-hidden]")
+  const midnight = page.locator("[data-hour='0'] > span[aria-hidden]")
+  await expect(midnight.first()).toBeVisible()
+  const count = await markers.count()
+  const axis = page.locator("[data-slot=schedule-hours]")
+  await expect(axis.getByText("Sun", { exact: true })).toBeVisible()
+  await expect(page.locator("[data-hour='2']")).toHaveCount(2)
+  await page.setViewportSize({ width: 320, height: 790 })
+  await expect(axis.getByText("Now", { exact: true })).toBeVisible()
+  await expect(axis.getByText("Sun", { exact: true })).toBeHidden()
+  await expect(markers).toHaveCount(count)
+  await expect(midnight.first()).toBeVisible()
+})

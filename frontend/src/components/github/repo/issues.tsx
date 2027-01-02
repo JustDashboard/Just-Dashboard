@@ -3,10 +3,9 @@
 import { useState } from "react"
 import { CheckCircle, Copy, GitHubMark, Pencil } from "@/components/icons"
 import { IssueMark } from "@/components/git/glyphs"
-import { Fact, FactLine } from "@/components/fact-line"
+import { Fact } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { CommentCount } from "@/components/git/pull-state"
-import { Markdown } from "@/components/markdown"
 import { MissingThing } from "@/components/missing-thing"
 import { Modal } from "@/components/modal"
 import { Segments } from "@/components/segments"
@@ -21,6 +20,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -29,6 +29,7 @@ import {
   RepoDetailBody,
   RepoDetailEmpty,
   RepoDetailHead,
+  RepoDetailSummary,
   RepoListBody,
   RepoListRow,
   RepoListWorkbench,
@@ -50,7 +51,7 @@ import { errorMessage, get, patch, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { useNow } from "@/hooks/use-now"
-import { ago, timestamp } from "@/lib/format"
+import { ago } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type {
@@ -217,6 +218,7 @@ function IssuesWorkbench() {
               round={round}
               labels={labels.data ?? []}
               onBack={pick.back}
+              onAct={() => pick.keep(showing)}
               onChanged={() => {
                 pick.keep(showing)
                 pages.reload()
@@ -288,9 +290,7 @@ function IssueStateWord({ issue }: { issue: GitHubIssue }) {
       style={open ? { color: "var(--pull-open)" } : planned ? { color: "var(--pull-merged)" } : {}}
     >
       <IssueState issue={issue} />
-      <span className="max-sm:sr-only">
-        {open ? "Open" : planned ? "Completed" : "Not planned"}
-      </span>
+      <span>{open ? "Open" : planned ? "Completed" : "Not planned"}</span>
     </span>
   )
 }
@@ -300,17 +300,18 @@ function IssueDetail({
   round,
   labels,
   onBack,
+  onAct,
   onChanged,
 }: {
   number: number
   round: number
   labels: GitHubLabel[]
   onBack: () => void
+  onAct: () => void
   /** The issue changed, so its row in the list may have too. */
   onChanged: () => void
 }) {
   const { repo, path, refresh } = useRepo()
-  const now = useNow(60_000)
   const read = usePoll(
     (signal) => get<GitHubIssue>(path(`/issues/${number}`), undefined, signal),
     0,
@@ -351,7 +352,11 @@ function IssueDetail({
       {head(
         <IssueVerbs
           issue={issue}
-          onEdit={() => setEditing(true)}
+          onAct={onAct}
+          onEdit={() => {
+            onAct()
+            setEditing(true)
+          }}
           onChanged={() => {
             read.refresh()
             onChanged()
@@ -359,34 +364,16 @@ function IssueDetail({
           }}
         />,
       )}
-      <RepoDetailBody label={`Issue #${issue.number}`}>
-        <div className="flex min-w-0 flex-col gap-6" data-slot="github-issue">
-          <FactLine className="text-hint text-muted-foreground" data-slot="github-issue-facts">
-            <Fact>
-              opened by <span className="text-foreground">{issue.author}</span>
-            </Fact>
-            <Fact className="numeric" title={timestamp(issue.updatedAt)}>
-              updated {ago(Date.parse(issue.updatedAt), now)}
-            </Fact>
-            {issue.labels.length > 0 && (
-              <Fact>
-                <span className="inline-flex items-center gap-1 align-middle">
-                  {issue.labels.map((l) => (
-                    <LabelTag key={l.name} label={l} />
-                  ))}
-                </span>
-              </Fact>
-            )}
-          </FactLine>
-          <div className="min-w-0">
-            {issue.body?.trim() ? (
-              <Markdown source={issue.body} repoUrl={repo.htmlUrl} sameTab />
-            ) : (
-              <p className="text-body text-muted-foreground">No description.</p>
-            )}
-          </div>
-        </div>
-      </RepoDetailBody>
+      <RepoDetailSummary
+        kind="issue"
+        item={issue}
+        repoUrl={repo.htmlUrl}
+        facts={
+          <Fact className="wrap-anywhere">
+            opened by <span className="text-foreground">{issue.author}</span>
+          </Fact>
+        }
+      />
       {editing && (
         <IssueForm
           issue={issue}
@@ -409,11 +396,13 @@ function IssueDetail({
  * to it on GitHub, in the same tab.
  */
 function IssueVerbs({
+  onAct,
   issue,
   onEdit,
   onChanged,
 }: {
   issue: GitHubIssue
+  onAct: () => void
   onEdit: () => void
   onChanged: () => void
 }) {
@@ -423,6 +412,7 @@ function IssueVerbs({
   const editReason = useActReason("createIssues")
   const [busy, setBusy] = useState(false)
   const change = async (update: GitHubIssueUpdate, done: string) => {
+    onAct()
     setBusy(true)
     try {
       await patch<GitHubIssue>(path(`/issues/${issue.number}`), update)
@@ -473,13 +463,20 @@ function IssueVerbs({
         </Button>
       </Blocked>
     ) : (
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) onAct()
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="outline" pending={busy}>
             Close
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuLabel className="max-w-56 wrap-anywhere whitespace-normal">
+            Close #{issue.number} · {issue.title}
+          </DropdownMenuLabel>
           <DropdownMenuItem
             onSelect={() =>
               change({ state: "closed", stateReason: "completed" }, `Closed #${issue.number}`)
@@ -574,7 +571,7 @@ function IssueForm({
             Cancel
           </Button>
           <Button onClick={save} disabled={!title.trim()} pending={busy}>
-            {issue ? "Save" : "Open"}
+            {issue ? "Save changes" : "Create issue"}
           </Button>
         </>
       }

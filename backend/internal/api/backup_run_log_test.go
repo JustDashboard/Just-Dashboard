@@ -93,3 +93,19 @@ func TestAJobsRunsAreListedWithoutTheirLogs(t *testing.T) {
 		t.Errorf("with no session: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestBackupRunLogHidesStoreFailures(t *testing.T) {
+	s := testServer(t)
+	reader := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "run-reader", auth.RoleReadOnly)}
+	if _, err := s.Store.DB.Exec(`DROP TABLE backup_runs`); err != nil {
+		t.Fatal(err)
+	}
+	rec := reader.do(http.MethodGet, "/api/v1/backups/runs/1/log", "", nil)
+	var body struct {
+		Error struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusInternalServerError ||
+		body.Error.Code != "internal" || body.Error.Message != "internal error" || strings.Contains(rec.Body.String(), "backup_runs") {
+		t.Fatalf("unreadable log: %d %s", rec.Code, rec.Body)
+	}
+}

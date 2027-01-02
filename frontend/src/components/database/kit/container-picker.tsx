@@ -116,7 +116,7 @@ function trigger({
       )}
     >
       {current || !every ? <NameMark name={current} /> : null}
-      <span className={cn("min-w-0 truncate text-xs", (current || !every) && "font-mono")}>
+      <span className={cn("min-w-0 truncate text-xs", (current || !every) && "font-id")}>
         {shown}
       </span>
       <ChevronDown className={cn("size-3 shrink-0 text-muted-foreground", fill && "ml-auto")} />
@@ -129,7 +129,7 @@ function ItemBody({ entry }: { entry: PickerItem }) {
   return (
     <>
       <NameMark name={entry.name} />
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{entry.name}</span>
+      <span className="min-w-0 flex-1 truncate font-id text-xs">{entry.name}</span>
       {entry.figure && (
         <span className="numeric max-w-[50%] shrink-0 truncate text-hint text-muted-foreground">
           {entry.figure}
@@ -165,7 +165,7 @@ function MenuPicker(props: PickerProps) {
         key={entry.name}
         asChild
         title={entry.title}
-        className={cn(chosen && "bg-accent")}
+        className={cn(chosen && "glass-chosen")}
       >
         <Link href={hrefOf(entry.name)}>{body}</Link>
       </DropdownMenuItem>
@@ -173,7 +173,7 @@ function MenuPicker(props: PickerProps) {
       <DropdownMenuItem
         key={entry.name}
         title={entry.title}
-        className={cn(chosen && "bg-accent")}
+        className={cn(chosen && "glass-chosen")}
         onSelect={() => onPick?.(entry.name)}
       >
         {body}
@@ -184,13 +184,22 @@ function MenuPicker(props: PickerProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger(props)}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
-        <div className="max-h-72 overflow-y-auto">
+      <DropdownMenuContent
+        phoneTitle={hrefOf ? `Choose a ${props.noun}` : undefined}
+        align="start"
+        className="w-72"
+      >
+        <div
+          className={cn(
+            "max-h-72 overflow-y-auto",
+            hrefOf && "phone-screen:max-h-none phone-screen:overflow-visible",
+          )}
+        >
           {every && (
             <>
               {/* Said in so many words: an address with the container left
                   out would be completed from where the reader last was. */}
-              <DropdownMenuItem asChild className={cn(current === "" && "bg-accent")}>
+              <DropdownMenuItem asChild className={cn(current === "" && "glass-chosen")}>
                 <Link href={every.href}>{every.label}</Link>
               </DropdownMenuItem>
               {own.length + system.length > 0 && <DropdownMenuSeparator />}
@@ -253,7 +262,7 @@ function FindPicker(props: PickerProps) {
       key={value}
       value={value}
       title={title}
-      className={cn("gap-2", chosen && "bg-accent")}
+      className={cn("gap-2", hrefOf && "phone-screen:min-h-11", chosen && "glass-chosen")}
       onSelect={() => {
         if (clicked.current) {
           clicked.current = false
@@ -292,7 +301,7 @@ function FindPicker(props: PickerProps) {
     )
 
   return (
-    <Popover open={open} onOpenChange={close}>
+    <Popover phoneTitle={hrefOf ? `Choose a ${noun}` : undefined} open={open} onOpenChange={close}>
       <PopoverTrigger asChild>{trigger(props)}</PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
         {/* cmdk names its own input and list from these; an aria-label on
@@ -305,7 +314,10 @@ function FindPicker(props: PickerProps) {
           defaultValue={current ? `container:${current}` : every ? "every" : undefined}
         >
           <CommandInput placeholder={`Find a ${noun}`} value={query} onValueChange={setQuery} />
-          <CommandList label={nouns} className="max-h-72 p-1">
+          <CommandList
+            label={nouns}
+            className={cn("max-h-72 p-1", hrefOf && "phone-screen:max-h-none")}
+          >
             {every &&
               choice(
                 "every",

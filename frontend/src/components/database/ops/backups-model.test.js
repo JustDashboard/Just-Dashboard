@@ -8,7 +8,7 @@ import {
   restoreEffect,
   restoreReach,
   resultWords,
-  scheduledDump,
+  scheduledDumps,
   summaryWords,
   tableChoice,
   tookWords,
@@ -273,7 +273,7 @@ describe("the form and the schedule", () => {
     expect(tableChoice("except", ["a"])).toEqual({ excludeTables: ["a"] })
   })
 
-  test("the scheduled job is the enabled one that runs next", () => {
+  test("all matching jobs are shown with the next active run first", () => {
     const jobs = [
       { id: 1, name: "weekly", enabled: true, databaseDumps: [7], nextRun: "2026-10-09T03:00:00Z" },
       {
@@ -284,10 +284,10 @@ describe("the form and the schedule", () => {
         nextRun: "2026-10-03T03:00:00Z",
       },
       { id: 3, name: "other", enabled: true, databaseDumps: [8], nextRun: "2026-10-02T10:00:00Z" },
-      { id: 4, name: "paused", enabled: false, databaseDumps: [9] },
+      { id: 4, name: "paused", enabled: false, databaseDumps: [9, 7] },
     ]
-    expect(scheduledDump(jobs, 7)?.name).toBe("nightly")
-    expect(scheduledDump(jobs, 9)?.name).toBe("paused")
-    expect(scheduledDump(jobs, 1)).toBeUndefined()
+    expect(scheduledDumps(jobs, 7).map((job) => job.name)).toEqual(["nightly", "weekly", "paused"])
+    expect(scheduledDumps(jobs, 9)).toEqual([jobs[3]])
+    expect(scheduledDumps(jobs, 1)).toEqual([])
   })
 })

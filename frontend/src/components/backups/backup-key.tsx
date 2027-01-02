@@ -1,9 +1,8 @@
 "use client"
 
-import { useBackupAnchor } from "./use-backup-anchor"
 import { useState } from "react"
 import { Key } from "@/components/icons"
-import { get, post, postFile } from "@/lib/api"
+import { errorMessage, get, post, postFile } from "@/lib/api"
 import { relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupArchiveKey } from "@/lib/types"
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { keyReach } from "@/components/backups/encryption"
 import { saveText } from "@/lib/download"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -40,10 +40,13 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"]
  * that cannot be taken back: nothing can recall a copy once it has been saved.
  */
 export function BackupKeyPanel({
+  sectionPending,
   encrypting,
   confirm,
   importing = false,
 }: {
+  /** The lists above the key can still move it out of view. */
+  sectionPending: boolean
   encrypting: boolean
   confirm: Confirm
   /** Jobs were imported, so a key from another server may be what opens them. */
@@ -66,7 +69,6 @@ export function BackupKeyPanel({
     data?.encryptedArchives ||
     data?.encryptingJobs,
   )
-  useBackupAnchor("backup-key", visible && !key.loading)
   if (!visible) return hold
   const mayExport = can("system.admin") && can("destructive")
   const mayImport = can("system.admin")
@@ -80,7 +82,7 @@ export function BackupKeyPanel({
         ? {
             mark: <ProductLogo size="sm" fallback={Key} />,
             name: "This server's backup key",
-            facts: <span className="font-mono break-all">{data.recipient}</span>,
+            facts: <MonoValue value={data.recipient} />,
           }
         : undefined,
       description: (
@@ -108,33 +110,46 @@ export function BackupKeyPanel({
     })
 
   return (
-    <Panel plain id="backup-key" aria-label="Backup key" className="scroll-mt-6">
+    <Panel
+      id="backup-key"
+      data-section-pending={sectionPending || key.loading || undefined}
+      aria-label="Backup key"
+      className="scroll-mt-6"
+    >
       <PanelHeader
         title="Backup key"
         actions={
-          <span className="flex items-center gap-3">
+          <span className="flex min-w-0 flex-wrap items-center gap-3">
             {data && keyReach(data) && (
               <span className="numeric text-hint text-muted-foreground">{keyReach(data)}</span>
             )}
-            {mayImport && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={!data}
-                onClick={() => setImportOpen(true)}
-              >
-                Import key…
-              </Button>
-            )}
-            {mayExport && (
-              <Button size="sm" variant="outline" disabled={!data} onClick={() => void exportKey()}>
-                Export key…
-              </Button>
-            )}
+            {/* The two verbs stay on one line, under the words on a phone. */}
+            <span className="flex flex-wrap items-center gap-3 empty:hidden">
+              {mayImport && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => setImportOpen(true)}
+                >
+                  Import key…
+                </Button>
+              )}
+              {mayExport && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => void exportKey()}
+                >
+                  Export key…
+                </Button>
+              )}
+            </span>
           </span>
         }
       />
-      <PanelBody flush className="space-y-3 pt-3">
+      <PanelBody flush className="space-y-3">
         {key.error && <ErrorState error={key.error} onRetry={key.refresh} retryable />}
         {!data && !key.error && <LoadingRows rows={1} />}
         {data && (
@@ -199,19 +214,13 @@ export function BackupKeyPanel({
         )}
       </PanelBody>
       {importOpen && (
-        <Modal
-          open
-          onOpenChange={setImportOpen}
-          title="Import a backup key"
-          description="Paste or choose the key file another server exported, so the archives it sealed open here."
-        >
-          <KeyImport
-            onImported={() => {
-              setImportOpen(false)
-              key.refresh()
-            }}
-          />
-        </Modal>
+        <KeyImport
+          onClose={() => setImportOpen(false)}
+          onImported={() => {
+            setImportOpen(false)
+            key.refresh()
+          }}
+        />
       )}
       {hold}
     </Panel>
@@ -227,17 +236,39 @@ export function BackupKeyPanel({
  */
 export function KeyImport({
   wanted = [],
+  onClose,
   onBusyChange,
   onImported,
 }: {
   /** The keys the archives in view were sealed to, by their public half. */
   wanted?: string[]
+  /** The key panel opens a dialog. The archive catalogue embeds the same fields. */
+  onClose?: () => void
   onBusyChange?: (busy: boolean) => void
   onImported: (recipient: string) => void
 }) {
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [refused, setRefused] = useState<string>()
+  const waiting = busy || reading
+  const read = async (file: File) => {
+    setReading(true)
+    onBusyChange?.(true)
+    setText("")
+    setRefused(undefined)
+    try {
+      setText(await file.text())
+    } catch {
+      setRefused("Could not read the saved key. Choose the file again or paste its contents.")
+    } finally {
+      setReading(false)
+      onBusyChange?.(false)
+    }
+  }
   const submit = async () => {
+    if (waiting || !text.trim()) return
+    setRefused(undefined)
     setBusy(true)
     onBusyChange?.(true)
     try {
@@ -256,18 +287,28 @@ export function KeyImport({
       setText("")
       onImported(res.recipient)
     } catch (err) {
-      notify.error("Could not import the key", err)
+      setRefused(errorMessage(err))
     } finally {
       setBusy(false)
       onBusyChange?.(false)
     }
   }
-  return (
-    <div className="space-y-3">
+  const command = (
+    <Button
+      size={onClose ? "default" : "sm"}
+      disabled={waiting || !text.trim()}
+      onClick={() => void submit()}
+      pending={busy}
+    >
+      Import key
+    </Button>
+  )
+  const fields = (
+    <fieldset disabled={waiting} className="min-w-0 space-y-3">
       {wanted.length > 0 && (
         <div className="space-y-1">
           <p className="eyebrow">Sealed to</p>
-          <ul className="space-y-0.5 font-mono text-xs break-all">
+          <ul className="space-y-0.5 font-id text-xs wrap-anywhere">
             {wanted.map((recipient) => (
               <li key={recipient}>{recipient}</li>
             ))}
@@ -282,7 +323,10 @@ export function KeyImport({
         <Textarea
           id="backup-key-import"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value)
+            setRefused(undefined)
+          }}
           rows={4}
           spellCheck={false}
           autoComplete="off"
@@ -290,25 +334,51 @@ export function KeyImport({
           placeholder="AGE-SECRET-KEY-1…"
         />
       </Field>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <input
-          type="file"
-          accept=".txt,text/plain"
-          aria-label="Open a saved key"
-          className="text-hint text-muted-foreground file:mr-2 file:rounded-md file:border file:border-hairline file:bg-transparent file:px-2 file:py-1 file:text-foreground"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) void file.text().then(setText)
-          }}
-        />
-        <Button size="sm" disabled={busy || !text.trim()} onClick={() => void submit()}>
-          {busy ? "Importing…" : "Import key"}
-        </Button>
-      </div>
+      <input
+        type="file"
+        accept=".txt,text/plain"
+        aria-label="Open a saved key"
+        className="w-full min-w-0 text-hint text-muted-foreground file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-fill file:px-4 file:text-foreground hover:file:bg-fill-hover pointer-coarse:file:min-h-11"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) void read(file)
+          event.target.value = ""
+        }}
+      />
       <FormNote>
-        Anyone holding this file can open every archive sealed to it. Import it only on a server you
-        administer.
+        Compare the public key in the file with the archive’s Sealed to value. Anyone holding this
+        file can open every archive sealed to it. Import it only on a server you administer.
       </FormNote>
-    </div>
+      {refused && (
+        <Notice live="alert" tone="danger" title="Could not import the key">
+          {refused}
+        </Notice>
+      )}
+    </fieldset>
+  )
+  if (!onClose)
+    return (
+      <div className="min-w-0 space-y-3">
+        {fields}
+        {command}
+      </div>
+    )
+  return (
+    <Modal
+      open
+      onOpenChange={(open) => !open && !waiting && onClose()}
+      title="Import a backup key"
+      description="Paste or choose the key file another server exported, so the archives it sealed open here."
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={waiting}>
+            Cancel
+          </Button>
+          {command}
+        </>
+      }
+    >
+      {fields}
+    </Modal>
   )
 }

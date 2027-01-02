@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import {
   FlowActions,
   FlowHeader,
@@ -23,7 +23,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
 import type { Job, VMCloudChoices, VMInventory, VMProvider } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import {
   forgetMemoryState,
   forgetSessionState,
@@ -333,6 +332,9 @@ function CreateFlow({
   const pickingSource = clone && at === 1
   const canAdvance = at > 0 && !pickingSource && !blocked
   const reviewing = at === 3
+  // In landscape a pinned bar can intercept taps on Image alias or Name before the first scroll.
+  const imageForm = provider?.create === "image" && (at === 1 || at === 2) && !active
+  const Footer = imageForm ? Fragment : StickyFlowFooter
   const direct = search.has("provider") && !offered
   return (
     <Workspace
@@ -357,11 +359,7 @@ function CreateFlow({
           steps={<FlowSteps steps={VM_STEPS} current={at} />}
           actions={<WorkspaceHelp />}
         />
-        <FlowPanel
-          className={cn(
-            "max-sm:-mx-(--page-inset) max-sm:rounded-none max-sm:border-0 max-sm:bg-background max-sm:shadow-none xl:max-h-full xl:min-h-0",
-          )}
-        >
+        <FlowPanel className="xl:max-h-full xl:min-h-0">
           {provider && at > 0 && (
             <FlowPanelHeader
               title={
@@ -496,7 +494,7 @@ function CreateFlow({
             )}
           </FlowPanelBody>
           {at > 0 && (
-            <StickyFlowFooter>
+            <Footer>
               <FlowActions
                 className="max-sm:px-(--page-inset)"
                 secondary={
@@ -517,7 +515,7 @@ function CreateFlow({
                   </Button>
                 )}
               </FlowActions>
-            </StickyFlowFooter>
+            </Footer>
           )}
         </FlowPanel>
       </Page>

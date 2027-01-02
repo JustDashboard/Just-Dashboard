@@ -70,8 +70,8 @@ export function ExposureIdentity({
   if (!exposure && failed) {
     return (
       <IdentityHeader
-        label="About server security"
-        title="Server security"
+        label="About dashboard access"
+        title="Dashboard access"
         fallback={Globe}
         state={<Status tone="warning" label="Unreadable" />}
         facts={<Fact>How the dashboard is reached</Fact>}
@@ -99,8 +99,8 @@ export function ExposureIdentity({
     return (
       <IdentityHeader
         loading
-        label="About server security"
-        title="Server security"
+        label="About dashboard access"
+        title="Dashboard access"
         state
         aside={aside}
       />
@@ -109,7 +109,7 @@ export function ExposureIdentity({
   const grade = EXPOSURE_GRADE[exposure.grade]
   const clientAddress = (
     <span
-      className="font-mono text-foreground"
+      className="font-id text-foreground"
       title="The address this browser is reaching the dashboard from"
     >
       {exposure.client}
@@ -119,15 +119,15 @@ export function ExposureIdentity({
     <IdentityHeader
       mark={exposure.grade === "tailscale" ? "tailscale" : undefined}
       fallback={GRADE_GLYPH[exposure.grade]}
-      label="About server security"
-      title="Server security"
+      label="About dashboard access"
+      title="Dashboard access"
       state={
         // Retry disappears when the read lands. Leave room for the focus
         // ring on the grade that replaces it.
         <span
           data-slot="exposure-grade"
           tabIndex={-1}
-          className="inline-flex min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 focus-ring-inset"
+          className="-mx-1 inline-flex min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 focus-ring-inset"
         >
           <Status verdict={grade.verdict} label={grade.label} />
           <Stale error={stale} />
@@ -152,7 +152,7 @@ export function ExposureIdentity({
             <Fact>
               <span className="inline-flex items-center gap-1 align-top">
                 <span>this host</span>
-                <span className="font-mono text-foreground" title="This host's tailnet address">
+                <span className="font-id text-foreground" title="This host's tailnet address">
                   {exposure.tailscaleIp}
                 </span>
               </span>

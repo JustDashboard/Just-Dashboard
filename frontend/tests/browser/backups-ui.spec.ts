@@ -233,7 +233,7 @@ for (const width of [390, 1024, 1280, 1440]) {
       await expect(nightly.getByRole("img", { name: "Last 14 runs: 2 failed" })).toBeVisible()
       await expect(paused).toContainText("every 6 hours at :00")
       await expect(paused).not.toContainText("next ")
-      expect((await paused.innerText()).match(/\bpaused\b/g)).toHaveLength(1)
+      expect((await paused.innerText()).match(/\bpaused\b/gi)).toHaveLength(1)
       for (const job of [nightly, cards.filter({ hasText: "Nginx configuration" })]) {
         await expect(job).toContainText(/next \d+h( \d+m)? from now/)
         await expect(job).not.toContainText(/every day|in \d+ archives/i)
@@ -268,7 +268,7 @@ test("pausing a schedule still leaves its last failure visible", async ({ page }
   await expect(nightly).toContainText(/failed \d+h/)
   await expect(nightly).toContainText("every day at 02:30")
   await expect(nightly).not.toContainText("next ")
-  expect((await nightly.innerText()).match(/\bpaused\b/g)).toHaveLength(1)
+  expect((await nightly.innerText()).match(/\bpaused\b/gi)).toHaveLength(1)
 })
 
 test("a job taking a backup is lit on its card and said on the identity line", async ({ page }) => {
@@ -968,7 +968,7 @@ test("a held backup draft keeps its original revision after dashboard navigation
   // two choices are the way on, so Save is held.
   await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toBeDisabled()
   await expect(saveBar(page)).toContainText("changed while you were editing; choose above")
-  await expect(saveBar(page)).not.toContainText("out of range")
+  await expect(saveBar(page)).not.toContainText("Fix “")
   // Another account taking over the tab lets the draft and its keys go
   // (forgetWorkingState), and the page starts again from the job as it is now.
   await page.route("**/api/v1/auth/session", (route) =>
@@ -1415,6 +1415,38 @@ test("the runs are listed without their logs, and the open run's is read on its 
   const opened = page.getByRole("region", { name: "Run 179" })
   await expect(opened).toContainText("The log could not be read")
   await expect(opened).not.toContainText("No output recorded.")
+  await expect(opened.getByRole("button", { name: "Try again" })).toBeVisible()
+})
+
+test("a failed backup log refresh marks the retained output until retry succeeds", async ({
+  page,
+}) => {
+  const record = run(182, 2, 60_000, "success", 1024)
+  await serveRuns(page, 2, () => ({ runs: [record], running: false }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/backups/2")
+  const opened = page.getByRole("region", { name: "Run 182" })
+  await expect(opened).toContainText(record.log)
+
+  await page.route(
+    "**/api/v1/backups/runs/182/log",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "The log could not be read" } },
+      }),
+    { times: 1 },
+  )
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  const warning = opened.getByRole("alert").filter({ hasText: "Showing the last known backup log" })
+  await expect(warning).toContainText("The log could not be read")
+  await expect(warning).toContainText("Last successful read")
+  await expect(opened).toContainText(record.log)
+
+  record.log += "\nRecovery check passed"
+  await warning.getByRole("button", { name: "Retry backup log" }).click()
+  await expect(opened).toContainText("Recovery check passed")
+  await expect(warning).toHaveCount(0)
 })
 
 test("an active backup waits for output without showing a missing duration", async ({ page }) => {

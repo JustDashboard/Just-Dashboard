@@ -46,7 +46,6 @@ export function InterfaceValues({
       aside
       id="per-interface"
       data-slot="setting"
-      className="border-t border-hairline pt-8"
       title="Per-interface values"
       actions={
         <>
@@ -84,7 +83,7 @@ export function InterfaceValues({
                 className="px-0"
                 title={
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-mono">{device.name}</span>
+                    <span className="truncate font-id">{device.name}</span>
                     {device.forwarding && (
                       <span className="shrink-0 text-hint font-normal text-muted-foreground">
                         forwarding
@@ -100,7 +99,7 @@ export function InterfaceValues({
                 }
                 trailing={
                   <>
-                    <span className="font-mono text-hint text-muted-foreground max-sm:hidden">
+                    <span className="font-id text-hint text-muted-foreground max-sm:hidden">
                       {made}
                     </span>
                     <span

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 
 /**
  * Secret stores (`/deploy/secret-stores`): the Vault, OpenBao, Infisical,
@@ -348,9 +349,9 @@ test("a store whose last read failed says so in its own words, and Test reaches 
   await page.keyboard.press("Escape")
   await expect(other.getByText(/previews too/)).toBeVisible()
   await expect(other.getByText("Not read")).toBeVisible()
-  await expect(
-    page.locator("[data-slot=panel-header]").filter({ hasText: "Stores" }),
-  ).toContainText("2 stores · 1 refused")
+  const head = page.locator("[data-slot=panel-header]").filter({ hasText: "Stores" })
+  await expect(head).toContainText("2 stores")
+  await expect(head).toContainText("1 refused")
   // The header names the project the refusing store holds back.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
   await expect(page.locator("[data-slot=panel-header]").getByTestId("stores-held-back")).toHaveText(
@@ -365,6 +366,31 @@ test("a store whose last read failed says so in its own words, and Test reaches 
 
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await overflow(page)).toBeLessThanOrEqual(1)
+})
+
+test.describe("store readers on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the project and its variable open together and return to the reader count", async ({
+    page,
+  }) => {
+    const writes = await withStores(page, [bao, infisical])
+    await page.goto("/deploy/secret-stores")
+    const count = storeRow(page, "bao-prod").getByRole("button", { name: "Read by 1" })
+    await count.tap()
+    const detail = page.getByRole("dialog", { name: "Readers of bao-prod" })
+    await expectPhoneScreen(detail, "task", 390, 844)
+    const readers = detail.getByRole("list", { name: "Variables reading bao-prod" })
+    await expect(readers.getByRole("link", { name: "api-production" })).toHaveAttribute(
+      "href",
+      "/deploy/7/settings/variables",
+    )
+    await expect(readers.getByText("production as DATABASE_URL")).toBeVisible()
+    await detail.locator("[data-screen-close]").tap()
+    await expect(detail).toHaveCount(0)
+    await expect(count).toBeFocused()
+    expect(writes).toEqual([])
+  })
 })
 
 test("an edit keeps the sealed credentials unless replaced, and tests a path and key", async ({

@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils"
 import { useField } from "@/components/form"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { segmentDestination, segmentTabStop } from "./segments-model"
 
 /**
  * Show short choices together so operators can compare them before picking
@@ -20,10 +21,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
  * It always has a name. Inside a `Field` it is named by the field's visible
  * label (a `<label for>` cannot name a group); elsewhere `label` names it.
  *
- * It is drawn as Just Hub's segmented control (`ToggleGroup`): a
- * control-filled track, the choice on the chosen fill with no outline that
- * slides to the next one, and the segments that are not the choice in the
- * muted ink.
+ * It is drawn as a segmented control (`ToggleGroup`): a capsule track, the
+ * choice on a lighter fill with no outline that slides to the next one, and
+ * the segments that are not the choice in the muted ink.
  */
 
 /**
@@ -63,6 +63,7 @@ export function Segments<T extends string>({
   options,
   onChange,
   onReselect,
+  activation = "automatic",
   size = "sm",
   disabled,
   fill,
@@ -82,6 +83,8 @@ export function Segments<T extends string>({
   onChange: (value: T) => void
   /** The chosen segment was pressed again. */
   onReselect?: (value: T) => void
+  /** Require a press when a change commits work, discards a draft or hands off focus. */
+  activation?: "automatic" | "manual"
   size?: SegmentsSize
   disabled?: boolean
   /** Share the field's width equally, or by label width on a phone with "auto". */
@@ -105,10 +108,13 @@ export function Segments<T extends string>({
     console.error("Segments needs a label, or a Field around it to name it.")
   }
   const sized = SIZE[size]
+  const manual = activation === "manual"
+  const tabStop = segmentTabStop(options, value)
   return (
     <ToggleGroup
       id={id}
       type="single"
+      rovingFocus={manual}
       variant="outline"
       size={sized.group}
       spacing={presets ? 1 : 0}
@@ -133,26 +139,53 @@ export function Segments<T extends string>({
         className,
       )}
     >
-      {options.map((option) => (
+      {options.map((option, index) => (
         <ToggleGroupItem
           key={option.value}
           value={option.value}
           aria-label={option.ariaLabel}
           title={option.title}
           disabled={option.disabled}
+          {...(!manual && {
+            tabIndex: index === tabStop ? 0 : -1,
+            onKeyDown: (event) => {
+              if (
+                event.defaultPrevented ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.altKey ||
+                event.shiftKey
+              )
+                return
+              const target = event.currentTarget
+              const group = target.parentElement
+              if (!group) return
+              const next = segmentDestination(options, index, event.key, group.dir === "rtl")
+              if (next === undefined) return
+              event.preventDefault()
+              // Moving to the end we're already on must not run onReselect.
+              if (next < 0 || next === index) return
+              const radio =
+                group.querySelectorAll<HTMLButtonElement>(':scope > [role="radio"]')[next]
+              if (!radio || radio.disabled) return
+              radio.focus()
+              const choice = options[next].value
+              if (choice !== value) onChange(choice)
+            },
+          })}
           className={cn(
             "min-w-0 text-xs data-[state=off]:text-muted-foreground",
             // A count inside the chosen segment takes its ink (`ChipCount`).
             "data-[state=on]:[--count-ink:currentColor]",
             sized.item,
             presets &&
-              "px-2 text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground pointer-coarse:min-w-11",
+              "px-2.5 text-muted-foreground data-[state=on]:text-foreground pointer-coarse:min-w-11",
             fill && !scrollable && "flex-1",
             fill && scrollable && "min-w-11 px-0.5",
             // Split the spare space after the words fit. "Through nginx" needs
             // more of a narrow track than "DNS" does.
             fill === "auto" && !scrollable && "max-sm:flex-none max-sm:grow max-sm:px-px",
-            option.mono && "font-mono",
+            option.mono && "font-id",
           )}
         >
           {option.icon}

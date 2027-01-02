@@ -1,5 +1,6 @@
 "use client"
 
+import { readersByProject } from "@/components/deploy/readers-by-project"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
@@ -15,7 +16,7 @@ import type {
   SecretStoreTest,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { TextLink } from "@/components/inline-link"
 import { Panel, PanelBody } from "@/components/panel"
@@ -24,7 +25,13 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Disclosure,
@@ -48,8 +55,7 @@ import {
   storeLatest,
   storeReaders,
   storeStateWord,
-  storeUsesByProject,
-  storesCount,
+  storesState,
 } from "@/components/deploy/secret-store-state"
 import {
   AZURE_CLOUDS,
@@ -62,7 +68,8 @@ import {
   storeSettingsProblem,
   validStoreName,
 } from "@/components/deploy/secret-stores"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Draft = {
   id?: number
@@ -167,7 +174,8 @@ export function SecretStoresPage() {
     [],
   )
   // Beside the name where a row has the room, under it on a phone.
-  const wide = useBreakpoint("sm")
+  const [column, width] = useColumnWidth("rem")
+  const wide = width >= 40
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
@@ -272,31 +280,30 @@ export function SecretStoresPage() {
   const readers = list ? storeReaders(list) : []
   const heldBack = readers.filter((reader) => reader.refused)
   const variables = readers.reduce((sum, reader) => sum + reader.variables, 0)
+  const state = list?.length ? storesState(list) : undefined
 
   return (
     <Page>
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
-      <Panel plain aria-busy={stores.loading}>
+      <PageContext title="Secret stores" />
+      <Panel aria-busy={stores.loading}>
         <header data-slot="panel-header" className="space-y-1">
           <IdentityHeader
             slot="stores-identity"
             label="About secret stores"
-            // Reserve the warning's first line and gap while loading and
-            // when healthy. Additional names can still wrap below it.
-            className={heldBack.length > 0 ? "border-transparent pb-0" : "pb-6"}
             title="Secret stores"
             fallback={LockClosed}
             loading={stores.loading}
             oneLine
+            state={state ? <Status tone={state.tone} label={state.label} /> : stores.loading}
             facts={
               list ? (
                 <>
-                  <Fact>{storesCount(list)}</Fact>
+                  <Fact>{plural(list.length, "store")}</Fact>
                   {list.length > 0 && <Fact>{plural(readers.length, "project")}</Fact>}
                   {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
                 </>
               ) : failed ? (
-                "Unavailable"
+                <Fact className="text-warning">Secret stores unavailable</Fact>
               ) : undefined
             }
             command={
@@ -309,26 +316,30 @@ export function SecretStoresPage() {
               )
             }
           />
-          {/* A project name must survive even when the header's single line
-            leaves off its last fact, so give the warning room to wrap. */}
-          {heldBack.length > 0 && (
-            <p data-testid="stores-held-back" className="text-body wrap-anywhere text-warning">
-              Next run cannot read a key:{" "}
-              {heldBack.map((reader, index) => (
-                <Fragment key={reader.projectId}>
-                  {index > 0 && ", "}
-                  <TextLink
-                    href={`/deploy/${reader.projectId}/settings/variables`}
-                    className="font-medium"
-                  >
-                    {reader.projectName}
-                  </TextLink>
-                </Fragment>
-              ))}
-            </p>
-          )}
+          {/* The line keeps its place while the stores load and while none
+              refuses, so the list under it never moves. It is not one of the
+              facts: their one line leaves off its last ones, and a project
+              whose next run fails must stay named. */}
+          <div className="min-h-lh text-hint">
+            {heldBack.length > 0 && (
+              <p data-testid="stores-held-back" className="wrap-anywhere text-warning">
+                Next run cannot read a key:{" "}
+                {heldBack.map((reader, index) => (
+                  <Fragment key={reader.projectId}>
+                    {index > 0 && ", "}
+                    <TextLink
+                      href={`/deploy/${reader.projectId}/settings/variables`}
+                      className="font-medium"
+                    >
+                      {reader.projectName}
+                    </TextLink>
+                  </Fragment>
+                ))}
+              </p>
+            )}
+          </div>
         </header>
-        <PanelBody>
+        <PanelBody ref={column} className="group-data-[plain]/panel:pt-4">
           {list && (
             <Stale
               form="strip"
@@ -488,7 +499,6 @@ function StoreRow({
     // Shown as typed.
   }
   const where = storeWhere(store)
-  const access = store.allowPreviews ? " · previews too" : ""
   const state = <StoreStatus store={store} />
   return (
     <ChoiceRow
@@ -497,16 +507,21 @@ function StoreRow({
       // its skeleton's height by taking those four pixels out of the inset.
       className={verbs.length > 0 ? "pointer-coarse:py-2" : undefined}
       leading={<StoreLogo kind={store.kind} />}
-      title={<span className="font-mono">{store.name}</span>}
+      title={<span className="font-id">{store.name}</span>}
       verb={`Edit ${store.name}`}
       onSelect={onEdit}
       disabled={!onEdit}
       description={
         <>
-          <span className="font-mono" title={endpoint}>
+          <span
+            // One line on a phone, so the rows are one height: the address is
+            // whole in the status beside it, and at large type it wraps here.
+            className="font-id @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+            title={endpoint}
+          >
             {host}
           </span>
-          {wide && ` · ${where}${access}`}
+          {wide && ` · ${where}${store.allowPreviews ? " · previews too" : ""}`}
         </>
       }
       trailing={
@@ -527,10 +542,10 @@ function StoreRow({
     >
       {!wide && (
         <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
-          <span className="flex min-w-0 whitespace-nowrap">
-            <span className="truncate">{where}</span>
-            {access}
-          </span>
+          <FactLine>
+            <Fact>{where}</Fact>
+            {store.allowPreviews && <Fact>previews too</Fact>}
+          </FactLine>
           {/* Leave both press boxes clear of the menu when the count wraps. */}
           <div className="flex items-center justify-between gap-3 @max-3xs/choice:flex-wrap">
             {state}
@@ -554,7 +569,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
   const latest = storeLatest(store)
   const previous = latest === store.test ? store.lastRead : store.test
   return (
-    <Popover>
+    <Popover phoneTitle={`Connection status for ${store.name}`}>
       <PopoverTrigger
         aria-label={`${word.label}: how ${store.name} last answered`}
         className="hit-area flex rounded-sm underline-offset-4 focus-ring hover:underline data-[state=open]:underline"
@@ -587,8 +602,8 @@ function StoreStatus({ store }: { store: SecretStore }) {
               {previous.message}
             </p>
           )}
-          <div className="space-y-1 border-t border-hairline pt-3 wrap-anywhere text-muted-foreground">
-            <p className="font-mono">{store.endpoint || store.address}</p>
+          <div className="space-y-1 wrap-anywhere text-muted-foreground">
+            <p className="font-id">{store.endpoint || store.address}</p>
             <p>{storeWhere(store)}</p>
             <p>{store.allowPreviews ? "Previews allowed" : "Previews blocked"}</p>
           </div>
@@ -609,7 +624,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
   if (store.usedBy.length === 0) return <span className={shape}>Not read</span>
   const count = `Read by ${store.usedBy.length}`
   return (
-    <Popover>
+    <Popover phoneTitle={`Readers of ${store.name}`}>
       <PopoverTrigger
         aria-label={`${count} ${store.usedBy.length === 1 ? "variable" : "variables"} · ${store.name}`}
         className={cn(
@@ -630,7 +645,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
           aria-label={`Variables reading ${store.name}`}
           className="divide-y divide-hairline text-hint"
         >
-          {storeUsesByProject(store.usedBy).map((project) => (
+          {readersByProject(store.usedBy).map((project) => (
             <li
               key={project.projectId}
               className="min-w-0 space-y-1 py-2 wrap-anywhere text-muted-foreground first:pt-0 last:pb-0"
@@ -643,8 +658,8 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
               </TextLink>
               {project.uses.map((use) => (
                 <span key={`${use.environmentId}-${use.variable}`} className="block break-words">
-                  {use.environmentName} as <span className="font-mono">{use.variable}</span>
-                  <span className="block font-mono break-all text-faint">{use.reference}</span>
+                  {use.environmentName} as <span className="font-id">{use.variable}</span>
+                  <MonoValue value={use.reference} className="block text-faint" />
                 </span>
               ))}
             </li>
@@ -725,7 +740,7 @@ function StoreForm({
                   }}
                 >
                   <StoreLogo kind={option.kind} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <ChoiceCardTitle className="leading-tight wrap-anywhere">
                       {option.title}
                     </ChoiceCardTitle>
@@ -733,6 +748,7 @@ function StoreForm({
                       {option.short}
                     </ChoiceCardHint>
                   </span>
+                  {selected && <ChoiceMark />}
                 </ChoiceCard>
               )
             })}
@@ -749,9 +765,10 @@ function StoreForm({
             name && validStoreName(name) ? (
               <>
                 Reference{" "}
-                <span className="font-mono wrap-anywhere text-foreground">
-                  {storeReference({ store: name, ...info.sample })}
-                </span>
+                <MonoValue
+                  value={storeReference({ store: name, ...info.sample })}
+                  className="text-foreground"
+                />
                 {info.keyOptional &&
                   (info.sample.key
                     ? " (without #KEY, the whole secret)."
@@ -773,7 +790,7 @@ function StoreForm({
             onChange={(event) => patch({ name: event.target.value.toLowerCase() })}
             placeholder={info.namePlaceholder}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
         {draft.kind === "aws" && (
@@ -791,7 +808,7 @@ function StoreForm({
               onChange={(event) => setting({ region: event.target.value.trim().toLowerCase() })}
               placeholder="us-east-1"
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -812,7 +829,7 @@ function StoreForm({
                   onChange={(event) => setting({ vaultName: event.target.value.trim() })}
                   placeholder="my-vault"
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
               <Field
@@ -826,7 +843,7 @@ function StoreForm({
                   value={draft.settings.tenantId ?? ""}
                   onChange={(event) => setting({ tenantId: event.target.value.trim() })}
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             </FieldRow>
@@ -869,7 +886,7 @@ function StoreForm({
             onChange={(event) => patch({ address: event.target.value })}
             placeholder={info.placeholder}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
         {vaultLike && (
@@ -882,7 +899,7 @@ function StoreForm({
                   onChange={(event) => setting({ mount: event.target.value })}
                   placeholder="secret"
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
               <Field label="Namespace" htmlFor="store-namespace" hint="Optional.">
@@ -891,7 +908,7 @@ function StoreForm({
                   value={draft.settings.namespace ?? ""}
                   onChange={(event) => setting({ namespace: event.target.value })}
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             </FieldRow>
@@ -906,7 +923,7 @@ function StoreForm({
                 value={draft.settings.project ?? ""}
                 onChange={(event) => setting({ project: event.target.value })}
                 spellCheck={false}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
             <Field label="Environment" htmlFor="store-environment" hint="Environment slug.">
@@ -919,7 +936,7 @@ function StoreForm({
                 onChange={(event) => setting({ environment: event.target.value })}
                 placeholder="prod"
                 spellCheck={false}
-                className="font-mono text-body"
+                className="font-id text-body"
               />
             </Field>
           </FieldRow>
@@ -953,6 +970,7 @@ function StoreForm({
       <FormSection title="Sign-in">
         {vaultLike && (
           <Segments
+            activation="manual"
             label="Sign in with"
             size="field"
             value={draft.settings.auth ?? "token"}
@@ -978,7 +996,7 @@ function StoreForm({
               onChange={(event) => setting({ authMount: event.target.value })}
               placeholder="approle"
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -1006,7 +1024,7 @@ function StoreForm({
                   }
                   placeholder={field.placeholder}
                   spellCheck={false}
-                  className="font-mono text-body"
+                  className="font-id text-body"
                 />
               </Field>
             ))}
@@ -1111,7 +1129,7 @@ function StoreTest({
               }}
               placeholder={info.pathPlaceholder}
               spellCheck={false}
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -1137,7 +1155,7 @@ function StoreTest({
             }}
             placeholder={info.keyOptional ? "whole secret" : "DATABASE_URL"}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       </FieldRow>

@@ -128,6 +128,12 @@ export function siteEncryption(
   }
 }
 
+/** If the TLS column yields its space, carry only exposure or an urgent expiry. */
+export function compactExposure(encryption: CardReading): string | undefined {
+  if (encryption.word === "Plain HTTP") return encryption.word
+  if (encryption.tone && encryption.detail) return `TLS · ${encryption.detail}`
+}
+
 /**
  * The site's last hour: its requests, and the share that failed where any
  * did. A site whose record cannot be read has no reading, which is not a

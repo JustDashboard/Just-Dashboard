@@ -11,6 +11,7 @@ import {
   withDnsNames,
 } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 
 /**
@@ -397,11 +398,19 @@ test.describe("touch network members", () => {
     })
     await expectPressBox(more)
     await more.tap({ position: { x: 2, y: 22 } })
-    const alias = page.getByRole("dialog").getByText("database", { exact: true })
+    const names = page.getByRole("dialog", { name: "Every name shop-db-1 answers to" })
+    await expectPhoneScreen(names, "task", 320, 720)
+    const alias = names.getByText("database", { exact: true })
     await expect(alias).toBeVisible()
-    // React also carries presses inside the popover back to the row.
+    // A press inside the list can bubble to the container row through the portal.
     await alias.tap()
     await expect(alias).toBeVisible()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(names, "task", 844, 390)
+    await expect(alias).toBeInViewport()
+    const back = await expectPhoneBack(names, "Close")
+    await back.tap()
+    await expect(more).toBeFocused()
     await expect(page).toHaveURL(/shop_backend\?tab=members$/)
   })
 })

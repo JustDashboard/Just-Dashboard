@@ -107,7 +107,7 @@ func (s *Store) envCounts(ctx context.Context) map[int64]int {
 func (s *Store) lastRuns(ctx context.Context) map[int64]*Run {
 	runs := map[int64]*Run{}
 	rows, err := s.st.DB.QueryContext(ctx, `SELECT `+runColsNoLog+` FROM deploy_runs WHERE id IN (
-	  SELECT (SELECT r.id FROM deploy_runs r WHERE r.project_id = p.id ORDER BY r.started_at DESC LIMIT 1) FROM deploy_projects p)`)
+	  SELECT (SELECT r.id FROM deploy_runs r WHERE r.project_id = p.id ORDER BY r.started_at DESC, r.id DESC LIMIT 1) FROM deploy_projects p)`)
 	if err != nil {
 		return runs
 	}
@@ -487,7 +487,7 @@ func (s *Store) Runs(ctx context.Context, projectID int64, limit int) ([]*Run, e
 		limit = 30
 	}
 	rows, err := s.st.DB.QueryContext(ctx,
-		`SELECT `+runCols+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC LIMIT ?`,
+		`SELECT `+runCols+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`,
 		projectID, limit)
 	if err != nil {
 		return nil, err
@@ -524,7 +524,7 @@ func (s *Store) LastRunFacts(ctx context.Context, projectID int64) (*Run, error)
 
 func (s *Store) lastRun(ctx context.Context, projectID int64, columns string) (*Run, error) {
 	row := s.st.DB.QueryRowContext(ctx,
-		`SELECT `+columns+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC LIMIT 1`, projectID)
+		`SELECT `+columns+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC, id DESC LIMIT 1`, projectID)
 	r, err := scanRun(row)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound

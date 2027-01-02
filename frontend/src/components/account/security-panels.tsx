@@ -1,11 +1,11 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowRight } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { post } from "@/lib/api"
+import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { describeClient } from "@/lib/clients"
 import { passwordChecks } from "@/lib/password"
@@ -25,6 +25,7 @@ import { OneTimeCodeInput, RecoveryCodes } from "@/components/account/one-time-c
 import { TotpSecret } from "@/components/account/totp-secret"
 import type { useSessions } from "@/components/account/sessions"
 import { GUARD_WORDS, sessionGuard } from "@/components/account/access"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The password, as a section of the account's settings column.
@@ -100,7 +101,6 @@ export function PasswordSection() {
       {/* A form, so Enter in a field is the bar's command. */}
       <form
         aria-label="Password"
-        className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault()
           void saveAll?.()
@@ -169,8 +169,8 @@ export function PasswordSection() {
  * that requires it — where the off switch is absent rather than disabled,
  * since a control that cannot be used is a question the operator has to answer
  * for themselves. The state is the head's one line of facts, in the colour of
- * what it means — on and asked at every sign-in, or off with the password the
- * only factor, and whether this install requires it. The controls alongside
+ * what it means for a password or passkey sign-in and whether this install
+ * requires a code. The controls alongside
  * the reading give way to one short form at a time.
  */
 export function TwoFactorSection() {
@@ -179,12 +179,34 @@ export function TwoFactorSection() {
   const [code, setCode] = useState("")
   const [codes, setCodes] = useState<string[] | null>(null)
   const [password, setPassword] = useState("")
-  const [disabling, setDisabling] = useState(false)
-  const [regenerating, setRegenerating] = useState(false)
+  const [challenge, setChallenge] = useState<"disable" | "regenerate">()
+  const [refused, setRefused] = useState<string>()
+  const primary = useRef<HTMLButtonElement>(null)
+  const turnOff = useRef<HTMLButtonElement>(null)
+  const returnTo = useRef<"primary" | "disable" | null>(null)
   const [busy, setBusy] = useState(false)
 
   const enrolled = Boolean(status?.user?.totpEnabled)
   const required = Boolean(status?.require2fa)
+
+  // The prompt replaces its launcher. Restore focus only when it returns,
+  // never on an unrelated account refresh or the initial page load.
+  useLayoutEffect(() => {
+    if (!returnTo.current || busy || challenge || enrollment || codes) return
+    const target = returnTo.current === "disable" ? turnOff.current : primary.current
+    const launcher = target ?? primary.current
+    launcher?.focus()
+    returnTo.current = null
+  }, [busy, challenge, enrollment, codes])
+
+  const cancel = () => {
+    returnTo.current = challenge === "disable" ? "disable" : "primary"
+    setChallenge(undefined)
+    setEnrollment(null)
+    setPassword("")
+    setCode("")
+    setRefused(undefined)
+  }
 
   const begin = async () => {
     setBusy(true)
@@ -198,6 +220,7 @@ export function TwoFactorSection() {
   }
 
   const enable = async () => {
+    setRefused(undefined)
     setBusy(true)
     try {
       const res = await post<{ recoveryCodes: string[] }>("/auth/2fa/enable", { code })
@@ -209,42 +232,45 @@ export function TwoFactorSection() {
         description: "You will be asked for a code the next time you sign in.",
       })
     } catch (err) {
-      notify.error("Code rejected", err)
+      setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
   const disable = async () => {
+    setRefused(undefined)
     setBusy(true)
     try {
       await post("/account/2fa/disable", { password })
       setPassword("")
-      setDisabling(false)
+      returnTo.current = "primary"
+      setChallenge(undefined)
       setCodes(null)
       await refresh().catch(() => undefined)
       notify.success("Two-factor turned off", {
-        description: "Your password is now the only thing between a session and this server.",
+        description: "Anyone with your password can now sign in without an authenticator code.",
       })
     } catch (err) {
-      notify.error("Could not turn it off", err)
+      setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
   const regenerate = async () => {
+    setRefused(undefined)
     setBusy(true)
     try {
       const res = await post<{ recoveryCodes: string[] }>("/account/recovery-codes", { password })
       setCodes(res.recoveryCodes)
       setPassword("")
-      setRegenerating(false)
+      setChallenge(undefined)
       notify.success("Recovery codes regenerated", {
         description: "The previous set no longer works.",
       })
     } catch (err) {
-      notify.error("Could not regenerate", err)
+      setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -260,7 +286,8 @@ export function TwoFactorSection() {
           variant="outline"
           className={recoveryButton}
           disabled={busy}
-          onClick={() => setRegenerating(true)}
+          ref={primary}
+          onClick={() => setChallenge("regenerate")}
         >
           Regenerate recovery codes
         </Button>
@@ -270,14 +297,20 @@ export function TwoFactorSection() {
         </Explain>
       </div>
       {!required && (
-        <Button size="sm" variant="outline" onClick={() => setDisabling(true)}>
+        <Button
+          ref={turnOff}
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => setChallenge("disable")}
+        >
           Turn off
         </Button>
       )}
     </>
   ) : (
     <>
-      <Button size="sm" onClick={begin} pending={busy}>
+      <Button ref={primary} size="sm" onClick={begin} pending={busy}>
         Enable two-factor
       </Button>
       <Explain label="Why enable two-factor" layout="control">
@@ -292,15 +325,19 @@ export function TwoFactorSection() {
     <SettingSection
       title="Two-factor"
       className="@container/factor"
-      actions={!codes && !enrollment && !disabling && !regenerating && actions}
+      actions={!codes && !enrollment && !challenge && actions}
       state={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <Status
             verdict={enrolled ? "ok" : required ? "warning" : "notice"}
             label={enrolled ? "on" : required ? "required — not yet enrolled" : "off"}
           />
-          <span>
-            {enrolled ? "asked at every sign-in" : "your password is the only factor"}
+          <span className="text-pretty">
+            {enrolled
+              ? "code after password or passkey"
+              : required
+                ? "set up an authenticator to finish signing in"
+                : "your password alone is enough"}
             {" · "}
             {required ? "required on this install" : "optional on this install"}
           </span>
@@ -308,104 +345,90 @@ export function TwoFactorSection() {
       }
     >
       {codes ? (
-        <RecoveryCodes framed codes={codes} onDone={() => setCodes(null)} />
+        <RecoveryCodes
+          framed
+          codes={codes}
+          onDone={() => {
+            returnTo.current = "primary"
+            setCodes(null)
+          }}
+        />
       ) : enrollment ? (
         <>
           <TotpSecret secret={enrollment.secret} otpauthUrl={enrollment.otpauthUrl} />
           <Field
             label="Code from your app"
             htmlFor="enrol-code"
+            error={refused}
             info="The seed is sealed with the dashboard's master key and shown only here."
           >
             <OneTimeCodeInput id="enrol-code" value={code} onChange={setCode} />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy || code.length < 6} onClick={enable} pending={busy}>
-              Enable two-factor
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setEnrollment(null)
-                setCode("")
-              }}
-            >
+            <Button size="sm" variant="outline" disabled={busy} onClick={cancel}>
               Cancel
             </Button>
-          </div>
-        </>
-      ) : disabling ? (
-        <>
-          <Notice tone="warning" title="Your password becomes the only factor">
-            This dashboard is root-equivalent. A session left open on an unlocked laptop is exactly
-            what the second factor answers, which is why turning it off costs a password.
-          </Notice>
-          <Field label="Current password" htmlFor="disable-pw" className="max-w-sm">
-            <Input
-              id="disable-pw"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={busy || !password}
-              onClick={disable}
-              pending={busy}
-            >
-              Turn two-factor off
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setDisabling(false)
-                setPassword("")
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </>
-      ) : regenerating ? (
-        <>
-          <Notice title="The old set stops working at once">
-            A recovery code passes for your authenticator, so a new set costs your password. An open
-            session is not enough.
-          </Notice>
-          <Field label="Current password" htmlFor="regenerate-pw" className="max-w-sm">
-            <Input
-              id="regenerate-pw"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               className={recoveryButton}
-              disabled={busy || !password}
-              onClick={regenerate}
+              disabled={busy || code.length < 6}
+              onClick={enable}
               pending={busy}
             >
-              Regenerate recovery codes
+              Enable two-factor
+            </Button>
+          </div>
+        </>
+      ) : challenge ? (
+        <>
+          {challenge === "disable" ? (
+            <Notice id="factor-consequence" tone="warning" title="A password alone will be enough">
+              Anyone with your password can sign in without an authenticator code. A passkey will
+              also sign you in without a code.
+            </Notice>
+          ) : (
+            <Notice
+              id="factor-consequence"
+              tone="warning"
+              title="The old set stops working at once"
+            >
+              A recovery code replaces an authenticator code. Confirm your password to issue a new
+              set.
+            </Notice>
+          )}
+          <Field
+            label="Current password"
+            htmlFor={`${challenge}-pw`}
+            className="max-w-sm"
+            error={refused}
+          >
+            <Input
+              autoFocus
+              id={`${challenge}-pw`}
+              aria-describedby="factor-consequence"
+              type="password"
+              autoComplete="current-password"
+              disabled={busy}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setRefused(undefined)
+              }}
+            />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={cancel}>
+              Cancel
             </Button>
             <Button
               size="sm"
-              variant="ghost"
-              onClick={() => {
-                setRegenerating(false)
-                setPassword("")
-              }}
+              variant={challenge === "disable" ? "destructive" : "default"}
+              className={recoveryButton}
+              disabled={busy || !password}
+              onClick={challenge === "disable" ? disable : regenerate}
+              pending={busy}
             >
-              Cancel
+              {challenge === "disable" ? "Turn two-factor off" : "Regenerate recovery codes"}
             </Button>
           </div>
         </>
@@ -476,11 +499,7 @@ export function SessionsSection({ sessions }: { sessions: ReturnType<typeof useS
                     <span className="flex min-w-0 basis-full text-hint text-muted-foreground @max-3xs/disclosure:[&>.inline-flex]:flex-wrap">
                       <NetworkFact
                         ip={session.ip}
-                        address={
-                          <span className="min-w-0 font-mono wrap-anywhere text-faint">
-                            {session.ip}
-                          </span>
-                        }
+                        address={<MonoValue value={session.ip} className="min-w-0 text-faint" />}
                       />
                     </span>
                   )}

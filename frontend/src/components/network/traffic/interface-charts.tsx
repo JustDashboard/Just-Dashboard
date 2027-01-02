@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Children, useEffect, useMemo, useState } from "react"
-import { PanelHeader } from "@/components/panel"
+import { GROUP, PanelHeader } from "@/components/panel"
 import { get } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { dateFormatter, plural } from "@/lib/format"
@@ -142,7 +142,7 @@ function RangeForm({
           type="datetime-local"
           value={from}
           onChange={(event) => setFrom(event.target.value)}
-          className="w-52 font-mono"
+          className="numeric w-auto max-w-full"
         />
       </Field>
       <Field label="To" htmlFor="traffic-range-to" error={problem}>
@@ -151,7 +151,7 @@ function RangeForm({
           type="datetime-local"
           value={to}
           onChange={(event) => setTo(event.target.value)}
-          className="w-52 font-mono"
+          className="numeric w-auto max-w-full"
         />
       </Field>
       <Button type="button" size="sm" variant="outline" onClick={onCancel}>
@@ -198,7 +198,7 @@ export function useChartDevices(links: NetworkLink[] | undefined, span: TrafficS
         onValueChange={select}
         aria-label="Chart device"
         displayValue={
-          <span className="truncate font-mono text-xs" title={chosen.name}>
+          <span className="truncate font-id" title={chosen.name}>
             {chosen.name}
           </span>
         }
@@ -210,7 +210,7 @@ export function useChartDevices(links: NetworkLink[] | undefined, span: TrafficS
             value={device.name}
             hint={device.dockerNetwork ?? ROLE_LABEL[device.role]}
           >
-            <span className="truncate font-mono">{device.name}</span>
+            <span className="truncate font-id">{device.name}</span>
           </SelectItem>
         ))}
       </Select>
@@ -321,7 +321,11 @@ export function InterfaceCharts({
             picker={phone && remembered > 1}
           />
         ))}
-        {phone && remembered > 1 && <RowsSkeleton rows={remembered - 1} mark={false} />}
+        {phone && remembered > 1 && (
+          <div className={OTHERS}>
+            <RowsSkeleton rows={remembered - 1} mark={false} />
+          </div>
+        )}
       </ChartGrid>
     )
   }
@@ -340,7 +344,7 @@ export function InterfaceCharts({
           title="Nothing is recorded"
           description={
             <>
-              The metrics retention is zero (<span className="font-mono">JD_METRICS_RETENTION</span>
+              The metrics retention is zero (<span className="font-id">JD_METRICS_RETENTION</span>
               ), so the server keeps no history of any device. Live still shows the last fifteen
               minutes.
             </>
@@ -364,7 +368,7 @@ export function InterfaceCharts({
           action={
             <Link
               href="/network/interfaces"
-              className="text-body font-medium text-brand hover:underline"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
             >
               Interfaces
             </Link>
@@ -411,38 +415,42 @@ export function InterfaceCharts({
           />
         ))}
         {picking && (
-          <RowList
-            className="@container/other-devices"
-            aria-label={recorded ? "Other devices’ last averages" : "Other devices’ live rates"}
-          >
-            {devices
-              .filter((link) => link !== chosen)
-              .map((link) => {
-                const latest = rowsFor(link.name).at(-1)
-                return (
-                  <Row
-                    key={link.name}
-                    className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
-                    title={<span className="align-top font-mono">{link.name}</span>}
-                    subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
-                    trailing={
-                      latest ? (
-                        <InOut rx={latest.rx} tx={latest.tx} unit="rate" layout="stacked" />
-                      ) : (
-                        <span className="text-hint text-muted-foreground">
-                          {reading ? "Reading…" : recorded ? "No samples" : "Collecting…"}
-                        </span>
-                      )
-                    }
-                  />
-                )
-              })}
-          </RowList>
+          <div className={OTHERS}>
+            <RowList
+              aria-label={recorded ? "Other devices’ last averages" : "Other devices’ live rates"}
+            >
+              {devices
+                .filter((link) => link !== chosen)
+                .map((link) => {
+                  const latest = rowsFor(link.name).at(-1)
+                  return (
+                    <Row
+                      key={link.name}
+                      className="@max-3xs/other-devices:flex-col @max-3xs/other-devices:items-start @max-3xs/other-devices:gap-1 @max-3xs/other-devices:[&>span]:max-w-full"
+                      title={<span className="font-id">{link.name}</span>}
+                      subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
+                      trailing={
+                        latest ? (
+                          <InOut rx={latest.rx} tx={latest.tx} unit="rate" layout="stacked" />
+                        ) : (
+                          <span className="text-hint text-muted-foreground">
+                            {reading ? "Reading…" : recorded ? "No samples" : "Collecting…"}
+                          </span>
+                        )
+                      }
+                    />
+                  )
+                })}
+            </RowList>
+          </div>
         )}
       </ChartGrid>
     </div>
   )
 }
+
+/** On a phone the devices without a chart are the rows of one group. */
+const OTHERS = cn(GROUP, "@container/other-devices overflow-hidden *:px-5 *:py-2")
 
 const LEAD_HEIGHT = 220
 const CHART_HEIGHT = 160
@@ -490,8 +498,8 @@ function ChartGrid({
       {lead}
       {health}
       {others.length > 0 && (
-        <section className="min-w-0 border-t border-hairline pt-5">
-          <PanelHeader plain level={3} title="Other devices" count={count - 1} />
+        <section className="min-w-0">
+          <PanelHeader plain title="Other devices" count={count - 1} />
           <div className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2">{others}</div>
         </section>
       )}
@@ -602,8 +610,8 @@ function DeviceChart({
       style={plot(lead, compact)}
     >
       <ChartPanel
-        plain
         title={compact ? `${title} · ${ROLE_LABEL[link.role]}` : title}
+        level={3}
         titleHidden={compact}
         actions={compact ? undefined : actions}
         rows={rows}

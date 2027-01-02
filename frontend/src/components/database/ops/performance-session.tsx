@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CodeBracket, Copy, Cross, StopCircle } from "@/components/icons"
+import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import { duration, timestamp } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
@@ -32,6 +33,7 @@ import {
   statusOf,
   stopsFor,
 } from "@/components/database/ops/performance-activity"
+import { CompactList } from "@/components/database/ops/compact-list"
 import { sessionHref, unsegment } from "@/components/database/ops/performance-address"
 import { readActivity } from "@/components/database/ops/performance-api"
 import {
@@ -132,7 +134,6 @@ function Session({ pid }: { pid: string | null }) {
             // until they are known), so nothing under it moves when it is read.
             <IdentityHeader
               loading
-              className="border-b-0 pb-0"
               logo={<DbClientMark size="md" />}
               title={<SessionTitle pid={pid} />}
               state={<TextShimmer className="text-xs">Reading the sessions…</TextShimmer>}
@@ -238,7 +239,7 @@ function Session({ pid }: { pid: string | null }) {
       identity={
         <IdentityHeader
           label={`About session ${session.pid}`}
-          className="animate-rise border-b-0 pb-0"
+          className="animate-rise"
           logo={
             <ClientTile
               session={session}
@@ -268,8 +269,8 @@ function Session({ pid }: { pid: string | null }) {
               <Fact>
                 <Who session={session} />
               </Fact>
-              {session.client && <Fact className="truncate font-mono">{session.client}</Fact>}
-              {session.database && <Fact className="truncate font-mono">{session.database}</Fact>}
+              {session.client && <Fact className="truncate font-id">{session.client}</Fact>}
+              {session.database && <Fact className="truncate font-id">{session.database}</Fact>}
               {session.connectedAt && (
                 <Fact title={timestamp(session.connectedAt)}>
                   connected {timestamp(session.connectedAt)}
@@ -304,7 +305,7 @@ function Session({ pid }: { pid: string | null }) {
 function SessionTitle({ pid }: { pid: string }) {
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1.5">
-      Session <span className="truncate code-inline">{pid}</span>
+      Session <span className="truncate font-id">{pid}</span>
     </span>
   )
 }
@@ -319,7 +320,7 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
   const running = status === "active" || status === "blocked"
   return (
     <div className="space-y-8" data-slot="session-activity">
-      <Panel plain aria-label="Statement">
+      <Panel aria-label="Statement">
         <PanelHeader title={running && !ended ? "Statement" : "Last statement"} />
         <PanelBody>
           {session.query ? (
@@ -331,7 +332,7 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
           )}
         </PanelBody>
       </Panel>
-      <Panel plain aria-label="Timing">
+      <Panel aria-label="Timing">
         <PanelHeader title="Timing" />
         <PanelBody>
           <DetailList>
@@ -355,16 +356,13 @@ function Activity({ session, ended }: { session: DbActivity; ended: boolean }) {
             {session.wait && (
               // The engine's own word for what the thread is doing: a lock it
               // waits on, or only a client that has not sent its next statement.
-              <Detail
-                label={status === "blocked" ? "Waiting on" : "Doing"}
-                className="font-mono wrap-anywhere"
-              >
+              <Detail label={status === "blocked" ? "Waiting on" : "Doing"} mono>
                 {session.wait}
               </Detail>
             )}
             {/* The engine's own word for the state, where the shared one does not already say it. */}
             {status === "background" && session.state && (
-              <Detail label="State" className="font-mono">
+              <Detail label="State" className="font-id">
                 {session.state}
               </Detail>
             )}
@@ -435,13 +433,13 @@ function Others({
 }) {
   const { id } = useDatabase()
   return (
-    <Panel plain aria-label={title}>
+    <Panel aria-label={title}>
       <PanelHeader
         title={title}
         actions={<span className="numeric text-hint">{pids.length}</span>}
       />
       <PanelBody flush>
-        <ul className="divide-y divide-hairline border-b border-hairline">
+        <CompactList>
           {pids.map((pid) => {
             const other = sessions.find((session) => session.pid === pid)
             return (
@@ -450,10 +448,12 @@ function Others({
                   // The waits it was opened from are what its reader follows.
                   href={sessionHref(id, pid, { ...carried, tab: "waits" })}
                   aria-label={`Open session ${pid}`}
-                  className="flex h-12 min-w-0 items-center gap-3 px-1 focus-ring-inset transition-colors hover:bg-row-hover"
+                  className={cn(
+                    "mx-2 flex h-12 min-w-0 items-center gap-3 rounded-md px-3 focus-ring-inset transition-colors hover:bg-row-hover",
+                  )}
                 >
                   {other ? <ClientTile session={other} known={known} /> : <DbClientMark />}
-                  <span className="shrink-0 font-mono text-xs">{pid}</span>
+                  <span className="shrink-0 font-id text-xs">{pid}</span>
                   <span className="min-w-0 flex-1 truncate text-xs">
                     {other ? (
                       <Who session={other} />
@@ -474,7 +474,7 @@ function Others({
               </li>
             )
           })}
-        </ul>
+        </CompactList>
       </PanelBody>
     </Panel>
   )

@@ -11,8 +11,9 @@ The filter box over a list, and the row of controls it stands in.
 
 The one filter box: a magnifying glass, a field, and controls pinned inside its end.
 
-**Anatomy.** The page box sets the glass 10px in and starts the text after it (`pl-8`).
-`Input` supplies the [field surface](forms.md#anatomy) and focus ring. Reserve space for
+**Anatomy.** The box is a capsule: the magnifying glass first, the words, the clear button last. The
+page box sets the glass 12px in and starts the text after it. `Input` supplies the
+[field surface](forms.md#anatomy) and focus ring. Reserve space for
 the entire press area at each end so the last character stays editable.
 
 **Sizes.** The page's box and the pane's box:
@@ -36,7 +37,7 @@ not.
 | `value`, `onChange`, … | An `Input`'s props, including `ref`. |
 | `dense` | The pane-chrome size, above. |
 | `trailing` | Controls inside the end of the box, such as the Ports search help. Pad the text for the controls, inset and gaps. Include the clear button when both can appear. |
-| `clearable` | An editable, filled box shows a clear button (`Cross`). It is 24px with a mouse, 44px on touch and on page boxes below `sm`. Clear or Escape empties a controlled field through `onChange` and keeps focus in the box. |
+| `clearable` | An editable, filled box shows a clear button (`Cross`). It is 24px with a mouse, 44px on touch and on page boxes below `sm`. Clear or Escape empties a controlled field through `onChange` and keeps focus in the box. Use `clearable="button"` to leave Escape to the page. Docker inventories use this so Escape during a bulk run keeps the search and selection intact. |
 | `stopEscape` | Escape that empties the box goes no further, so the sheet or dialog around it stays open. Escape on an empty box still closes it. |
 | `onApply` | The box runs a scan per value (a keyspace, a key's members), or redraws a list long enough that a redraw per key lags (a checkout's branches and tags). `value` is then the value in force. The box keeps what is typed and applies it `debounceMs` after the last key, at once on Enter, and empty on Escape or clear. Clearable by default. While an input method composes, nothing applies: the pause starts again at `compositionend`, and the Enter and Escape that pick and dismiss a candidate are the input method's (`isComposingKey`). |
 | `debounceMs` | The pause before a typed value applies. 400 by default. |
@@ -52,7 +53,7 @@ not.
 // A scan per value, applied after a pause, following the address.
 <SearchInput dense value={pattern} onApply={setPattern} debounceMs={450}
   aria-label="Key pattern" placeholder="Pattern — user:*" clearLabel="Clear the pattern"
-  className="font-mono" />
+  className="font-id" />
 ```
 
 ## useDeferredSearch

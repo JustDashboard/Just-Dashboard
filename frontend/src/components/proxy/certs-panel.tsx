@@ -18,7 +18,7 @@ import { RecentJobs } from "@/components/job-console"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogos } from "@/components/product-logo"
+import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -30,6 +30,7 @@ import { SearchInputSkeleton } from "@/components/search-input"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { useProxy } from "@/components/proxy/proxy-context"
 import {
   ALL_CERTS,
@@ -62,7 +63,12 @@ import { LocalCAPanel } from "@/components/proxy/local-ca-panel"
 import { certificateProduct } from "@/components/proxy/marks"
 import { EngineSetup } from "@/components/proxy/engine-setup"
 import { IssueCommand } from "@/components/proxy/private-cert-dialog"
-import { ReloadHookOption, RenewalRecord, RenewalRuns } from "@/components/proxy/renewal-health"
+import {
+  ReloadHookOption,
+  RenewalRecord,
+  RenewalRuns,
+  useRenewalRuns,
+} from "@/components/proxy/renewal-health"
 import { SigningRequests } from "@/components/proxy/signing-requests"
 import { WatchedDomains } from "@/components/proxy/watched-domains"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
@@ -181,7 +187,7 @@ export function CertificatesPage() {
         <ViewTabList label="Views of the certificates" views={views} value={shown} />
 
         <TabsContent value="certificates" className="space-y-8">
-          <Panel plain aria-label="Installed certificates">
+          <Panel aria-label="Installed certificates">
             {certs.loading && !certs.data ? (
               <InventoryLoading />
             ) : certs.error && !certs.data ? (
@@ -277,12 +283,9 @@ export function CertificatesPage() {
               {work.providers.loading && !work.providers.data ? (
                 <LoadingRows rows={4} />
               ) : work.providers.error ? (
-                <Panel plain>
-                  <PanelHeader title="DNS challenge providers" />
-                  <PanelBody flush>
-                    <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
-                  </PanelBody>
-                </Panel>
+                <Section title="DNS challenge providers">
+                  <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
+                </Section>
               ) : work.providers.data ? (
                 <DnsProvidersPanel
                   providers={work.providers.data}
@@ -397,14 +400,8 @@ function CertificatesIdentity() {
 
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
-      logo={
-        marks.length > 0 ? (
-          <span className="flex h-10 shrink-0 items-center">
-            <ProductLogos ids={marks} size="md" />
-          </span>
-        ) : undefined
-      }
+      className="animate-rise"
+      logo={marks.length > 0 ? <HeadMarks ids={marks} /> : undefined}
       fallback={ShieldCheck}
       title="Certificates"
       facts={
@@ -509,13 +506,14 @@ function InventoryLoading() {
   return (
     <div className="min-w-0 space-y-4" aria-busy="true" data-slot="cert-list-loading">
       <ListToolbar
+        className="max-sm:*:w-full"
         search={<SearchInputSkeleton />}
         sort={
           // Marked as the select it stands for, so the toolbar gives it the
           // select's phone height and the list lands where this stands.
           <Skeleton
             data-slot="select-trigger"
-            className="h-8 w-44 max-w-full rounded-md max-sm:h-10"
+            className="h-8 w-44 max-w-full max-sm:h-11 max-sm:grow"
           />
         }
         chips={<Skeleton className="h-7 w-24" />}
@@ -534,6 +532,8 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
   const work = useCertificateWork()
   const { admin, hasNginx, certbot, certbotGone, certbotBusy, lockJob, caddyOnly } = work
   const [starting, setStarting] = useState(false)
+  const runs = useRenewalRuns(admin && !certbotGone)
+  const latest = admin && !runs.error ? runs.data?.runs[0] : undefined
   // The timer's own service, started now: systemd records the run, so the
   // renewal reading changes with it.
   const runRenewal = async () => {
@@ -554,7 +554,7 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
           does not wait on whether certbot is here, so nothing moves when
           that read lands. */}
       {work.caddyRenews && <CaddyRenewals />}
-      <Panel plain aria-label="Renewal schedule" className={COLUMN}>
+      <Panel aria-label="Renewal schedule" className={COLUMN}>
         <PanelHeader
           title={caddyOnly ? "certbot" : "Schedule"}
           actions={
@@ -577,9 +577,14 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
           }
         />
         <PanelBody flush>
-          {admin && <RecentJobs kinds={["certbot."]} onOpen={work.openJob} className="pt-3" />}
           {certbot.data && (
-            <RenewalNotice state={certbot.data} admin={admin} onChanged={certbot.refresh} />
+            <RenewalNotice
+              state={certbot.data}
+              admin={admin}
+              onChanged={certbot.refresh}
+              lastFailure={latest?.result === "failed" ? latest.start : undefined}
+              onShowLog={onShowLog}
+            />
           )}
           {certbotGone ? (
             <CertbotMissing onInstall={admin ? work.attach : undefined} beside={caddyOnly} />
@@ -589,7 +594,14 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
             <ErrorState error={certbot.error} onRetry={certbot.refresh} />
           ) : certbot.data ? (
             <>
-              <CertbotRuntimeLine state={certbot.data} />
+              {certbot.data.autoRenew && certbot.data.renewSource && (
+                <p className="text-hint wrap-anywhere text-muted-foreground">
+                  Scheduled by <code>{certbot.data.renewSource}</code>.
+                  {admin &&
+                    lineages.length > 0 &&
+                    " Renew all due runs once without changing the schedule."}
+                </p>
+              )}
               <RenewalRecord
                 state={certbot.data}
                 admin={admin}
@@ -598,46 +610,43 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
                 onRun={runRenewal}
                 onShowLog={onShowLog}
               />
+              <CertbotRuntimeLine state={certbot.data} />
               {admin && hasNginx && (
                 <ReloadHookOption state={certbot.data} onChanged={certbot.refresh} />
               )}
             </>
           ) : null}
+          {admin && <RecentJobs kinds={["certbot."]} onOpen={work.openJob} className="pt-3" />}
         </PanelBody>
       </Panel>
 
       {certbot.data && !certbotGone && (
-        <Panel plain aria-label="certbot's certificates" className={COLUMN}>
-          <PanelHeader
-            title="certbot's certificates"
-            actions={
-              lineages.length > 0 && (
-                <span className="numeric text-hint text-muted-foreground">{lineages.length}</span>
-              )
+        <Section
+          label="certbot's certificates"
+          title="certbot's certificates"
+          count={lineages.length || undefined}
+          className={COLUMN}
+        >
+          <CertbotLineages
+            state={certbot.data}
+            admin={admin}
+            busy={work.renewing}
+            job={lockJob}
+            onOpenJob={work.openCertbotJob}
+            onRenew={work.renew}
+            onReplace={
+              work.testAuthority
+                ? undefined
+                : (domains) => work.issue?.({ domains, staging: false })
             }
+            onRevoke={(name) => work.revoke(name)}
+            onDelete={(name) => work.remove("certbot", name)}
+            onShowLog={onShowLog}
           />
-          <PanelBody flush>
-            <CertbotLineages
-              state={certbot.data}
-              admin={admin}
-              busy={work.renewing}
-              job={lockJob}
-              onOpenJob={work.openCertbotJob}
-              onRenew={work.renew}
-              onReplace={
-                work.testAuthority
-                  ? undefined
-                  : (domains) => work.issue?.({ domains, staging: false })
-              }
-              onRevoke={(name) => work.revoke(name)}
-              onDelete={(name) => work.remove("certbot", name)}
-              onShowLog={onShowLog}
-            />
-          </PanelBody>
-        </Panel>
+        </Section>
       )}
 
-      {admin && !certbotGone && <RenewalRuns id={RUNS_ID} />}
+      {admin && !certbotGone && <RenewalRuns id={RUNS_ID} log={runs} />}
 
       {/* Every renewal certbot ran, not only the ones started from this
           page: the timer's runs are the ones nobody was watching. */}
@@ -659,7 +668,7 @@ function CaddyRenewals() {
     .filter((cert) => cert.source === "caddy" && !cert.error)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name))
   return (
-    <Panel plain aria-label="Certificates Caddy renews" className={COLUMN}>
+    <Panel aria-label="Certificates Caddy renews" className={COLUMN}>
       <PanelHeader
         title="Renewed by Caddy"
         actions={
@@ -668,7 +677,7 @@ function CaddyRenewals() {
           </span>
         }
       />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!certs.data ? (
           <LoadingRows rows={2} />
         ) : held.length === 0 ? (

@@ -4,7 +4,7 @@ import {
   copyFinished,
   copyShare,
   importNameProblem,
-  importStep,
+  importStage,
   importSteps,
   importTitle,
   isLive,
@@ -62,27 +62,78 @@ describe("the spine", () => {
     expect(importSteps("stream").map((step) => step.key)).toEqual(["source", "plan", "copy"])
   })
 
-  test("it follows the state the server keeps", () => {
-    expect(importStep("replication", { inspected: false })).toBe(0)
-    expect(importStep("replication", { inspected: true })).toBe(1)
-    expect(
-      importStep("replication", { inspected: true, import: record({ status: "running" }) }),
-    ).toBe(2)
-    expect(importStep("replication", { inspected: true, import: record() })).toBe(2)
-    expect(importStep("replication", { inspected: true, import: record(), caughtUp: true })).toBe(3)
-    expect(
-      importStep("replication", { inspected: true, import: record({ status: "cutting" }) }),
-    ).toBe(3)
-    expect(importStep("replication", { inspected: true, import: record({ status: "done" }) })).toBe(
-      4,
-    )
-    expect(
-      importStep("stream", { inspected: true, import: record({ mode: "stream", status: "done" }) }),
-    ).toBe(3)
-    // An import that failed is still on the copy, where its reason is.
-    expect(
-      importStep("replication", { inspected: true, import: record({ status: "failed" }) }),
-    ).toBe(2)
+  test("one decision sets the step, question and whether to ask for cutover", () => {
+    expect(importStage("replication", false).step).toBe(0)
+    expect(importStage("replication", true).step).toBe(1)
+    const ready = {
+      import: record(),
+      subscription: subscription(["ready"]),
+      lag: { exists: true, active: true, bytes: 0 },
+    }
+    const at = (patch = {}, read = "current") =>
+      importStage("replication", false, { ...ready, ...patch }, read)
+    expect(at()).toMatchObject({ step: 3, question: "Ready to cut over?", ready: true })
+    const copy = { step: 2, ready: false, question: "How far has it got?" }
+    for (const changed of [
+      { import: record({ status: "running" }) },
+      { subscription: undefined },
+      { subscription: subscription([]) },
+      { subscription: subscription(["ready", "copying"]) },
+      { subscription: { ...ready.subscription, enabled: false } },
+      { subscription: { ...ready.subscription, applying: false } },
+      { lag: undefined },
+      { lag: { ...ready.lag, exists: false } },
+      { lag: { ...ready.lag, active: false } },
+      { lag: { ...ready.lag, bytes: -1 } },
+      { lag: { ...ready.lag, bytes: null } },
+      { lag: { ...ready.lag, bytes: undefined } },
+      { sourceError: "Source unavailable" },
+    ])
+      expect(at(changed)).toMatchObject(copy)
+    for (const read of ["loading", "failed"]) expect(at({}, read)).toMatchObject(copy)
+    expect(at({ import: record({ status: "cutting" }) })).toMatchObject({
+      step: 3,
+      question: "How is the cutover going?",
+      ready: false,
+    })
+    expect(at({ import: record({ status: "done" }) })).toMatchObject({ step: 4, ready: false })
+    const stream = at({ import: record({ mode: "stream", status: "done" }) })
+    expect(stream).toMatchObject({ step: 3, ready: false })
+    expect(stream.steps.at(-1).key).toBe("copy")
+    for (const status of ["failed", "cancelled"])
+      expect(at({ import: record({ status }) })).toMatchObject({
+        step: 2,
+        question: "What happened?",
+        ready: false,
+      })
+  })
+
+  test("a healthy copy can start the final wait while the live WAL position moves", () => {
+    const live = {
+      import: record(),
+      subscription: subscription(["ready", "ready"]),
+      lag: { exists: true, active: true, bytes: 256 },
+    }
+    expect(replicationPath(live)).toMatchObject({
+      arriving: true,
+      settled: false,
+      lag: { words: "256 B behind" },
+    })
+    expect(canCutOver(live)).toBe(true)
+    const stage = importStage("replication", false, live)
+    expect(stage).toMatchObject({ step: 3, question: "Ready for the final catch-up?", ready: true })
+    expect(stage.note).toContain("Stop writes")
+    expect(stage.note).toContain("up to 15 minutes")
+    for (const read of ["loading", "failed"])
+      expect(importStage("replication", false, live, read).ready).toBe(false)
+    for (const patch of [
+      { subscription: subscription(["ready", "copying"]) },
+      { subscription: { ...live.subscription, enabled: false } },
+      { subscription: { ...live.subscription, applying: false } },
+      { lag: { ...live.lag, active: false } },
+      { sourceError: "Source unavailable" },
+    ])
+      expect(canCutOver({ ...live, ...patch })).toBe(false)
   })
 })
 
@@ -97,6 +148,7 @@ describe("words", () => {
   test("how far behind the target is", () => {
     expect(lagWords(undefined)).toBe("—")
     expect(lagWords({ exists: false, active: false, bytes: 0 })).toBe("no slot")
+    expect(lagWords({ exists: true, active: true, bytes: -1 })).toBe("waiting for confirmation")
     expect(lagWords({ exists: true, active: true, bytes: 0 })).toBe("caught up")
     expect(lagWords({ exists: true, active: true, bytes: 3 * 1024 * 1024 })).toBe("3.0 MB behind")
   })
@@ -176,7 +228,11 @@ describe("how far a copy has got", () => {
 
   test("a cutover is asked for only once every table is ready", () => {
     const copying = { import: record(), subscription: subscription(["ready", "copying"]) }
-    const ready = { import: record(), subscription: subscription(["ready", "ready"]) }
+    const ready = {
+      import: record(),
+      subscription: subscription(["ready", "ready"]),
+      lag: { exists: true, active: true, bytes: 0 },
+    }
     expect(canCutOver(copying)).toBe(false)
     expect(canCutOver(ready)).toBe(true)
     expect(canCutOver({ ...ready, import: record({ status: "cutting" }) })).toBe(false)

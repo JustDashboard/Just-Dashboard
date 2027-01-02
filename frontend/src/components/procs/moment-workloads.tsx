@@ -2,7 +2,8 @@
 
 import { Clock, Cpu } from "@/components/icons"
 import { LoadingPanel } from "@/components/loading"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { PanelBody } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductGlyph } from "@/components/product-logo"
 import { RowLink } from "@/components/row-link"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -54,15 +55,16 @@ export function MomentWorkloads({
   const recording = read.data?.recording ?? true
   const sampled = moment?.ts ? Date.parse(moment.ts) : null
   return (
-    <Panel framed data-slot="moment-workloads">
-      {/* The strip above says the pinned instant; this says when the sample
-          the table reads was taken, which is the nearest one and can be a
-          few seconds off. Two full timestamps side by side read as a
-          mistake, so this is the time alone where the day is the pin's. */}
-      <PanelHeader
-        title="Workloads"
-        count={sampled === null ? undefined : `recorded ${recordedAt(sampled, at)}`}
-      />
+    <Section
+      grouped
+      slot="moment-workloads"
+      title="Workloads"
+      // The strip above says the pinned instant; this says when the sample the
+      // table reads was taken, which is the nearest one and can be a few
+      // seconds off. Two full timestamps side by side read as a mistake, so
+      // this is the time alone where the day is the pin's.
+      count={sampled === null ? undefined : `recorded ${recordedAt(sampled, at)}`}
+    >
       <PanelBody flush>
         {read.loading && !read.data ? (
           <LoadingPanel />
@@ -90,7 +92,7 @@ export function MomentWorkloads({
           />
         )}
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }
 
@@ -156,7 +158,7 @@ function MomentTable({
                   <TableCell
                     key={r.key}
                     className={cn(
-                      "numeric py-2 text-right font-mono",
+                      "numeric py-2 text-right font-id",
                       shown(r.key),
                       r.key === spec.key ? "text-foreground" : "text-muted-foreground",
                     )}

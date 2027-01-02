@@ -9,8 +9,9 @@ and what floats at the foot of the window: the save bar and the docks.
 `PromptDialog`, `usePrompt` (`components/prompt-dialog.tsx`); `ImageLightbox`
 (`components/image-lightbox.tsx`); `FloatingBar`, `SaveKey`, `useFloatingBarHost`
 (`components/floating-bar.tsx`); `Dock`, `useStackOccupant`, `useBottomStack`, `stackOffsets`
-(`components/dock.tsx`); `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`,
+(`components/dock.tsx`), `RowPopover` (`components/row-popover.tsx`), `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`,
 `holdTraversal`, `CONFIRMED_TRAVERSAL` (`hooks/use-phone-overlay.ts`);
+`usePhonePaneBack` (`hooks/use-phone-pane-back.ts`),
 `useFullscreen` (`hooks/use-fullscreen.ts`); `ui/popover`,
 `ui/hover-card`, `ui/tooltip`, and `Explain` (`components/explain.tsx`).
 
@@ -33,11 +34,38 @@ a small add or edit form, a question, a name, a picture.
 | a reason a reader needs explained | `Explain` ([`forms.md`](forms.md)) | a tooltip or a hover card |
 
 Pages use `Modal`, `PaletteModal`, `StageModal` and `SidePanel`. `eslint.config.mjs` keeps raw
-`Dialog` and `Sheet` imports out of features. The dialog and sheet share `OVERLAY_GROUND` for
-the dim ground and `OVERLAY_CLOSE` for the cross. Both live in `ui/overlay-styles.ts` so the
-toaster can use the same close button without loading the dialog implementation.
-`OVERLAY_FORM`, `OVERLAY_BODY` and `OVERLAY_FOOTER` keep the same scroll behavior and
-command layout for forms in both surfaces.
+`Dialog` and `Sheet` imports out of features.
+
+## What an overlay is made of
+
+Each one is a single sheet of glass. The table in
+[`surfaces.md`](../foundations/surfaces.md#2-nothing-lifts) says which.
+
+| Overlay | Surface | Corner | Behind it |
+| --- | --- | --- | --- |
+| a dialog, a side sheet, a confirmation, the command palette | `glass-sheet` | 20px | the scrim, black at 42% |
+| a popover, a row's popover, a hover card, an `Explain`, a toast, a dock | `glass-menu` | 20px | the page, not dimmed |
+| the save bar, a bar over a selection, a phone's tab bar | `glass-bar` | 28px | the page, not dimmed |
+| a tip | `bg-popover`, solid | 8px | whatever the control stands on |
+| any task on a phone | the page's own ground, solid | none | nothing |
+
+- **One sheet, no strips.** The title and the commands stand on the sheet itself. They have no fill
+  and no rule of their own. Space keeps them apart from the body.
+- **A dialog is clearer than a menu** because the scrim has already darkened what is behind it.
+  `glass-sheet` is used over the scrim and nowhere else.
+- **Commands stand at the trailing end.** Cancel comes first and the command that does the work comes
+  last. A destructive command is red and never blue.
+- **What it holds is not glass.** A field, a group or a code box in a dialog is a flat fill. A menu
+  opened from inside a dialog is the one second sheet, and it closes before the dialog does.
+- **It grows out of what opened it.** A menu and a popover open from the corner nearest their control
+  in 220ms and leave in half that time. A dialog comes up a little from 96% of its size. With reduced
+  motion each one only fades.
+- **On a phone a task is a page.** It fills the screen and nothing shows behind it, so it is solid.
+
+The dialog and the sheet share their surface, ground and cross in `ui/overlay-styles.ts`
+(`OVERLAY_GROUND`, `OVERLAY_CLOSE`). The toaster can take the same close button from there without
+loading the dialog. `OVERLAY_FORM`, `OVERLAY_BODY` and `OVERLAY_FOOTER` keep the same scrolling and
+the same place for the commands in both.
 
 ## Size: one vocabulary
 
@@ -56,28 +84,70 @@ A sheet is a column the height of the window, so each of its steps is the wider 
 
 ## The phone
 
+Navigation, search, a form or a detail take the visible screen. A phone turned sideways keeps
+the same treatment. `Modal`, `SidePanel`, `PaletteModal` and the sidebar provide
+`data-phone-screen` themselves. The surface fills `--screen-height` from `--screen-top`.
+Transparent borders put the controls inside the safe edges while the colour reaches the glass.
+Keep one scrolling body. A single arrow sits at the leading edge of the title. Name it
+**Close** when it leaves a task and **Back** when it returns to a previous step. Search
+keeps Cancel beside the field. A short question (`variant="alert"`) keeps its compact frame.
+Keep the exit animation name across breakpoints and shorten its duration on a phone.
+Radix needs the end event to remove a panel that was already closing as the screen turned.
+
+Use `phoneTitle` on a task's `Popover` root, a destination's `DropdownMenuContent` or a
+section-switching `Select`. A task opens with the common modal header. A navigation list
+or a [menu with several named sections](menus.md) keeps the same items and keyboard
+behaviour under a `DestinationHeader`. The wider layout
+can still open beside its trigger. Give a search through models, units, zones, profiles
+or services its own screen so the results have room above a keyboard. A field's short
+choices, a hint and a row's short command menu stay local. Keep the same state, permissions,
+links and actions in both presentations.
+When the desk version has a named return action, give the root its `phoneBackLabel` and
+let the common arrow carry that name. The phone content has `data-screen-content`. Use it
+to omit a repeated heading or return button and leave vertical scrolling to the form body.
+Use `backLabel` on `Modal` or `SidePanel` for the same return name. Only `onBack` changes
+what the button does. In the file and proxy editors, set both props only while reviewing
+a change. The arrow then says **Back to editing**. When it leaves the editor or asks about
+an unsaved draft, its name is **Close**.
+
 Below `sm` or with a coarse pointer, `usePhoneOverlay(open, onBack, body?)` tracks the visible
-viewport and its offset. Attach its ref to the portalled surface. Dialogs and sheets use
+viewport and its offset. Attach its ref to the portalled surface. Inset surfaces use
 `--overlay-top` and `--overlay-height` to clear the safe edges and the keyboard. Pass the form
 body's ref so only that region scrolls to uncover a focused field after a resize or validation.
+The whole `Field` comes into view with its input (`data-slot="field"`): its label, and the hint or
+error under it. Where that does not fit above the keyboard the last lines go first, then the label.
 The title and commands stay put while a field fits between them. Below 18rem of form
 width both strips use compact spacing. If less than the larger of 72px and 3.5rem is
 left for the body, the whole form scrolls as one, including the commands. This keeps
 the field in reach at 200% text with the keyboard open. The same measurement protects
 short desktop windows. Long confirmation labels wrap inside their button. Pinch zoom
 leaves panning to the browser.
-Centred dialogs and palettes reserve the larger of the two side insets on both sides.
-They stay centred and clear a cutout on either edge after rotation.
+Centred surfaces reserve the larger of the two side insets on both sides.
 In dashboard search the field and Cancel stay together at the top. If a landscape keyboard
 leaves too little room for a result, the scope strip and footer scroll with the list. File
 search also reserves room for a hit when its controls fill the available height.
 
-`watchPhoneBack` gives the top open layer the first close request, including the sidebar drawer.
+`watchPhoneBack` gives the top open layer the first close request, including full-screen navigation.
 A focused menu or picker closes first. A pending footer command holds the form open. Otherwise
 the caller's close guard applies. The hook uses a native close watcher where available and
 handles a cancelable one-step Back within the same document where the Navigation API allows it.
-It adds no history entry and leaves Forward, longer jumps and navigation to another document
-alone. Keep Cancel, Close and Escape available independently.
+It adds no history entry. Ordinary layers leave Forward and longer jumps alone. Only a
+[one-time result](#protecting-one-time-results) takes those steps too. Leaving the document
+belongs to the browser. Keep Cancel, Close and Escape available independently.
+For a detail that replaces a list in place, `usePhonePaneBack` accepts its return action and
+gives back a ref for the visible Back control. Attach it to the pane itself if it stays mounted
+to retain a draft. A resize that restores both columns releases the step when the control
+disappears. A phone tap and a native Back request return to the same row and keep focus in
+the workspace. A URL change still belongs to the router. Use `usePhoneOverlay` for a dialog.
+
+The image step, stack deployment record and log inspectors use the return control.
+For stack history this works even when the reader picks Record before the records arrive.
+In Terminal Files the visible editor
+owns the step. Back first leaves the diff. Closing a changed file uses the existing discard
+question, and a pending write keeps the file open. The tests in `docker-image-page.spec.ts`,
+`stack-compose.spec.ts`, `logs-views.spec.ts` and `terminal-diff.spec.ts` exercise Back from a
+same-document visit.
+
 Page guards check `isOverlayBack(event)` before asking about a draft. This lets the top layer
 handle Back even if the page registered its listener first. Use `holdTraversal` to keep the
 page in place. In WebKit 26.5 cancelling a move leaves the history cursor one entry out, so
@@ -87,10 +157,11 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
 
 ## Modal
 
-- **Anatomy.** A title on a tinted strip with a hairline under it (`actions` beside the close
-  button), a body that normally scrolls on its own, and a footer strip with the buttons, Cancel
-  (outline or ghost) and then the one command on the right. `progress` draws the action in flight
-  in the footer: its words beside the buttons and its track along the footer's top edge.
+- **Anatomy.** A title at the top with `actions` beside the close button, a body that normally
+  scrolls on its own, and the buttons at the foot. Cancel comes first (`outline` or `ghost`) and the
+  one command stands at the trailing end. The three stand on the same sheet of glass with no strip
+  and no rule between them. `progress` draws the action in flight at the foot, its words beside the
+  buttons and its track above them.
 - **Body, in order.** The subject first (`DialogSubject`), kinds as `ChoiceCard`s, groups as
   `FormSection`s, options as an `OptionList`. The order is written once, at
   `SidePanel`'s doc comment, and holds for both.
@@ -102,11 +173,58 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
   press outside it is not an answer (Cancel, the cross and Escape are), and its sentence is drawn in
   the body through `ModalDescription`, which is the dialog's accessible description.
 - **Focus.** It opens on its first field, and on close the keyboard goes back to what opened it
-  (`useFocusReturn`), trigger or not. A page that removes the opener with the dialog's own act (a
+  (`useFocusReturn`), trigger or not. When a page chooses the destination itself, it calls
+  `claimFocusReturn` with the dialog as it leaves the document. Both the opener and the fallback
+  check `focusReturnClaimed` for that dialog so the next one has its own return. A page that
+  removes the opener with the dialog's own act (a
   key's Delete) also runs `useFocusTrail`, which acts only when nothing holds the keyboard after
-  the dialog leaves.
-- **The phone.** A regular dialog leaves a 1rem gutter below `sm`. The close control is 44px
+  the dialog leaves. Settings Save and Trash Restore use the same fallback when a pending
+  operation disables the launcher before the review opens. A file's Permissions dialog and
+  Details drawer return to the active row or tile. A viewer or editor opened from Details
+  keeps the keyboard until it closes.
+- **The phone.** Only alerts keep the 1rem gutter below `sm`. The close control is 44px
   square, 32px with a fine pointer from `sm` up.
+
+### Leaving an editor
+
+`DiscardDialog` holds a pending move while a drawing, database table or account, settings
+form or proxy editor has unsaved work. This compact question keeps its `dialog` role.
+Put the affected object and any counts in `subject` and explain the
+consequence in the body. Focus starts on Keep editing. Dismissing the question invokes
+`onStay`. An optional `onReview` opens the staged work. Only `onDiscard` may clear the draft
+and continue to the destination held by the editor. Use `stay` and `discard` to name a more
+specific choice, such as leaving a drawing.
+
+### Protecting one-time results
+
+`useDiscardGuard` gives a dialog or sheet one `dismiss` handler for its close button, outside
+press, Escape and supported Back gestures. While a request is busy, it stays open. For an
+unsaved draft, `dirty` puts Keep editing and Discard below the question. `useMoved(...values)`
+is that `dirty` for a form mounted when its dialog opens: true once a value differs from the one it
+opened with, so a form nobody touched closes at once and a value put back does not ask. Keep a
+submit handler from running while `asking`, since Return still reaches the form behind the question.
+Protection's four editors (limit, blocklist, exception, kept address) and an SSH key's two forms use
+it. **Cancel** closes without asking when the form offers it.
+
+For database passwords, webhook signing secrets, generated SSH private keys and API keys,
+set `oneTimePending` for the request that can issue the value. On success pass only its
+kind as `oneTime` and keep the value in the owning component. From submission until failure
+or explicit dismissal, `guardOverlayLinks` takes precedence over page guards. Links and
+Search commands stay on this page. The guard drops the attempted action, so closing the
+result can never run it. `watchPhoneBack` takes all cancelable same-document traversals
+on desktop and phone, including Forward. It still gives a nested screen the first step.
+`api-keys.spec.ts` checks both directions during a delayed creation and after the key arrives,
+then follows the original history after acknowledgement.
+
+Use the returned `footer` while it is present. It offers an explicit acknowledgement or,
+after a dismissal attempt, Go back and Close. A second Escape keeps the value. The text stays
+selectable throughout. A reload requests the browser's own warning. `DIALOG_ACTION` lets each
+command take a full line when the question leaves little room. After closing a result that
+replaced its confirmation, give the keyboard to its launcher or use `focusHeading` on the
+section heading. The temporary tab stop leaves on blur.
+
+The password, SSH and webhook paths run in `database-operate.spec.ts`, `system-users.spec.ts`
+and `deploy-settings-b.spec.ts`, and Protection's drafts in `network-protection.spec.ts`.
 
 ```tsx
 <Modal open={open} onOpenChange={setOpen} title="Rename volume" size="sm" footer={footer}>
@@ -114,6 +232,29 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
   <Field label="New name">…</Field>
 </Modal>
 ```
+
+## RowPopover
+
+Use a `RowPopover` for a folded group’s sample, an exit’s last minute of output or one query
+plan step’s facts. The next row stays in place. A real branch in a tree still expands in the tree.
+
+Give it a button as `trigger`, a `title` that names the dialog, a `back` label for its close button
+and the contents as children. `wide` makes room for log lines. Keep loading, empty and unavailable
+states with the contents. Only the body scrolls. Escape and the close button return focus to the
+trigger. On a phone, use the shared screen title and arrow for `title` and `back`, with
+one scrolling body. At a desk the underlying `Popover` handles collision and a press outside.
+Control `open` and
+`onOpenChange` when identity matters across a refresh or a change of order. `onOpenAutoFocus`
+can restore an individual run, and `onInteractOutside` can keep an order or refresh control usable.
+
+```tsx
+<RowPopover title="3 identical runs" back="Back to runs" trigger={<button type="button">×3</button>}>
+  {sample}
+</RowPopover>
+```
+
+The checks for focus, height and the following row are in `processes-ui.spec.ts`,
+`logs-views.spec.ts`, `deploy-requests.spec.ts` and `database-explain.spec.ts`.
 
 ## DialogSubject
 
@@ -141,10 +282,11 @@ server re-decides either way; this is a guard against a slip, not the enforcemen
   `"reported"`.
 - **Accessibility.** An alert `Modal`: no dismissal by a press outside, the sentence as its
   description, and the keyboard on Cancel — the answer that loses nothing — unless there is a phrase
-  to type. The button is always destructive.
-- **Role.** It is announced with `role="dialog"` for now: some three hundred browser spec lines
-  find a confirmation as `getByRole("dialog")`, and to Playwright an `alertdialog` is not one. The
-  role flips with one line in `confirm-dialog.tsx`, together with those specs.
+  to type. The button is red, because most of these acts take something away. `tone: "command"` makes it the
+  blue command, for one that does not: an upgrade, a merge, switching something on.
+- **Role.** `ConfirmDialog` defaults to `role="dialog"`. A caller that already announces an
+  interruption, such as Terminal's file tree, can pass `role="alertdialog"`. Both share
+  the same Cancel focus, pending state and error handling.
 
 ```tsx
 const { confirm, dialog } = useConfirm()
@@ -166,7 +308,9 @@ options); `usePrompt()` returns `{ prompt, dialog }` for a caller that asks impe
   new folder lands at), `placeholder`, `initial`, `verb` (required, one word), `facts` (what the
   name is given to), `message` (a second field), `validate` (a refusal said under the field),
   `onSubmit(value, message)`, `refusal` (the title of a server's refusal), `selectBasename`,
-  `mono`.
+  `mono`, `requireChange`. On a rename, `requireChange` keeps both Enter and the button
+  inactive until the trimmed name differs from the original. A suggested name for a new
+  item can be accepted as given.
 - **States.** A refusal from `validate` is the field's error, and the verb is disabled; a throw from
   `onSubmit` keeps the dialog open with the reason in a `Notice` above the field, so the name can be
   changed and sent again. Enter submits; the verb is the form's submit button.
@@ -177,12 +321,16 @@ options); `usePrompt()` returns `{ prompt, dialog }` for a caller that asks impe
 Use a sheet for a short form beside its page, such as adding a credential or editing a mount.
 Give it `open`, `onOpenChange` and `title`. It shares `Modal`'s `description`, `actions`, `footer`,
 `className`, `bodyClassName` and `onCloseAutoFocus`. `size` defaults to `lg` and `initialFocus` to
-`first`. Choose `body` to leave the first field's value unselected. A form inside the body can
-put its command in `SidePanelFooter` after the sheet's own controls. Give the submit button the
-form's id through `form`.
+`first`. Choose `body` to leave the first field's value unselected. Use `heading` for a history
+with commands in the header. The title receives focus on open and stays out of the tab order, so
+the reader can reach the commands with Tab. A form inside the body can put its command in
+`SidePanelFooter` after the sheet's own controls. Give the submit button the form's id through `form`.
 
-Phone Back calls `onOpenChange(false)` by default. Pass `onBack` when leaving should set a draft
-aside. The variable editor in `deploy/settings/variables.tsx` keeps the draft in memory and masks a
+Phone Back calls `onOpenChange(false)` by default. Pass `onBack` to a modal or sheet when
+the next move returns to an earlier step or sets a draft aside. The leading arrow and the
+device use that same move. Keep any duplicate footer Back for larger screens only. Closing
+the task still goes through the caller's discard guard. The variable editor in
+`deploy/settings/variables.tsx` keeps the draft in memory and masks a
 revealed value on return. Cancel discards a new variable. The hook stores no form contents.
 
 ## StageModal and ImageLightbox
@@ -194,11 +342,17 @@ what opened it. `ImageLightbox` is the one viewer on it: arrows, the keys or a s
 pictures, a click on a picture larger than the window shows it pixel for pixel, and a press on the
 ground closes it.
 
+In Assistant, `PromptInput` prepares attachments in parallel. Each thumbnail waits for earlier
+files in the same draft, including earlier pastes and drops. An unreadable image reports an error
+and leaves its number available to the next one. The viewer, removal controls and outgoing question
+all use that same order. `assistant.spec.ts` holds the first image until the second finishes.
+
 ## PaletteModal
 
-The search input is the header. The dialog hangs near the top so the input stays put as the
-results change. Its top sits 1rem below the visible top on touch and in small windows, or 12%
-down the available height from `sm` with a fine pointer. Give it a `label` and `description` for
+The search input is the header. On a phone the palette fills the screen. On wider screens the
+dialog hangs near the top so the input stays put as the results change. Its top sits 1rem
+below the visible top on touch or 12% down the available height with a fine pointer.
+Give it a `label` and `description` for
 screen readers. Keep `PaletteCancel` in the search header, including while results load or fail.
 It shows below `sm` and on touch. Below 16rem, dashboard search drops its magnifying glass
 and Files puts Clear and Cancel below the field so there is still room to type. Enter on
@@ -209,9 +363,12 @@ handles the handoff.
 
 ## Tooltips, hover cards and explanations
 
-A `Tooltip` gives an icon control its name. A pointer can move onto the bubble (WCAG 1.4.13).
+A `Tooltip` gives an icon control its name. It is a small solid tip and never glass, because it lies
+on glass as often as on the page. It has no beak and no title. A pointer can move onto the bubble (WCAG 1.4.13).
 Keyboard focus opens the tip via `:focus-visible`. A tap can focus the control after the finger
 lifts in WebKit. Opening the tip then can intercept the click, especially above a short keyboard.
+The default 8px offset keeps the tip clear of the press area around a compact icon, including
+when a reader switches from keyboard to touch with the hint still open.
 `navigation.spec.ts` checks Pin at the moment the tap becomes a click, then tabs back to read its tip.
 A strip the pointer scrubs, such as the deploy insights day strip, passes
 `disableHoverableContent`, or the last bar's bubble holds while the pointer crosses to the next. A
@@ -222,49 +379,66 @@ describing its mark; pinned by a press or a tap it is a small `dialog` named by 
 ## The bottom stack: save bar and docks
 
 What floats at the foot of the window is one stack, in the float layer (`z-float`), and nothing in
-it covers anything else.
+it covers anything else. Each part is one capsule or rounded sheet of glass, inset from the edge of the
+window, and the page scrolls on under it. When the bottom stack measures the phone's tab bar
+(`nav`), the tabs and Search use both live blurs. `FloatingBar`, the docks and their compact session
+capsule use solid glass above them.
 
-- **Bars** span the foot: `FloatingBar` (the settings save bar, a proxy site's two-save bar) and a
-  pane page's [bottom bar](tabs-chips-segments.md#panebar) on a phone. Each bar reports how
+A glass bar arrives by sliding up and never by fading in. A blur reads only as far as the nearest
+element below full opacity, so a bar that fades shows the page through itself unblurred until the
+fade is over.
+
+- **Bars** stand along the foot: the phone's [tab bar](../foundations/layout-phone.md#the-tab-bar)
+  and `FloatingBar` (the settings save bar, a proxy site's two-save bar). The switch between a phone's
+  panes is not one of them. It stands under the page's title
+  ([`PaneBar`](tabs-chips-segments.md#panebar)). Each bar reports how
   far it reaches up from the window's edge, including any extra height for enlarged labels
   (`useStackOccupant(element, "bar")`). A bar of a higher
-  `order` stands above the ones under it, lifted by how far they reach: the save bar is order 1 and
-  a `PaneBar` order 0, so the two on one phone page stand one above the other rather than one on
-  the other's stops. The stack takes the tallest reach, which is the upper bar's: a bar is measured
+  `order` stands above the ones under it, lifted by how far they reach. The tab bar is under every other
+  bar, so on a phone the save bar stands above it and never on it. The stack takes the tallest reach, which is the upper bar's: a bar is measured
   again when its size changes and when its `style` does, since a lift moves its reach without
   changing its size (`watchOccupant`, `lib/stack-occupant.ts`).
   A bar anchored inside a pane, such as the Files selection and clipboard controls, passes
   `{ nested: true }`. Its reach runs from the top of the bar to the bottom of the viewport.
-  This includes the pane switcher and any space below an embedded file manager. Nested bars
+  This includes the tab bar and any space below an embedded file manager. A sticky bar (an inline
+  save bar) counts its height and the distance it is held at instead: under a short column it stands
+  where the column ends, and the empty room below it is not its own. Nested bars
   also measure on a visual viewport resize or pan. The keyboard can lift the Terminal editor's
   actions without changing the size of the strip.
 - **Docks** sit in the bottom-right corner above every bar, and on each other in `order`, each
   lifted by the measured height of the ones below: Remote Desktop's held sessions (`order` 0, the
-  corner first), then the assistant's conversations (`order` 1). `Dock` is the frame: a popover's
-  surface, 22rem wide and the window less its gutters on a phone, rising in and sinking away.
+  corner first), then the assistant's conversations (`order` 1). `Dock` is the frame. It is one sheet
+  of glass 22rem wide, or the window less its gutters on a phone, and it slides in and out.
   Each dock scrolls above 30% of the small viewport height, or sooner if the stack reaches
   the top safe edge. `DockRow` makes the subject and its status one return link. Disconnect
   and Hide stay separate. If a keyboard user closes a row, focus goes to the next link or
   the preceding one. On a narrow dock, keep the name and action ahead of the decorative mark.
-  Below `xl`, a floating action bar or a touch screen under 30rem tall moves the session
-  controls into the app strip beside Search. Each button opens the same links and actions.
-  The Assistant chat leaves room for any docks above its pane bar. Measure the border box
+  Below `xl`, a floating action bar or a touch screen under 30rem tall folds the dock into round
+  buttons. On a tablet they stand in the strip at the top beside Search. On a phone they stand in a
+  small glass capsule above the tab bar, or in the head of a page that takes the whole screen. Each
+  button opens the same links and actions, on a full screen with a return control on a phone.
+  Assistant chat and the Files listing reserve room for docks above the tab bar.
+  In Files the footer holds the shortcuts control, and selection and clipboard actions
+  count as floating bars so a held session folds into its button. Measure the border box
   so a rotation that changes only the safe-area padding also updates the stack.
   On a floating bar, put any remaining inset in the measured frame's padding. A CSS change
   to its bottom offset alone would move Save without telling other views to make room.
-- **Safe area.** Count the home indicator once. A pane bar already includes it in its measured
+- **Safe area.** Count the home indicator once. The tab bar already includes it in its measured
   height. A floating bar above an empty edge leaves its usual gap above the inset. With only
   docks, both their bottom offsets and the top reported to the toaster include the inset.
   Docks keep their right gutter inside the safe edge and their width clears both side insets.
 - **What the page gets.** The stack publishes `--bottom-occupied` (what the bars cover) and
-  `--bottom-stack` (the top of everything, docks included) on the root. The `Toaster`
-  (`ui/sonner.tsx`) stands on the second, 12px above it, so a toast never covers the bar's Save. The shell's scroller takes
-  a `scroll-padding-bottom` of the first in `globals.css`, so a focused field near the foot of a
-  long form is scrolled clear of the save bar instead of sitting under it. So does any scroller
-  marked `data-detail-scroll`: from `xl` a detail page (`DetailPage`, and an account's pane inside
-  it) scrolls its own body under a still head while the bar is portalled over it, and with only
-  the shell's inset a field reached by Tab sat under the bar. A new frame that scrolls a body of
-  its own under a floating bar takes the attribute. To let the last row actually scroll past
+  `--bottom-stack` (the top of everything, docks included) on the root. The tab bar's own height is
+  published by itself as well, so a page held to the window can end above it. The `Toaster`
+  (`ui/sonner.tsx`) stands 12px above the whole stack. The shell and any scroller marked
+  `data-detail-scroll` use `--focus-scroll-padding` in `globals.css`. This reserves 0.5rem
+  with an empty stack and up to 1.25rem above the stack when a bar or dock is present.
+  WebKit can scroll just the selected text into view. The extra room keeps the field and
+  its focus ring clear of a conversation even without a save bar. The regression test in
+  `assistant.spec.ts` tabs into Application port from Command argv with the chat still open.
+  From `xl` a detail page scrolls its body under a fixed
+  header, so the body's scroller needs the same clearance. Give a new frame that scrolls
+  its own body under a floating bar the attribute. To let the last row actually scroll past
   a dock or wrapped bar, a scrolling `Page` also grows its bottom padding to clear the whole
   stack by 0.5rem. Fixed workspaces retain their height and handle clearance inside their panes.
 - **`stackOffsets`** is the arithmetic and `watchOccupant` the measuring, both unit-tested in
@@ -316,10 +490,11 @@ Use `RailNotice` for news that stays above the sidebar account across pages. A t
 confirmation belongs in a toast. Render the 16px mark passed to `head` inside the first line.
 Keep attribution before the news and let the dismiss control wrap when type is enlarged.
 Versions, links and details get the whole width below. Use `RAIL_NOTICE_LINK` for the next step.
-Keep the account card’s neutral surface for every outcome. The shape, ink and words identify
-a warning or failure.
+A notice is a plain rounded fill on the sidebar's glass and never a second sheet of glass. Its fill
+stays neutral for every outcome. The shape, ink and words identify a warning or failure.
 
-The drawer uses the expanded layout. Its scroller keeps 4px of scroll padding at both ends so
+The phone screen and the wider drawer both use the expanded layout. The navigation scroller
+keeps 4px of scroll padding at both ends so
 the whole notice and the account can each scroll inside the safe area on a short screen
 (`tests/browser/hub-link.spec.ts`). On the collapsed rail the glyph links to `href`, with
 `label` as both accessible name and tooltip. Give the expanded section a name with `section`.

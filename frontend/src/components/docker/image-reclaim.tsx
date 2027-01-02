@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { TextLink } from "@/components/inline-link"
 import { Trash } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -15,11 +15,12 @@ import {
   cleanupReach,
   RECLAIM_CHOSEN,
   reclaimCategories,
+  reclaimFailures,
   reclaimTotal,
 } from "@/components/docker/images"
 import { LoadingRows } from "@/components/loading"
 import { Modal } from "@/components/modal"
-import { ErrorState } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 
 /**
@@ -52,6 +53,8 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
   // `null` until the reader changes a box: the offer follows the preview.
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
+  const [failed, setFailed] = useState<ReturnType<typeof reclaimFailures>>([])
 
   const categories = useMemo(
     () => reclaimCategories(preview.data?.categories),
@@ -72,24 +75,34 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
   const empty = preview.data !== undefined && categories.every((c) => c.items === 0)
 
   const close = () => {
-    if (busy) return
+    if (sending.current) return
     setOpen(false)
     setPicked(null)
+    setFailed([])
   }
 
   const run = async () => {
-    if (busy || kinds === 0) return
+    if (!able || sending.current || kinds === 0) return
+    sending.current = true
     setBusy(true)
     try {
-      await runCleanup(categories.filter((c) => reach.has(c.key) && c.items > 0).map((c) => c.key))
-      setOpen(false)
-      setPicked(null)
+      const keys = categories.filter((c) => reach.has(c.key) && c.items > 0).map((c) => c.key)
+      const { reports } = await runCleanup(keys)
+      const failures = reclaimFailures(keys, reports)
+      setFailed(failures)
+      if (failures.length) {
+        setPicked(new Set(failures.map(({ key }) => key)))
+      } else {
+        setOpen(false)
+        setPicked(null)
+      }
       preview.refresh()
       onDone()
     } catch (err) {
       // The dialog stays, with what was chosen, to be tried again.
       notify.error("Could not reclaim the space", err)
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
@@ -106,12 +119,13 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
       open={open}
       onOpenChange={(next) => !next && close()}
       title="Reclaim space"
+      initialFocus="body"
       progress={busy && { label: "Reclaiming Docker space…" }}
       footer={
         <>
           {/* The run's own words take this place while it goes. */}
           {!busy && (
-            <span className="mr-auto text-body">
+            <span className="mr-auto text-body @max-md/overlay:basis-full">
               {kinds === 0 ? (
                 <span className="text-muted-foreground">Nothing chosen.</span>
               ) : (
@@ -122,10 +136,21 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
               )}
             </span>
           )}
-          <Button variant="outline" onClick={close} disabled={busy}>
+          <Button
+            variant="outline"
+            className="@max-2xs/overlay:w-full"
+            onClick={close}
+            disabled={busy}
+          >
             Cancel
           </Button>
-          <Button variant="destructive" onClick={run} disabled={busy || kinds === 0} pending={busy}>
+          <Button
+            variant="destructive"
+            className="@max-2xs/overlay:w-full"
+            onClick={run}
+            disabled={!able || busy || kinds === 0}
+            pending={busy}
+          >
             {total > 0 ? `Reclaim ${bytes(total)}` : "Reclaim"}
           </Button>
         </>
@@ -137,7 +162,25 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
         <LoadingRows rows={4} />
       ) : (
         <div className="space-y-3">
-          <ul aria-label="What can be reclaimed" className="divide-y divide-hairline">
+          {failed.length ? (
+            <Notice tone="warning" live="alert" title="Some items could not be removed">
+              {failed.map(({ key, error }) => (
+                <p key={key}>
+                  {categories.find((category) => category.key === key)?.label ?? key} · {error}
+                </p>
+              ))}
+              <p>Review the remaining choices before trying again.</p>
+            </Notice>
+          ) : (
+            <p className="text-body">
+              Unused images and build cache start selected when available. Removing stopped
+              containers also deletes their local changes.
+            </p>
+          )}
+          <ul
+            aria-label="What can be reclaimed"
+            className="@container/reclaim divide-y divide-hairline"
+          >
             {categories.map((category) => (
               <CategoryRow
                 key={category.key}
@@ -146,7 +189,6 @@ export function useImageReclaim({ onDone }: { onDone: () => void }) {
                 onToggle={() => toggle(category.key)}
                 disabled={busy}
                 aside={category.items > 0 ? cleanupAside(category.key, chosen) : undefined}
-                countOnPhone={categories.some((c) => c.destroys)}
               />
             ))}
           </ul>
@@ -194,6 +236,7 @@ export function ReclaimButton({
       size="sm"
       variant="outline"
       data-slot="image-reclaim"
+      className="max-w-full @max-3xs/inventory:h-auto @max-3xs/inventory:min-h-11 @max-3xs/inventory:whitespace-normal"
       disabled={offer.total === null || offer.empty}
       onClick={offer.onPress}
     >

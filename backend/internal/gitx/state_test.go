@@ -196,17 +196,39 @@ func TestParseStateSurvivesAWarningInFront(t *testing.T) {
 	}
 }
 
-// An index git cannot read hides the changes; the branch and the commit are
-// still told, and a checkout's page says why there is no list.
+func checkoutAheadOfUpstream(t *testing.T) (string, func(...string) string) {
+	t.Helper()
+	dir, git := tempRepo(t)
+	git("remote", "add", "origin", "https://example.test/one.git")
+	git("update-ref", "refs/remotes/origin/release", "HEAD")
+	git("branch", "--set-upstream-to=origin/release", "main")
+	git("commit", "--allow-empty", "-qm", "local change")
+	return dir, git
+}
+
+// An index git cannot read hides the changes. The branch, commit and
+// tracking information still come from the refs.
 func TestSummaryOfAnUnreadableIndex(t *testing.T) {
-	dir, _ := tempRepo(t)
+	dir, git := checkoutAheadOfUpstream(t)
+	other := strings.TrimSpace(git("commit-tree", "HEAD^{tree}", "-p", "HEAD^", "-m", "remote change"))
 	if err := os.WriteFile(filepath.Join(dir, ".git", "index"), []byte("not an index"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := New([]string{dir})
 	r, err := s.Summary(t.Context(), dir)
-	if err != nil || r.Branch != "main" || r.Head == "" || r.Detached || r.Empty || r.Dirty {
+	if err != nil || r.Branch != "main" || r.Head == "" || r.Detached || r.Empty || r.Dirty ||
+		r.Upstream != "origin/release" || r.Gone || r.Ahead != 1 || r.Behind != 0 {
 		t.Fatalf("summary: %+v, %v", r, err)
+	}
+	git("update-ref", "refs/remotes/origin/release", other)
+	r, err = s.Summary(t.Context(), dir)
+	if err != nil || r.Upstream != "origin/release" || r.Gone || r.Ahead != 1 || r.Behind != 1 {
+		t.Fatalf("diverged: %+v, %v", r, err)
+	}
+	git("update-ref", "-d", "refs/remotes/origin/release")
+	r, err = s.Summary(t.Context(), dir)
+	if err != nil || r.Upstream != "origin/release" || !r.Gone || r.Ahead != 0 || r.Behind != 0 {
+		t.Fatalf("gone: %+v, %v", r, err)
 	}
 	if _, err := s.Status(t.Context(), dir); err == nil {
 		t.Fatal("a status git refused was answered")
@@ -216,9 +238,9 @@ func TestSummaryOfAnUnreadableIndex(t *testing.T) {
 // A working tree too large to read before the request is over costs the list
 // its changes and nothing else.
 func TestSummaryOfACheckoutTooSlowToRead(t *testing.T) {
-	dir, _ := tempRepo(t)
+	dir, _ := checkoutAheadOfUpstream(t)
 	want, err := New([]string{dir}).Summary(t.Context(), dir)
-	if err != nil || want.Branch == "" || want.Head == "" || want.Subject == "" {
+	if err != nil || want.Branch == "" || want.Head == "" || want.Subject == "" || want.Upstream != "origin/release" || want.Ahead != 1 {
 		t.Fatalf("%+v, %v", want, err)
 	}
 	real, err := exec.LookPath("git")
@@ -237,8 +259,8 @@ func TestSummaryOfACheckoutTooSlowToRead(t *testing.T) {
 	if err != nil || ctx.Err() != nil {
 		t.Fatalf("%v, with the request over: %v", err, ctx.Err())
 	}
-	if got.Branch != want.Branch || got.Head != want.Head || got.Subject != want.Subject {
-		t.Fatalf("%+v, want the branch and commit of %+v", got, want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("summary: %+v, want %+v", got, want)
 	}
 }
 

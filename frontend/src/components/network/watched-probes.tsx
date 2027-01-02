@@ -58,7 +58,7 @@ export function WatchedProbes({
   }
 
   return (
-    <Panel plain aria-label="Watched probes">
+    <Panel aria-label="Watched probes">
       <PanelHeader
         title="Watched probes"
         actions={
@@ -80,48 +80,50 @@ export function WatchedProbes({
         ) : probes.length === 0 ? (
           (empty ?? <EmptyNote>No probe is watched.</EmptyNote>)
         ) : (
-          <ul className="divide-y divide-hairline">
-            {probes.map((row) => {
-              const status = probeStatus(row.probe)
-              return (
-                <li
-                  key={row.id}
-                  className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
-                >
-                  <Connection className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 font-mono text-body break-all">
-                    {row.domain}:{row.port}
-                    {row.ip && <span className="text-muted-foreground"> via {row.ip}</span>}
-                  </span>
-                  <Status tone={status.tone} label={status.label} />
-                  <span className="text-hint text-muted-foreground">
-                    {row.checkedAt
-                      ? `checked ${relativeTime(row.checkedAt)}`
-                      : "waiting for its first check"}
-                  </span>
-                  <CheckTrend id={row.id} checkedAt={row.checkedAt} probe />
-                  {row.probe?.error && (
-                    <span className="w-full text-hint break-all text-destructive">
-                      {row.probe.error}
+          <Panel framed>
+            <ul className="divide-y divide-hairline px-5 py-2">
+              {probes.map((row) => {
+                const status = probeStatus(row.probe)
+                return (
+                  <li
+                    key={row.id}
+                    className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
+                  >
+                    <Connection className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 font-id text-body wrap-anywhere">
+                      {row.domain}:{row.port}
+                      {row.ip && <span className="text-muted-foreground"> via {row.ip}</span>}
                     </span>
-                  )}
-                  {admin && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="ml-auto"
-                      aria-label={`Stop watching ${row.domain}:${row.port}`}
-                      onClick={() => void stop(row)}
-                      pending={busy === row.id}
-                    >
-                      <Trash className="size-3.5" />
-                      Stop
-                    </Button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+                    <Status tone={status.tone} label={status.label} />
+                    <span className="text-hint text-muted-foreground">
+                      {row.checkedAt
+                        ? `checked ${relativeTime(row.checkedAt)}`
+                        : "waiting for its first check"}
+                    </span>
+                    <CheckTrend id={row.id} checkedAt={row.checkedAt} probe />
+                    {row.probe?.error && (
+                      <span className="w-full text-hint wrap-anywhere text-destructive">
+                        {row.probe.error}
+                      </span>
+                    )}
+                    {admin && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="ml-auto"
+                        aria-label={`Stop watching ${row.domain}:${row.port}`}
+                        onClick={() => void stop(row)}
+                        pending={busy === row.id}
+                      >
+                        <Trash className="size-3.5" />
+                        Stop
+                      </Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </Panel>
         )}
       </PanelBody>
     </Panel>

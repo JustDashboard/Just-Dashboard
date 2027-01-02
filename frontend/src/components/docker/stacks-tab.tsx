@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { FolderPlus, Layers, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
@@ -29,7 +29,8 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Status } from "@/components/status-dot"
 import { Workspace } from "@/components/workspace/workspace"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
-import { DockerIdentity, VerdictButton } from "@/components/docker/docker-identity"
+import { DockerIdentity } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { Definition } from "@/components/docker/explain"
 import { Field } from "@/components/form"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
@@ -40,6 +41,8 @@ import {
   type NetRate,
 } from "@/components/docker/containers"
 import { useStackControl } from "@/components/docker/stack-actions"
+import { InventorySort } from "@/components/docker/inventory-toolbar"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useStackChoice, type StackRow } from "@/components/docker/stack-bulk"
 import { StackList } from "@/components/docker/stack-list"
 import { StackToolbar } from "@/components/docker/stack-toolbar"
@@ -281,7 +284,9 @@ export function StacksTab() {
   const listKey = [query, state, kind].join("\u0000")
 
   const { pending, act, actMany } = useStackControl(refreshStacks)
+  const { ref: inventoryRef, wide, maxPorts } = useInventoryLayout()
   const choice = useStackChoice({
+    wide,
     rows,
     confirm,
     actMany,
@@ -436,8 +441,17 @@ export function StacksTab() {
         ) : (
           // No frame and no title: the page is the list, and the identity line
           // above names it.
-          <section aria-label="Every stack" className="min-w-0 space-y-4">
+          <section ref={inventoryRef} aria-label="Every stack" className="min-w-0 space-y-4">
             <StackToolbar
+              sort={
+                !wide && (
+                  <InventorySort
+                    order={sort}
+                    labels={{ name: "Stack", state: "State", cpu: "CPU", memory: "Memory" }}
+                    onSort={chooseSort}
+                  />
+                )
+              }
               query={query}
               onQuery={setQuery}
               counts={counts}
@@ -467,6 +481,8 @@ export function StacksTab() {
               />
             ) : (
               <StackList
+                maxPorts={maxPorts}
+                wide={wide}
                 key={listKey}
                 rows={rows}
                 loading={!loaded}
@@ -513,12 +529,21 @@ function NewStackDialog({
   const [name, setName] = useState("")
   const [dir, setDir] = useState("")
   const [busy, setBusy] = useState(false)
+  const form = useId()
+  const sending = useRef(false)
+  const stack = name.trim()
+  const invalid =
+    stack && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(stack)
+      ? "Start with a lower-case letter or digit. Use up to 64 lower-case letters, digits, dashes or underscores."
+      : undefined
 
   const create = async () => {
+    if (sending.current || !stack || invalid) return
+    sending.current = true
     setBusy(true)
     try {
       const res = await post<{ name: string; dir: string }>("/docker/stacks/", {
-        name,
+        name: stack,
         dir: dir.trim() || undefined,
       })
       notify.success(`${res.name} created`, { description: res.dir })
@@ -529,6 +554,7 @@ function NewStackDialog({
     } catch (err) {
       notify.error("Could not create the stack", err)
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
@@ -538,28 +564,36 @@ function NewStackDialog({
       open={open}
       onOpenChange={(o) => !busy && onOpenChange(o)}
       title="Create stack"
-      description="Creates a directory with a starter compose file in it. Nothing runs until you bring it
-            up."
+      description="Creates a directory with a starter compose.yaml file. Nothing runs until you bring the stack up."
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={create} disabled={busy || !name.trim()} pending={busy}>
+          <Button type="submit" form={form} disabled={busy || !stack || !!invalid} pending={busy}>
             Create
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
+      <form
+        id={form}
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void create()
+        }}
+      >
         <Field
           label="Name"
           htmlFor="stack-name"
+          error={invalid}
           hint="Lower-case letters, digits, dashes and underscores. Compose uses it to name the containers and the network it creates."
         >
           <Input
             id="stack-name"
             value={name}
+            disabled={busy}
             spellCheck={false}
             placeholder="my-app"
             required
@@ -569,18 +603,19 @@ function NewStackDialog({
         <Field
           label="Directory"
           htmlFor="stack-dir"
-          hint="It has to be under one of the server's configured compose directories, or the dashboard will not find the stack again once it is stopped."
+          hint="Leave empty to create a folder named after the stack under the first configured Compose directory. A custom path must be under a configured Compose directory."
         >
           <Input
             id="stack-dir"
             value={dir}
+            disabled={busy}
             spellCheck={false}
-            className="font-mono text-xs"
-            placeholder="leave empty for the default compose directory"
+            className="font-id text-xs"
+            placeholder="Optional"
             onChange={(e) => setDir(e.target.value)}
           />
         </Field>
-      </div>
+      </form>
     </Modal>
   )
 }

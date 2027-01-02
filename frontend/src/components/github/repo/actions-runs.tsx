@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { RotateCounterClockwise, StopCircle } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -44,14 +44,20 @@ const LIVE_EVERY = 15_000
 const SOON = 5_000
 const OWED = 3
 
-const ROW = "group flex h-14 min-w-0 items-center gap-3 px-3"
-/** The state's column: one width, so the titles beside it start on one line. */
-const STATE = "w-22 shrink-0"
+// When a run has too little room for three columns, keep the verb beside
+// both lines and put the state above the link. The text can still grow.
+const ROW = cn(
+  "group flex h-14 min-w-0 items-center gap-3 px-3",
+  "@max-xs/runs:grid @max-xs/runs:h-auto @max-xs/runs:min-h-[4.5rem] @max-xs/runs:compact-toolbar",
+  "@max-xs/runs:grid-cols-[minmax(0,1fr)_auto] @max-xs/runs:content-center @max-xs/runs:gap-y-0 @max-xs/runs:py-1.5",
+)
+const STATE = "w-22 shrink-0 @max-xs/runs:w-auto"
+const SUMMARY = "min-w-0 flex-1 @max-xs/runs:col-start-1"
 
 /**
  * The runs of one workflow, or of every one, newest first, a row each of one
- * height: the state as a dot and its word, the run's title (a link to it on
- * GitHub), and a line of where it ran and who started it. While a run is
+ * height. The state has a dot and a word. The run's title and the line of
+ * where it ran and who started it form one link to GitHub. While a run is
  * still going the list is read again, so its dot turns to how it ended,
  * unless the reader has asked for more pages than the first.
  */
@@ -118,7 +124,7 @@ export function ActionsRuns({
   return (
     <>
       <Stale form="strip" error={stale} subject="the runs" onRetry={runs.reload} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="@container/runs min-h-0 flex-1 overflow-y-auto">
         {runs.error && runs.items.length === 0 ? (
           <ErrorState error={runs.error} onRetry={runs.reload} retryable />
         ) : runs.loading && runs.items.length === 0 ? (
@@ -159,6 +165,8 @@ function RunRow({
   onChanged: () => void
 }) {
   const state = runState(run)
+  const title = useId()
+  const details = useId()
   return (
     <li data-run={run.id} className={ROW}>
       <Status
@@ -168,23 +176,25 @@ function RunRow({
         truncate
         className={STATE}
       />
-      <span className="min-w-0 flex-1">
-        <a
-          href={run.htmlUrl}
-          rel="noopener noreferrer"
-          className="block truncate rounded-sm text-body font-medium focus-ring hover:underline"
-        >
+      <a
+        href={run.htmlUrl}
+        rel="noopener noreferrer"
+        aria-labelledby={title}
+        aria-describedby={details}
+        className={cn(SUMMARY, "group/run hit-area rounded-sm focus-ring")}
+      >
+        <span id={title} className="block truncate text-body font-medium group-hover/run:underline">
           {run.title || run.name}
-        </a>
-        <span className="block truncate text-hint text-muted-foreground">
+        </span>
+        <span id={details} className="block truncate text-hint text-muted-foreground">
           {workflow && <>{workflow} · </>}
-          <span className="font-mono">{run.branch}</span> · {run.event}
+          <span className="font-id">{run.branch}</span> · {run.event}
           {run.actor && ` · ${run.actor}`} ·{" "}
           <span className="numeric" title={timestamp(run.createdAt)}>
             {ago(Date.parse(run.createdAt), now)}
           </span>
         </span>
-      </span>
+      </a>
       <RunControls run={run} onChanged={onChanged} />
     </li>
   )
@@ -220,7 +230,7 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
       confirmLabel: "Cancel run",
       description: (
         <p>
-          Stops it on <span className="font-mono">{run.branch}</span>. Finished jobs keep their
+          Stops it on <span className="font-id">{run.branch}</span>. Finished jobs keep their
           results.
         </p>
       ),
@@ -233,7 +243,7 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
   const icon = verbs.cancel ? <StopCircle /> : <RotateCounterClockwise />
   const label = verbs.cancel ? `Cancel run ${run.runNumber}` : `Re-run run ${run.runNumber}`
   return (
-    <DimActions>
+    <DimActions className="@max-xs/runs:col-start-2 @max-xs/runs:row-span-2 @max-xs/runs:row-start-1">
       {reason ? (
         <Blocked reason={reason}>
           <IconAction label={label} disabled>
@@ -276,7 +286,7 @@ function RunBones() {
           <span className={cn(STATE, "text-body")}>
             <Bone className="w-16" />
           </span>
-          <span className="min-w-0 flex-1">
+          <span className={SUMMARY}>
             <span className="block text-body">
               <Bone className={w} />
             </span>

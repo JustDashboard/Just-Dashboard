@@ -20,6 +20,7 @@ import { Field, OptionList, OptionRow } from "@/components/form"
 import { CopyValue } from "@/components/copy"
 import { Modal } from "@/components/modal"
 import { Detail, DetailList } from "@/components/detail-list"
+import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -29,6 +30,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const CHAIN_VERDICT: Record<ChainVerdict, { label: string; verdict: Verdict }> = {
   complete: { label: "Complete", verdict: "ok" },
@@ -44,23 +46,30 @@ function CopyValues({ values, label }: { values: string[]; label: string }) {
   return (
     <div className="flex flex-col gap-1">
       {values.map((value) => (
-        <CopyValue key={value} value={value} label={`Copy ${label}`} />
+        <CopyValue key={value} value={value} label={`Copy ${label}`} wrap="anywhere" />
       ))}
     </div>
   )
 }
 
-/** A fixed label and its gap take 9rem before the value and its copy button. */
+/**
+ * A certificate's facts, one group of ruled rows. A value with a copy button
+ * sits on the line height of one without, so the rows keep one step. Under a
+ * finger the button is 44px tall, so every row is, with both on its centre.
+ */
 export function CertificateDetails({ children }: { children: React.ReactNode }) {
   return (
-    <div className="@container/cert">
+    <Panel framed>
       <DetailList
+        ruled
+        stackOnNarrow
+        size="body"
         labelWidth="fixed"
-        className="@max-3xs/cert:grid-cols-1 @max-3xs/cert:gap-y-1 @max-3xs/cert:wrap-anywhere @max-3xs/cert:[&_[data-slot=status]]:whitespace-normal @max-3xs/cert:[&>dt:not(:first-child)]:mt-2"
+        className="px-5 py-2 pointer-coarse:*:min-h-11 pointer-coarse:*:content-center pointer-coarse:*:py-0 [&_[data-slot=status]]:whitespace-normal [&_code]:leading-5 @max-3xs/details:[&>dt]:min-h-0"
       >
         {children}
       </DetailList>
-    </div>
+    </Panel>
   )
 }
 
@@ -69,10 +78,10 @@ export function IdentityFacts({ facts }: { facts: CertificateFacts }) {
   return (
     <CertificateDetails>
       <Detail label="Subject">
-        <CopyValue value={facts.subject || "—"} label="Copy subject" />
+        <CopyValue value={facts.subject || "—"} label="Copy subject" wrap="anywhere" />
       </Detail>
       <Detail label="Issuer">
-        <CopyValue value={facts.issuer} label="Copy issuer" />
+        <CopyValue value={facts.issuer} label="Copy issuer" wrap="anywhere" />
       </Detail>
       <Detail label="Alternative names">
         <CopyValues values={names} label="name" />
@@ -131,12 +140,12 @@ export function KeyFacts({ keyInfo }: { keyInfo: CertificateKey }) {
       ) : null}
       <CertificateDetails>
         <Detail label="Key file">
-          <CopyValue value={keyInfo.path} label="Copy key path" />
+          <CopyValue value={keyInfo.path} label="Copy key path" wrap="anywhere" />
         </Detail>
         <Detail label="Found from">{keyInfo.from}</Detail>
         {keyInfo.mode && (
           <Detail label="Permissions">
-            <span className="font-mono text-hint">
+            <span className="font-id">
               {keyInfo.mode} {keyInfo.owner}:{keyInfo.group}
             </span>
           </Detail>
@@ -167,25 +176,28 @@ export function ChainView({ chain }: { chain: CertificateChain }) {
         <Status verdict={verdict.verdict} label={verdict.label} />
         <p className="text-xs text-muted-foreground">{chain.note}</p>
       </div>
-      <ol className="space-y-3">
-        {chain.certificates.map((facts, index) => (
-          <li key={facts.sha256} className="min-w-0 space-y-1 border-l border-border pl-3">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-body font-medium break-all">
-                {facts.subject || facts.dnsNames[0] || "—"}
-              </span>
-              <Tag>{index === 0 ? "leaf" : facts.selfSigned ? "root" : "intermediate"}</Tag>
-              {index > 0 && !facts.signsPrevious && (
-                <Tag tone="danger">does not sign the one above</Tag>
-              )}
-            </div>
-            <p className="text-hint break-all text-muted-foreground">
-              Issued by {facts.issuer} · until {calendarDate(facts.notAfter)}
-            </p>
-            <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
-          </li>
-        ))}
-      </ol>
+      <Panel framed>
+        <ol className="divide-y divide-hairline px-5 py-2">
+          {chain.certificates.map((facts, index) => (
+            <li key={facts.sha256} className="min-w-0 space-y-1 py-3">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-body font-medium wrap-anywhere">
+                  {facts.subject || facts.dnsNames[0] || "—"}
+                </span>
+                <Tag>{index === 0 ? "leaf" : facts.selfSigned ? "root" : "intermediate"}</Tag>
+                {index > 0 && !facts.signsPrevious && (
+                  <Tag tone="danger">does not sign the one above</Tag>
+                )}
+              </div>
+              <p className="text-hint wrap-anywhere text-muted-foreground">
+                Issued by {facts.issuer} ·{" "}
+                <span className="whitespace-nowrap">until {calendarDate(facts.notAfter)}</span>
+              </p>
+              <CopyValue value={facts.sha256} label="Copy SHA-256 fingerprint" />
+            </li>
+          ))}
+        </ol>
+      </Panel>
     </div>
   )
 }
@@ -205,11 +217,11 @@ export function CertificateTimeline({ name }: { name: string }) {
       {events.length === 0 ? (
         <EmptyNote>Nothing recorded for this certificate yet.</EmptyNote>
       ) : (
-        <ol className="space-y-3">
+        <ol className="divide-y divide-hairline">
           {events.map((event, index) => (
             <li
               key={`${event.time}-${event.kind}-${index}`}
-              className="min-w-0 space-y-0.5 border-l border-border pl-3"
+              className="min-w-0 space-y-0.5 py-3 first:pt-0 last:pb-0"
             >
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-body font-medium">{event.title}</span>
@@ -260,19 +272,10 @@ function saveFile(blob: Blob, filename: string) {
  * The public parts as downloads anyone signed in may take, and for an administrator the
  * key, which is behind an explicit export dialog.
  */
-export function CertificateFiles({
-  cert,
-  hasChain,
-  canExport,
-}: {
-  cert: Certificate
-  hasChain: boolean
-  canExport: boolean
-}) {
-  const [exporting, setExporting] = useState(false)
+export function CertificateFiles({ cert, hasChain }: { cert: Certificate; hasChain: boolean }) {
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Public certificate downloads" className="flex flex-wrap gap-2">
         {CERT_PARTS.filter(({ part }) => part !== "chain" || hasChain).map(({ part, label }) => (
           <Button key={part} asChild variant="outline" size="xs">
             <a href={downloadUrl("/certificates/download", { path: cert.path, part })} download>
@@ -281,17 +284,11 @@ export function CertificateFiles({
             </a>
           </Button>
         ))}
-        {canExport && (
-          <Button variant="outline" size="xs" onClick={() => setExporting(true)}>
-            Export key…
-          </Button>
-        )}
       </div>
       <p className="text-hint text-muted-foreground">
         PEM files: the full chain is what nginx&apos;s ssl_certificate names. None of them holds the
         key.
       </p>
-      {exporting && <ExportDialog cert={cert} onClose={() => setExporting(false)} />}
     </div>
   )
 }
@@ -300,7 +297,7 @@ export function CertificateFiles({
  * The private key, bare or sealed in a PFX. Mounted only while open, so the password is
  * gone with the dialog.
  */
-function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => void }) {
+export function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => void }) {
   const [format, setFormat] = useState<"pfx" | "key">("pfx")
   const [password, setPassword] = useState("")
   const [legacy, setLegacy] = useState(false)
@@ -330,13 +327,18 @@ function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => voi
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
-      title={`Export the key of ${cert.name}`}
+      onOpenChange={(open) => !open && !busy && onClose()}
+      title={<span className="min-w-0 wrap-anywhere">Export the key of {cert.name}</span>}
       description="Downloads the private key, as a PEM file or sealed with a password in a PFX."
       footer={
-        <Button onClick={run} disabled={passwordShort} pending={busy}>
-          Export
-        </Button>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={run} disabled={passwordShort || busy} pending={busy}>
+            Export
+          </Button>
+        </>
       }
     >
       <div className="space-y-6">
@@ -344,6 +346,9 @@ function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => voi
           Until the certificate expires, and nothing here can take a copy back: revoke the
           certificate if one leaks. The export is recorded in the audit log.
         </Notice>
+        <p className="font-id text-hint wrap-anywhere">
+          <MonoValue value={cert.path} />
+        </p>
         <Field label="Format">
           <Segments
             label="Format"
@@ -443,9 +448,16 @@ export function PemDecoder({
       title="Paste a certificate"
       description="Decodes a PEM certificate, chain or signing request. Nothing is fetched or kept."
       footer={
-        <Button onClick={decode} disabled={busy || !text.trim()} pending={busy}>
-          Decode
-        </Button>
+        <>
+          {!result && (
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+          )}
+          <Button onClick={decode} disabled={busy || !text.trim()} pending={busy}>
+            Decode
+          </Button>
+        </>
       }
     >
       <div className="space-y-6">
@@ -486,7 +498,7 @@ export function PemDecoder({
           <Section key={index} title="Signing request">
             <CertificateDetails>
               <Detail label="Subject">
-                <CopyValue value={csr.subject || "—"} label="Copy subject" />
+                <CopyValue value={csr.subject || "—"} label="Copy subject" wrap="anywhere" />
               </Detail>
               <Detail label="Alternative names">
                 <CopyValues

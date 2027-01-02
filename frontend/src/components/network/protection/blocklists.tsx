@@ -6,17 +6,20 @@ import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
 import { blocklistProduct } from "@/lib/network/drift"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type {
   BlocklistPreview,
   ProtectionBlocklist,
   ProtectionException,
   ProtectionView,
 } from "@/lib/types"
+import { Tile } from "@/components/tile"
 import { Globe, ListUnordered, Pencil, RefreshClockwise, Trash } from "@/components/icons"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
@@ -63,12 +66,9 @@ function ListMark({
 }) {
   if (list.kind === "country" && list.countries[0]) {
     return (
-      <span
-        aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-base leading-none"
-      >
+      <Tile aria-hidden size="sm" className="text-title">
         {flag(list.countries[0])}
-      </span>
+      </Tile>
     )
   }
   const preset = list.kind === "feed" && presets.find((p) => p.url === list.url)
@@ -213,11 +213,14 @@ export function BlocklistList({
           const state = listState(list)
           const fetch = fetchWords(list, relativeTime)
           const size = plural(list.count, "network")
+          const [count, unit] = size.split(" ")
+          const stated = !state.plain || !admin
           return (
             <ChoiceRow
               key={list.id}
               index={index}
               busy={refreshing === list.id}
+              className="@max-sm/choice:gap-x-2 @max-sm/choice:px-2.5"
               leading={<ListMark list={list} presets={presets} />}
               title={
                 <span className={list.enabled ? undefined : "text-muted-foreground"}>
@@ -227,43 +230,46 @@ export function BlocklistList({
               verb={admin ? `Edit ${list.name}` : `Open ${list.name}`}
               description={
                 <>
-                  <span className="max-md:hidden">
-                    {/* Its own line box is the letters' height, or the mono
-                        face's taller one makes a feed's row a pixel taller. */}
-                    <span className={list.kind === "feed" ? "font-mono leading-none" : undefined}>
+                  <span className="@max-3xl/choice:hidden">
+                    <span className={list.kind === "feed" ? "font-id" : undefined}>
                       {listSource(list)}
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
                   </span>
-                  {/* The columns start at `md`. On a phone the state leads the
+                  {/* When the columns no longer fit, the state leads the
                       line and the list size follows. The switch beside it
                       already says in force or off, unless there is none. */}
-                  <span className="numeric md:hidden">
-                    {(!state.plain || !admin) && (
+                  <span className="numeric @3xl/choice:hidden">
+                    {stated && (
                       <>
                         <span className={STATE_INK[state.tone]}>{state.label}</span>
                         {" · "}
                       </>
                     )}
-                    {size}
+                    {count}
+                    {/* A phone has no room for the unit after a state: it cut
+                        the figure itself. */}
+                    <span className={cn(stated && "@max-sm/choice:sr-only")}> {unit}</span>
                   </span>
                 </>
               }
               trailing={
                 <span className="flex items-center gap-4">
                   <span
-                    className="hidden w-44 text-right leading-tight xl:grid"
+                    className="hidden w-56 text-right @4xl/choice:grid"
                     title={refreshWord(list, relativeTime)}
                   >
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>
                     {/* Held when there is nothing to say, so the line above
                         sits where it does on every row. */}
-                    <span className="truncate font-mono text-micro text-muted-foreground">
+                    <span className="truncate text-micro text-muted-foreground">
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>
-                  <span className="numeric hidden w-28 text-right text-hint md:block">{size}</span>
-                  <span className="hidden w-36 md:flex" title={list.error || undefined}>
+                  <span className="numeric hidden w-28 text-right text-hint @3xl/choice:block">
+                    {size}
+                  </span>
+                  <span className="hidden w-36 @3xl/choice:flex" title={list.error || undefined}>
                     <Status tone={state.tone} label={state.label} />
                   </span>
                   {admin && (
@@ -362,6 +368,12 @@ export function BlocklistModal({
   const [previewing, setPreviewing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  // Not the kind: looking at another kind of list enters nothing yet.
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(name, countries, preset, url, entries, refresh, signatureUrl, publicKey),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
 
   const suggestion =
     kind === "country"
@@ -390,7 +402,8 @@ export function BlocklistModal({
     ...(kind === "manual" ? {} : { refresh }),
     ...(signed ? { signatureUrl: signatureUrl.trim(), publicKey: publicKey.trim() } : {}),
   })
-  const bodyKey = JSON.stringify(body())
+  const proposed = body()
+  const bodyKey = JSON.stringify(proposed)
   const preview = previewed?.key === bodyKey ? previewed.preview : undefined
   const runPreview = async () => {
     setPreviewing(true)
@@ -454,7 +467,7 @@ export function BlocklistModal({
     <>
       <Modal
         open
-        onOpenChange={(next) => !busy && onOpenChange(next)}
+        onOpenChange={dismiss}
         size="lg"
         title={list ? list.name : "New blocklist"}
         description="Networks this server refuses before anything answers"
@@ -462,16 +475,19 @@ export function BlocklistModal({
           list &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove}>
+            <Button size="sm" variant="danger" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )
         }
         footer={
-          writable ? (
+          footer ??
+          (writable ? (
             <>
               {kind !== "manual" && (
-                <FormNote className="mr-auto max-sm:hidden">Fetched before it is saved.</FormNote>
+                <FormNote className="mr-auto @max-md/overlay:basis-full">
+                  Fetched before it is saved.
+                </FormNote>
               )}
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
                 Cancel
@@ -484,7 +500,7 @@ export function BlocklistModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-          )
+          ))
         }
       >
         <form
@@ -492,13 +508,16 @@ export function BlocklistModal({
           className="flex min-w-0 flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault()
-            if (writable && ready && !busy) void submit()
+            if (writable && ready && !busy && !asking) void submit()
           }}
         >
           {list ? (
             <ListStanding list={list} presets={presets} />
           ) : (
-            <ChoiceGrid className="sm:grid-cols-3">
+            <ChoiceGrid
+              columns="fill"
+              className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+            >
               {KINDS.map((k) => (
                 <ChoiceCard key={k.kind} selected={kind === k.kind} onClick={() => setKind(k.kind)}>
                   <ChoiceCardTitle>{k.title}</ChoiceCardTitle>
@@ -509,152 +528,184 @@ export function BlocklistModal({
           )}
 
           {/* One fieldset, so a reader's copy of the form is switched off in
-              one place; it lays its fields out as the form does. */}
-          <fieldset disabled={!writable} className="flex min-w-0 flex-col gap-5">
-            {kind === "country" && (
-              <Field label="Countries" hint="Everything these countries are allocated is refused.">
-                <CountryPicker value={countries} onChange={setCountries} />
-              </Field>
-            )}
-
-            {kind === "feed" && (
-              <>
-                <ChoiceGrid className="sm:grid-cols-3">
-                  {presets.map((p) => {
-                    const product = blocklistProduct(p.name)
-                    return (
-                      <ChoiceCard
-                        key={p.id}
-                        selected={preset === p.id}
-                        onClick={() => setPreset(p.id)}
-                      >
-                        <ChoiceCardTitle>
-                          {product && (
-                            <ProductGlyph id={product} className="mr-1.5 inline align-[-2px]" />
-                          )}
-                          {p.name}
-                        </ChoiceCardTitle>
-                        <ChoiceCardHint className="line-clamp-3">{p.description}</ChoiceCardHint>
-                      </ChoiceCard>
-                    )
-                  })}
-                  <ChoiceCard selected={preset === ""} onClick={() => setPreset("")}>
-                    <ChoiceCardTitle>Another feed</ChoiceCardTitle>
-                    <ChoiceCardHint>Any address that serves one network per line.</ChoiceCardHint>
-                  </ChoiceCard>
-                </ChoiceGrid>
-                {preset === "" && (
-                  <Field label="Feed address" htmlFor="blocklist-url" hint="An https address.">
-                    <Input
-                      id="blocklist-url"
-                      value={url}
-                      placeholder="https://example.net/blocklist.txt"
-                      onChange={(event) => setUrl(event.target.value)}
-                      className="font-mono"
-                      autoComplete="off"
-                    />
-                  </Field>
-                )}
-              </>
-            )}
-
-            {kind === "feed" && preset === "" && (
-              <>
+              one place. Its box is what lays the fields out: a choice among the
+              fieldset's own children loses its cards (choice-card.md). */}
+          <fieldset disabled={!writable} className="min-w-0">
+            <div className="flex min-w-0 flex-col gap-5">
+              {kind === "country" && (
                 <Field
-                  label="Signature address"
-                  htmlFor="blocklist-signature"
-                  hint="Optional: an https file holding a detached Ed25519 signature of the list, base64 or hex."
+                  label="Countries"
+                  hint="Everything these countries are allocated is refused."
                 >
-                  <Input
-                    id="blocklist-signature"
-                    value={signatureUrl}
-                    placeholder="https://example.net/blocklist.txt.sig"
-                    onChange={(event) => setSignatureUrl(event.target.value)}
-                    className="font-mono"
-                    autoComplete="off"
-                  />
+                  <CountryPicker value={countries} onChange={setCountries} />
                 </Field>
-                {signatureUrl.trim() && (
+              )}
+
+              {kind === "feed" && (
+                <>
+                  <ChoiceGrid
+                    columns="fill"
+                    className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+                  >
+                    {presets.map((p) => {
+                      const product = blocklistProduct(p.name)
+                      return (
+                        <ChoiceCard
+                          key={p.id}
+                          selected={preset === p.id}
+                          onClick={() => setPreset(p.id)}
+                        >
+                          <ChoiceCardTitle>
+                            {product && (
+                              <ProductGlyph id={product} className="mr-1.5 inline align-[-2px]" />
+                            )}
+                            {p.name}
+                          </ChoiceCardTitle>
+                          <ChoiceCardHint className="line-clamp-3">{p.description}</ChoiceCardHint>
+                        </ChoiceCard>
+                      )
+                    })}
+                    <ChoiceCard selected={preset === ""} onClick={() => setPreset("")}>
+                      <ChoiceCardTitle>Another feed</ChoiceCardTitle>
+                      <ChoiceCardHint>Any address that serves one network per line.</ChoiceCardHint>
+                    </ChoiceCard>
+                  </ChoiceGrid>
+                  {preset === "" && (
+                    <Field label="Feed address" htmlFor="blocklist-url" hint="An https address.">
+                      <Input
+                        id="blocklist-url"
+                        value={url}
+                        placeholder="https://example.net/blocklist.txt"
+                        onChange={(event) => setUrl(event.target.value)}
+                        className="font-id"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
+
+              {kind === "feed" && preset === "" && (
+                <>
                   <Field
-                    label="Publisher's public key"
-                    htmlFor="blocklist-key"
-                    hint={
-                      list?.integrity === "signed" && signatureUrl.trim() === list.signatureUrl
-                        ? "A key is pinned. Leave this empty to keep it, or give a new one."
-                        : "The 32-byte Ed25519 key in base64. Every fetch must verify against it."
-                    }
+                    label="Signature address"
+                    htmlFor="blocklist-signature"
+                    hint="Optional: an https file holding a detached Ed25519 signature of the list, base64 or hex."
                   >
                     <Input
-                      id="blocklist-key"
-                      value={publicKey}
-                      placeholder="base64"
-                      onChange={(event) => setPublicKey(event.target.value)}
-                      className="font-mono"
+                      id="blocklist-signature"
+                      value={signatureUrl}
+                      placeholder="https://example.net/blocklist.txt.sig"
+                      onChange={(event) => setSignatureUrl(event.target.value)}
+                      className="font-id"
                       autoComplete="off"
                     />
                   </Field>
-                )}
-              </>
-            )}
+                  {signatureUrl.trim() && (
+                    <Field
+                      label="Publisher's public key"
+                      htmlFor="blocklist-key"
+                      hint={
+                        list?.integrity === "signed" && signatureUrl.trim() === list.signatureUrl
+                          ? "A key is pinned. Leave this empty to keep it, or give a new one."
+                          : "The 32-byte Ed25519 key in base64. Every fetch must verify against it."
+                      }
+                    >
+                      <Input
+                        id="blocklist-key"
+                        value={publicKey}
+                        placeholder="base64"
+                        onChange={(event) => setPublicKey(event.target.value)}
+                        className="font-mono"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  )}
+                </>
+              )}
 
-            {kind !== "manual" && (
-              <Field
-                label="Fetched again"
-                htmlFor="blocklist-refresh"
-                hint="After a failure it retries sooner, backing off."
-              >
-                <Select
-                  value={refresh}
-                  onValueChange={setRefresh}
-                  id="blocklist-refresh"
-                  className="w-full"
+              {kind !== "manual" && (
+                <Field
+                  label="Fetched again"
+                  htmlFor="blocklist-refresh"
+                  hint="After a failure it retries sooner, backing off."
                 >
-                  {REFRESH_CHOICES.map((c) => (
-                    <SelectItem key={c.value} value={c.value}>
-                      {c.label}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </Field>
-            )}
+                  <Select
+                    value={refresh}
+                    onValueChange={setRefresh}
+                    id="blocklist-refresh"
+                    className="w-full"
+                  >
+                    {REFRESH_CHOICES.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </Field>
+              )}
 
-            {kind === "manual" && (
+              {kind === "manual" && (
+                <Field
+                  label="Addresses and networks"
+                  htmlFor="blocklist-entries"
+                  hint={`One per line or comma-separated: 198.51.100.7, 203.0.113.0/24. ${typed.length.toLocaleString()} so far.`}
+                >
+                  <Textarea
+                    id="blocklist-entries"
+                    value={entries}
+                    rows={6}
+                    placeholder={"198.51.100.7\n203.0.113.0/24"}
+                    onChange={(event) => setEntries(event.target.value)}
+                    className="font-id"
+                    spellCheck={false}
+                  />
+                </Field>
+              )}
+
               <Field
-                label="Addresses and networks"
-                htmlFor="blocklist-entries"
-                hint={`One per line or comma-separated: 198.51.100.7, 203.0.113.0/24. ${typed.length.toLocaleString()} so far.`}
+                label="Name"
+                htmlFor="blocklist-name"
+                hint={
+                  suggestion && !name.trim()
+                    ? `Called “${suggestion}” if you leave it empty.`
+                    : "What it is called in the list."
+                }
               >
-                <Textarea
-                  id="blocklist-entries"
-                  value={entries}
-                  rows={6}
-                  placeholder={"198.51.100.7\n203.0.113.0/24"}
-                  onChange={(event) => setEntries(event.target.value)}
-                  className="font-mono"
-                  spellCheck={false}
+                <Input
+                  id="blocklist-name"
+                  value={name}
+                  placeholder={suggestion || "Blocked networks"}
+                  onChange={(event) => setName(event.target.value)}
+                  autoComplete="off"
                 />
               </Field>
-            )}
-
-            <Field
-              label="Name"
-              htmlFor="blocklist-name"
-              hint={
-                suggestion && !name.trim()
-                  ? `Called “${suggestion}” if you leave it empty.`
-                  : "What it is called in the list."
-              }
-            >
-              <Input
-                id="blocklist-name"
-                value={name}
-                placeholder={suggestion || "Blocked networks"}
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="off"
-              />
-            </Field>
+            </div>
           </fieldset>
 
+          {writable && ready && (
+            <div
+              aria-label="Blocklist sources"
+              className="min-w-0 space-y-1 text-hint wrap-anywhere"
+            >
+              <p className="font-medium">{proposed.name}</p>
+              <p className="max-h-32 overflow-y-auto text-muted-foreground">
+                {kind === "feed"
+                  ? (presets.find((p) => p.id === proposed.preset)?.url ?? proposed.url)
+                  : kind === "country"
+                    ? countriesWord(countries, countries.length)
+                    : proposed.entries.join(", ")}
+              </p>
+              {proposed.refresh && (
+                <p className="text-muted-foreground">
+                  Refresh{" "}
+                  {REFRESH_CHOICES.find((item) => item.value === proposed.refresh)?.label ??
+                    proposed.refresh}
+                  {signed && " · Signature required"}
+                </p>
+              )}
+            </div>
+          )}
           {writable && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -662,7 +713,7 @@ export function BlocklistModal({
                 size="sm"
                 variant="outline"
                 onClick={() => void runPreview()}
-                disabled={!ready || previewing}
+                disabled={!ready || previewing || busy}
                 pending={previewing}
               >
                 Preview what it blocks

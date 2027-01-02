@@ -1049,3 +1049,119 @@ func TestStatementShapeDropsLiteralsAndNothingElse(t *testing.T) {
 		t.Errorf("%v is not an option refusal", err)
 	}
 }
+
+func TestSQLServerOnlyStartupChangesWaitForRestart(t *testing.T) {
+	// SQL Server can report a different running value for a dynamic option
+	// even at its default. Exercise the catalogue reader with both kinds.
+	db, _ := openTestDB(t)
+	opsMustExec(t, db,
+		`ATTACH DATABASE ':memory:' AS sys`,
+		`CREATE TABLE sys.configurations (
+			name, value_in_use, value, minimum, maximum, description, is_dynamic, is_advanced
+		)`,
+		`INSERT INTO sys.configurations VALUES
+			('max server memory (MB)', 2147483647, 0, 0, 2147483647, '', 1, 1),
+			('remote access', 1, 1, 0, 1, '', 0, 0),
+			('user connections', 100, 200, 0, 32767, '', 0, 1)`)
+	list, err := (mssqlDialect{}).AllSettings(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("got %d settings, want 3", len(list))
+	}
+	for _, s := range list {
+		pending := s.Name == "user connections"
+		want := ""
+		if pending {
+			want = "200"
+		}
+		if s.PendingRestart != pending || s.PendingValue != want || s.RestartValue(DriverMSSQL) != want {
+			t.Errorf("unexpected restart reading for %s: %+v", s.Name, s)
+		}
+	}
+}
+
+func TestRestartValueUsesOnlyValidatedStartupSettings(t *testing.T) {
+	base := Setting{
+		Name: "shared_buffers", Type: "integer", Context: "postmaster", Source: "configuration file",
+		Unit: "8kB", Min: "16", Max: "1073741823", Editable: true, PendingRestart: true,
+		Value: "32768", PendingValue: "512MB",
+	}
+	if got := base.RestartValue(DriverPostgres); got != "512MB" {
+		t.Fatalf("configured file value = %q", got)
+	}
+	for why, change := range map[string]func(*Setting){
+		"no restart":       func(s *Setting) { s.PendingRestart = false },
+		"file unavailable": func(s *Setting) { s.PendingValue = "" },
+		"bad units":        func(s *Setting) { s.PendingValue = "512ms" },
+		"bad range":        func(s *Setting) { s.PendingValue = "2" },
+		"bad syntax":       func(s *Setting) { s.PendingValue = "512MB unexpected" },
+		"no superuser":     func(s *Setting) { s.Editable = false },
+		"unknown source":   func(s *Setting) { s.Source = "" },
+		"command line":     func(s *Setting) { s.Source = "command line" },
+		"another context":  func(s *Setting) { s.Context = "internal" },
+		"redacted":         func(s *Setting) { s.Redacted = true },
+		"extension":        func(s *Setting) { s.Name = "extension.size" },
+		"text":             func(s *Setting) { s.Type = "string" },
+		"unknown enum":     func(s *Setting) { s.Type, s.Enum = "enum", []string{"one", "two"} },
+	} {
+		s := base
+		change(&s)
+		if got := s.RestartValue(DriverPostgres); got != "" {
+			t.Errorf("%s released %q", why, got)
+		}
+	}
+	for _, test := range []struct {
+		driver            Driver
+		kind, value, want string
+	}{
+		{DriverPostgres, "bool", "true", "on"},
+		{DriverPostgres, "enum", "logical", "logical"},
+		{DriverPostgres, "real", "1.25", "1.25"},
+		{DriverMSSQL, "integer", "32", "32"},
+		{DriverMSSQL, "integer", "32MB", ""},
+		{DriverMSSQL, "string", "32", ""},
+		{DriverMySQL, "integer", "32", ""},
+	} {
+		s := Setting{Name: "example", Context: "postmaster", Source: "default", Editable: true,
+			PendingRestart: true, Type: test.kind, Enum: []string{"logical", "replica"}, PendingValue: test.value}
+		if test.driver == DriverMSSQL {
+			s.Context = "startup"
+		}
+		if got := s.RestartValue(test.driver); got != test.want {
+			t.Errorf("%s %s %s: got %q, want %q", test.driver, test.kind, test.value, got, test.want)
+		}
+	}
+
+	// Nothing eligible means no trip to the database, even for a superuser.
+	ReadPostgresPending(t.Context(), nil, []Setting{base}, func(string) bool { return false })
+	base.Editable = false
+	ReadPostgresPending(t.Context(), nil, []Setting{base}, func(string) bool { return true })
+}
+
+func TestPostgresFileValueDistinguishesWaitingAndUnreadableEntries(t *testing.T) {
+	const waiting = "setting could not be applied"
+	base := Setting{Name: "max_connections", Type: "integer", Min: "1", Max: "1000",
+		Source: "configuration file", Context: "postmaster", Editable: true, PendingRestart: true}
+	for _, test := range []struct {
+		value, problem, want string
+		applied              bool
+	}{
+		{"200", "", "200", true},
+		{"200", waiting, "200", false},
+		{"200", "", "", false},
+		{"200", "syntax error", "", false},
+		{"200", waiting, "", true},
+		{"2001", waiting, "", false},
+		{"invalid", waiting, "", false},
+	} {
+		if got := base.postgresFileValue(test.value, test.applied, test.problem); got != test.want {
+			t.Errorf("%+v gave %q", test, got)
+		}
+	}
+	base.PendingRestart = false
+	if got := base.postgresFileValue("200", false, waiting); got != "" {
+		t.Errorf("a setting that is not waiting gave %q", got)
+	}
+}

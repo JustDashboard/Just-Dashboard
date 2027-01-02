@@ -165,7 +165,7 @@ export function FreePortFinder() {
   }
 
   return (
-    <Popover>
+    <Popover phoneTitle="Find a free port">
       <PopoverTrigger asChild>
         <Button size="sm">
           <MagnifyingGlass />
@@ -204,7 +204,7 @@ export function FreePortFinder() {
                 id={`${id}-address`}
                 value={address}
                 onChange={(e) => setAddress(e.target.value.trim())}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </FieldRow>
@@ -218,7 +218,7 @@ export function FreePortFinder() {
             <ul aria-label="Free ports" className="divide-y divide-hairline">
               {result.ports.map((port) => (
                 <li key={port} className="flex items-center justify-between py-1">
-                  <span className="numeric font-mono text-body">{port}</span>
+                  <span className="numeric font-id text-body">{port}</span>
                   <IconAction
                     label={`Copy ${port}`}
                     onClick={() => void copyText(String(port), `Copied ${port}`)}
@@ -253,7 +253,7 @@ export function FreePortFinder() {
                 <ul aria-label="Ports passed over" className="space-y-0.5">
                   {result.reservations?.map((r) => (
                     <li key={`${r.source}:${r.port}`} className="text-hint text-muted-foreground">
-                      <span className="numeric font-mono text-foreground">{r.port}</span> {r.detail}
+                      <span className="numeric font-id text-foreground">{r.port}</span> {r.detail}
                     </li>
                   ))}
                 </ul>

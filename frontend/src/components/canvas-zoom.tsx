@@ -16,14 +16,23 @@ import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 
 /**
+ * The zoom bar gets the canvas's one live blur. On a phone, even sideways,
+ * the tabs and Search already use both. Secondary tools stay solid everywhere.
+ */
+export const CANVAS_GLASS =
+  "glass-bar phone-screen:before:[box-shadow:var(--glass-rim-inset)] phone-screen:before:[backdrop-filter:none] phone-screen:before:[-webkit-backdrop-filter:none] phone-screen:before:[background:var(--glass-bar-solid)_border-box]"
+
+/**
  * The ground of a control that floats on a canvas: the zoom bar, the
- * inspector and full-screen toggles on the right. A popover's
- * surface without its shadow — it sits on the canvas, not over the page.
+ * inspector and full-screen toggles on the right. A glass capsule, since the
+ * picture runs on under it, and what is pressed in it is round.
  * On touch each action needs its own slot. The press boxes of the 28px
  * faces otherwise reach into the next action on both sides.
  */
-export const FLOAT =
-  "absolute flex items-center gap-0.5 rounded-md border border-hairline bg-popover p-0.5 pointer-coarse:[&>button]:size-11"
+export const FLOAT = cn(
+  CANVAS_GLASS,
+  "absolute flex items-center gap-0.5 rounded-full p-1 [&>button]:rounded-full pointer-coarse:[&>button]:size-11",
+)
 
 /** The same pair on both maps and a database's diagram. */
 export function CanvasViewControls({
@@ -40,7 +49,7 @@ export function CanvasViewControls({
   className?: string
 }) {
   return (
-    <div className={cn(FLOAT, "top-3 right-3", className)}>
+    <div data-glass="solid" className={cn(FLOAT, "top-3 right-3", className)}>
       <IconAction
         label={inspecting ? "Hide the inspector (I)" : "Show the inspector (I)"}
         aria-pressed={inspecting}

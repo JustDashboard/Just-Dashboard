@@ -30,7 +30,7 @@ const AROUND_MAX = 400
 /**
  * One line, opened.
  *
- * The request row's shape (`RequestDetail`): what the line records as its
+ * The request inspector’s shape (`RequestInspector`): what the line records as its
  * title, the values the lens read out of it as a list of facts drawn as what
  * they are, each one a press away from "only lines like this" or "hide lines
  * like this", and the line itself as it was written. Three questions a line
@@ -103,8 +103,8 @@ export function LineDetail({
   const action = "w-full max-sm:h-9 sm:w-auto"
 
   return (
-    <div className="animate-rise border-y border-hairline bg-background px-4 py-3 pl-[1.125rem] text-xs">
-      <div className="flex items-center gap-x-2 border-b border-hairline pb-2">
+    <div className="mx-2 my-1 animate-rise rounded-lg bg-card px-4 py-3 text-xs">
+      <div className="flex items-center gap-x-2">
         <FactLine className="flex-1">
           <Fact>
             <span
@@ -180,9 +180,9 @@ export function LineDetail({
         {inline && (
           <Button
             size="xs"
-            variant="outline"
+            variant={inline.danger ? "danger" : "outline"}
             disabled={inline.disabled}
-            className={cn(action, inline.danger && "text-destructive")}
+            className={action}
             onClick={inline.run}
           >
             <inline.icon className="size-3" />
@@ -374,7 +374,7 @@ function LinesAround({
       ) : !state.lines ? (
         <p className="text-hint text-muted-foreground">Reading the lines around it…</p>
       ) : (
-        <div className="max-h-80 overflow-auto rounded-lg border border-hairline bg-surface-sunken py-1 font-mono text-xs leading-relaxed">
+        <Well className="max-h-80 px-0 py-1">
           {state.lines.map((l, i) => (
             <LogRow
               key={i}
@@ -389,7 +389,7 @@ function LinesAround({
               cont={Boolean(l.cont) && i > 0}
             />
           ))}
-        </div>
+        </Well>
       )}
     </div>
   )

@@ -71,7 +71,7 @@ export function ScriptsPanel({
           description={
             <>
               As root, put a UTF-8 shell script such as{" "}
-              <code className="font-mono wrap-anywhere">
+              <code className="font-id wrap-anywhere">
                 /etc/just-dashboard/hub-scripts/weekly-check.sh
               </code>{" "}
               on this server, then refresh. Use a regular file of up to 64 KiB. Root must own the
@@ -91,7 +91,7 @@ export function ScriptsPanel({
                 key={script.id}
                 leading={<MarkTile mark={{ glyph: Terminal, hue: "var(--tag-violet)" }} />}
                 verb={`Review ${script.id}`}
-                title={<span className="font-mono">{script.id}</span>}
+                title={<span className="font-id">{script.id}</span>}
                 description={<span className="font-mono">{shortDigest(script.revision)}</span>}
                 trailing={
                   script.approved ? (
@@ -172,7 +172,7 @@ function ScriptReview({
       }}
       footer={
         <>
-          <Button variant="ghost" disabled={!!busy} onClick={onClose}>
+          <Button variant="outline" disabled={!!busy} onClick={onClose}>
             Cancel
           </Button>
           {saved && (
@@ -187,7 +187,6 @@ function ScriptReview({
           )}
           {!approved && (
             <Button
-              variant="outline"
               disabled={!!busy}
               pending={busy === "save" || busy === "approve"}
               onClick={() => void change(saved ? "approve" : "save")}
@@ -208,7 +207,7 @@ function ScriptReview({
           </Detail>
           <Detail label="Runs as">{identity}</Detail>
           <Detail label="Limits">{limits}</Detail>
-          <Detail label="SHA-256" mono className="wrap-anywhere">
+          <Detail label="SHA-256" code className="wrap-anywhere">
             {revision}
           </Detail>
         </DetailList>

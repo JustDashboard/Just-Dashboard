@@ -56,7 +56,7 @@ for (const width of [390, 1280]) {
     page.on("requestfailed", done)
     await page.goto("/security")
     const line = page.locator("[data-slot=page] > [data-slot=host-identity]")
-    await expect(line.getByText("Server security", { exact: true })).toBeInViewport()
+    await expect(line.getByText("Dashboard access", { exact: true })).toBeInViewport()
     await expect(line.locator("[data-slot=skeleton]").first()).toBeVisible()
     const under = page.locator("[data-slot=page] > [data-slot=host-identity] + *")
     await expect(under).toBeVisible()
@@ -69,9 +69,13 @@ for (const width of [390, 1280]) {
     }
     const before = await measure()
     release()
-    await expect(line.getByText("Server security", { exact: true })).toBeInViewport()
+    await expect(line.getByText("Dashboard access", { exact: true })).toBeInViewport()
     await expect(line.getByText("Tailscale only", { exact: true })).toBeInViewport()
-    await expect(line.getByText("100.110.34.31", { exact: true })).toBeVisible()
+    // A phone's one line of facts leads with the grade beside a full-size name,
+    // and leaves off whole what is past its end: the address this browser came
+    // from is the one it keeps.
+    const landed = width === 390 ? reached.client : reached.tailscaleIp
+    await expect(line.getByText(landed, { exact: true })).toBeVisible()
     await risen(page)
     expect(await measure()).toEqual(before)
   })

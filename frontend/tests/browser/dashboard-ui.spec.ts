@@ -1,5 +1,6 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
@@ -260,14 +261,13 @@ async function mockApi(page: Page, report: unknown = update) {
 
 /**
  * Every `Panel` on the page is plain: the redesign's one structural promise.
- * The danger rule is the exception the design system makes on every page,
- * around the acts that cannot be undone.
+ * The danger zone's acts are rows of its section, so they are no exception.
  */
 async function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(
-      document.querySelectorAll("[data-slot=panel]:not([data-plain]):not(.border-rule-danger)"),
-    ).map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(document.querySelectorAll("[data-slot=panel]:not([data-plain])")).map((el) =>
+      el.outerHTML.slice(0, 120),
+    ),
   )
 }
 
@@ -376,7 +376,7 @@ test("the version page is the history, with the update in the header", async ({ 
   // What the update needs first is a line each, with its verb at the end.
   const notices = page.locator("[data-slot=notice-lines]")
   await expect(notices.getByRole("listitem")).toHaveCount(2)
-  await expect(notices.getByText("0.7.0 needs something done by hand")).toBeVisible()
+  await expect(notices.getByText("0.7.0 needs a step by hand")).toBeVisible()
   await expect(notices.getByText("1 uncommitted change")).toBeVisible()
   await expect(notices.getByText("/opt/just-dashboard", { exact: true })).toBeVisible()
   const heights = await notices
@@ -470,12 +470,6 @@ test("the sidebar's update notice leads to the Version page and installs through
   // What the releases bring, by kind, in the kinds' own words.
   await expect(notice.getByText("security", { exact: true })).toBeVisible()
 
-  // The patch notes are the Version page, not a panel over this one.
-  await notice.getByRole("link", { name: "View patch notes" }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
-  await expect(page.getByRole("heading", { name: "Version", exact: true })).toBeVisible()
-  await expect(page.locator("[data-slot=sheet-content]")).toHaveCount(0)
-
   // Installing is taking something, not deleting it: the command is the brand
   // face, and nothing in the dialog is drawn in destructive red.
   await notice.getByRole("button", { name: "Update now" }).click()
@@ -484,8 +478,10 @@ test("the sidebar's update notice leads to the Version page and installs through
   const command = dialog.getByRole("button", { name: "Update", exact: true })
   await expect(command).toHaveAttribute("data-variant", "default")
   await expect(dialog.locator("[data-variant=destructive]")).toHaveCount(0)
-  // A yes or a no: the notes and what the updater does are on the Version page.
-  await expect(dialog.getByText("Before you update")).toHaveCount(0)
+  await expect(dialog.getByText("Before you update")).toBeVisible()
+  await expect(dialog).toContainText(update.releases[0].breakingNote)
+  await expect(dialog).toContainText("restarts the dashboard")
+  await expect(dialog.getByRole("button", { name: "Not now" })).toBeFocused()
   const versions = dialog.locator("[data-slot=update-versions]")
   await expect(versions).toContainText("Installed")
   await expect(versions).toContainText(/Latest\s*0\.7\.0/)
@@ -498,9 +494,55 @@ test("the sidebar's update notice leads to the Version page and installs through
   expect((await install).postDataJSON()).toEqual({ version: "0.7.0" })
   await expect(dialog).toHaveCount(0)
 
-  // The page's own command opens the same dialog.
+  // The patch notes are the Version page, not a panel over this one.
+  await notice.getByRole("link", { name: "View patch notes" }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByRole("heading", { name: "Version", exact: true })).toBeVisible()
+  await expect(page.locator("[data-slot=sheet-content]")).toHaveCount(0)
+
+  // The Version page owns the only install button while it is open.
+  await expect(notice.getByRole("button", { name: "Update now" })).toHaveCount(0)
   await page.getByRole("button", { name: "Update to 0.7.0" }).click()
   await expect(page.getByRole("dialog", { name: "Update to 0.7.0" })).toBeVisible()
+})
+
+test("the phone update review keeps every manual step in view and stays put while starting", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 650 })
+  const earlierStep = "Save a copy of the existing configuration before installing."
+  await mockApi(page, {
+    ...update,
+    releases: [
+      ...update.releases,
+      { ...update.releases[0], version: "0.6.8", breakingNote: earlierStep },
+    ],
+  })
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route("**/api/v1/dashboard/update/install", async (route) => {
+    await pending
+    await json(route, { status: "pending" })
+  })
+  await page.goto("/dashboard")
+  await page.getByRole("button", { name: "Update to 0.7.0" }).click()
+  const dialog = page.getByRole("dialog", { name: "Update to 0.7.0" })
+  const steps = dialog.getByRole("listitem")
+  await expect(steps).toHaveText([
+    `0.7.0 ${update.releases[0].breakingNote}`,
+    `0.6.8 ${earlierStep}`,
+  ])
+  for (const step of await steps.all()) await expectTextFits(step)
+  const cancel = dialog.getByRole("button", { name: "Not now" })
+  await expect(cancel).toBeFocused()
+  await dialog.getByRole("button", { name: "Update", exact: true }).click()
+  await expect(cancel).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeVisible()
+  finish()
+  await expect(dialog).toHaveCount(0)
 })
 
 test("a successful update shows the installed version until dismissed", async ({ page }) => {
@@ -567,6 +609,15 @@ test("the allowlist destination lands on Access after the configuration loads", 
   await expect(access.getByRole("textbox").first()).toBeVisible()
 })
 
+test("a completed apply without pending settings reports the current result", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/dashboard/config", (route) => json(route, { ...config, drift: [] }))
+  await page.goto("/dashboard/configuration")
+  const record = page.getByRole("region", { name: "Last restart" })
+  await expect(record.getByText("New settings applied")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Settings not running yet" })).toHaveCount(0)
+})
+
 test("the configuration page edits in place and says where it lives", async ({ page }) => {
   await mockApi(page)
   await page.goto("/dashboard/configuration")
@@ -591,7 +642,7 @@ test("the configuration page edits in place and says where it lives", async ({ p
   await expect(record.locator(".bg-wash-warning, .bg-wash-success")).toHaveCount(0)
   const details = record.getByRole("button", { name: /Transcript/ })
   await expect(details).toHaveAttribute("aria-expanded", "false")
-  await expect(record.getByText("New settings applied")).toBeVisible()
+  await expect(record.getByText("Last apply succeeded")).toBeVisible()
   await expect(record.getByText("Write the settings")).toBeHidden()
   await details.press("Enter")
   await expect(details).toHaveAttribute("aria-expanded", "true")
@@ -658,7 +709,7 @@ for (const status of ["running", "failed", "rolled_back"] as const) {
     page,
   }) => {
     await mockApi(page)
-    const error = "The dashboard did not answer."
+    const error = "The dashboard did not answer.\n  " + "a".repeat(120)
     await page.route("**/api/v1/dashboard/config", (route) =>
       json(route, {
         ...config,
@@ -678,7 +729,16 @@ for (const status of ["running", "failed", "rolled_back"] as const) {
       await expect(record.getByRole("button", { name: "Dismiss" })).toHaveCount(0)
       await expect(page.getByLabel("Port", { exact: true })).toBeDisabled()
     } else {
-      await expect(record.getByText(error)).toBeVisible()
+      const detail = record.getByText(error)
+      await expect(detail).toBeVisible()
+      await expect(detail).toHaveCSS("white-space", "pre-wrap")
+      await expect(detail).toHaveClass(status === "failed" ? /text-destructive/ : /text-warning/)
+      await expect(detail).toHaveClass(/font-id/)
+      await page.setViewportSize({ width: 320, height: 770 })
+      await expectTextFits(detail)
+      await expect
+        .poll(() => detail.evaluate((node) => node.scrollWidth - node.clientWidth))
+        .toBeLessThanOrEqual(1)
     }
     if (status === "rolled_back") {
       await expect(record.getByText(/the previous one was put back/)).toBeVisible()
@@ -775,7 +835,7 @@ test("the settings are one centred column, a switch is one line, and nothing exp
     await expect(column.getByRole("heading", { name: "Certificate", exact: true })).toBeInViewport()
     const history = column.getByRole("region", { name: "Last restart" })
     await expect(history.getByRole("button", { name: "Dismiss" })).toBeVisible()
-    await expect(history.getByText("New settings applied")).toBeVisible()
+    await expect(history.getByText("Last apply succeeded")).toBeVisible()
     expect((await history.boundingBox())!.height).toBeLessThanOrEqual(80)
     expect(sections).toHaveLength(8)
     const settings = column.locator("[data-slot=setting]")
@@ -788,7 +848,8 @@ test("the settings are one centred column, a switch is one line, and nothing exp
       if (index > 0) expect(section.y).toBeGreaterThanOrEqual(sections[index - 1].bottom)
     }
     const frame = page.locator("[data-slot=page]")
-    await expectSettingsColumn(page.locator("[data-slot=stack-facts]"), frame)
+    await expect(settings.nth(-2).locator("[data-slot=stack-facts]")).toBeVisible()
+    await expectSettingsColumn(settings.nth(-2), frame)
     await expectSettingsColumn(column, frame)
 
     // No sentence under a field or a switch: the reasons are behind each name's ⓘ.
@@ -1093,11 +1154,15 @@ test("the version page fits a phone, its two commands on the line's first row", 
   await expect(notices.getByText("1 uncommitted change")).toBeVisible()
   await expect(notices.getByText(/kept by the update/)).toBeVisible()
   await expect(notices.getByText("/opt/just-dashboard", { exact: true })).toBeHidden()
-  await notices.getByRole("button", { name: "Show" }).click()
-  const files = page.getByRole("dialog")
+  const show = notices.getByRole("button", { name: "Show" })
+  await show.click()
+  const files = page.getByRole("dialog", { name: "Local changes" })
+  await expectPhoneScreen(files, "task", 390, 844)
+  await expectPhoneBack(files, "Close")
   await expect(files.getByText("/opt/just-dashboard", { exact: true })).toBeVisible()
   await expect(files.getByText("M Caddyfile")).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(show).toBeFocused()
   expect(await scrollsSideways(page)).toBe(false)
   await page.screenshot({ path: "test-results/dashboard-version-390.png", fullPage: true })
 })
@@ -1105,12 +1170,17 @@ test("the version page fits a phone, its two commands on the line's first row", 
 test("uninstalling asks what stays, and a wipe asks for the server's name", async ({ page }) => {
   await mockApi(page)
   const sent: { body: unknown; confirm?: string }[] = []
+  let finish!: () => void
+  const started = new Promise<void>((resolve) => {
+    finish = resolve
+  })
   await page.route("**/api/v1/dashboard/uninstall", async (route) => {
     if (route.request().method() !== "POST") return json(route, { supported: true })
     sent.push({
       body: route.request().postDataJSON(),
       confirm: route.request().headers()["x-confirm"],
     })
+    await started
     await route.fulfill({
       status: 202,
       contentType: "application/json",
@@ -1123,6 +1193,8 @@ test("uninstalling asks what stays, and a wipe asks for the server's name", asyn
   await zone.getByRole("button", { name: "Uninstall…" }).click()
   const dialog = page.getByRole("dialog", { name: "Uninstall Just Dashboard" })
   await expect(dialog.getByText("Just Dashboard on atlas")).toBeVisible()
+  const cancel = dialog.getByRole("button", { name: "Cancel" })
+  await expect(cancel).toBeFocused()
 
   // Keeping is the default, and needs nothing typed.
   await expect(
@@ -1149,7 +1221,10 @@ test("uninstalling asks what stays, and a wipe asks for the server's name", asyn
   await dialog.getByLabel(/Type atlas to confirm/).fill("atlas")
   await expect(wipe).toBeEnabled()
   await wipe.click()
-
+  await expect(cancel).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeVisible()
+  finish()
   await expect(dialog).toHaveCount(0)
   expect(sent).toEqual([
     { body: { mode: "wipe", deleteBackups: false }, confirm: encodeURIComponent(phrase) },
@@ -1242,6 +1317,47 @@ test.describe("the usage count on Configuration", () => {
     await expect(toggle(page)).toBeChecked()
     await expect(panel(page).getByText(/^Everything sent, /)).toBeVisible()
     expect(world.puts).toEqual([{ on: true }])
+  })
+
+  test("the count switch keeps keyboard focus and ignores repeat requests while saving", async ({
+    page,
+  }) => {
+    const world = await withStatus(page, usagePing)
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let submitted = 0
+    await page.route("**/api/v1/dashboard/usage-ping", async (route) => {
+      if (route.request().method() === "PUT") {
+        submitted++
+        await held
+      }
+      return route.fallback()
+    })
+    await page.goto("/dashboard/configuration")
+    const control = toggle(page)
+    await control.focus()
+    await page.keyboard.press("Space")
+    try {
+      await expect.poll(() => submitted).toBe(1)
+      await expect(control).toBeFocused()
+      await expect(control).toBeDisabled()
+      await page.keyboard.press("Space")
+      // A normal Playwright click waits for the pending switch to become enabled.
+      // Press its label while the first response is still held.
+      await panel(page).getByText("Count this server", { exact: true }).click({ force: true })
+      expect(submitted).toBe(1)
+    } finally {
+      release()
+    }
+    await expect(control).toBeChecked()
+    await expect(control).toBeEnabled()
+    await expect(control).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(control).not.toBeChecked()
+    expect(world.puts).toEqual([{ on: true }, { on: false }])
+    expect(submitted).toBe(2)
   })
 
   test("a report that did not arrive says so and says it will try again", async ({ page }) => {

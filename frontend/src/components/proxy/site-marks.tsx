@@ -14,6 +14,7 @@ import { isDown } from "@/components/proxy/site-filters"
 import { projectProduct } from "@/components/deploy/vocabulary"
 import { ProjectFavicon, projectFavicon } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const BACKEND_GLYPH = { app: Globe, files: FolderOpen, redirect: CornerUpRight, config: FileText }
 
@@ -68,7 +69,7 @@ export function RouteMark({ vhost, backend }: { vhost: Pick<VHost, "kind">; back
     <span data-slot="site-mark" className="relative flex shrink-0">
       <ProductLogo id={primary} favicon={projectFavicon(deployment)} fallback={Kind} />
       {corner && (
-        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-md border border-hairline bg-background">
+        <span className="absolute -right-1 -bottom-1 flex size-4.5 items-center justify-center rounded-check bg-control ring-2 ring-[var(--panel-ground,var(--background))]">
           {corner}
         </span>
       )}
@@ -153,6 +154,7 @@ export function SiteTLS({ vhost }: { vhost: VHost }) {
  */
 export function ServingStatus({
   vhost,
+  engine,
   busy,
   unread,
   stopped,
@@ -160,6 +162,7 @@ export function ServingStatus({
   notLive,
 }: {
   vhost: VHost
+  engine?: string
   busy?: string
   unread?: boolean
   stopped?: boolean
@@ -194,10 +197,10 @@ export function ServingStatus({
   if (vhost.kind === "nginx" && !vhost.enabledPath && vhost.enabled) {
     // conf.d: every present .conf file is active and there is nothing to
     // toggle, which "always on" says without offering a control.
-    return <Status state="active" label="always on" />
+    return <Status state="active" label={engine ? `${engine} always on` : "always on"} />
   }
   return vhost.enabled ? (
-    <Status state="active" label="serving" />
+    <Status state="active" label={engine ? `${engine} enabled` : "serving"} />
   ) : (
     <Status state="inactive" label="disabled" />
   )
@@ -211,8 +214,8 @@ export function ServingStatus({
  * it. Who writes the route is the page's own line (`SiteOriginLine`).
  */
 export function SiteNotes({ vhost }: { vhost: VHost }) {
-  const link = <span className="font-mono">sites-enabled/{vhost.name}</span>
-  const target = <span className="font-mono break-all">{vhost.linkTarget}</span>
+  const link = <span className="font-id">sites-enabled/{vhost.name}</span>
+  const target = <MonoValue value={vhost.linkTarget ?? ""} />
   const lines: { key: string; text: React.ReactNode }[] = []
   if (vhost.broken === "dangling") {
     lines.push({
@@ -248,7 +251,7 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
           {vhost.linkedAs.map((alias, i) => (
             <span key={alias}>
               {i > 0 && " and "}
-              <span className="font-mono break-all">sites-enabled/{alias}</span>
+              <span className="font-id wrap-anywhere">sites-enabled/{alias}</span>
             </span>
           ))}
           .
@@ -261,11 +264,11 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
       key: "outside",
       text: (
         <>
-          <span className="font-mono">
+          <span className="font-id">
             {vhost.layout}/{vhost.name}
           </span>{" "}
-          links to <span className="font-mono break-all">{vhost.resolvesTo}</span>, outside the
-          nginx directory, so this page does not open it.
+          links to <MonoValue value={vhost.resolvesTo} />, outside the nginx directory, so this page
+          does not open it.
         </>
       ),
     })
@@ -275,7 +278,7 @@ export function SiteNotes({ vhost }: { vhost: VHost }) {
       key: "package",
       text: (
         <>
-          As the <span className="font-mono">{vhost.package}</span> package installed it, unchanged
+          As the <span className="font-id">{vhost.package}</span> package installed it, unchanged
           since.
         </>
       ),

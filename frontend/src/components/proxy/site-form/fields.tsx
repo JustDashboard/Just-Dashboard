@@ -3,7 +3,7 @@
 import { Explain } from "@/components/explain"
 import { createContext, useContext } from "react"
 import type { Container, Listener } from "@/lib/types"
-import { Field as FormField, FormSection } from "@/components/form"
+import { Field, FormSection } from "@/components/form"
 import { ListField as SharedListField } from "@/components/list-field"
 import { Select, SelectItem } from "@/components/ui/select"
 import { SettingSection } from "@/components/settings/setting-card"
@@ -28,13 +28,13 @@ export const PageLayout = createContext(false)
  * the field in both: it is what the field currently says — where the file is
  * saved, that nothing listens behind an address.
  */
-export function Field({
+export function SiteField({
   tip,
   ...props
-}: React.ComponentProps<typeof FormField> & { tip?: string }) {
+}: React.ComponentProps<typeof Field> & { tip?: string }) {
   const page = useContext(PageLayout)
-  if (page) return <FormField {...props} info={props.info ?? tip} />
-  return <FormField {...props} hint={props.hint ?? tip} />
+  if (page) return <Field {...props} info={props.info ?? tip} />
+  return <Field {...props} hint={props.hint ?? tip} />
 }
 
 /** A titled part of the form: a section of the page in Settings, of the new-site flow otherwise. */
@@ -52,7 +52,7 @@ export function Part({
   // What the part is for is a sentence nobody needs before acting, so it is
   // behind an ⓘ beside the title in both, never a line under it (PRM-16).
   const named = hint ? (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5 whitespace-normal">
       {title}
       <Explain label={`About ${title.toLowerCase()}`}>{hint}</Explain>
     </span>
@@ -60,12 +60,17 @@ export function Part({
     title
   )
   if (page) return <SettingSection title={named}>{children}</SettingSection>
-  return <FormSection title={named}>{children}</FormSection>
+  // Straight under the step's question, which is the page's heading.
+  return (
+    <FormSection level={2} title={named}>
+      {children}
+    </FormSection>
+  )
 }
 
 /**
  * Single values, added one at a time: the shared `ListField`, with the
- * form's rule for the sentence that says what it is for (`Field`'s `tip`):
+ * form's rule for the sentence that says what it is for (`SiteField`'s `tip`):
  * under it in the new-site flow, behind the ⓘ in Settings.
  */
 export function SiteListField({ hint, ...props }: React.ComponentProps<typeof SharedListField>) {
@@ -97,7 +102,7 @@ export function OnOffField({
   onChange: (value: "on" | "off" | undefined) => void
 }) {
   return (
-    <Field label={label} htmlFor={id}>
+    <SiteField label={label} htmlFor={id}>
       <Select
         value={value ?? "site"}
         onValueChange={(v) => onChange(v === "on" || v === "off" ? v : undefined)}
@@ -108,6 +113,6 @@ export function OnOffField({
         <SelectItem value="on">On</SelectItem>
         <SelectItem value="off">Off</SelectItem>
       </Select>
-    </Field>
+    </SiteField>
   )
 }

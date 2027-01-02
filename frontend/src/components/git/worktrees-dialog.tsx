@@ -4,7 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import type { GitWorktree } from "@/lib/types"
+import type { GitRepo, GitWorktree } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Modal } from "@/components/modal"
@@ -16,10 +16,13 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Trash } from "@/components/icons"
-import { cn } from "@/lib/utils"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
+import { RepositoryEntry } from "@/components/git/repository-entry"
+import { checkoutFromWorktree } from "@/components/git/remove-checkout"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function WorktreesDialog({
+  checkouts,
   open,
   onOpenChange,
   repoPath,
@@ -30,6 +33,7 @@ export function WorktreesDialog({
   onChanged,
   onDelete,
 }: {
+  checkouts: GitRepo[]
   open: boolean
   onOpenChange: (open: boolean) => void
   repoPath: string
@@ -39,7 +43,7 @@ export function WorktreesDialog({
   confirm: (request: ConfirmRequest) => void
   onChanged: () => void
   /** Deletes a worktree with whatever is uncommitted in it, after saying what that loses. */
-  onDelete?: (tree: GitWorktree) => void
+  onDelete?: (tree: GitRepo) => void
 }) {
   const [parent, setParent] = useState(repoPath.slice(0, repoPath.lastIndexOf("/")) || "/")
   const [name, setName] = useState("")
@@ -85,7 +89,8 @@ export function WorktreesDialog({
       title: `Remove ${tree.branch || "detached worktree"}`,
       description: (
         <p>
-          The checkout at <span className="font-mono break-all">{tree.path}</span> is removed. The
+          The checkout at <MonoValue value={tree.path} /> on{" "}
+          <span className="font-id wrap-anywhere">{tree.branch || tree.head}</span> is removed. The
           branch and commits are kept. Git refuses if the checkout contains uncommitted work — use
           Delete for one whose changes you mean to throw away.
         </p>
@@ -104,7 +109,7 @@ export function WorktreesDialog({
       title="Worktrees"
       size="lg"
       footer={
-        <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
+        <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
           Close
         </Button>
       }
@@ -114,82 +119,80 @@ export function WorktreesDialog({
         {trees.loading && !trees.data && <LoadingRows rows={3} />}
         {trees.data?.length === 0 && <EmptyState icon={SourceBranch} title="No worktrees" />}
         <ul className="divide-y divide-hairline">
-          {trees.data?.map((tree) => (
-            <li key={tree.path} className="flex flex-wrap items-center gap-2 py-2">
-              <SourceBranch
-                aria-hidden
-                className={cn(
-                  "size-4 shrink-0",
-                  tree.main
-                    ? "text-brand"
-                    : tree.current
-                      ? "text-success"
-                      : "text-muted-foreground",
-                )}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-mono text-body">{tree.branch || "detached HEAD"}</p>
-                <p className="truncate font-mono text-hint text-muted-foreground" title={tree.path}>
-                  {tree.path}
-                </p>
-              </div>
-              {tree.current && <Tag>current</Tag>}
-              {tree.main && <Tag>main checkout</Tag>}
-              {tree.locked && <Tag>locked</Tag>}
-              {tree.accessible ? (
-                <>
-                  {!tree.current && (
-                    <Button size="xs" variant="ghost" asChild>
-                      <Link
-                        href={`/git?repo=${encodeURIComponent(tree.path)}`}
-                        onClick={() => onOpenChange(false)}
-                      >
-                        Open
-                      </Link>
-                    </Button>
-                  )}
-                  {canTerminal && (
-                    <Button size="xs" variant="ghost" asChild>
-                      <Link href={`/terminal?cwd=${encodeURIComponent(tree.path)}`}>Terminal</Link>
-                    </Button>
-                  )}
-                  {canDestruct && !tree.main && !tree.current && !tree.locked && (
+          {trees.data?.map((tree) => {
+            const checkout = checkouts.find((r) => r.path === tree.path)
+            const dirty = checkout?.dirty
+            const actions: MenuVerb[] = []
+            if (tree.accessible && canTerminal)
+              actions.push({
+                key: "terminal",
+                label: "Terminal",
+                href: `/terminal?cwd=${encodeURIComponent(tree.path)}`,
+                internal: true,
+              })
+            if (tree.accessible && canDestruct && !tree.main && !tree.current && !tree.locked) {
+              actions.push({
+                key: "remove",
+                label: "Remove",
+                danger: true,
+                disabled: busy || dirty,
+                reason: dirty
+                  ? "Commit or stash changes before removing this worktree."
+                  : undefined,
+                run: () => remove(tree),
+              })
+              if (onDelete)
+                actions.push({
+                  key: "delete",
+                  label: "Delete…",
+                  danger: true,
+                  disabled: busy,
+                  run: () => {
+                    onOpenChange(false)
+                    onDelete(checkoutFromWorktree(repoPath, tree, dirty))
+                  },
+                })
+            }
+            const canOpen = tree.accessible && !tree.current
+            return (
+              <RepositoryEntry
+                key={tree.path}
+                name={tree.branch || "detached HEAD"}
+                actions={
+                  (canOpen || actions.length > 0) && (
                     <>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => remove(tree)}
-                      >
-                        <Trash />
-                        Remove
-                      </Button>
-                      {onDelete && (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className="text-destructive"
-                          disabled={busy}
-                          onClick={() => {
-                            onOpenChange(false)
-                            onDelete(tree)
-                          }}
-                        >
-                          Delete…
+                      {canOpen && (
+                        <Button size="xs" variant="outline" asChild>
+                          <Link
+                            href={`/git?repo=${encodeURIComponent(tree.path)}`}
+                            onClick={() => onOpenChange(false)}
+                          >
+                            Open
+                          </Link>
                         </Button>
                       )}
+                      {actions.length > 0 && (
+                        <VerbMenu label={`Actions for ${tree.path}`} verbs={actions} />
+                      )}
                     </>
-                  )}
-                </>
-              ) : (
-                <Tag>outside roots or missing</Tag>
-              )}
-            </li>
-          ))}
+                  )
+                }
+              >
+                <p className="font-id">{tree.path}</p>
+                <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+                  {tree.current && <Tag>current</Tag>}
+                  {tree.main && <Tag>main checkout</Tag>}
+                  {tree.locked && <Tag>locked</Tag>}
+                  {dirty && <Tag tone="warning">uncommitted changes</Tag>}
+                  {!tree.accessible && <Tag>outside roots or missing</Tag>}
+                </div>
+              </RepositoryEntry>
+            )
+          })}
         </ul>
         {canControl && (
           <form
-            className="space-y-3 border-t border-hairline pt-3"
+            className="space-y-3 pt-2"
             onSubmit={(e) => {
               e.preventDefault()
               void add()
@@ -210,7 +213,7 @@ export function WorktreesDialog({
                 value={parent}
                 onChange={(e) => setParent(e.target.value)}
                 required
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <FieldRow>
@@ -221,7 +224,7 @@ export function WorktreesDialog({
                   onChange={(e) => setName(e.target.value)}
                   required
                   placeholder="hotfix"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field label="Branch" htmlFor="worktree-branch">
@@ -231,11 +234,11 @@ export function WorktreesDialog({
                   onChange={(e) => setBranch(e.target.value)}
                   required
                   placeholder="fix/the-thing"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>
-            <label className="flex items-center gap-2 text-body">
+            <label className="flex items-center gap-2 text-body pointer-coarse:min-h-11">
               <Checkbox
                 checked={create}
                 onCheckedChange={(checked) => setCreate(checked === true)}
@@ -249,7 +252,7 @@ export function WorktreesDialog({
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
                   required
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             )}

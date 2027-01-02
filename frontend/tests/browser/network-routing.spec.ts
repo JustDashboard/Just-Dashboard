@@ -1,3 +1,4 @@
+import { doubleNetworkText } from "./network-reflow"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, routing, type Mutation } from "./network-fixture"
 import { expectPressBox } from "./press-box"
@@ -181,8 +182,11 @@ for (const width of [1280, 390]) {
       await expect(table.getByText(/Keep the lab's old prefix/)).toBeAttached()
       await expect(table.getByText("unreachable", { exact: true })).toBeVisible()
       await expect(table.getByText("multipath", { exact: true })).toBeVisible()
-      // Nothing in the table runs past its frame.
-      const overflow = await table.evaluate((element) => element.scrollWidth - element.clientWidth)
+      // Nothing in the table runs past its frame. The head stands above it, where the press
+      // area of the help at its end reaches into the page's gutter.
+      const overflow = await table
+        .locator("[data-slot=panel]")
+        .evaluate((element) => element.scrollWidth - element.clientWidth)
       expect(overflow).toBeLessThanOrEqual(0)
     })
   })
@@ -304,7 +308,8 @@ test("on a phone the first route follows the reply path and the jump reaches ord
   await expect(policy).toBeInViewport()
   const rows = policy.locator('[data-routing-row="rule"]')
   await expect(rows).toHaveCount(8)
-  await expect(rows.filter({ hasText: "IPv6" }).locator(":scope > :first-child")).toHaveText([
+  // A row's first word is its priority, inside the ground a chosen row takes.
+  await expect(rows.filter({ hasText: "IPv6" }).locator(":scope > div > :first-child")).toHaveText([
     "0",
     "5270",
     "32766",
@@ -315,7 +320,7 @@ test("on a phone the first route follows the reply path and the jump reaches ord
 test.describe("Compact routes", () => {
   test.use({ hasTouch: true })
 
-  test("table help leaves the office chip its full touch area while routes land", async ({
+  test("table help leaves the full scope control its touch area while routes land", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 740 })
@@ -334,22 +339,29 @@ test.describe("Compact routes", () => {
     const waiting = await box(header)
     release()
     await loaded(page)
-    const office = table.getByRole("button", { name: /^office/ })
+    const scope = table.getByRole("combobox", { name: "Routing table" })
     const help = table.getByRole("button", { name: "What is not listed" })
     await expectPressBox(help)
     expect((await box(header)).height).toBe(waiting.height)
-    // The last chip initially peeks in under help. Tap where their edges used to meet.
-    const strip = await box(table.getByRole("group", { name: "Routing table" }))
-    const face = await box(office)
-    const right = Math.min(face.x + face.width, strip.x + strip.width)
-    await page.touchscreen.tap(Math.floor(right) - 4, Math.floor(face.y + face.height / 2) - 21)
-    await expect(office).toHaveAttribute("aria-pressed", "true")
-    await office.scrollIntoViewIfNeeded()
+    await expectPressBox(scope)
+    const face = await box(scope)
+    const press = await box(help)
+    expect(face.y).toBeGreaterThanOrEqual(press.y + press.height / 2 + 22)
+    // The top of its press area at its far end, clear of the field's round corner.
+    await page.touchscreen.tap(
+      Math.floor(face.x + face.width) - 16,
+      Math.floor(face.y + face.height / 2) - 21,
+    )
+    const office = page.getByRole("option", { name: /^office/ })
     await expectPressBox(office)
+    await office.tap()
+    await expect(scope).toContainText("office · 1 route")
     await expect(table.locator('[data-routing-row="route"]')).toHaveCount(1)
   })
 
-  test("table help clears the last row of chips on a touch tablet", async ({ page }) => {
+  test("table help clears the scope picker and every table stays reachable on a touch tablet", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 740, height: 900 })
     const tables = [
       ...routing.tables,
@@ -359,12 +371,19 @@ test.describe("Compact routes", () => {
     await page.goto("/network/routing")
     await loaded(page)
     const table = page.getByRole("region", { name: "Routes", exact: true })
-    const strip = table.getByRole("group", { name: "Routing table" })
+    const scope = table.getByRole("combobox", { name: "Routing table" })
     const help = table.getByRole("button", { name: "What is not listed" })
     await help.scrollIntoViewIfNeeded()
     await expectPressBox(help)
-    const last = await box(strip.getByRole("button").last())
-    expect((await box(help)).y).toBeGreaterThanOrEqual(last.y + last.height / 2 + 22)
+    await expectPressBox(scope)
+    const mark = await box(help)
+    expect((await box(scope)).y).toBeGreaterThanOrEqual(mark.y + mark.height / 2 + 22)
+    await scope.tap()
+    const end = page.getByRole("option", { name: /^uplink-9/ })
+    await end.scrollIntoViewIfNeeded()
+    await expectPressBox(end)
+    await end.tap()
+    await expect(scope).toContainText("uplink-9 · 0 routes")
   })
 
   test("answer help stays below Target without moving the next row", async ({ page }) => {
@@ -502,6 +521,8 @@ test("an address asked about lights the kernel's table, narrows the routes and t
   await expect.poll(() => lookups.at(-1)?.searchParams.get("mark")).toBe("0x80000")
   expect(lookups.at(-1)?.searchParams.get("source")).toBe("10.8.0.1")
   await page.keyboard.press("Escape")
+  await expect(page.locator('[data-slot="decision-map"]')).toContainText("Source 10.8.0.1")
+  await expect(page.locator('[data-slot="decision-map"]')).toContainText("Mark 0x80000")
 
   await page.getByRole("tab", { name: "History" }).click()
   await expect(page.getByText("No recorded change touches 10.8.0.7")).toBeVisible()
@@ -661,6 +682,7 @@ test("forwarding is a setting: switched as a draft, saved from the bar, stopping
   await dialog.getByRole("button", { name: "Cancel" }).click()
   expect(mutations).toHaveLength(1)
   await expect(bar).toContainText("1 unsaved change")
+  await expect(bar.getByRole("button", { name: /^Save/ })).toBeFocused()
   await bar.getByRole("button", { name: /^Save/ }).click()
   state = {
     ...state,
@@ -800,4 +822,29 @@ test("a first read that fails says so under the identity line, and the other vie
   fail = false
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(identity).toContainText("11 routes")
+})
+
+test("twice-sized text leaves both families and each device and source readable", async ({
+  page,
+}) => {
+  await mockNetwork(page)
+  await page.goto("/network/routing")
+  await loaded(page)
+  await doubleNetworkText(page)
+  const routes = page.getByRole("region", { name: "Routes", exact: true })
+  await expect(routes).toContainText("Both families")
+  await expect(routes.getByRole("combobox", { name: "Routing table" })).toContainText("11 routes")
+  const row = routes.locator("[data-routing-row=route]").filter({ hasText: "ens3" }).first()
+  const device = row.getByText("ens3", { exact: true })
+  await expect(device).toBeVisible()
+  await expect
+    .poll(() => device.evaluate((node) => node.getBoundingClientRect().width))
+    .toBeGreaterThan(48)
+  const source = routes.locator('[title*="source "]').first().locator(":scope > span").last()
+  await expect
+    .poll(() => source.evaluate((node) => node.getBoundingClientRect().width))
+    .toBeGreaterThan(50)
+  await expect(
+    routes.locator("[data-routing-row=route]").filter({ hasText: "IPv6" }).first(),
+  ).toBeVisible()
 })

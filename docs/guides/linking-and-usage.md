@@ -30,8 +30,8 @@ body of the last report.
 Everything is outbound over HTTPS: the dashboard is not made reachable and the site never connects to it.
 A command from the site runs only if its signature verifies against the site key pinned when you linked,
 it has not expired or been seen before, and it fits the scope you chose here; every one, run or refused,
-is written to the audit log as the site account. Unlink from Settings, with
-`sudo ./scripts/manage.sh unlink`, or by removing the server on the site. `JD_ACCOUNT_LINK=false` switches
+is written to the audit log as the site account. Choose **Dashboard settings → Connect → ⋯ → Unlink**, use
+`sudo ./scripts/manage.sh unlink`, or remove the server on the site. `JD_ACCOUNT_LINK=false` switches
 the feature off entirely: no page controls, no installer question, no command, and a link that exists
 goes quiet. `JD_ACCOUNT_URL` names the site, an origin only (`http://` just for `localhost`).
 
@@ -158,7 +158,7 @@ with **Ctrl K**. **Activity** shows notices and, for administrators, reports and
 Use **My sign-in** to review your own grant or choose **Stop letting Just Hub sign me in**.
 Administrators can change the scope and individual permissions under **Permissions**, and inspect
 the last report, update policy and keys under **Shared data**. Only administrators see **Sync now**
-and **Disconnect**.
+and the **Disconnect** action in the menu beside the hub name.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
@@ -297,7 +297,8 @@ moved, so leave it alone until the move ends. If anyone ran it after the hub sto
 as they left it. The domain is yours to
 point at the new server.
 
-Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by removing the server in the hub.
+Choose **Dashboard settings → Hub → ⋯ → Disconnect**, run `sudo ./scripts/manage.sh hub disconnect`,
+or remove the server in the hub.
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its
 key, so connecting again shows the same fingerprint. A server removed in the hub forgets its link at its next exchange with the hub, and
