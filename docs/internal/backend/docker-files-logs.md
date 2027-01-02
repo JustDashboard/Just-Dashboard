@@ -921,17 +921,19 @@ exact binary revisions, changes during staging, concurrent text/image writers an
 `files-ui.spec.ts` checks conflict retention, Save as, confirmed reload and full-editor handoff.
 
 Editor reads (`GET /files/read`) return a SHA-256 `revision` of the bytes they read
-(`internal/contentguard`, which Compose and crontab edits share). The Files
-and Git editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
+(`internal/contentguard`, which Compose and crontab edits share). The Files, Git and
+Terminal editors send it as `expectedRevision` to `PUT /files/write`, whose successful response
 returns the saved revision (and the saved file's `identity` and `previousIdentity`, for the Files undo,
 below). `WriteChecked` serializes the content comparison and atomic publish
 with Compose saves to the same resolved path, checks the bytes before staging and immediately
 before publish, and reports a stale, removed, nonregular or oversized backing file as
 `409 content_conflict`. Guarded disk reads use nonblocking open and an opened-file type check, so a
 FIFO introduced by a native writer cannot leave Save waiting for a pipe producer.
-The editor retains the draft after refusal and offers a fresh comparison or confirmed discard and
-reload. **Save as** sends an empty expected revision, requiring a name that remains unoccupied when
-it is published. API clients that omit the precondition keep their previous unconditional behavior.
+All three editors retain the draft after refusal. Files and Git offer a fresh comparison or
+confirmed discard and reload. Terminal keeps the original revision for a retry, including across
+a branch switch. **Save as** sends an empty expected revision, requiring a name that remains
+unoccupied when it is published. API clients that omit the precondition keep their previous
+unconditional behavior.
 These are optimistic guards: an independent native writer can still change a path between the final
 comparison and rename. They do not make outside processes participate in a filesystem transaction.
 `revision_test.go`, `revision_shared_test.go`, `compose_revision_test.go` and

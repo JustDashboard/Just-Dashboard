@@ -605,11 +605,15 @@ test.describe("the Overview", () => {
   }) => {
     const heights: number[] = []
     await mockGitHubPage(page)
+    // Measure the same calendar as the available space changes. The observer
+    // has to update the visible weeks without a page load.
+    await page.setViewportSize({ width: 1920, height: 900 })
+    await page.goto("/github")
+    const calendar = page.locator("[data-slot=github-contributions] svg")
+    await expect(calendar).toBeVisible()
     for (const width of [1920, 1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
-      await page.goto("/github")
-      const calendar = page.locator("[data-slot=github-contributions] svg")
-      await expect(calendar).toBeVisible()
+      await stillFrame(page)
       const weeks = calendar.locator("g")
       if (width <= 390) {
         expect(await weeks.count()).toBeLessThan(53)

@@ -37,9 +37,10 @@ import {
   useRepo,
 } from "@/components/github/repo/shared"
 import { usePoll } from "@/hooks/use-poll"
-import { errorMessage, get, post } from "@/lib/api"
+import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
+import { repositoryMergeTarget } from "@/lib/git-pull-target"
 import { MERGE_LABEL, MergeTarget } from "@/components/git/merge-pull-dialog"
 import { useNow } from "@/hooks/use-now"
 import { useConnectedLogin } from "@/components/github/use-connected-login"
@@ -290,6 +291,7 @@ function PullDetail({
         <MergeDialog
           pull={merging}
           current={pull}
+          onRefresh={read.refresh}
           onClose={() => setMerging(undefined)}
           onMerged={() => {
             setMerging(undefined)
@@ -319,7 +321,7 @@ function PullVerbs({
   onMerge: () => void
   onChanged: () => void
 }) {
-  const { path, confirm } = useRepo()
+  const { path, confirm, repo } = useRepo()
   const phone = useBelow("sm")
   const stateReason = useActReason("pulls")
   const open = pull.state === "open"
@@ -329,7 +331,9 @@ function PullVerbs({
       ? "It has conflicts with its base. Resolve them first."
       : pull.mergeMethods.length === 0
         ? "This repository allows no merge method."
-        : undefined
+        : !repositoryMergeTarget(pull, repo.fullName)
+          ? "Refresh and check the repository, base branch and full head commit before merging."
+          : undefined
   const setState = () => {
     onAct()
     confirm({
@@ -503,19 +507,19 @@ function CheckMark({ check }: { check: GitHubCheck }) {
 }
 
 /**
- * Merging, with the method the repository allows and the head the reader
- * saw: GitHub refuses the merge if the head moved since, which is the point
- * of sending it. A refusal (a conflict, a required check) is GitHub's own
- * sentence, said in the dialog.
+ * The server rechecks the reviewed target even after the mergeability poll
+ * settles. A changed target needs a new review, even with an unchanged SHA.
  */
 function MergeDialog({
   current,
   pull,
+  onRefresh,
   onClose,
   onMerged,
 }: {
   pull: GitHubPullDetail
   current: GitHubPullDetail
+  onRefresh: () => void
   onClose: () => void
   onMerged: () => void
 }) {
@@ -525,7 +529,16 @@ function MergeDialog({
   const [title, setTitle] = useState("")
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string>()
+  const [refusedTarget, setRefusedTarget] = useState(false)
+  const target = repositoryMergeTarget(pull, repo.fullName)
   const changed =
+    refusedTarget ||
+    !target ||
+    current.number !== pull.number ||
+    current.base.repo?.toLowerCase() !== pull.base.repo?.toLowerCase() ||
+    current.head.ref !== pull.head.ref ||
+    current.head.repo !== pull.head.repo ||
+    current.fork !== pull.fork ||
     current.head.sha !== pull.head.sha ||
     current.base.ref !== pull.base.ref ||
     current.state !== "open" ||
@@ -533,11 +546,11 @@ function MergeDialog({
     current.mergeable === false ||
     !current.mergeMethods.includes(method)
   const merge = async () => {
-    if (changed || busy) return
+    if (!target || changed || busy) return
     setBusy(true)
     setRefused(undefined)
     try {
-      const body: GitHubMergeRequest = { method, sha: pull.head.sha }
+      const body: GitHubMergeRequest = { method, ...target }
       if (title.trim() && method !== "rebase") body.title = title.trim()
       const result = await post<GitHubMergeResult>(path(`/pulls/${pull.number}/merge`), body)
       if (!result.merged) {
@@ -547,7 +560,10 @@ function MergeDialog({
       notify.success(`Merged #${pull.number}`)
       onMerged()
     } catch (err) {
-      setRefused(errorMessage(err))
+      if (err instanceof ApiError && err.code === "pull_request_changed") {
+        setRefusedTarget(true)
+        onRefresh()
+      } else setRefused(errorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -575,7 +591,7 @@ function MergeDialog({
           head={pull.fork && pull.head.repo ? pull.head.repo + ":" + pull.head.ref : pull.head.ref}
           base={pull.base.ref}
           sha={pull.head.sha}
-          repository={repo.fullName}
+          repository={pull.base.repo}
           login={login}
         />
         {pull.mergeMethods.length === 1 ? (

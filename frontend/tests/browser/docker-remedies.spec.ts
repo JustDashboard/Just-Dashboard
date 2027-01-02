@@ -280,6 +280,7 @@ test("reviewed configuration replacement preserves credentials and needs explici
 test("a read of the old container that is gone as the replacement lands keeps the page on the replacement", async ({
   page,
 }) => {
+  await page.clock.install()
   await mockDockerRemedies(page)
   const spec = { name: "web", image: "nginx:latest", limits: {}, start: true }
   const detail = (id: string) => ({
@@ -337,9 +338,15 @@ test("a read of the old container that is gone as the replacement lands keeps th
     .getByRole("dialog", { name: "Replace web", exact: true })
     .getByRole("button", { name: "Replace", exact: true })
     .click()
-  // The page's next read of the old container (every 10 s) is held, then
-  // answered "gone" just after the replacement is.
-  await expect.poll(() => Boolean(recreate && oldRead), { timeout: 15_000 }).toBe(true)
+  // Start the ten-second poll while the replacement is in flight. Its answer
+  // must land just after the replacement, even on a slow editor load.
+  await expect.poll(() => Boolean(recreate)).toBe(true)
+  await expect
+    .poll(async () => {
+      if (!oldRead) await page.clock.fastForward(10_000)
+      return Boolean(oldRead)
+    })
+    .toBe(true)
   await recreate!()
   await oldRead!()
   await expect(page).toHaveURL(/\/docker\/containers\/replacement-id\?tab=configure$/)

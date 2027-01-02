@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { Explain } from "@/components/explain"
 import { Fact } from "@/components/fact-line"
 import { External, LockClosed, SignIn } from "@/components/icons"
@@ -20,7 +21,7 @@ import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
 import { keyExpiry, keyExpiryTip } from "./record-logic"
 import { MachineRow, TailnetMachines, useMachineLayout } from "./tailnet-machines"
 import { TailscaleOffers } from "./tailscale-offers"
-import { tailnetState } from "./tunnel-reading"
+import { offersReadable, tailnetState } from "./tunnel-reading"
 
 const TAILSCALE_PITCH =
   "Tailscale joins this server to a private network of your devices without opening a port."
@@ -32,7 +33,7 @@ const TAILSCALE_PITCH =
  * repository is added. The block keeps one height while the package manager
  * is asked: the sentence stands, and its button's place is held.
  */
-export function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
+function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
   const known = usePackageKnown("tailscale")
   if (known === "known") {
     return (
@@ -94,6 +95,35 @@ export function TailscaleBlock({
   tailscale: TailscaleView
   onChanged: () => void
 }) {
+  // The other VPNs can refresh even when this read fails. Keep the form and
+  // its guard mounted against the last real offers until preferences return.
+  const [last, setLast] = useState<TailscaleView>()
+  const readable = offersReadable(tailscale)
+  if (readable && last !== tailscale) setLast(tailscale)
+  const offers = readable ? tailscale : last
+  return (
+    <section aria-label="Tailscale" className="flex min-w-0 flex-col gap-8">
+      {tailscale.error ? (
+        <Notice title="Tailscale could not be read">{tailscale.error}</Notice>
+      ) : !tailscale.installed ? (
+        <TailscaleMissing onInstalled={onChanged} />
+      ) : (
+        <TailnetIdentity tailscale={tailscale} />
+      )}
+      {offers && (
+        <div className="min-w-0 [&>form>div]:max-w-none">
+          <TailscaleOffers tailscale={offers} stale={!readable} onChanged={onChanged} />
+        </div>
+      )}
+      {/* A daemon that is not running knows no machine. */}
+      {!tailscale.error && (tailscale.running || tailscale.peers.length > 0) && (
+        <TailnetMachines machines={tailscale.peers} controlServer={tailscale.controlServer} />
+      )}
+    </section>
+  )
+}
+
+function TailnetIdentity({ tailscale }: { tailscale: TailscaleView }) {
   const self = tailscale.self
   const state = tailnetState(tailscale)
   const reports = [...tailscale.warnings, ...tailscale.health]
@@ -111,7 +141,7 @@ export function TailscaleBlock({
     : []
 
   return (
-    <section aria-label="Tailscale" className="flex min-w-0 flex-col gap-8">
+    <>
       <IdentityHeader
         label="About this server on the tailnet"
         slot="tailnet-identity"
@@ -179,18 +209,7 @@ export function TailscaleBlock({
           </ul>
         </Notice>
       )}
-
-      {/* Alone in its box, so the form takes no section padding among the page's
-          blocks, and as wide as they are: a settings page's narrower column
-          would leave its edge short of the notice above and the list below. */}
-      <div className="min-w-0 [&>form>div]:max-w-none">
-        <TailscaleOffers tailscale={tailscale} onChanged={onChanged} />
-      </div>
-      {/* A daemon that is not running knows no machine; an empty list would say the tailnet has none. */}
-      {(tailscale.running || tailscale.peers.length > 0) && (
-        <TailnetMachines machines={tailscale.peers} controlServer={tailscale.controlServer} />
-      )}
-    </section>
+    </>
   )
 }
 

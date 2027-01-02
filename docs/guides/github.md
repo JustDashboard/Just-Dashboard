@@ -98,6 +98,9 @@ repository, or a permission the installation was not granted.
 
 ## When something goes wrong
 
+- **"This request changed"** when merging means the dashboard could no longer confirm the
+  reviewed request. Cancel the dialog and check the repository, target branch and commit again.
+  The target branch can change even when the commit stays the same.
 - **"GitHub no longer accepts the sign-in"**: the authorisation expired or was revoked on GitHub.
   Press **Reconnect**.
 - **A permission the App was not granted**: an installation was made before the App asked for it, or

@@ -13,7 +13,13 @@ test("a keyboard is a field being typed in and a screen that lost its foot to it
   expect(keyboardUp(phone, { width: 390, height: 508 }, false)).toBe(false)
 })
 
-test("turning the phone while typing keeps the keyboard's answer", () => {
+test("turning the phone and dismissing the keyboard can both leave the field focused", () => {
+  expect(keyboardUp(phone, { width: 390, height: 480 }, true)).toBe(true)
   expect(keyboardUp(phone, { width: 844, height: 170 }, true)).toBe(true)
-  expect(keyboardUp(phone, { width: 844, height: 390 }, false)).toBe(false)
+  expect(keyboardUp(phone, { width: 844, height: 390 }, true)).toBe(false)
+  // The address bar can make the new width differ from the old height.
+  const landscape = { width: 844, height: 340 }
+  expect(keyboardUp(landscape, { width: 390, height: 480 }, true)).toBe(true)
+  expect(keyboardUp(landscape, { width: 390, height: 760 }, true)).toBe(false)
+  expect(keyboardUp(phone, { width: 389, height: 480 }, true)).toBe(true)
 })

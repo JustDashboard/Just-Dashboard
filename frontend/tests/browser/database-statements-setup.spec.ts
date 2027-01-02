@@ -315,7 +315,10 @@ test("a server that never loaded the module is set up in three steps, each one a
   await expect(statements).toContainText("No statement has been counted yet.")
   expect(ops.sent).toEqual([
     { request: "POST 1/statements/preload", body: {} },
-    { request: "POST 1/power", body: { action: "restart" } },
+    {
+      request: "POST 1/power",
+      body: { action: "restart", expectedTarget: { containerId: "c0ffee" } },
+    },
     { request: "POST 1/server/extensions", body: { name: "pg_stat_statements" } },
   ])
 })

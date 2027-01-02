@@ -15,7 +15,7 @@ and work on. A table in glass or a menu without it would say the wrong thing.
 | A floating bar: the save bar, the bar for picked rows, a phone's tab bar and its search button, a canvas's tools | `glass-bar` | yes | 28, a capsule at one line |
 | A menu, a popover, a select's list, a toast | `glass-menu` | yes | 20 |
 | A dialog, a sheet, the command palette, always over the scrim | `glass-sheet` | yes | 20 |
-| A panel that floats over a canvas: the map, a board, a remote screen | `glass-bar` or `glass-menu` | yes | 20 |
+| A panel that floats over a canvas: the map, a board, a remote screen | `glass-bar` or `glass-menu` | within the budget below | 20 |
 | Everything else | none, it is opaque | never | the ladder below |
 
 Everything else means the page, groups, rows, tables and their heads, logs, the terminal, code,
@@ -50,6 +50,14 @@ costs a share of every scroll.
 
 Never give a live blur to something a page can repeat. Twenty-five blurred row buttons cost more
 than ten large surfaces.
+
+On a canvas the zoom or Fit bar, or a wide drawing's tool strip, gets the one live blur. Set
+`data-glass="solid"` on a secondary bar or its container to use the same material without another
+blur. Where the shell draws tabs and Search, the canvas bars, save bar, docks and compact
+session controls stay solid even in landscape.
+`tests/browser/live-glass.ts` uses the shell's `PHONE_SCREEN` query. The populated cases are in
+`map-panes.spec.ts`, `database-schema.spec.ts`, `boards-ui.spec.ts`, `shell-phone.spec.ts` and
+`remote-desktop.spec.ts`.
 
 ### Three rules of the browsers
 

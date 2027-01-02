@@ -161,6 +161,25 @@ test("under forced colours the chosen tab of the shared kit is the system's sele
   await expectRingSeen(page, chosen, face)
 })
 
+test("the selected phone tab and pane draw their inset rings in the selection's ink", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockServerMap(page)
+  await page.goto("/map?system=system:project:1")
+  await expect(page.getByRole("button", { name: "Fit system" })).toBeVisible()
+  for (const name of ["Main", "Map panes"]) {
+    const bar = page.getByRole("navigation", { name, exact: true })
+    const chosen = bar.locator("[aria-current]")
+    const face = bar.locator("[data-slot=chosen-face]")
+    await expect(face).toBeVisible()
+    const other = bar.locator(":is(a, button):not([aria-current])").first()
+    const mark = await expectChosenMark(page, chosen, other, face)
+    await expectRingSeen(page, chosen, face)
+    expect((await paint(chosen)).ring).toBe(mark.ink)
+  }
+})
+
 test("under forced colours the site settings part you are on is the system's selection", async ({
   page,
 }) => {

@@ -9,13 +9,13 @@
       "LogsScreen": 564
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1053
+      "TerminalPage": 1034
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 562
     },
     "src/components/database/data/import-dialog.tsx": {
-      "ImportDialog": 706
+      "ImportDialog": 704
     },
     "src/components/database/data/workbench.tsx": {
       "TableWorkbench": 878
@@ -42,7 +42,7 @@
       "StepProject": 987
     },
     "src/components/deploy/run-page.tsx": {
-      "RunPage": 717
+      "RunPage": 714
     },
     "src/components/deploy/settings/build.tsx": {
       "BuildForm": 1043
@@ -66,10 +66,10 @@
       "BranchesPanel": 526
     },
     "src/components/git/github-panel.tsx": {
-      "GitHubPanel": 597
+      "GitHubPanel": 572
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 966
+      "RepoWorkspace": 961
     },
     "src/components/github/list-page.tsx": {
       "GitHubListPage": 575
@@ -81,16 +81,16 @@
       "IssueDialogBody": 733
     },
     "src/components/proxy/config-editor.tsx": {
-      "ConfigEditorBody": 509
+      "ConfigEditorBody": 502
     },
     "src/components/proxy/site-form.tsx": {
-      "SiteFormBody": 1705
+      "SiteFormBody": 1697
     },
     "src/components/proxy/tls-report.tsx": {
-      "TLSReport": 704
+      "TLSReport": 696
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1101
+      "SitesPage": 1100
     },
     "src/components/remote-desktop/session.tsx": {
       "RemoteSession": 715

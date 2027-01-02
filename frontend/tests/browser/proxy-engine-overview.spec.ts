@@ -2001,10 +2001,26 @@ test("the config editor shows the change before it saves, places a refusal in th
   await expect(editor.locator(".monaco-editor .view-lines")).toContainText("gzip_oops on; # caret")
   await page.keyboard.press("Control+z")
 
-  // Save and reload shows the diff again, and the command under it writes.
+  // Search owns both save chords while the reload review is underneath it.
   await editor.getByRole("button", { name: "Save and reload" }).click()
   await expect(editor.getByText("Reloading nginx applies all pending changes.")).toBeVisible()
-  await editor.getByRole("button", { name: "Save and reload" }).click()
+  const review = editor.getByRole("group", { name: "Review changes to ssl-params.conf" })
+  await expect(review).toBeFocused()
+  await review.dispatchEvent("keydown", { key: "s", ctrlKey: true, repeat: true })
+  await page.keyboard.press("Control+k")
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  const search = palette.getByRole("combobox", { name: "Search dashboard" })
+  await expect(search).toBeFocused()
+  for (const chord of ["Control+s", "Meta+s"]) {
+    await page.keyboard.press(chord)
+    await expect(search).toBeFocused()
+    expect(saves).toHaveLength(0)
+  }
+  await page.keyboard.press("Escape")
+  await expect(palette).toHaveCount(0)
+  await expect(review).toBeFocused()
+  expect(saves).toHaveLength(0)
+  await page.keyboard.press("Meta+s")
   await expect(editor.getByText("Not saved: the config test refuses it")).toBeVisible()
   await expect(
     editor.getByRole("group", { name: "Not saved: the config test refuses it" }),

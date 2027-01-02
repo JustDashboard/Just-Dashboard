@@ -47,6 +47,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
 import { Page, WORKBENCH_WAITING } from "@/components/page"
 import { PaneHeader } from "@/components/panel"
+import { WholeScreen } from "@/components/shell/whole-screen"
 import { SidePanel } from "@/components/side-panel"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { ProductLogo } from "@/components/product-logo"
@@ -264,7 +265,13 @@ export default function BoardWorkspace({ id }: { id: number }) {
         <LoadingPanel plain className={WORKBENCH_WAITING} />
       </Page>
     )
-  return <LoadedBoard key={board.id} board={board} />
+  // The shell keeps its tabs until the drawing can supply its own Back button.
+  return (
+    <>
+      <WholeScreen />
+      <LoadedBoard key={board.id} board={board} />
+    </>
+  )
 }
 
 /**

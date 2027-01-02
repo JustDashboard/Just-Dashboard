@@ -221,6 +221,7 @@ func (s *Server) handleTerminalList(w http.ResponseWriter, r *http.Request) erro
 		"persistent":       s.modules.term.Holding(),
 		"persistenceError": persistenceError,
 		"login":            login,
+		"refused":          s.terminalRefusal(r),
 		// The folders come with the listing rather than from a second
 		// request, because the rail cannot be drawn without both and two
 		// polls would render a session in a folder that has not arrived yet
@@ -260,7 +261,7 @@ func (s *Server) handleTerminalCreate(w http.ResponseWriter, r *http.Request) er
 		}
 	}
 	sess, err := s.modules.term.Create(r.Context(), term.CreateOptions{
-		Title: req.Title, Owner: p.Username(), CWD: req.CWD, Folder: req.Folder,
+		Title: req.Title, Owner: p.Username(), CWD: req.CWD, Folder: req.Folder, Opener: terminalOpener(p),
 		Rows: req.Rows, Cols: req.Cols, AsUser: req.AsUser,
 	})
 	if err != nil {
@@ -661,7 +662,8 @@ func (s *Server) handleTerminalWindowCreate(w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	sess, err := s.modules.term.NewDirectWindowWithOptions(r.Context(), id, term.DirectWindowOptions{
-		Name: req.Name, CWD: req.CWD, SourceWindowID: req.SourceWindowID, Agent: req.Agent,
+		Opener: terminalOpener(httpx.MustPrincipal(r)),
+		Name:   req.Name, CWD: req.CWD, SourceWindowID: req.SourceWindowID, Agent: req.Agent,
 		Rows: 30, Cols: 110,
 	})
 	if err != nil {
@@ -730,6 +732,27 @@ func requireChosenAccount(p *httpx.Principal) error {
 		return httpx.Err(http.StatusForbidden, "session_required", "opening a shell as another account needs a browser session")
 	}
 	return nil
+}
+
+func terminalOpener(p *httpx.Principal) term.Opener {
+	return term.Opener{UserID: p.UserID(), SessionID: p.SessionID, KeyID: p.KeyID()}
+}
+
+// Recheck chosen-account privileges even for the credential that opened it.
+func (s *Server) terminalRefusal(r *http.Request) *term.Refusal {
+	p := httpx.MustPrincipal(r)
+	return s.visibleTerminalRefusal(p, s.modules.term.Refused(terminalOpener(p)))
+}
+
+func (s *Server) visibleTerminalRefusal(p *httpx.Principal, refusal *term.Refusal) *term.Refusal {
+	if refusal == nil {
+		return nil
+	}
+	account, err := s.modules.term.Account()
+	if (err != nil || refusal.User != account.Name) && requireChosenAccount(p) != nil {
+		return nil
+	}
+	return refusal
 }
 
 // Windows inherit their workspace's account, including on a later attach.

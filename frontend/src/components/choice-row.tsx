@@ -10,6 +10,7 @@ import { BorderBeam } from "@/components/ui/border-beam"
 import { Skeleton } from "@/components/ui/skeleton"
 import { surfacePress } from "@/lib/choice-press"
 import { nameSays } from "@/lib/label-words"
+import { holdNavigation } from "@/lib/link-guard"
 import { cn } from "@/lib/utils"
 
 /**
@@ -32,8 +33,8 @@ export function useChoicePress({
   const router = useRouter()
   const go = () => {
     if (disabled) return
-    if (href) router.push(href)
-    else onSelect?.()
+    if (!href) onSelect?.()
+    else if (!holdNavigation(href)) router.push(href)
   }
   const onClick = (event: React.MouseEvent<HTMLElement>) =>
     surfacePress(event, go, { href, disabled })

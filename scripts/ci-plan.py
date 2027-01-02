@@ -195,11 +195,12 @@ TESTS_PER_SHARD = 200
 # Smaller in a pull request, which somebody waits on: two hundred tests are
 # four minutes after the setup, and a hundred are two.
 PULL_REQUEST_TESTS_PER_SHARD = 100
-# A full run is every spec, so this is what sizes its jobs, and they have
-# twenty minutes each. Runners are not one speed and jobs not one mix: the job
-# cancelled at that limit on 17 Nov 2026 (run 44029967642, `browser (7)`) had
-# run 597 tests in 17m51s, 1.8 seconds each. At that rate 400 tests are twelve
-# minutes, which leaves five and a half to spare, and the 4,700 the suite
+# A full run is every spec, so this is what sizes its jobs. Runners are not one
+# speed and jobs not one mix: the job cancelled on 17 Nov 2026 at the twenty
+# minutes a job had then (run 44029967642, `browser (7)`) had run 597 tests in
+# 17m51s, 1.8 seconds each. At that rate 400 tests are twelve minutes. A slow
+# runner still took a sound job past twenty on 31 Dec 2026 (pull request #836),
+# so a job has thirty now, and is still sized for twelve. The 4,700 the suite
 # weighs after the 0.9.0 UI pass are twelve such jobs; in eight they were 580
 # tests and seventeen minutes. A full run is then twenty-two jobs where
 # GitHub runs twenty at once, so two of them wait for the first to finish,

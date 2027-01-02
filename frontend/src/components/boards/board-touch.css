@@ -230,15 +230,18 @@
   }
 }
 
-/* The tools over a wide canvas are the glass the maps' floating tools are.
-   Below that they scroll in their strip, and the strip stays solid. */
+/* On a wide canvas the tool strip gets the one live blur. The other
+   islands keep their solid ground, as does a strip that scrolls. */
 @container drawing (min-width: 60rem) {
   [data-slot="drawing-canvas"] .excalidraw {
-    .App-toolbar,
-    .zoom-actions,
-    .undo-redo-buttons {
+    .App-toolbar {
       @apply glass-bar rounded-full;
       background: none;
+    }
+
+    .zoom-actions,
+    .undo-redo-buttons {
+      background: var(--glass-bar-solid);
     }
 
     .zoom-button,

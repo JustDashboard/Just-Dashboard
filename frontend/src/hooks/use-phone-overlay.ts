@@ -61,7 +61,8 @@ export function holdTraversal(event: Event) {
   window.addEventListener("popstate", restore, { capture: true, once: true, signal })
 }
 
-const layers = new Set<() => void>()
+type HistoryScope = "back" | "all-traversals"
+const layers = new Map<() => void, HistoryScope>()
 let stop: (() => void) | undefined
 
 // Navigation is a standalone EventTarget. Chromium can call an earlier
@@ -76,7 +77,10 @@ export function isOverlayBack(event: Event) {
     navigationType === "traverse" &&
     destination.sameDocument &&
     current != null &&
-    destination.index === current.index - 1
+    // A one-time result must stay mounted on Forward and longer jumps too.
+    // A nested screen can still take the first close request above it.
+    (destination.index === current.index - 1 ||
+      Array.from(layers.values()).includes("all-traversals"))
   )
 }
 
@@ -87,7 +91,7 @@ export function isOverlayBack(event: Event) {
  * delayed history.back() on close can undo the route a search result opened.
  */
 function listen({ navigation, CloseWatcher }: PhoneWindow) {
-  const back = () => Array.from(layers).at(-1)?.()
+  const back = () => Array.from(layers.keys()).at(-1)?.()
   const navigate = (event: Event) => {
     if (event.defaultPrevented || !isOverlayBack(event)) return
     holdTraversal(event)
@@ -113,8 +117,8 @@ function listen({ navigation, CloseWatcher }: PhoneWindow) {
   }
 }
 
-export function watchPhoneBack(dismiss: () => void) {
-  layers.add(dismiss)
+export function watchPhoneBack(dismiss: () => void, scope: HistoryScope = "back") {
+  layers.set(dismiss, scope)
   stop ??= listen(window)
   return () => {
     layers.delete(dismiss)

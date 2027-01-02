@@ -1,7 +1,7 @@
 "use client"
 
 import { useAuth } from "@/hooks/use-auth"
-import { useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { Plus, Trash } from "@/components/icons"
 import { ApiError, get, post, put, refusedIndex } from "@/lib/api"
@@ -66,13 +66,11 @@ export function HostRecordsEditor({
 }) {
   const { can } = useAuth()
   const saved = rowsOf(records.managed)
-  const [edits, setEdits] = useState<{ rows: Row[]; next: number }>()
+  const [edits, setEdits] = useState<{ rows: Row[]; next: number; saved: Row[] }>()
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<{ row?: number; message: string }>()
-  // The overlaps of the rows as last previewed, keyed to the rows they were
-  // previewed for; an edit clears them, so a stale warning never sits beside
-  // a row that no longer says it.
-  const [preview, setPreview] = useState<{ keys: number[]; value: HostRecordsPreview }>()
+  const [review, setReview] = useState<{ body: string; file: string; value: HostRecordsPreview }>()
+  const request = useRef(0)
   const [evidence, setEvidence] = useState<HostResolutionEvidence>()
   const [checking, setChecking] = useState(false)
   const [evidenceError, setEvidenceError] = useState<string>()
@@ -80,13 +78,15 @@ export function HostRecordsEditor({
   const next = edits?.next ?? saved.length
   // A half-written row is a mistake; an empty one is the one just added.
   const used = rows.filter((r) => r.address.trim() || r.names.trim())
-  const dirty = edits !== undefined && !same(used, saved)
+  // Broken markers put every line in "other". That empty managed list is
+  // not evidence that a draft removing the last record has been saved.
+  const dirty = edits !== undefined && !same(used, records.problem ? edits.saved : saved)
   const locked = !can("system.admin") || Boolean(records.problem)
 
   const update = (nextRows: Row[], nextKey = next) => {
-    setEdits({ rows: nextRows, next: nextKey })
+    setEdits({ rows: nextRows, next: nextKey, saved })
     setRefusal(undefined)
-    setPreview(undefined)
+    setReview(undefined)
   }
   const change = (key: number, patch: Partial<Row>) =>
     update(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
@@ -95,6 +95,22 @@ export function HostRecordsEditor({
   const firstBad = used.find(incomplete)
 
   const payload = used.map((r) => ({ address: r.address.trim(), names: words(r.names) }))
+  // Row keys survive edits. Only the exact request and the same reading of
+  // the rest of the file can reuse a preview, even across a poll.
+  const body = JSON.stringify(payload)
+  const file = useMemo(() => JSON.stringify(records), [records])
+  const preview =
+    !locked && review?.body === body && review.file === file ? review.value : undefined
+  if (review && !preview) setReview(undefined)
+  // Retire outstanding requests on edit, discard, loss of access or unmount.
+  // Even typing the old name back cannot revive an earlier request.
+  useLayoutEffect(
+    () => () => {
+      request.current++
+    },
+    [edits, file, locked],
+  )
+
   const refuseAt = (err: unknown) => {
     const index = refusedIndex(err instanceof ApiError ? err.field : undefined, "records")
     setRefusal({
@@ -119,16 +135,26 @@ export function HostRecordsEditor({
   // previews first and stops on one that changes which address a program
   // gets, until the reader saves again having seen it.
   const previewRecords = async () => {
-    const value = await post<HostRecordsPreview>("/network/dns/hosts/preview", { records: payload })
-    setPreview({ keys: used.map((r) => r.key), value })
-    return value
+    const id = ++request.current
+    setReview(undefined)
+    setRefusal(undefined)
+    try {
+      const value = await post<HostRecordsPreview>("/network/dns/hosts/preview", {
+        records: payload,
+      })
+      if (id !== request.current) return
+      setReview({ body, file, value })
+      return value
+    } catch (err) {
+      if (id === request.current) refuseAt(err)
+    }
   }
-  const reviewed = preview && preview.keys.join(",") === used.map((r) => r.key).join(",")
 
   // The bar's Save. A preview that finds an overlap which changes the address
   // a program gets stops the first press; the next one, with the overlaps
   // on the page, writes them as they are.
   const save = async (): Promise<boolean> => {
+    if (locked || !dirty || busy) return false
     if (firstBad) {
       setRefusal({
         row: firstBad.key,
@@ -139,13 +165,13 @@ export function HostRecordsEditor({
     setBusy(true)
     setRefusal(undefined)
     try {
-      if (!reviewed) {
+      if (!preview) {
         const value = await previewRecords()
-        if (value.issues.some(issueMatters)) return false
+        if (!value || value.issues.some(issueMatters)) return false
       }
       await put("/network/dns/hosts", { records: payload })
-      setEdits(undefined)
-      setPreview(undefined)
+      setEdits((now) => (now === edits ? undefined : now))
+      setReview(undefined)
       onSaved()
       if (payload.length > 0) void checkResolution()
       return true
@@ -156,14 +182,14 @@ export function HostRecordsEditor({
       setBusy(false)
     }
   }
-  const byRecord: Map<number, HostRecordIssue[]> = preview
-    ? issuesByRecord(preview.value.issues)
-    : new Map()
-  const rowIssues = (key: number) => {
-    const index = preview?.keys.indexOf(key) ?? -1
-    return index >= 0 ? (byRecord.get(index) ?? []) : []
+  const rowIssues = new Map<number, HostRecordIssue[]>()
+  if (preview) {
+    for (const [index, issues] of issuesByRecord(preview.issues)) {
+      const row = used[index]
+      if (row) rowIssues.set(row.key, issues)
+    }
   }
-  const blocking = preview?.value.issues.some(issueMatters) ?? false
+  const blocking = preview?.issues.some(issueMatters) ?? false
 
   return (
     <SettingForm
@@ -173,9 +199,10 @@ export function HostRecordsEditor({
       changes={dirty ? 1 : 0}
       saving={busy}
       canEdit={!locked}
+      held={locked ? "Host records are read-only" : undefined}
       onDiscard={() => {
         setEdits(undefined)
-        setPreview(undefined)
+        setReview(undefined)
         setRefusal(undefined)
       }}
       applies="immediately"
@@ -198,7 +225,7 @@ export function HostRecordsEditor({
                 type="button"
                 size="xs"
                 variant="outline"
-                onClick={() => void previewRecords().catch(refuseAt)}
+                onClick={() => void previewRecords()}
                 disabled={busy || Boolean(firstBad)}
               >
                 Preview overlaps
@@ -293,7 +320,7 @@ export function HostRecordsEditor({
                       {refusal.message}
                     </p>
                   )}
-                  {rowIssues(row.key).map((issue, at) => (
+                  {rowIssues.get(row.key)?.map((issue, at) => (
                     <p
                       key={`${issue.kind}:${issue.name}:${at}`}
                       className={
@@ -313,14 +340,14 @@ export function HostRecordsEditor({
         {preview && (
           <div role="status" className="flex min-w-0 flex-col gap-1">
             <p className="text-body">
-              {preview.value.issues.length === 0
+              {preview.issues.length === 0
                 ? "No overlaps with each other or with the rest of the file."
-                : `${plural(preview.value.issues.length, "overlap")} with the records or the rest of the file.`}
+                : `${plural(preview.issues.length, "overlap")} with the records or the rest of the file.`}
               {blocking && " Save again to write them as they are."}
             </p>
             <p className="numeric text-hint text-muted-foreground">
-              {plural(preview.value.added.length, "record")} added ·{" "}
-              {plural(preview.value.removed.length, "record")} removed
+              {plural(preview.added.length, "record")} added ·{" "}
+              {plural(preview.removed.length, "record")} removed
             </p>
           </div>
         )}

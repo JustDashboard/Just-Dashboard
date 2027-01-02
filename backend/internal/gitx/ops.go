@@ -17,8 +17,7 @@ import (
 )
 
 // Result is what an operation reports back: the command that ran and what git
-// said about it. The output is shown verbatim, because git's own messages are
-// better than anything this layer could paraphrase.
+// said about it. Keep Git's wording, with credentials removed from URLs.
 type Result struct {
 	Command string `json:"command"`
 	Output  string `json:"output"`
@@ -27,10 +26,11 @@ type Result struct {
 
 func (s *Service) op(ctx context.Context, path string, timeout time.Duration, args ...string) (*Result, error) {
 	out, err := s.runTimeout(ctx, path, timeout, args...)
-	res := &Result{Command: "git " + strings.Join(args, " "), Output: strings.TrimSpace(out), OK: err == nil}
+	res := &Result{Command: "git " + ScrubRemoteURLs(strings.Join(args, " ")), Output: strings.TrimSpace(out), OK: err == nil}
 	if err != nil {
 		return res, err
 	}
+	res.Output = ScrubRemoteURLs(res.Output)
 	if res.Output == "" {
 		res.Output = "Done."
 	}
@@ -120,7 +120,7 @@ func (s *Service) pullRemote(ctx context.Context, path, branch string) (string, 
 			found = found || remote == preferred
 		}
 		if !found {
-			return "", fmt.Errorf("Remote %q is not available for branch %q. Choose Set upstream in Branches before pulling.", preferred, branch)
+			return "", fmt.Errorf("Remote %q is not available for branch %q. Choose Set upstream in Branches before pulling.", scrubRemote(preferred), branch)
 		}
 		remotes = []string{preferred}
 	}
@@ -176,31 +176,45 @@ func (s *Service) Push(ctx context.Context, path string) (*Result, error) {
 	return s.op(ctx, path, 3*time.Minute, "push", "--set-upstream", s.remoteFor(ctx, path, branch), branch)
 }
 
+// PullPublication records what was published even if local tracking could
+// not be configured afterwards.
+type PullPublication struct {
+	HeadSHA         string
+	TrackingWarning string
+}
+
 // PushPullBranch publishes just the commit and branch named in the review.
 // An ordinary push can apply push.default=matching or a remote's custom
 // refspecs, publishing other branches or even updating a different name.
-func (s *Service) PushPullBranch(ctx context.Context, path string, target *PullTarget, reviewed string) error {
+func (s *Service) PushPullBranch(ctx context.Context, path string, target *PullTarget, reviewed string) (*PullPublication, error) {
 	if target == nil || ValidateRef(target.branch) != nil || ValidateRef(target.remote) != nil {
-		return fmt.Errorf("check the push destination again")
+		return nil, fmt.Errorf("check the push destination again")
 	}
-	head, err := s.commitID(ctx, path, "refs/heads/"+target.branch)
+	// The name limit applies to the branch, not the namespace Git adds to it.
+	// An exact ref also rules out a tag of the same name.
+	ref := "refs/heads/" + target.branch
+	head, err := s.exactRefID(ctx, path, ref)
 	if err != nil || (reviewed != "" && head != reviewed) {
-		return fmt.Errorf("the source changed, check the request again")
+		return nil, fmt.Errorf("the source changed, check the request again")
 	}
 	// The ID comes from the local ref. A commit made during the push cannot
 	// silently join the request. Leave the fast-forward check to git.
 	if _, err := s.op(ctx, path, 3*time.Minute, "push", "--no-follow-tags", "--recurse-submodules=no",
-		"--", target.remote, head+":refs/heads/"+target.branch); err != nil {
-		return fmt.Errorf("the reviewed branch could not be pushed: %w", err)
+		"--", target.remote, head+":"+ref); err != nil {
+		return nil, fmt.Errorf("the reviewed branch could not be pushed: %w", err)
 	}
+	published := &PullPublication{HeadSHA: head}
 	// A raw commit ID has no branch for git push --set-upstream to configure.
 	// A branch tracking a different upstream (a fork) keeps that relationship.
 	if target.track {
-		if _, err := s.SetUpstream(ctx, path, target.branch, target.remote+"/"+target.branch); err != nil {
-			return fmt.Errorf("the branch was pushed but its upstream could not be set: %w", err)
+		upstream := "refs/remotes/" + target.remote + "/" + target.branch
+		if _, err := s.setUpstream(ctx, path, target.branch, upstream); err != nil {
+			// A depth-limited clone usually maps only its initial branch.
+			// Keep the operator's fetch rules and still open the request.
+			published.TrackingWarning = "The branch was pushed, but Git could not set its upstream. Check which branches the remote fetches."
 		}
 	}
-	return nil
+	return published, nil
 }
 
 // PushTags publishes one tag, or every tag, to the current branch's remote.
@@ -629,6 +643,15 @@ func ValidateRemoteURL(raw string) error {
 // The user and host must end before the first colon or slash.
 var scpRemote = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s:]\S*$`)
 
+// AuditRemote is also used for refused clones, where the submitted text
+// may not be an address whose credentials can be separated from its path.
+func AuditRemote(raw string) string {
+	if ValidateRemoteURL(raw) != nil {
+		return ""
+	}
+	return scrubRemote(raw)
+}
+
 // AddRemote registers a remote. The name is validated as a ref and the URL as
 // a network address; both come after the subcommand as positionals, and
 // neither can begin with a dash.
@@ -719,9 +742,8 @@ type ClonePlan struct {
 	args   []string
 }
 
-// Command is the git command the plan runs, as a console shows it. It holds
-// nothing secret: a credential travels in the environment.
-func (p *ClonePlan) Command() string { return "git " + strings.Join(p.args, " ") }
+// Command is the console's copy, with any credentials in the URL removed.
+func (p *ClonePlan) Command() string { return "git " + ScrubRemoteURLs(strings.Join(p.args, " ")) }
 
 // PrepareClone checks a clone without running it.
 func (s *Service) PrepareClone(parent, url, name string, options CloneOptions) (*ClonePlan, error) {
@@ -861,6 +883,7 @@ func collapseProgress(r io.Reader, now func() time.Time, emit func(string)) {
 	order := []string{}
 	var segment []byte
 	flush := func(text string, redraw bool) {
+		text = ScrubRemoteURLs(text)
 		phase := text
 		if i := strings.Index(text, ": "); i > 0 {
 			phase = text[:i]
@@ -951,7 +974,7 @@ func cloneArgs(options CloneOptions) ([]string, error) {
 // nameFromURL is what git itself would call a clone of this URL: the last
 // path element without its .git.
 func nameFromURL(url string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(url), "/")
+	trimmed := strings.TrimRight(scrubRemote(strings.TrimSpace(url)), "/")
 	trimmed = strings.TrimSuffix(trimmed, ".git")
 	if i := strings.LastIndexAny(trimmed, "/:"); i >= 0 {
 		trimmed = trimmed[i+1:]

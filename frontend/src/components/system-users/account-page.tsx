@@ -31,6 +31,7 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, get, patch } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
+import { holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
 import type { BackupKeptPeer, SystemUserDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -243,8 +244,11 @@ function AccountMain({
       },
     })
 
-  const terminal = () => router.push(`/terminal?as=${encodeURIComponent(name)}`)
-  const files = () => router.push(`/files?path=${encodeURIComponent(user.home)}`)
+  const go = (href: string) => {
+    if (!holdNavigation(href)) router.push(href)
+  }
+  const terminal = () => go(`/terminal?as=${encodeURIComponent(name)}`)
+  const files = () => go(`/files?path=${encodeURIComponent(user.home)}`)
   // One command stands on the line: a terminal as the account where it has a
   // shell, its files where it has none. Everything else is a word in the menu.
   const verbs: Verb[] = [
@@ -374,7 +378,7 @@ function AccountMain({
           </TabsContent>
 
           <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-            {settingsOpened && <AccountSettings />}
+            {settingsOpened && <AccountSettings onReveal={() => setTab("settings")} />}
           </TabsContent>
 
           <TabsContent value="history">{tab === "history" && <HistoryPanel />}</TabsContent>

@@ -60,6 +60,24 @@ describe("one list from either route", () => {
     expect(configuredReading({ ...pending, configured: undefined }, true)).toBeUndefined()
   })
 
+  test("a bare PostgreSQL integer uses its own radix before the setting's unit", () => {
+    const pending = setting("shared_buffers", {
+      pendingRestart: true,
+      type: "integer",
+      unit: "8kB",
+    })
+    for (const configured of ["020000", "0x2000", "8192"]) {
+      expect(configuredReading({ ...pending, configured }, true)).toBe("64.0 MB")
+    }
+    expect(configuredReading({ ...pending, configured: "0100000" }, true)).toBe("256.0 MB")
+    expect(configuredReading({ ...pending, configured: "+0X8000" }, true)).toBe("256.0 MB")
+    expect(configuredReading({ ...pending, configured: "064MB" }, true)).toBe("064MB")
+    expect(configuredReading({ ...pending, configured: "0600", unit: "" }, true)).toBe("0600")
+    expect(configuredReading({ ...pending, configured: "01024", type: "real" }, true)).toBe(
+      "8.0 MB",
+    )
+  })
+
   test("a parameter with no category is listed under Other, which comes last", () => {
     const groups = groupParameters(
       fromSettings([

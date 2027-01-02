@@ -82,10 +82,13 @@ export function CutoverDialog({
       onClose={onClose}
     >
       <FormNote>
-        The cutover waits until {imp.database} has everything the source wrote up to the moment it
-        starts. What the source writes after that is not copied, so stop whatever writes to it first
-        — stop the application, or put it in maintenance — and leave it stopped until it is pointed
-        at {imp.database}.
+        Stop writes to the source database first. Changes made after cutover starts may be missed.
+        Keep the application stopped or in maintenance until you point it at {imp.database}.
+      </FormNote>
+      <FormNote>
+        Other databases on the same server can keep the live lag above zero. Cutover records the
+        source’s WAL position once and waits up to 15 minutes for {imp.database} to reach it. If the
+        wait times out, replication stays in place and you can try again.
       </FormNote>
       <OptionList>
         <OptionRow

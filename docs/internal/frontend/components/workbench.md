@@ -17,8 +17,8 @@ state's class list.
 
 **Surface.** The work itself is opaque: the terminal, the editor, a grid of rows, a log and a diff
 never stand on glass. Two panes side by side are parted by one hairline, or by the step from the
-window's ground to a darker one. What floats over a canvas is glass: its zoom and undo buttons, its
-search and its inspector.
+window's ground to a darker one. The tools floating over a canvas share the
+[live blur budget](../foundations/surfaces.md#the-budget).
 
 **Register.** A workbench is a page the reader works in for minutes (the terminal, Files, Git, a
 database's Data and Query, the boards, the map), not one they read. Its recipe is
@@ -215,14 +215,16 @@ across SQL completions and Markdown code blocks.
 
 Both maps and the database diagram put `CanvasViewControls` at the top right by default.
 On touch screens and when enlarged text moves the map columns into panes, the maps put
-these controls at the bottom right to clear the frame buttons. They are the canvas's own tools and
-float over it, so they are one small sheet of glass. On phones both maps offer **Fit**
+these controls at the bottom right to clear the frame buttons. The zoom bar can blur the canvas on
+a desk. The view controls, selection, lock, notices and save state use solid glass. On phones both
+maps offer **Fit**
 and a **Zoom to node** action for the selected box. The inspector
 and full-screen buttons each expose their pressed state. The shared `FLOAT` class gives each
 button its own 44px square on touch so adjacent press areas stay separate.
 
 Excalidraw keeps its own commands. `boards/board-touch.css` sizes its controls inside the
-drawing canvas. When the tools outgrow the pane they scroll horizontally with **More tools**
+drawing canvas. Only the wide tool strip blurs the drawing. Zoom, undo and Move stay solid.
+When the tools outgrow the pane they scroll horizontally with **More tools**
 pinned at the end. The welcome actions can wrap and scroll in the space between the toolbars.
 Menus scroll within the canvas height left below the workbench header. In short
 landscape windows the library, lock and hand share the bottom edge with the canvas menu

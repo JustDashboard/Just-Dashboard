@@ -223,12 +223,14 @@ export function Webhooks({
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { triggers } = automation
   const [openId, setOpenId] = useState<number>()
+  const [rotating, setRotating] = useState(false)
   const [rotated, setRotated] = useState<{
     name: string
     secret: string
     opener: HTMLElement | null
   }>()
   const rotation = useDiscardGuard({
+    oneTimePending: rotating,
     oneTime: rotated ? "signing secret" : undefined,
     onClose: () => setRotated(undefined),
   })
@@ -291,10 +293,15 @@ export function Webhooks({
           ? "Whatever signs requests with the old secret is refused until it has the new one."
           : `${providerLabel(trigger)} keeps signing with the old secret until you paste the new one into its webhook; deliveries are refused until then.`,
       action: async () => {
-        const result = await post<{ secret: string }>(
-          `${base}/triggers/${trigger.id}/rotate-secret`,
-        )
-        setRotated({ name: trigger.name, secret: result.secret, opener })
+        setRotating(true)
+        try {
+          const result = await post<{ secret: string }>(
+            `${base}/triggers/${trigger.id}/rotate-secret`,
+          )
+          setRotated({ name: trigger.name, secret: result.secret, opener })
+        } finally {
+          setRotating(false)
+        }
       },
     })
   }
@@ -999,7 +1006,8 @@ export function WebhookSheet({
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { target, draft, setDraft } = sheet
   const editing = target?.mode === "edit" ? target.trigger : undefined
-  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<"save" | "issue">()
+  const saving = pending !== undefined
   const [error, setError] = useState<string>()
   const [created, setCreated] = useState<{ provider: string; url: string; secret: string }>()
   // Read with the page rather than when the sheet opens, so whether GitHub
@@ -1034,13 +1042,15 @@ export function WebhookSheet({
   }
   const creation = useDiscardGuard({
     oneTime: created ? "signing secret" : undefined,
+    oneTimePending: pending === "issue",
     busy: saving,
     acknowledge: "Done",
     onClose: close,
   })
 
   const save = async () => {
-    setSaving(true)
+    // A GitHub App status refresh cannot change how the submitted hook is delivered.
+    setPending(!editing && !deliversViaApp ? "issue" : "save")
     setError(undefined)
     const watchInclude = draft.watchedPaths
       .split("\n")
@@ -1096,7 +1106,7 @@ export function WebhookSheet({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
-      setSaving(false)
+      setPending(undefined)
     }
   }
 

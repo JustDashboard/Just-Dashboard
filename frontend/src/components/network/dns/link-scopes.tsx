@@ -24,10 +24,11 @@ import { Textarea } from "@/components/ui/textarea"
 
 import { encryptionOf } from "@/components/network/dns/resolvers"
 import {
-  splitDNSDraft,
+  rebaseSplitDNS,
   splitDNSEffect,
   splitDNSIntent,
   type SplitDNSDraft,
+  type SplitDNSEdit,
 } from "@/components/network/dns/split-dns"
 
 type Link = DNSView["resolved"]["links"][number]
@@ -137,6 +138,13 @@ function LinkRow({ link, onSplit }: { link: Link; onSplit?: () => void }) {
   )
 }
 
+const fieldNames: Record<keyof SplitDNSDraft, string> = {
+  servers: "DNS servers",
+  routing: "Routing domains",
+  search: "Search domains",
+  exclusive: "Use only these servers on this link",
+}
+
 function SplitDNSEditor({
   device,
   onApplied,
@@ -158,38 +166,47 @@ function SplitDNSEditor({
     [device],
   )
   const view = profile.data
-  const [draft, setDraft] = useState<SplitDNSDraft & { generation: string }>()
+  const [draft, setDraft] = useState<SplitDNSEdit>()
+  const [applying, setApplying] = useState(false)
   const [error, setError] = useState<string>()
   const { confirm, dialog } = useConfirm()
-  const baseline = view?.intent && view.generation ? view : undefined
-  if (baseline && !draft) {
-    setDraft({ ...splitDNSDraft(baseline.intent!), generation: baseline.generation! })
-  }
-  const original = baseline && splitDNSDraft(baseline.intent!)
+  // Keep the accepted baseline even if a poll withdraws editing altogether.
+  const updated =
+    view?.editable && view.intent && view.generation && view.generation !== draft?.generation
+      ? rebaseSplitDNS(view.intent, view.generation, draft)
+      : undefined
+  if (!draft && updated) setDraft(updated)
   const { dismiss, dialog: discard } = useDraftClose({
     name: `split DNS on ${device}`,
     dirty: Boolean(
       draft &&
-      original &&
-      (Object.keys(original) as (keyof SplitDNSDraft)[]).some(
-        (key) => draft[key] !== original[key],
+      (Object.keys(fieldNames) as (keyof SplitDNSDraft)[]).some(
+        (key) => draft[key] !== draft.initial[key],
       ),
     ),
-    busy: false,
+    busy: applying,
+    guardNavigation: true,
     close: onCancel,
   })
-  const prepared = baseline && draft ? splitDNSIntent(baseline.intent!, draft) : undefined
-  const changed = Boolean(draft && view?.generation && draft.generation !== view.generation)
+  const prepared =
+    view?.intent && draft && !updated && !draft.conflicts.length
+      ? splitDNSIntent(view.intent, draft)
+      : undefined
   const blocked =
-    !writable || !view?.editable || Boolean(profile.error) || changed || !prepared?.intent
+    applying || !writable || !view?.editable || Boolean(profile.error) || !prepared?.intent
   // An open confirmation survives polls; its callback checks the review it
   // was opened for is still the one rendered.
   const latest = useRef({ blocked, draft })
   useLayoutEffect(() => {
     latest.current = { blocked, draft }
   })
-  const edit = (patch: Partial<SplitDNSDraft>) => {
-    if (draft) setDraft({ ...draft, ...patch })
+  const edit = (patch: Partial<SplitDNSDraft>, resolved?: keyof SplitDNSDraft) => {
+    if (!draft) return
+    const next = { ...draft, ...patch }
+    next.conflicts = draft.conflicts.filter(
+      (key) => key !== resolved && next[key] !== draft.initial[key],
+    )
+    setDraft(next)
     setError(undefined)
   }
   const apply = () => {
@@ -202,12 +219,14 @@ function SplitDNSEditor({
       action: async () => {
         if (latest.current.blocked || latest.current.draft !== draft)
           throw new Error("The native profile changed. Review the retained draft before applying.")
+        setApplying(true)
         try {
           await put(`/network/native/profiles/${encodeURIComponent(device)}`, {
             generation: draft.generation,
             intent,
           })
         } catch (err) {
+          setApplying(false)
           setError(err instanceof Error ? err.message : String(err))
           profile.refresh()
           throw err
@@ -278,7 +297,7 @@ function SplitDNSEditor({
         {draft && view?.editable && (
           <div className="flex min-w-0 flex-col gap-5">
             <Field
-              label="DNS servers"
+              label={fieldNames.servers}
               htmlFor="split-dns-servers"
               hint="IP literals, one per line; IPv4 and IPv6 go to their own family."
               error={prepared?.error?.includes("server") ? prepared.error : undefined}
@@ -292,7 +311,7 @@ function SplitDNSEditor({
               />
             </Field>
             <Field
-              label="Routing domains"
+              label={fieldNames.routing}
               htmlFor="split-dns-routing"
               hint="Names under these go only to this link. Write . to make it the route for every name."
               error={
@@ -308,7 +327,7 @@ function SplitDNSEditor({
               />
             </Field>
             <Field
-              label="Search domains"
+              label={fieldNames.search}
               htmlFor="split-dns-search"
               hint="Tried after single-label names; names under them also route to this link."
             >
@@ -321,7 +340,7 @@ function SplitDNSEditor({
               />
             </Field>
             <OptionRow
-              title="Use only these servers on this link"
+              title={fieldNames.exclusive}
               hint="Ignores the DNS servers DHCP or router advertisements hand out for it."
               checked={draft.exclusive}
               onCheckedChange={(checked) => edit({ exclusive: checked })}
@@ -333,20 +352,51 @@ function SplitDNSEditor({
                 </li>
               ))}
             </ul>
-            {changed && (
+            {updated ? (
               <Notice title="The native profile changed" tone="warning">
-                The draft is kept. Review the latest profile, then use it as the baseline.
+                Use the latest values for fields you left alone. You can review any conflicting
+                changes before applying.
                 <Button
                   size="xs"
                   variant="outline"
                   className="ml-2"
-                  onClick={() =>
-                    view?.generation && setDraft({ ...draft, generation: view.generation })
-                  }
+                  disabled={Boolean(profile.error)}
+                  onClick={() => {
+                    setDraft(updated)
+                    setError(undefined)
+                  }}
                 >
                   Use the latest profile
                 </Button>
               </Notice>
+            ) : (
+              draft.conflicts.map((key) => (
+                <Notice
+                  key={key}
+                  role="group"
+                  aria-label={`${fieldNames[key]} conflict`}
+                  title={`${fieldNames[key]} changed on the server`}
+                  tone="warning"
+                >
+                  The latest profile has{" "}
+                  <code className="whitespace-pre-wrap">
+                    {String(draft.initial[key]) || "no entries"}
+                  </code>
+                  . Keeping your draft replaces this value when you apply.
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => edit({}, key)}>
+                      Keep my draft
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => edit({ [key]: draft.initial[key] }, key)}
+                    >
+                      Use current value
+                    </Button>
+                  </div>
+                </Notice>
+              ))
             )}
             {error && (
               <p role="alert" className="text-body text-destructive">

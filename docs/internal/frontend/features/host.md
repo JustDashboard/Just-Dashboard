@@ -1251,16 +1251,29 @@ require a change, lock, unlock only when there is a password behind the lock, re
 by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
-is running something. **Settings**: profile, password rules and limits as one centred column of
-sections under one floating save bar; they are still three writes, and the bar sends each form that
-holds an edit. A disabled account's expiry is not offered and not sent, since an empty one is how an
+is running something. **Settings** groups Profile, Password rules and Limits in one centred
+column under a floating save bar. Each form writes separately. Only a username change sets
+`saveLast` on Profile. The bar saves edited password rules and limits under the current
+username first. A refusal keeps the original address, the refused edits and the pending
+Profile draft. The next Save retries only outstanding edits before renaming the account
+and opening Settings at its new address. The settings fieldset stays disabled throughout
+the writes, including the wait before a rename, so later input cannot change the request.
+
+Limits belong to a UID. When both the account number and limits are edited, the Limits
+form sets `held` before any write, even if the username is also changing. Restoring the
+number or the edited limits releases Save. After a number change, the form waits for the
+host to confirm the new number before allowing limit edits to be saved. Typing the old
+number again during that wait cannot bypass it. A changed UID triggers a fresh limits
+read even when the username and API path stay the same.
+A disabled account's expiry is not offered and not sent, since an empty one is how an
 account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard changes on one line
 of time, narrowed by chips; an account with nothing on record is drawn as itself with one sentence.
 The account uses the full width with a link back to System users. A system account is read-only
 until `Allow changes` is pressed.
 
-Settings stays mounted across the account's views. An ordinary link or Search that leaves
-the page asks about any unsaved forms, even from Overview. The same [page guard](../components/forms.md)
+Settings stays mounted across the account's views. The save bar's error button returns to
+Settings and focuses the invalid field. Links, Search and the account's Terminal and Files
+commands ask about unsaved forms, even from Overview. The same [page guard](../components/forms.md)
 protects **Account defaults** and a group's membership, name and number. The group's
 views share one draft.
 
@@ -1814,7 +1827,8 @@ that does something.
     (0.9.22): the rail's hashes say when the file changed. A record made from outside the roots says
     its file is withheld. In a single pane, opening a record moves focus to its back arrow.
     The arrow and a supported phone Back gesture return to the selected deployment.
-    With both panes visible, focus stays on the rail.
+    `usePhonePaneBack` follows the arrow's visibility as records load and the phone rotates.
+    With both panes visible, Back belongs to the browser and focus stays on the rail.
   - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.22), the container's own
     (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
     counting the hour's disruptions in amber. Output's source picker is **All services**

@@ -1706,9 +1706,7 @@ const caddyCertFailed = {
   attrs: { domain: "shop.example.com", error: "too many certificates already issued" },
 }
 
-test("/proxy/sites/just-dashboard-shop reads its route's requests, and what Caddy said about a failed one", async ({
-  page,
-}) => {
+async function mockCaddySite(page: Page) {
   await mockProxy(page, { included: true })
   const logs = await mockLogs(page)
   await page.route("**/api/v1/proxy/status", (route) =>
@@ -1729,6 +1727,13 @@ test("/proxy/sites/just-dashboard-shop reads its route's requests, and what Cadd
       ),
     ),
   )
+  return logs
+}
+
+test("/proxy/sites/just-dashboard-shop reads its route's requests, and what Caddy said about a failed one", async ({
+  page,
+}) => {
+  const logs = await mockCaddySite(page)
   // The ingress's output: the failure under the 502, and a renewal that
   // failed for the route's name, which Caddy writes by domain, not by host.
   await page.route("**/api/v1/logs/search*", (route) => {
@@ -1801,6 +1806,38 @@ test("/proxy/sites/just-dashboard-shop reads its route's requests, and what Cadd
   )!
   expect(day.getAll("f")).toEqual(["host:shop.example.com"])
   await expect(page.locator("a[href^='/logs']")).toHaveCount(0)
+})
+
+test("a Caddy site's Errors and All count failures found only by certificate domain", async ({
+  page,
+}) => {
+  await mockCaddySite(page)
+  await page.route("**/api/v1/logs/search*", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    if (params.get("source") !== "docker:edge") return route.fallback()
+    const lines = params.getAll("f").includes("domain:shop.example.com")
+      ? [{ ...caddyCertFailed, timestamp: minuteAgo(45) }, caddyCertFailed]
+      : []
+    const limit = Number(params.get("limit"))
+    return json(route, {
+      lines: lines.slice(-limit),
+      matched: lines.length,
+      scanned: 40,
+      truncated: lines.length > limit,
+      complete: true,
+      files: [],
+      histogram: [],
+      tookMillis: 2,
+    })
+  })
+  await page.goto("/proxy/sites/just-dashboard-shop?tab=logs")
+  const pane = page.locator("[data-slot=site-logs]")
+  const errors = pane.getByRole("button", { name: "Errors", exact: true })
+  await expect(errors).toHaveText(/^Errors\s*2$/)
+  await errors.click()
+  await expect(pane.getByRole("button", { name: /^All/ })).toHaveText(/^All\s*2$/)
+  await expect(pane.getByRole("button", { name: /^Certificates/ })).toHaveText(/^Certificates\s*2$/)
+  await expect(pane.locator("[data-row-key]").filter({ hasText: "will retry" })).toHaveCount(2)
 })
 
 test("the Caddyfile's page reads Caddy's journal whole, since its names are addresses no line carries", async ({

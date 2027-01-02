@@ -19,7 +19,8 @@ export function GatewayEditor({
   verb,
   entry,
   remove,
-  disabled,
+  writable,
+  canSave,
   busy,
   onClose,
   onSubmit,
@@ -32,13 +33,16 @@ export function GatewayEditor({
   verb: string
   entry?: { enabled: boolean }
   remove: () => void
-  disabled: boolean
+  writable: boolean
+  canSave: boolean
   busy: boolean
   onClose: () => void
   onSubmit: () => Promise<void>
   children: ReactNode
 }) {
   const { can } = useAuth()
+  const admin = can("system.admin")
+  const disabled = !admin || !writable || !canSave || busy
   const close = () => {
     if (!busy) onClose()
   }
@@ -58,13 +62,13 @@ export function GatewayEditor({
               tone={entry.enabled ? "running" : "stopped"}
               label={entry.enabled ? "In force" : "Switched off"}
             />
-            {can("destructive") && (
+            {admin && can("destructive") && (
               <Button
                 size="sm"
                 variant="danger"
                 className="ml-auto"
                 onClick={remove}
-                disabled={busy}
+                disabled={!writable || busy}
               >
                 Remove
               </Button>
@@ -75,23 +79,26 @@ export function GatewayEditor({
       footer={
         <>
           <Button variant="outline" onClick={close} disabled={busy}>
-            Cancel
+            {admin ? "Cancel" : "Close"}
           </Button>
-          <Button type="submit" form={id} disabled={disabled || busy} pending={busy}>
-            {verb}
-          </Button>
+          {admin && (
+            <Button type="submit" form={id} disabled={disabled} pending={busy}>
+              {verb}
+            </Button>
+          )}
         </>
       }
     >
       <form
         id={id}
-        className="flex min-w-0 flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!disabled && !busy) void onSubmit()
+          if (!disabled) void onSubmit()
         }}
       >
-        {children}
+        <fieldset className="flex min-w-0 flex-col gap-5" disabled={!writable || busy}>
+          {children}
+        </fieldset>
       </form>
     </SidePanel>
   )

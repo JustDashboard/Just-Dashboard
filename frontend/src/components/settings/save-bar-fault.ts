@@ -16,9 +16,11 @@ const STOP =
   'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex]:not([tabindex="-1"])'
 
 function firstFault(form: HTMLElement) {
-  return Array.from(form.querySelectorAll<HTMLElement>(FAULT)).find(
-    (el) => !el.closest("[hidden], [inert]"),
-  )
+  return Array.from(form.querySelectorAll<HTMLElement>(FAULT)).find((el) => {
+    // A hidden view can be reopened. Only skip fields hidden inside the form.
+    const hidden = el.closest("[hidden], [inert]")
+    return !hidden || !form.contains(hidden)
+  })
 }
 
 /** The words a reader knows the field by: the label over it, else its accessible name. */

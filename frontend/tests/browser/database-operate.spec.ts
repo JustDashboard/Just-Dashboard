@@ -2,7 +2,7 @@ import { navigationButton } from "./navigation-button"
 import { tabBar } from "./phone-frame"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
-import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { hold, mockDatabases, SHOP, summaryOf, type DatabaseMock } from "./database-fixture"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
@@ -1836,7 +1836,7 @@ test("a new password keeps every option the saved string carried, and is tested 
               flavor: "postgres",
               flavorLabel: "PostgreSQL",
             },
-      "PUT 1": { id: 1 },
+      "PUT 1": SHOP,
     },
   })
   await visit(page, "/databases/1/settings")
@@ -1879,6 +1879,11 @@ test("a new password keeps every option the saved string carried, and is tested 
   await expect(address(page).locator("[data-slot=test-result]")).toContainText(
     "Answered: PostgreSQL 16.4",
   )
+  const details = hold()
+  await page.route("**/api/v1/databases/1", async (route) => {
+    if (route.request().method() === "GET") await details.until
+    await route.fallback()
+  })
   await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
 
   const patched =
@@ -1898,6 +1903,22 @@ test("a new password keeps every option the saved string carried, and is tested 
   await expect(saveBar(page).getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
   await expect(address(page).getByLabel("Password")).toHaveValue("")
   expect(server.seen.filter((one) => one === "GET 1/url")).toHaveLength(1)
+
+  // Even an identical public address needs a fresh summary. Changing
+  // Settings pages while that check runs must not restore the old review.
+  try {
+    await rail(page).getByRole("link", { name: "Parameters", exact: true }).click()
+    await expect(section(page, "parameters")).toBeVisible()
+    await expect(
+      page.getByText("Waiting for the server details at the saved address."),
+    ).toBeVisible()
+    await expect(strip(page)).toHaveCount(0)
+    await expect(section(page, "parameters").locator("[data-parameter]")).toHaveCount(0)
+    await expectNoMenuRestart(page)
+  } finally {
+    details.release()
+  }
+  await expect(strip(page)).toContainText("shared_buffers")
 })
 
 test("a save dials the new address first, and one that does not answer is saved only when the reader says so", async ({
@@ -2093,6 +2114,18 @@ test("a binding that is not the dashboard's to change says whose it is, and offe
 /** The strip at the head of a settings column: what the server has stored and not yet read. */
 const strip = (page: Page) => page.getByRole("region", { name: "Waiting for a restart" })
 
+async function openActions(page: Page) {
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  return page.getByRole("menuitem", { name: "Restart", exact: true })
+}
+
+async function expectNoMenuRestart(page: Page) {
+  await expect(await openActions(page)).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menu")).toHaveCount(0)
+}
+
 test("parameters are grouped, searchable, and changed in their rows with what ran shown afterwards", async ({
   page,
 }) => {
@@ -2241,10 +2274,123 @@ test("several parameters are saved by one press, one request each, and a refused
   await expect(refused.getByLabel("Change work_mem")).toHaveValue("4096")
 })
 
+test("a lost summary guards parameter edits until the original server and its parameters return", async ({
+  page,
+}) => {
+  const details = {
+    container: { id: "first", name: "shop-db", image: "postgres:17", state: "running" },
+  }
+  const reread = hold()
+  let waiting = false
+  const server = await mockOperate(page, {
+    summaries: { 1: details },
+    answers: {
+      "GET 1/settings": async () => {
+        if (waiting) await reread.until
+        return SETTINGS
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings/parameters?q=work_mem")
+  const value = section(page, "parameters").getByLabel("Change work_mem")
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  const general = rail(page).getByRole("link", { name: "General", exact: true })
+  await value.fill("8192")
+  await expect(save).toBeEnabled()
+
+  await page.route(
+    "**/api/v1/databases/1",
+    (route) => route.fulfill({ status: 502, json: refusal("unavailable", "No summary.").body }),
+    { times: 1 },
+  )
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await refresh()
+  const checking = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  await expect(checking).toBeVisible()
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await expect(save).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  await general.click()
+  await expect(leaving(page)).toContainText("Server parameters")
+  await leaving(page).getByRole("button", { name: "Keep editing" }).click()
+
+  waiting = true
+  try {
+    await checking.getByRole("button", { name: "Try again" }).click()
+    await expect(checking).toHaveCount(0)
+    await expect(save).toBeDisabled()
+    await expect(value).toHaveCount(0)
+  } finally {
+    reread.release()
+  }
+  await expect(value).toHaveValue("8192")
+  await expect(save).toBeEnabled()
+
+  // The replacement has the same address, container name and parameter names.
+  details.container.id = "second"
+  await refresh()
+  await expect(saveBar(page)).toContainText("These edits belong to a different server")
+  await expect(save).toBeDisabled()
+  await expect(value).toHaveCount(0)
+  await saveBar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(value).toHaveValue("4096")
+  await expect(saveBar(page)).toHaveCount(0)
+  await general.click()
+  await expect.poll(() => where(page)).toBe("/databases/1/settings")
+  expect(server.sent).toEqual([])
+})
+
+test("losing the server between parameter writes leaves the unsent edit available to discard", async ({
+  page,
+}) => {
+  const first = hold()
+  const details = { ok: true, state: "running" }
+  const server = await mockOperate(page, {
+    summaries: { 1: details },
+    answers: {
+      "PUT 1/settings": async () => {
+        await first.until
+        return {
+          name: "work_mem",
+          value: "8192",
+          statements: [],
+          persisted: true,
+          restartRequired: false,
+        }
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings/parameters")
+  const parameters = section(page, "parameters")
+  await parameters.getByRole("button", { name: /Resource Usage/ }).click()
+  await parameters.getByLabel("Change work_mem").fill("8192")
+  await parameters.getByLabel("Change bgwriter_delay").fill("250")
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  const writes = () => server.sent.filter((one) => one.request === "PUT 1/settings")
+  try {
+    await save.click()
+    await expect.poll(writes).toHaveLength(1)
+    details.ok = false
+    details.state = "unreachable"
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    await expect(parameters).toContainText("once shop answers again")
+  } finally {
+    first.release()
+  }
+  await expect(saveBar(page)).toContainText("1 unsaved change")
+  await expect(save).toBeDisabled()
+  await saveBar(page).getByRole("button", { name: "Discard" }).click()
+  await expect(saveBar(page)).toHaveCount(0)
+  expect(writes().map((one) => one.body)).toEqual([{ name: "work_mem", value: "8192" }])
+})
+
 test("what waits for a restart is restarted from the head of the page, after being asked", async ({
   page,
 }) => {
   const server = await mockOperate(page, {
+    summaries: {
+      1: { container: { id: "c1", name: "shop-db", image: "postgres:17", state: "running" } },
+    },
     answers: {
       "POST 1/power": { action: "restart", via: "docker", target: "shop-db", state: "running" },
     },
@@ -2270,9 +2416,373 @@ test("what waits for a restart is restarted from the head of the page, after bei
   await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
   await expect
     .poll(() => server.sent.find((one) => one.request === "POST 1/power")?.body)
-    .toEqual({ action: "restart" })
+    .toEqual({ action: "restart", expectedTarget: { containerId: "c1" } })
   // Restarted, what waited is in force: the page reads what the server holds again.
   await expect.poll(reads).toBeGreaterThan(before)
+})
+
+test("changing the saved server waits for matching details and new parameters before restart", async ({
+  page,
+}) => {
+  const details = hold()
+  const parameters = hold()
+  const row = { ...SHOP }
+  const container = (name: string) => ({ id: name, name, image: "postgres:17", state: "running" })
+  const server = await mockOperate(page, {
+    rows: { 1: row },
+    summaries: { 1: { container: container("first-db") } },
+    answers: {
+      "POST /databases/test": { ok: true, version: "PostgreSQL 17" },
+      "PUT 1": () => {
+        row.port = "5433"
+        return row
+      },
+      "GET 1/settings": async (call: number) => {
+        if (call === 1) {
+          await parameters.until
+          return refusal("query_failed", "The parameters could not be read.")
+        }
+        return {
+          ...SETTINGS,
+          settings: [
+            setting("max_connections", {
+              value: "100",
+              configured: row.port === "5432" ? "200" : "300",
+              type: "integer",
+              restartRequired: true,
+              pendingRestart: true,
+            }),
+          ],
+        }
+      },
+    },
+  })
+  let checks = 0
+  await page.route("**/api/v1/databases/1", async (route) => {
+    if (route.request().method() !== "GET" || row.port === "5432") return route.fallback()
+    if (++checks === 1) {
+      await details.until
+      return route.fulfill({ status: 502, json: refusal("unavailable", "No summary.").body })
+    }
+    return route.fulfill({ json: summaryOf(row, { container: container("second-db") }) })
+  })
+  await visit(page, "/databases/1/settings")
+  const restart = page
+    .locator("[data-slot=settings-pending]")
+    .getByRole("button", { name: "Restart" })
+  await restart.click()
+  await expect(dialog(page)).toContainText("first-db")
+  await expect(dialog(page)).toContainText("Configured · 200")
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  await address(page).getByLabel("Port").fill("5433")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  const checking = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  try {
+    await expect(address(page).locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5433")
+    await expect(checking).toBeVisible()
+    await expect(restart).toHaveCount(0)
+    await expectNoMenuRestart(page)
+    const failed = page.waitForResponse(
+      (response) => response.url().endsWith("/api/v1/databases/1") && response.status() === 502,
+    )
+    details.release()
+    await failed
+    await expect(restart).toHaveCount(0)
+    await expectNoMenuRestart(page)
+    await checking.getByRole("button", { name: "Try again" }).click()
+    await expect.poll(() => server.calls.get("GET 1/settings")).toBe(2)
+    await expect(checking).toHaveCount(0)
+    await expect(restart).toHaveCount(0)
+  } finally {
+    details.release()
+    parameters.release()
+  }
+  const retry = page.locator("[data-slot=stale]").getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(restart).toHaveCount(0)
+  await retry.click()
+  await restart.click()
+  await expect(dialog(page)).toContainText("second-db")
+  await expect(dialog(page)).toContainText("Configured · 300")
+  await expect(dialog(page)).not.toContainText("Configured · 200")
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("second-db")
+  await expect(dialog(page)).not.toContainText("first-db")
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
+})
+
+test("a superseded address needs fresh matching reads and an explicit review after leaving Settings", async ({
+  page,
+}) => {
+  const row = { ...SHOP }
+  const details = {
+    port: row.port,
+    container: { id: "first", name: "first-db", image: "postgres:17", state: "running" },
+  }
+  const server = await mockOperate(page, {
+    rows: { 1: row },
+    summaries: { 1: details },
+    answers: {
+      "POST /databases/test": { ok: true },
+      "PUT 1": () => {
+        row.port = "5433"
+        return row
+      },
+      "POST 1/power": { action: "restart", via: "docker", target: "third-db", state: "running" },
+    },
+  })
+  await visit(page, "/databases/1/settings")
+  await expect(strip(page)).toContainText("shared_buffers")
+  await address(page).getByLabel("Port").fill("5433")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(address(page).locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5433")
+  await expectNoMenuRestart(page)
+  await page.getByRole("button", { name: /Database: shop. Switch database/ }).click()
+  await page.getByRole("link", { name: "All databases" }).click()
+  await expect.poll(() => where(page)).toBe("/databases")
+
+  // Another tab saves a third address before this tab ever sees the second summary.
+  row.port = "5434"
+  details.container = { ...details.container, id: "third", name: "third-db" }
+  await page.goBack()
+  const waiting = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  const accept = page.getByRole("button", { name: "Use current address" })
+  await expect(waiting).toBeVisible()
+  await expect(accept).toHaveCount(0)
+  await expectNoMenuRestart(page)
+  const reads = server.calls.get("GET 1/settings")
+  details.port = row.port
+  await waiting.getByRole("button", { name: "Try again" }).click()
+  const review = page.getByRole("status").filter({ has: accept })
+  await expect(review).toContainText("127.0.0.1:5434")
+  await expect(review).toContainText("third-db")
+  await expectNoMenuRestart(page)
+  expect(server.calls.get("GET 1/settings")).toBe(reads)
+  await accept.click()
+  await expect(strip(page)).toContainText("shared_buffers")
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("third-db")
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
+  await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
+  await expect
+    .poll(() => server.sent.find((one) => one.request === "POST 1/power")?.body)
+    .toEqual({ action: "restart", expectedTarget: { containerId: "third" } })
+})
+
+/** Stay on General with the saved string still in the editor and its summary outstanding. */
+async function saveAddressOnGeneral(page: Page, nextDial?: Promise<void>) {
+  const row = { ...SHOP }
+  const details = { port: row.port }
+  const current = STORED_URL.replace(":5432", ":5434").replace(
+    "connect_timeout=5",
+    "connect_timeout=9",
+  )
+  const server = await mockOperate(page, {
+    rows: { 1: row },
+    summaries: { 1: details },
+    answers: {
+      "GET 1/url": () => ({
+        url: row.port === "5434" ? current : STORED_URL.replace(":5432", `:${row.port}`),
+      }),
+      "POST /databases/test": async (call: number) => {
+        if (call === 1) await nextDial
+        return { ok: true, version: "PostgreSQL 17" }
+      },
+      "PUT 1": (call: number) => {
+        if (call === 0) row.port = "5433"
+        return row
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings")
+  const form = address(page)
+  const save = saveBar(page).getByRole("button", { name: "Save", exact: true })
+  await form.getByLabel("Port").fill("5433")
+  await save.click()
+  await expect(form.locator("[data-slot=address-facts]")).toContainText("127.0.0.1:5433")
+  const waiting = page.getByRole("status").filter({ hasText: "Waiting for the server details" })
+  await expect(waiting).toBeVisible()
+
+  const acceptNewer = async () => {
+    // Both fresh reads see another tab's change before the saved port ever gets a summary.
+    row.port = "5434"
+    details.port = row.port
+    await waiting.getByRole("button", { name: "Try again" }).click()
+    const accept = page.getByRole("button", { name: "Use current address" })
+    await expect(page.getByRole("status").filter({ has: accept })).toContainText("127.0.0.1:5434")
+    await accept.click()
+    await expect(accept).toHaveCount(0)
+  }
+  return { server, current, form, save, acceptNewer }
+}
+
+test("accepting a newer address on General tests and saves a password against that address", async ({
+  page,
+}) => {
+  const { server, current, form, save, acceptNewer } = await saveAddressOnGeneral(page)
+  const notes = page.getByRole("form", { name: "Connection labels" }).getByLabel("Notes")
+  await notes.fill("keep these edits")
+  await acceptNewer()
+  await expect(strip(page)).toContainText("shared_buffers")
+  await expect(notes).toHaveValue("keep these edits")
+  await notes.fill("")
+  expect(server.calls.get("GET 1/url")).toBe(1)
+
+  await form.getByLabel("Password").fill("new password")
+  await form.getByRole("button", { name: "Test", exact: true }).click()
+  await expect(form.locator("[data-slot=test-result]")).toContainText("Answered: PostgreSQL 17")
+  await save.click()
+  await expect(save).toHaveCount(0)
+  const patched = current.replace("s3cret", "new%20password")
+  expect(server.sent.slice(2).map(({ request, body }) => [request, body])).toEqual([
+    ["POST /databases/test", { driver: "postgres", dsn: patched }],
+    ["PUT 1", { dsn: patched }],
+  ])
+  expect(server.calls.get("GET 1/url")).toBe(2)
+  await expect(form.getByLabel("Port")).toHaveValue("5434")
+})
+
+test("accepting a newer address on General keeps the draft and stops a late test from saving it", async ({
+  page,
+}) => {
+  const dial = hold()
+  const { server, form, save, acceptNewer } = await saveAddressOnGeneral(page, dial.until)
+  try {
+    await form.getByLabel("Password").fill("for the previous server")
+    await save.click()
+    await expect.poll(() => server.calls.get("POST /databases/test")).toBe(2)
+    await acceptNewer()
+  } finally {
+    dial.release()
+  }
+  const discard = saveBar(page).getByRole("button", { name: "Discard" })
+  await expect(discard).toBeEnabled()
+  await expect(saveBar(page)).toContainText("These edits belong to a different address")
+  await expect(form.getByLabel("Password")).toHaveValue("for the previous server")
+  await expect(form.getByLabel("Port")).toHaveValue("5433")
+  await expect(form.getByRole("button", { name: "Test", exact: true })).toBeDisabled()
+  await expect(save).toBeDisabled()
+  await discard.click()
+  await expect(form.getByLabel("Port")).toHaveValue("5434")
+  await expect(form.getByLabel("Password")).toHaveValue("")
+  expect(server.calls.get("PUT 1")).toBe(1)
+  expect(server.calls.get("GET 1/url")).toBe(1)
+})
+
+test("the header closes an outdated restart and checks again before sending it", async ({
+  page,
+}) => {
+  const container = (name: string) => ({ id: name, name, image: "postgres:17", state: "running" })
+  const details = { container: container("first-db") }
+  const server = await mockOperate(page, { summaries: { 1: details } })
+  await visit(page, "/databases/1/settings")
+  await expect(strip(page)).toContainText("shared_buffers")
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("first-db")
+
+  // A poll discovers a replacement while the question is open.
+  details.container = container("second-db")
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(dialog(page)).toHaveCount(0)
+  await (await openActions(page)).click()
+  await expect(dialog(page)).toContainText("second-db")
+
+  // Another replacement hasn't reached the poll when the reader confirms.
+  details.container = container("third-db")
+  await dialog(page).getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(page.getByText(/The server has changed\. Check its details/)).toBeVisible()
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
+})
+
+test("restart waits for a successful read after Save and Put back and closes a superseded review", async ({
+  page,
+}) => {
+  const saved = hold()
+  const undone = hold()
+  let configured = "200"
+  let fail = true
+  const server = await mockOperate(page, {
+    answers: {
+      "GET 1/settings": async () => {
+        if (configured === "300" && fail) {
+          await saved.until
+          fail = false
+          return refusal("query_failed", "The parameters could not be read.")
+        }
+        if (configured === "100") await undone.until
+        return {
+          ...SETTINGS,
+          settings: [
+            setting("max_connections", {
+              value: "100",
+              type: "integer",
+              restartRequired: true,
+              pendingRestart: configured !== "100",
+              configured,
+            }),
+          ],
+        }
+      },
+      "PUT 1/settings": (_call: number, _url: URL, body: unknown) => {
+        configured = (body as { value: string }).value
+        return {
+          name: "max_connections",
+          value: configured,
+          persisted: true,
+          restartRequired: configured !== "100",
+          statements: [],
+        }
+      },
+    },
+  })
+  await visit(page, "/databases/1/settings/parameters?q=max_connections")
+  const parameters = section(page, "parameters")
+  const restart = page
+    .locator("[data-slot=settings-pending]")
+    .getByRole("button", { name: "Restart", exact: true })
+  const reads = () => server.seen.filter((one) => one === "GET 1/settings").length
+  await expect(parameters).toContainText("Configured · 200")
+  await expect(restart).toBeEnabled()
+  const before = reads()
+  await parameters.getByLabel("Change max_connections").fill("300")
+  await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+  await expect(parameters).toContainText("Set to 300.")
+  try {
+    // Both before the reload and while its answer is outstanding.
+    await expect(restart).toBeDisabled()
+    await expect.poll(reads).toBeGreaterThan(before)
+    await expect(restart).toBeDisabled()
+  } finally {
+    saved.release()
+  }
+  const retry = parameters.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(restart).toBeDisabled()
+  await retry.click()
+  await expect(parameters).toContainText("Configured · 300")
+  await restart.click()
+  await expect(dialog(page)).toContainText("Configured · 300")
+  // Returning to a visible tab runs the same poll as the two-minute timer.
+  configured = "400"
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(dialog(page)).toHaveCount(0)
+  await restart.click()
+  await expect(dialog(page)).toContainText("Configured · 400")
+  await dialog(page).getByRole("button", { name: "Cancel" }).click()
+
+  const beforeUndo = reads()
+  await parameters.getByRole("button", { name: "Put back 100" }).click()
+  try {
+    await expect(parameters).toContainText("Put back to 100.")
+    await expect(restart).toBeDisabled()
+    await expect.poll(reads).toBeGreaterThan(beforeUndo)
+    await expect(restart).toBeDisabled()
+  } finally {
+    undone.release()
+  }
+  await expect(strip(page)).toHaveCount(0)
+  expect(server.sent.some((one) => one.request === "POST 1/power")).toBe(false)
 })
 
 test("an edit never makes the strip arrive, and a server with nothing waiting has none", async ({
@@ -3009,6 +3519,10 @@ test("a new password is the only thing sent, and the connection's own account sa
 
   await expect(dialog(page).locator("[data-slot=secret-shown]")).toContainText(
     "its saved password was replaced with the new one",
+  )
+  await expect(dialog(page).getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "target",
+    "_blank",
   )
   // No attribute travels with it: nothing the account is can be reset by a password change.
   expect(server.sent.find((one) => one.request === "PUT 1/server/roles/app")?.body).toEqual({

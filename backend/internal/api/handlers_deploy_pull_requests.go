@@ -16,6 +16,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/ghx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/githubapp"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/githubrepos"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfcfg"
 )
@@ -195,6 +196,8 @@ func pullRequestsError(err error) error {
 		return httpx.Err(http.StatusServiceUnavailable, "not_installed", err.Error())
 	case errors.Is(err, errGitHubLoginRequired):
 		return httpx.Err(http.StatusConflict, "github_login_required", err.Error())
+	case errors.Is(err, ghx.ErrPullChanged):
+		return httpx.Err(http.StatusConflict, "pull_request_changed", err.Error())
 	case rateLimited(err):
 		return httpx.Err(http.StatusTooManyRequests, "github_rate_limited", err.Error())
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
@@ -722,9 +725,9 @@ func (s *Server) handleDeploymentPullRequestClose(w http.ResponseWriter, r *http
 }
 
 type pullRequestMergeRequest struct {
+	ghx.PullTarget
 	Method       string `json:"method"`
 	DeleteBranch bool   `json:"deleteBranch"`
-	HeadSHA      string `json:"headSha"`
 }
 
 // handleDeploymentPullRequestMerge merges as the dashboard's own account and
@@ -741,17 +744,38 @@ func (s *Server) handleDeploymentPullRequestMerge(w http.ResponseWriter, r *http
 		return err
 	}
 	var request pullRequestMergeRequest
-	_ = httpx.DecodeJSON(r, &request)
+	if err := httpx.DecodeJSON(r, &request); err != nil {
+		return err
+	}
+	name, ok := strings.CutPrefix(request.Repository, "https://"+ghx.DefaultHost+"/")
+	owner, repo, _ := strings.Cut(name, "/")
+	if !ok || !githubrepos.ValidOwner(owner) || !githubrepos.ValidRepoName(repo) {
+		return httpx.BadRequest("the merge needs the reviewed https://github.com/owner/name repository")
+	}
+	if err := githubrepos.ValidBranchName(request.Base); err != nil {
+		return httpx.Refused(err)
+	}
+	if !gitRevisionRE.MatchString(strings.ToLower(request.HeadSHA)) {
+		return httpx.BadRequest("the merge needs the full head commit you reviewed")
+	}
+	switch request.Method {
+	case "merge", "squash", "rebase":
+	default:
+		return httpx.BadRequest("choose merge, squash or rebase")
+	}
 	summary, repository, err := s.deploymentRepository(r.Context(), projectID)
 	if err != nil {
 		return err
 	}
-	err = s.modules.pullRequests.Merge(r.Context(), repository, number, request.Method, request.DeleteBranch, request.HeadSHA)
+	err = s.modules.pullRequests.Merge(r.Context(), repository, number, request)
 	httpx.SetAudit(r, "github.pull.merge", repository, map[string]any{
 		"ok": err == nil, "repository": repository, "number": number, "method": request.Method,
-		"deleteBranch": request.DeleteBranch, "deploymentId": projectID,
+		"deleteBranch": request.DeleteBranch, "deploymentId": projectID, "base": request.Base, "headSha": request.HeadSHA,
 	})
 	if err != nil {
+		if errors.Is(err, ghx.ErrPullChanged) {
+			s.modules.pullRequests.Invalidate(repository)
+		}
 		return pullRequestsError(err)
 	}
 	s.modules.pullRequests.Invalidate(repository)
@@ -929,7 +953,7 @@ func (s *Server) handleGitPullRequests(w http.ResponseWriter, r *http.Request) e
 			return gitErr(err)
 		}
 		if name := deploy.GitHubRepository(deploy.SourceIdentity{Kind: deploy.SourceGit, Remote: repo.Remote}); name != "" {
-			checkouts = append(checkouts, gitPullRequestRepo{Path: repo.Path, Repository: name})
+			checkouts = append(checkouts, gitPullRequestRepo{Path: repo.Path})
 		}
 	} else {
 		repos, err := s.modules.git.Discover(ctx)
@@ -938,7 +962,7 @@ func (s *Server) handleGitPullRequests(w http.ResponseWriter, r *http.Request) e
 		}
 		for _, repo := range repos {
 			if name := deploy.GitHubRepository(deploy.SourceIdentity{Kind: deploy.SourceGit, Remote: repo.Remote}); name != "" {
-				checkouts = append(checkouts, gitPullRequestRepo{Path: repo.Path, Repository: name})
+				checkouts = append(checkouts, gitPullRequestRepo{Path: repo.Path})
 			}
 		}
 	}
@@ -959,13 +983,14 @@ func (s *Server) handleGitPullRequests(w http.ResponseWriter, r *http.Request) e
 		go func(entry *gitPullRequestRepo) {
 			defer group.Done()
 			entry.Pulls, entry.Deployments = []pullRequestWithPreview{}, []gitPullRequestDeployment{}
-			if listed, ok := deployments[strings.ToLower(entry.Repository)]; ok {
-				entry.Deployments = listed
-			}
-			pulls, err := s.modules.pullRequests.CheckoutPulls(ctx, entry.Path, entry.Repository)
+			repository, pulls, err := s.modules.pullRequests.CheckoutPulls(ctx, entry.Path)
 			if err != nil {
 				entry.Error = err.Error()
 				return
+			}
+			entry.Repository = repository
+			if listed, ok := deployments[strings.ToLower(repository)]; ok {
+				entry.Deployments = listed
 			}
 			previews, err := s.modules.deployAutomation.PreviewsByRepository(ctx, entry.Repository)
 			if err != nil {

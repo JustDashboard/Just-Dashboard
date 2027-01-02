@@ -256,7 +256,12 @@ export function UserPassword({
         />
         {user.self && (
           <FormNote>
-            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
+            <a
+              href={`${href("settings")}#connection`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={INLINE_LINK}
+            >
               Open Settings
             </a>
           </FormNote>
@@ -275,6 +280,7 @@ export function UserPassword({
       }}
       dirty={false}
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Only the password changes. Whatever uses the old one stops signing in."
       command="Change password"

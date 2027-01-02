@@ -42,8 +42,8 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl", xl: "max-w-3xl" } as const
 
 /**
  * The bar that floats at the foot of a settings page while there is something
- * to save: what is unsaved, what saving does, and the commands. It is the one
- * thing on such a page that floats, so it is glass (`glass-bar`), and it sits
+ * to save: what is unsaved, what saving does, and the commands. The glass is
+ * solid above a phone's tabs and Search, which use both live blurs. It sits
  * in the bottom stack (`components/dock.tsx`): the docks rise above it, and
  * the page's scroller stops a focused field short of it, where a field near
  * the foot of a long form used to sit under the bar.
@@ -132,7 +132,7 @@ export function FloatingBar({
   const sticky = position === "sticky"
   // Over a phone's tab bar when both are up, never on it.
   const id = useStackOccupant(frame, "bar", { order: 1, nested: sticky })
-  const { bars, occupied } = useBottomStack()
+  const { bars, occupied, nav } = useBottomStack()
   const lift = bars[id] ?? occupied
   if (!sticky && !host) return null
 
@@ -148,6 +148,7 @@ export function FloatingBar({
     <div
       ref={setFrame}
       data-slot="floating-bar"
+      data-glass={nav ? "solid" : undefined}
       style={{ bottom, paddingBottom }}
       className={cn(
         "@container/floating pointer-events-none z-float flex justify-center",

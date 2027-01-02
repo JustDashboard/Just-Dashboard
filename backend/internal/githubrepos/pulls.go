@@ -3,6 +3,7 @@ package githubrepos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -15,8 +16,8 @@ import (
 type PullRef struct {
 	Ref string `json:"ref"`
 	SHA string `json:"sha,omitempty"`
-	// Repo is owner/name of where the head lives; empty when that fork is
-	// gone.
+	// Repo is owner/name at this end of the request. A deleted head fork
+	// leaves it empty.
 	Repo string `json:"repo,omitempty"`
 }
 
@@ -134,14 +135,13 @@ func (raw rawPull) pull() Pull {
 	if raw.Merged || raw.MergedAt != nil {
 		out.State = "merged"
 	}
-	base := ""
 	if raw.Base.Repo != nil {
-		base = raw.Base.Repo.FullName
+		out.Base.Repo = raw.Base.Repo.FullName
 	}
 	if raw.Head.Repo != nil {
 		out.Head.Repo = raw.Head.Repo.FullName
 	}
-	out.Fork = raw.Head.Repo == nil || !strings.EqualFold(out.Head.Repo, base)
+	out.Fork = raw.Head.Repo == nil || !strings.EqualFold(out.Head.Repo, out.Base.Repo)
 	return out
 }
 
@@ -190,6 +190,9 @@ func (a *RepoAccess) Pull(ctx context.Context, number int64) (*PullDetail, error
 	var raw rawPull
 	if _, err := a.Client.Do(ctx, http.MethodGet, a.pullPath(number, ""), nil, &raw); err != nil {
 		return nil, err
+	}
+	if raw.Number != number {
+		return nil, ErrPullChanged
 	}
 	out := &PullDetail{
 		Pull: raw.pull(), MergeableState: raw.MergeableState, Additions: raw.Additions,
@@ -407,13 +410,41 @@ func (a *RepoAccess) mergeMethods(ctx context.Context) ([]string, error) {
 
 // MergeRequest is a merge as the page asks for it.
 type MergeRequest struct {
-	Method string `json:"method"`
-	// SHA is the head the person saw. It is required: GitHub refuses the
-	// merge when the head moved since, so nobody merges commits they never
-	// looked at.
-	SHA     string `json:"sha"`
-	Title   string `json:"title,omitempty"`
-	Message string `json:"message,omitempty"`
+	Method     string `json:"method"`
+	Repository string `json:"repository"`
+	Base       string `json:"base"`
+	SHA        string `json:"sha"`
+	Title      string `json:"title,omitempty"`
+	Message    string `json:"message,omitempty"`
+}
+
+// ErrPullChanged asks the person to review a fresh reading before trying again.
+var ErrPullChanged = errors.New("the pull request or its repository changed, reload it and review the target again")
+
+// Validate runs before resolving access and again at the write boundary.
+func (request MergeRequest) Validate() error {
+	owner, name, _ := strings.Cut(request.Repository, "/")
+	if !ValidOwner(owner) || !ValidRepoName(name) {
+		return invalid("the merge needs the owner/name of the repository you reviewed")
+	}
+	if err := ValidBranchName(request.Base); err != nil {
+		return err
+	}
+	if !IsFullSHA(strings.ToLower(request.SHA)) {
+		return invalid("the merge needs the full 40-character head commit you reviewed")
+	}
+	switch request.Method {
+	case "merge", "squash", "rebase":
+	default:
+		return invalid("merge method %q is not merge, squash or rebase", request.Method)
+	}
+	if len(request.Title) > 256 {
+		return invalid("the commit title is longer than 256 characters")
+	}
+	if len(request.Message) > 65536 {
+		return invalid("the commit message is longer than 65,536 characters")
+	}
+	return nil
 }
 
 // MergeResult is GitHub's answer to a merge.
@@ -429,25 +460,30 @@ func (a *RepoAccess) Merge(ctx context.Context, number int64, request MergeReque
 	if number <= 0 {
 		return nil, invalid("a pull request number must be positive")
 	}
-	switch request.Method {
-	case "merge", "squash", "rebase":
-	default:
-		return nil, invalid("merge method %q is not merge, squash or rebase", request.Method)
-	}
-	sha := strings.ToLower(strings.TrimSpace(request.SHA))
-	if !IsFullSHA(sha) {
-		return nil, invalid("the merge needs the full 40-character head commit you reviewed")
-	}
-	if len(request.Title) > 256 {
-		return nil, invalid("the commit title is longer than 256 characters")
-	}
-	if len(request.Message) > 65536 {
-		return nil, invalid("the commit message is longer than 65,536 characters")
+	if err := request.Validate(); err != nil {
+		return nil, err
 	}
 	if err := a.Require(a.Repository.Can.Merge, "merge"); err != nil {
 		return nil, err
 	}
-	body := map[string]string{"merge_method": request.Method, "sha": sha}
+	if !strings.EqualFold(request.Repository, a.Owner+"/"+a.Name) {
+		return nil, ErrPullChanged
+	}
+	// A retarget can leave the head unchanged. GitHub's merge API only
+	// guards the head atomically, so read the pull itself just before the
+	// PUT, without the detail page's extra reads for reviews and checks.
+	var current rawPull
+	if _, err := a.Client.Do(ctx, http.MethodGet, a.pullPath(number, ""), nil, &current); err != nil {
+		return nil, err
+	}
+	if current.Number != number || current.Base.Repo == nil ||
+		!strings.EqualFold(current.Base.Repo.FullName, request.Repository) ||
+		current.Base.Ref != request.Base || !strings.EqualFold(current.Head.SHA, request.SHA) ||
+		current.State != "open" || current.Merged || current.MergedAt != nil || current.Draft ||
+		string(current.Mergeable) == "false" {
+		return nil, ErrPullChanged
+	}
+	body := map[string]string{"merge_method": request.Method, "sha": strings.ToLower(request.SHA)}
 	if request.Title != "" {
 		body["commit_title"] = request.Title
 	}

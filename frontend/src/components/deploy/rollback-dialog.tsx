@@ -38,8 +38,8 @@ import { MonoValue } from "@/components/wire/mono-value"
  *
  * Choosing is picking one of a run of releases, so each is a card with the
  * lit edge (§16), led by the face or product of whoever deployed it. The
- * review says the move in words: the live release over the one the domains
- * go back to, then the domains that move.
+ * review shows the live release over its replacement. Operations observes
+ * the current routes only. The retained release has its own frozen settings.
  *
  * The database is never rolled back with the release. What the review can
  * add, off unless ticked, is a side copy of each linked database as it was
@@ -68,8 +68,8 @@ export function RollbackDialog({
   liveRelease?: DeploymentRelease
   releases: DeploymentRelease[]
   runs: DeploymentEngineRun[]
-  /** Hostnames that move to whichever release is live. */
-  domains: string[]
+  /** Undefined without current route evidence. An empty list confirms no public domains. */
+  domains: string[] | undefined
   /** The project's source remote, so a push is drawn as the forge it came from. */
   remote?: string
   /** Preselects a release and opens straight into the review step. */
@@ -257,9 +257,13 @@ export function RollbackDialog({
 
             <section aria-label="Domains" className="space-y-1.5">
               <p className="text-body font-medium">
-                {domains.length === 0 ? "No public domain moves back" : "Domains that move back"}
+                {!domains
+                  ? "Domains not confirmed"
+                  : domains.length === 0
+                    ? "The live release has no public domains"
+                    : "Public domains on the live release"}
               </p>
-              {domains.length > 0 && (
+              {domains && domains.length > 0 && (
                 <ul className="space-y-1">
                   {domains.map((hostname) => (
                     <li key={hostname} className="flex min-w-0 items-center gap-2">
@@ -272,9 +276,10 @@ export function RollbackDialog({
             </section>
 
             <Notice tone="warning" title="Databases and files are not rolled back">
-              The application image, its variables and its configuration move back. Anything a
-              database or a persistent volume holds stays exactly as it is now, and so does a value
-              read from a shared variable or a secret store, unless the reference pins a version.
+              The application image, its variables and its configuration, including domain settings,
+              move back. Anything a database or a persistent volume holds stays exactly as it is
+              now, and so does a value read from a shared variable or a secret store, unless the
+              reference pins a version.
               {copying &&
                 ` Once the rollback finishes, each linked database is also restored as it was when release #${release.number} went live, into a side copy beside production for ${DATA_COPY_HOURS} hours.`}
             </Notice>

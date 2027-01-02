@@ -437,6 +437,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   (`dockerx.Lifecycle`) or unit (`systemctl` on the host through `hostexec`, the unit name validated,
   an argument vector). The route is in the `service.control` group; `stop` and `restart` additionally
   need `destructive` and spend `destrLim`, checked by hand because they share the path with `start`.
+  The dashboard pins start, stop and restart with `expectedTarget`. Supply exactly one `containerId` (the full
+  64-character lowercase hexadecimal ID) or `unit` (the exact service name) from the reviewed
+  summary or fleet card. Malformed targets return 400. A different provider or identity returns
+  `409 power_target_changed` and records a refused action. The action always uses the placement
+  the backend resolved. Older callers can omit the field.
   A container is given `dbStopGrace` (90 s) to shut down before Docker kills it, not Docker's own ten —
   a database answers SIGTERM by writing what it holds — and a request may ask for up to ten minutes
   with `timeoutSeconds`. An action the summary does not offer for the state the server is in (restart
@@ -722,7 +727,9 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   runs (`docker`, `host`, `remote`, `file` — read through the same placement the connection's own
   summary uses, so the two agree), its `state`, its exposure, how many deployment environments are
   bound to it, and when it was last backed up (`lastBackup`, below under *The dumps on disk*). Each
-  entry also carries the summary's own `power`
+  Docker entry carries both the container name and its full `containerId` so that a server
+  recreated under the same name cannot receive a power action meant for the previous one.
+  Each entry also carries the summary's own `power`
   (which of start, stop and restart the power route would take now, or the reason for none),
   `managed` (whether the access route can change the port's reach) and `inFlight`, read off the
   placement the entry already needed — no second look at the machine and no dial — so a card
@@ -1698,7 +1705,10 @@ are decided here, not by the page.
   - `GET /{id}/settings` keeps the running `value` separate from an optional `configured`
     value for restart review. Only `system.admin` receives it, only on a pending setting and
     never for a name that `sensitiveSetting` identifies. SQL Server supplies the configured
-    integer for startup settings in `sys.configurations`. On PostgreSQL, only the administrator's
+    integer for startup settings in `sys.configurations`. Both the list and the save response
+    require a non-dynamic option before reporting a restart.
+    [Dynamic options can have different configured and running values even at their defaults](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-configurations-transact-sql?view=sql-server-ver17).
+    On PostgreSQL, only the administrator's
     full list (`?all=1`) looks in `pg_catalog.pg_file_settings`. It considers built-in
     `postmaster` booleans, numbers and enums editable by the connected account whose running
     source is a file or the default. Only the last entry by sequence number counts.
@@ -2653,16 +2663,19 @@ the detail of each classifier is below, with the surface it guards.
     table `waiting`, `copying`, `copied`, `synchronizing` or `ready`, with the rows a copy has taken
     from `pg_stat_progress_copy` on PostgreSQL 14+), whether the apply worker runs, the error counts
     from 15, and the source's `confirmed_flush_lsn` against its current WAL position as the lag in
-    bytes. A row that says it is running with no job to show for it (the dashboard restarted) is
+    bytes. A slot with no confirmed position reports `-1` bytes. Only a known difference can
+    reach zero. A row that says it is running with no job to show for it (the dashboard restarted) is
     settled on the read: a stream is `failed`; a replication is `replicating` if its subscription
     exists and `failed` otherwise.
   - `POST /{id}/imports/{n}/cutover` takes `writesStopped: true` — the operator's word that nothing
     writes to the source, which the cutover cannot see — and refuses a replication whose subscription is
-    gone (`409 import_not_replicating`) or whose tables are not all `ready` (`409 import_copying`). The job reads the source's WAL position once, waits until the
-    slot has confirmed it (`WaitCaughtUp`, bounded by `CatchUpTimeout`), sets every sequence on the
-    target to the source's `last_value` and `is_called` (`SyncSequences`; replication does not carry
-    them), disables the subscription and detaches it from its slot, drops it, drops the slot from the
-    source's side and the publication if the dashboard made it. A failure before the subscription is
+    gone (`409 import_not_replicating`) or whose tables are not all `ready` (`409 import_copying`).
+    Other databases can keep the live lag above zero. The job reads the source's WAL position
+    once and waits up to 15 minutes (`WaitCaughtUp`, `CatchUpTimeout`) for an active slot to
+    confirm at least that position. The job then sets every sequence on the target to the
+    source's `last_value` and `is_called` (`SyncSequences`) because replication skips sequences.
+    It disables the subscription, detaches it from its slot and drops it. On the source it drops
+    the slot and any publication the dashboard made. A failure before the subscription is
     dropped leaves the import `replicating`, with the reason in `detail`, and the cutover can be asked
     for again; once it is dropped the data is the target's, and a slot or a publication that could not
     be removed from the source is a note in `detail` with the statement to run there, not a failure.

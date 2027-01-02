@@ -227,9 +227,15 @@ function SelectContent({
                 event.preventDefault()
                 const root = event.currentTarget
                 const back = root.querySelector("button")
-                if (document.activeElement !== back) back?.focus()
-                else
-                  root.querySelector<HTMLElement>('[role="option"][data-state="checked"]')?.focus()
+                if (document.activeElement !== back) {
+                  back?.focus()
+                  return
+                }
+                const enabled = '[role="option"]:not([data-disabled])'
+                const option =
+                  root.querySelector<HTMLElement>(`${enabled}[data-state="checked"]`) ??
+                  root.querySelector<HTMLElement>(enabled)
+                option?.focus()
               }
             : undefined
         }

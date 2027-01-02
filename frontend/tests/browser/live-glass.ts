@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test"
+import { PHONE_SCREEN } from "../../src/lib/breakpoints"
 
 export type LiveGlass = {
   /** The element that blurs: its tag, its `data-slot` and the head of its classes. */
@@ -54,7 +55,8 @@ export async function expectGlassBudget(
   where: string,
   { open = false }: { open?: boolean } = {},
 ) {
-  const limit = (page.viewportSize()!.width < 768 ? 2 : 1) + (open ? 1 : 0)
+  const phone = await page.evaluate((query) => matchMedia(query).matches, PHONE_SCREEN)
+  const limit = (phone ? 2 : 1) + (open ? 1 : 0)
   const live = await liveGlass(page)
   expect(
     live.filter((glass) => glass.inside),

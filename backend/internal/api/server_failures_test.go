@@ -46,6 +46,7 @@ func TestARouteThatNeedsNginxSaysSoOnAServerWithoutIt(t *testing.T) {
 		"/proxy/upstreams",
 		"/proxy/modules/",
 		"/proxy/streams/include/plan",
+		"/proxy/streams/none/path",
 	} {
 		w := admin.do(http.MethodGet, "/api/v1"+path, "", nil)
 		var body struct {

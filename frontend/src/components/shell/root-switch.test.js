@@ -151,6 +151,17 @@ describe("a switch", () => {
     expect(glass.on()).toBe(false)
   })
 
+  test.each(SWITCHES)("clearing another tab's storage resets $name", ({ key, value, at }) => {
+    const { root, heard } = page()
+    const setting = rootSwitch({ attribute: at, value, storageKey: key })
+    setting.follow()
+    setting.set(true)
+    heard.storage({ key: null, newValue: null, storageArea: {} })
+    expect(setting.on()).toBe(true)
+    heard.storage({ key: null, newValue: null, storageArea: localStorage })
+    expect(root.attributes).toEqual({})
+  })
+
   test("holds until the page is left where storage is refused", () => {
     const { glass } = page({ refuses: true })
     glass.set(true)

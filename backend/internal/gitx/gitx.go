@@ -17,9 +17,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -500,16 +502,39 @@ func (s *Service) Summary(ctx context.Context, path string) (*Repo, error) {
 	return r, nil
 }
 
-// scrubRemote strips credentials that people sometimes embed in an HTTPS
-// remote. The dashboard shows this string on a list page; a token in a URL is
-// still a token.
-func scrubRemote(url string) string {
-	at := strings.LastIndex(url, "@")
-	scheme := strings.Index(url, "://")
-	if at > 0 && scheme > 0 && at > scheme {
-		return url[:scheme+3] + "***@" + url[at+1:]
+// scrubRemote is for display only. The query and fragment can both carry
+// credentials. An @ in the path must never move the apparent host.
+func scrubRemote(remote string) string {
+	if i := strings.IndexAny(remote, "?#"); i >= 0 {
+		remote = remote[:i]
 	}
-	return url
+	if !strings.Contains(remote, "://") {
+		return remote // scp-style git@host:path or a local path
+	}
+	u, err := url.Parse(remote)
+	if err != nil {
+		return "***" // An unreadable authority might still contain a token.
+	}
+	if u.User == nil {
+		return remote
+	}
+	u.User = nil
+	return strings.Replace(u.String(), "://", "://***@", 1)
+}
+
+var remoteURL = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://\S+`)
+
+// ScrubRemoteURLs keeps Git's explanation when a transport echoes an
+// address, including in a quoted diagnostic. Never use it on the output of
+// a successful config or get-url read used to choose a destination.
+func ScrubRemoteURLs(text string) string {
+	if !strings.Contains(text, "://") {
+		return text
+	}
+	return remoteURL.ReplaceAllStringFunc(text, func(token string) string {
+		address := strings.TrimRight(token, `'":,)`)
+		return scrubRemote(address) + token[len(address):]
+	})
 }
 
 // FileChange is one entry from `git status`.
@@ -1034,7 +1059,8 @@ func (s *Service) run(ctx context.Context, dir string, args ...string) (string, 
 func (s *Service) runTimeout(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
 	out, err := s.execute(ctx, dir, timeout, args...)
 	if err != nil {
-		return string(out), fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out)))
+		message := ScrubRemoteURLs(string(out))
+		return message, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(message))
 	}
 	return string(out), nil
 }
@@ -1045,7 +1071,7 @@ func (s *Service) runAllowing(ctx context.Context, dir string, exit int, args ..
 	out, err := s.execute(ctx, dir, 30*time.Second, args...)
 	var exited *exec.ExitError
 	if err != nil && !(errors.As(err, &exited) && exited.ExitCode() == exit) {
-		return "", fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("git %s: %s", args[0], ScrubRemoteURLs(strings.TrimSpace(string(out))))
 	}
 	return string(out), nil
 }

@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect } from "react"
+import { usePathname, useSearchParams } from "next/navigation"
 import { Page, PageContext } from "@/components/page"
+import { wholeScreen } from "@/components/shell/phone-tabs"
 import { RENDER_FAILURE_TITLE, RenderDiagnostic, RenderRetry } from "@/components/standalone-state"
 
 /**
@@ -29,6 +31,8 @@ export default function DashboardError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  // A full-screen page can take its own way back down with it.
+  const whole = wholeScreen(usePathname(), useSearchParams().get("tab"))
   useEffect(() => {
     // The browser console is the only place a stack trace survives; the panel
     // below deliberately shows the message rather than the trace, which is
@@ -38,7 +42,12 @@ export default function DashboardError({
 
   return (
     <Page>
-      <PageContext title={RENDER_FAILURE_TITLE} shown />
+      <PageContext
+        title={RENDER_FAILURE_TITLE}
+        shown
+        back={whole && !whole.leave ? { href: "/", label: "Overview" } : undefined}
+        className="hidden phone-screen:flex"
+      />
       <RenderDiagnostic error={error} />
       <div className="flex">
         <RenderRetry reset={reset} />

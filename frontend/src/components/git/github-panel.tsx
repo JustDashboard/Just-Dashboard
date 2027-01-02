@@ -17,8 +17,9 @@ import {
   StopCircle,
 } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
+import { itemRepository, listedPull, pullTarget, samePull } from "@/lib/git-pull-target"
 import { notify } from "@/lib/toast"
-import { forgeRepository } from "@/lib/git-repos"
+import { githubPushSource, pullFromCheckout } from "@/lib/git-request"
 import { relativeTime } from "@/lib/format"
 import {
   canTest,
@@ -31,6 +32,8 @@ import { cn } from "@/lib/utils"
 import type {
   DeploymentEngineRun,
   DeploymentPreview,
+  GitBranch,
+  GitRemote,
   GitRepo,
   GitHubIssue,
   GitHubRepo,
@@ -132,6 +135,44 @@ function PullControls({
 const ROW =
   "group flex min-w-0 items-start gap-2.5 rounded-lg py-2.5 pl-1.5 transition-colors hover:bg-row-hover"
 
+function useCheckoutPulls(
+  repoPath: string,
+  checkout: GitRepo,
+  state: PullState,
+  signedIn: boolean,
+) {
+  const branch = checkout.detached ? "" : checkout.branch
+  const repo = usePoll(
+    (signal) => get<GitHubRepo>("/git/github/repo", { path: repoPath }, signal),
+    300_000,
+    [repoPath],
+    { enabled: signedIn },
+  )
+  const pulls = usePoll(
+    (signal) => get<PR[]>("/git/github/pulls", { path: repoPath, state }, signal),
+    60_000,
+    [repoPath, state],
+    { enabled: signedIn },
+  )
+  // No local reads are needed until a candidate shares this branch name.
+  const candidate = !!branch && !!pulls.data?.some((p) => p.head === branch)
+  const source = usePoll(
+    async (signal) => {
+      const [branches, remotes] = await Promise.all([
+        get<GitBranch[]>("/git/branches", { path: repoPath }, signal),
+        get<GitRemote[]>("/git/remotes", { path: repoPath }, signal),
+      ])
+      return githubPushSource(branches, remotes, branch)
+    },
+    60_000,
+    [repoPath, branch, checkout.head, checkout.upstream, checkout.gone, checkout.remote, candidate],
+    { enabled: signedIn && candidate },
+  )
+  const fromCheckout = (p: PR) => !source.error && pullFromCheckout(p, branch, source.data)
+  const mine = state === "open" ? pulls.data?.find(fromCheckout) : undefined
+  return { repo, pulls, fromCheckout, mine }
+}
+
 /**
  * What GitHub knows about this repository: its pull requests, with their
  * review and check state on the row and, where a deploy project builds
@@ -192,7 +233,7 @@ export function GitHubPanel({
   const [creating, setCreating] = useState(false)
   const [merging, setMerging] = useState<PR | null>(null)
   const [testing, setTesting] = useState<PR>()
-  const [commenting, setCommenting] = useState<{ number: number; title: string }>()
+  const [commenting, setCommenting] = useState<GitHubIssue>()
   // A cleanup retry in flight, so no row offers a second one until it answers.
   const [retrying, setRetrying] = useState(false)
   const [state, setState] = useSessionState<PullState>("git.github.pulls", "open")
@@ -204,40 +245,8 @@ export function GitHubPanel({
   const signedIn = Boolean(github?.available && github.account?.loggedIn)
   const listRef = useRef<HTMLUListElement>(null)
 
-  const repo = usePoll(
-    (signal) => get<GitHubRepo>("/git/github/repo", { path: repoPath }, signal),
-    300_000,
-    [repoPath],
-    { enabled: signedIn },
-  )
-  const pulls = usePoll(
-    (signal) => get<PR[]>("/git/github/pulls", { path: repoPath, state }, signal),
-    60_000,
-    [repoPath, state],
-    { enabled: signedIn },
-  )
-  const runs = usePoll(
-    (signal) =>
-      get<GitHubWorkflowRun[]>(
-        "/git/github/runs",
-        { path: repoPath, branch: branch || undefined, limit: 8 },
-        signal,
-      ),
-    60_000,
-    [repoPath, branch],
-    { enabled: signedIn && Boolean(branch) },
-  )
-  const issues = usePoll(
-    (signal) =>
-      get<GitHubIssue[]>(
-        "/git/github/issues",
-        { path: repoPath, state: "open", limit: 10 },
-        signal,
-      ),
-    120_000,
-    [repoPath],
-    { enabled: signedIn },
-  )
+  const { repo, pulls, fromCheckout, mine } = useCheckoutPulls(repoPath, checkout, state, signedIn)
+  const { runs, issues } = useCheckoutActivity(repoPath, branch, signedIn)
 
   // The row the address bar named, brought into view once the list has it.
   // Only that: the preview column already opened on it.
@@ -275,19 +284,19 @@ export function GitHubPanel({
   }
 
   const list = pulls.data ?? []
-  // A fork can propose a branch with the same name as this checkout.
-  const source = forgeRepository(checkout.remote)?.slug.toLowerCase()
-  const fromCheckout = (p: PR) =>
-    p.head === branch &&
-    (source && p.headRepository ? source === p.headRepository.toLowerCase() : !p.fork)
-  const mine = state === "open" ? list.find(fromCheckout) : undefined
   const q = { path: repoPath }
-  // The summary answers `[]` for a checkout gh cannot read, and one entry
-  // otherwise; either way it is the one place a preview and a project meet.
-  const joined = summary.data?.repos?.[0]
+  // The list and the summary poll separately. A changed gh default can leave
+  // both showing #7 while only one of them belongs to this project.
+  const repository = list.length ? itemRepository(list[0]) : repo.data?.url
+  const joined = summary.data?.repos?.find(
+    (entry) =>
+      !summary.error &&
+      entry.path === repoPath &&
+      !entry.error &&
+      repository?.toLowerCase() === `https://github.com/${entry.repository}`.toLowerCase(),
+  )
   const deployments = joined?.deployments ?? []
-  const previewOf = (number: number): DeploymentPreview | undefined =>
-    joined?.pulls.find((p) => p.number === number)?.preview ?? undefined
+  const previewOf = (p: PR) => listedPull(p, joined)?.preview ?? undefined
   const refreshPulls = () => {
     pulls.refresh()
     summary.refresh()
@@ -337,7 +346,7 @@ export function GitHubPanel({
   }
 
   const verbsFor = (p: PR): Verb[] => {
-    const preview = previewOf(p.number)
+    const preview = previewOf(p)
     const verbs: Verb[] = []
     // Merge first and the removal last: the order a menu is read in is the
     // order the verbs are wanted in, and the one that takes something away
@@ -354,7 +363,13 @@ export function GitHubPanel({
     // Held while its preview is ready at this commit, building, closing or
     // waiting on a failed cleanup: the Overview's rule, so pressing it here
     // never announces a build the route would not run.
-    if (canAdmin && deployments.length > 0 && canTest(p) && !previewHeld(preview)) {
+    if (
+      canAdmin &&
+      deployments.length > 0 &&
+      listedPull(p, joined) &&
+      canTest(p) &&
+      !previewHeld(preview)
+    ) {
       verbs.push({
         key: "test",
         label: previewOutOfDate(preview) ? "Update preview" : "Test this pull request",
@@ -397,11 +412,13 @@ export function GitHubPanel({
         disabled: !!busy,
         run: () =>
           void run(`Checked out ${p.head}`, () =>
-            post(`/git/github/pulls/${p.number}/checkout`, undefined, { query: q }).then(() => ({
-              command: "gh pr checkout",
-              output: `On ${p.head}`,
-              ok: true,
-            })),
+            post(`/git/github/pulls/${p.number}/checkout`, pullTarget(p), { query: q }).then(
+              () => ({
+                command: "gh pr checkout",
+                output: `On ${p.head}`,
+                ok: true,
+              }),
+            ),
           ).catch(() => undefined),
       })
     }
@@ -515,7 +532,7 @@ export function GitHubPanel({
             {list.length > 0 && (
               <ul ref={listRef} className="animate-rise divide-y divide-hairline px-1.5">
                 {list.map((p) => {
-                  const reading = previewStatus(previewOf(p.number))
+                  const reading = previewStatus(previewOf(p))
                   const selected = active === `pull:${p.number}`
                   const when = p.updatedAt ?? p.createdAt
                   return (
@@ -628,8 +645,7 @@ export function GitHubPanel({
                                   label: "Comment",
                                   icon: PaperAirplane,
                                   inline: true,
-                                  run: () =>
-                                    setCommenting({ number: issue.number, title: issue.title }),
+                                  run: () => setCommenting(issue),
                                 } satisfies Verb,
                               ]
                             : []),
@@ -722,8 +738,7 @@ export function GitHubPanel({
           repoPath={repoPath}
           pull={merging}
           login={github?.account?.login}
-          repository={repo.data?.nameWithOwner}
-          headSha={merging.headSha}
+          current={pulls.error ? undefined : list.find((p) => samePull(merging, p))}
           onMerged={() => {
             refreshPulls()
             onChanged()
@@ -733,8 +748,8 @@ export function GitHubPanel({
       {testing && canAdmin && (
         <TestCheckoutPull
           pull={testing}
-          deployments={deployments}
-          preview={previewOf(testing.number)}
+          deployments={listedPull(testing, joined) ? deployments : []}
+          preview={previewOf(testing)}
           onClose={() => setTesting(undefined)}
           onRefresh={refreshPulls}
         />
@@ -745,6 +760,7 @@ export function GitHubPanel({
           onOpenChange={(o) => !o && setCommenting(undefined)}
           repoPath={repoPath}
           number={commenting.number}
+          repository={itemRepository(commenting, "issues")}
           title={commenting.title}
           login={github?.account?.login}
           onCommented={() => issues.refresh()}
@@ -752,6 +768,32 @@ export function GitHubPanel({
       )}
     </ViewTabs>
   )
+}
+
+function useCheckoutActivity(repoPath: string, branch: string, signedIn: boolean) {
+  const runs = usePoll(
+    (signal) =>
+      get<GitHubWorkflowRun[]>(
+        "/git/github/runs",
+        { path: repoPath, branch: branch || undefined, limit: 8 },
+        signal,
+      ),
+    60_000,
+    [repoPath, branch],
+    { enabled: signedIn && Boolean(branch) },
+  )
+  const issues = usePoll(
+    (signal) =>
+      get<GitHubIssue[]>(
+        "/git/github/issues",
+        { path: repoPath, state: "open", limit: 10 },
+        signal,
+      ),
+    120_000,
+    [repoPath],
+    { enabled: signedIn },
+  )
+  return { runs, issues }
 }
 
 /**

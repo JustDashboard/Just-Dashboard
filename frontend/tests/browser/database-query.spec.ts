@@ -2114,12 +2114,16 @@ test("a failed statement is marked at the word the engine names, where it names 
   )
   const mark = page.locator("[data-slot=sql-editor] .squiggly-error")
   await expect(mark.first()).toBeVisible()
-  // The mark is as wide as the name, not as the statement.
-  const [squiggle, line] = await Promise.all([
-    mark.first().boundingBox(),
-    page.locator("[data-slot=sql-editor] .view-line").first().boundingBox(),
-  ])
-  expect(squiggle!.width).toBeLessThan(line!.width / 3)
+  // Monaco can replace the line as it paints the error. Read both widths in one frame.
+  await expect
+    .poll(() =>
+      editor(page).evaluate((el) => {
+        const word = el.querySelector(".squiggly-error")?.getBoundingClientRect().width
+        const line = el.querySelector(".view-line")?.getBoundingClientRect().width
+        return word && line ? word / line : Infinity
+      }),
+    )
+    .toBeLessThan(1 / 3)
 })
 
 test("series of different magnitudes are not drawn on one axis; each measure is a chip", async ({

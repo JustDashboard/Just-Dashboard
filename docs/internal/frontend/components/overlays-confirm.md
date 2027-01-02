@@ -131,18 +131,22 @@ search also reserves room for a hit when its controls fill the available height.
 A focused menu or picker closes first. A pending footer command holds the form open. Otherwise
 the caller's close guard applies. The hook uses a native close watcher where available and
 handles a cancelable one-step Back within the same document where the Navigation API allows it.
-It adds no history entry and leaves Forward, longer jumps and navigation to another document
-alone. Keep Cancel, Close and Escape available independently.
+It adds no history entry. Ordinary layers leave Forward and longer jumps alone. Only a
+[one-time result](#protecting-one-time-results) takes those steps too. Leaving the document
+belongs to the browser. Keep Cancel, Close and Escape available independently.
 For a detail that replaces a list in place, `usePhonePaneBack` accepts its return action and
 gives back a ref for the visible Back control. Attach it to the pane itself if it stays mounted
 to retain a draft. A resize that restores both columns releases the step when the control
 disappears. A phone tap and a native Back request return to the same row and keep focus in
 the workspace. A URL change still belongs to the router. Use `usePhoneOverlay` for a dialog.
 
-The image step and log inspectors use the return control. In Terminal Files the visible editor
+The image step, stack deployment record and log inspectors use the return control.
+For stack history this works even when the reader picks Record before the records arrive.
+In Terminal Files the visible editor
 owns the step. Back first leaves the diff. Closing a changed file uses the existing discard
 question, and a pending write keeps the file open. The tests in `docker-image-page.spec.ts`,
-`logs-views.spec.ts` and `terminal-diff.spec.ts` exercise Back from a same-document visit.
+`stack-compose.spec.ts`, `logs-views.spec.ts` and `terminal-diff.spec.ts` exercise Back from a
+same-document visit.
 
 Page guards check `isOverlayBack(event)` before asking about a draft. This lets the top layer
 handle Back even if the page registered its listener first. Use `holdTraversal` to keep the
@@ -169,7 +173,10 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
   press outside it is not an answer (Cancel, the cross and Escape are), and its sentence is drawn in
   the body through `ModalDescription`, which is the dialog's accessible description.
 - **Focus.** It opens on its first field, and on close the keyboard goes back to what opened it
-  (`useFocusReturn`), trigger or not. A page that removes the opener with the dialog's own act (a
+  (`useFocusReturn`), trigger or not. When a page chooses the destination itself, it calls
+  `claimFocusReturn` with the dialog as it leaves the document. Both the opener and the fallback
+  check `focusReturnClaimed` for that dialog so the next one has its own return. A page that
+  removes the opener with the dialog's own act (a
   key's Delete) also runs `useFocusTrail`, which acts only when nothing holds the keyboard after
   the dialog leaves. Settings Save and Trash Restore use the same fallback when a pending
   operation disables the launcher before the review opens. A file's Permissions dialog and
@@ -197,10 +204,17 @@ is that `dirty` for a form mounted when its dialog opens: true once a value diff
 opened with, so a form nobody touched closes at once and a value put back does not ask. Keep a
 submit handler from running while `asking`, since Return still reaches the form behind the question.
 Protection's four editors (limit, blocklist, exception, kept address) and an SSH key's two forms use
-it. **Cancel** closes without asking: it says what it does. For a one-time
-result, pass only its kind as `oneTime` and keep its value in the owning component. Database
-passwords, webhook signing secrets, generated SSH private keys and one-time API keys share this
-guard.
+it. **Cancel** closes without asking when the form offers it.
+
+For database passwords, webhook signing secrets, generated SSH private keys and API keys,
+set `oneTimePending` for the request that can issue the value. On success pass only its
+kind as `oneTime` and keep the value in the owning component. From submission until failure
+or explicit dismissal, `guardOverlayLinks` takes precedence over page guards. Links and
+Search commands stay on this page. The guard drops the attempted action, so closing the
+result can never run it. `watchPhoneBack` takes all cancelable same-document traversals
+on desktop and phone, including Forward. It still gives a nested screen the first step.
+`api-keys.spec.ts` checks both directions during a delayed creation and after the key arrives,
+then follows the original history after acknowledgement.
 
 Use the returned `footer` while it is present. It offers an explicit acknowledgement or,
 after a dismissal attempt, Go back and Close. A second Escape keeps the value. The text stays
@@ -366,7 +380,9 @@ describing its mark; pinned by a press or a tap it is a small `dialog` named by 
 
 What floats at the foot of the window is one stack, in the float layer (`z-float`), and nothing in
 it covers anything else. Each part is one capsule or rounded sheet of glass, inset from the edge of the
-window, and the page scrolls on under it.
+window, and the page scrolls on under it. When the bottom stack measures the phone's tab bar
+(`nav`), the tabs and Search use both live blurs. `FloatingBar`, the docks and their compact session
+capsule use solid glass above them.
 
 A glass bar arrives by sliding up and never by fading in. A blur reads only as far as the nearest
 element below full opacity, so a bar that fades shows the page through itself unblurred until the

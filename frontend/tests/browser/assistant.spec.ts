@@ -1222,15 +1222,19 @@ test.describe("Assistant prompt by touch", () => {
       .getByRole("navigation", { name: "Computers" })
       .getByRole("link", { name: "Computers", exact: true })
       .tap()
-    await expect(page.getByRole("heading", { level: 1, name: "Remote Desktop" })).toBeVisible()
+    // The session still says “Remote Desktop: office-pc” until the overview opens.
+    // Opening the sidebar on the session would let that navigation close it.
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Remote Desktop", exact: true }),
+    ).toBeVisible()
     await navigationButton(page).tap()
     await page
       .getByRole("navigation", { name: "Sidebar" })
       .getByRole("link", { name: "Assistant", exact: true })
       .tap()
 
-    await expect(page.getByRole("link", { name: "Open office-pc" })).toBeVisible()
     await chat(page).getByRole("textbox", { name: "Ask the assistant" }).fill("Count errors")
+    await expect(page.getByRole("link", { name: "Open office-pc" })).toBeVisible()
     const send = chat(page).getByRole("button", { name: "Ask", exact: true })
     await expectPressBox(send)
     await send.tap()

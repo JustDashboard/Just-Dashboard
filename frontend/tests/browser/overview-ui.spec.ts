@@ -691,7 +691,10 @@ test("a phone waits for the Services list before asking for the lower inventorie
     if (url.pathname.startsWith("/api/v1/")) asked.push(url.pathname.slice(7) + url.search)
   })
   await page.goto("/")
-  await expect(page.locator("[data-slot=reading-line]").first()).toContainText("23.4% busy")
+  // The number counts up after the first frame, as in the live readings check above.
+  await expect(page.locator("[data-slot=reading-line]").first()).toContainText("23.4% busy", {
+    timeout: 20_000,
+  })
   expect(asked).not.toContain("/git/")
   expect(asked).not.toContain("/systemd/?view=summary")
   const services = page.getByRole("list", { name: "Services" })
@@ -1164,7 +1167,8 @@ test("on a phone the readings are one column and the fleet keeps its worst three
   await page.setViewportSize({ width: 390, height: 900 })
   await page.goto("/")
   const cards = page.getByRole("list", { name: "Deployment projects" }).locator(":scope > li")
-  await expect(cards).toHaveCount(3)
+  // The fleet arrives separately from the page shell, before its rows can be measured.
+  await expect(cards).toHaveCount(3, { timeout: 20_000 })
   await expect(cards.first()).toContainText("docs-site")
   await expect(page.getByText("Showing 3 of 6")).toBeVisible()
   // The shortcuts stand two by two, and every label is whole.

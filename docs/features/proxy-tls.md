@@ -22,8 +22,14 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
   the site's settings. Use **Save page** for each response, even if you have saved the site.
   **Reset draft** discards just that response's edits after confirmation
 - If you switch views, follow a link or use **Search** with unsaved site or response edits,
-  choose **Keep editing** to stay. The same choice protects changes in **Configuration → Settings**
-  for nginx. Back and Forward can ask where your browser supports it. Save before refreshing
+  choose **Keep editing** to stay. This also applies when opening **TLS report** or a log file
+  from the site's menu. **Rename and reload** asks before discarding drafts and changing
+  the name. The same choice protects nginx settings when you leave by keyboard shortcut.
+  Back and Forward can ask where your browser supports it. Save before refreshing the browser
+- In **Configuration → Settings**, saving an nginx file or restoring a revision refreshes
+  the settings automatically. Like **Read again**, this keeps your edits. If a setting you
+  edited changed value or moved to another file, choose **Keep my draft** or
+  **Use current value** before saving. A failed read leaves the last reading on screen.
 - Sites written as ordinary config, with a builder for auth and access rules
 - In **Sites**, choose **Review** beside the leftover route count to see which domains and files
   belong to deleted or archived deployments. Administrators confirm **Remove route** or **Remove all**

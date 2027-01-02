@@ -75,6 +75,7 @@ func (s *Server) githubRepo(r *http.Request) (*githubrepos.RepoAccess, error) {
 //	404 github_not_found       GitHub says it does not exist, or cannot be seen
 //	422 github_validation      GitHub refused the values, with its reasons
 //	409 github_conflict        not mergeable, an empty repository
+//	409 pull_request_changed   the reviewed merge target no longer matches
 //	429 github_rate_limited    GitHub's rate limit, with when it lifts
 //	502 github_unavailable     GitHub could not be reached or answered badly
 //	504 timeout                the request ran out of time
@@ -109,6 +110,8 @@ func githubPageErr(err error) error {
 	switch {
 	case errors.As(err, &invalid):
 		return httpx.BadRequest("%s", invalid.Reason)
+	case errors.Is(err, githubrepos.ErrPullChanged):
+		return httpx.Err(http.StatusConflict, "pull_request_changed", err.Error())
 	case errors.Is(err, githubrepos.ErrState):
 		return httpx.Err(http.StatusBadRequest, "github_state", err.Error())
 	case errors.As(err, &unregistered):

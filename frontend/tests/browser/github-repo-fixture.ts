@@ -120,7 +120,7 @@ const pull = (number: number, over: Partial<GitHubPull> = {}): GitHubPull => ({
   createdAt: minutes(3000),
   updatedAt: minutes(90),
   head: { ref: "feature/invoices", sha: HEAD_SHA },
-  base: { ref: "main" },
+  base: { ref: "main", repo: "northwind/api" },
   fork: false,
   htmlUrl: `https://github.com/northwind/api/pull/${number}`,
   labels: [],

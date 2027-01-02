@@ -65,7 +65,10 @@ export function MoveBar({
         if (event.key === "Enter" || event.key === " ") event.stopPropagation()
       }}
     >
-      <div className={cn("flex items-center gap-1", !docked && "glass-bar rounded-full p-1 pl-4")}>
+      <div
+        data-glass="solid"
+        className={cn("flex items-center gap-1", !docked && "glass-bar rounded-full p-1 pl-4")}
+      >
         <span aria-hidden className="mr-auto text-hint text-muted-foreground">
           {verb}
         </span>

@@ -356,7 +356,7 @@ const watchHost = (listener: () => void) => {
  */
 export function SessionActions({ floating = false }: { floating?: boolean }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const { docks, occupied } = useBottomStack()
+  const { docks, occupied, nav } = useBottomStack()
   const id = useStackOccupant(element, "dock", { active: floating })
   useEffect(() => {
     if (!element) return
@@ -369,6 +369,7 @@ export function SessionActions({ floating = false }: { floating?: boolean }) {
     <div
       ref={setElement}
       data-slot="session-actions"
+      data-glass={nav ? "solid" : undefined}
       className={cn(
         "flex items-center",
         floating &&
@@ -397,7 +398,7 @@ function DockFrame({
   children: React.ReactNode
 }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const { docks, occupied, hasFloatingBar } = useBottomStack()
+  const { docks, occupied, nav, hasFloatingBar } = useBottomStack()
   const host = useSyncExternalStore(
     watchHost,
     () => sessionHost,
@@ -443,6 +444,7 @@ function DockFrame({
       ref={setElement}
       aria-label={label}
       data-slot={slot}
+      data-glass={nav ? "solid" : undefined}
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 12 }}

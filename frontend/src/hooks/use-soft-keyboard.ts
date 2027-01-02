@@ -8,12 +8,13 @@ type Room = { width: number; height: number }
 const KEYBOARD = 120
 
 /**
- * Whether the screen lost its foot to a keyboard. `rest` is the screen before
- * the field was touched: turning the phone while typing leaves no such measure,
- * and a phone being typed on in its new direction still has its keyboard up.
+ * The keyboard takes height, so use the width to tell which way the phone is
+ * held. After a turn the old width is the resting height, even if the field
+ * keeps focus when the keyboard is put away. Browser bars can shorten a side.
  */
 export function keyboardUp(rest: Room, now: Room, typing: boolean) {
-  return typing && (now.width !== rest.width || rest.height - now.height > KEYBOARD)
+  const turned = Math.abs(now.width - rest.height) < Math.abs(now.width - rest.width)
+  return typing && (turned ? rest.width : rest.height) - now.height > KEYBOARD
 }
 
 const NO_KEYBOARD = /^(button|checkbox|color|file|image|radio|range|reset|submit)$/

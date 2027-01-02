@@ -5,6 +5,7 @@ import { expectRowIsOneStop } from "./row-name-stop"
 import {
   CONTAINERS,
   DETAIL,
+  EVENTS,
   idOf,
   mockStackDetail,
   NOW as fixtureTime,
@@ -1142,6 +1143,11 @@ test("Logs is a workbench of Output and Events, with a source for each service",
 test("Events names each row by its service, rows keep their height, and an exit opens its minute", async ({
   page,
 }) => {
+  // The newest exit stayed down. Open the last completed restart on its own
+  // day, even when the worker loaded the fixture before midnight.
+  const [, restarted] = EVENTS.filter((e) => e.service === "worker" && e.action === "die")
+  const exit = Date.parse(restarted.time)
+  await page.clock.setFixedTime(exit)
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   const asked = searches(page)
@@ -1176,10 +1182,10 @@ test("Events names each row by its service, rows keep their height, and an exit 
   const lastHistory = () => {
     const last = asked.filter((one) => one.get("limit") === "3000").at(-1)
     return (
-      last && [last.get("source"), Date.parse(last.get("until")!) - Date.parse(last.get("since")!)]
+      last && [last.get("source"), Date.parse(last.get("since")!), Date.parse(last.get("until")!)]
     )
   }
-  await expect.poll(lastHistory).toEqual(["stack:shop", 120_000])
+  await expect.poll(lastHistory).toEqual(["stack:shop", exit - 60_000, exit + 60_000])
 
   // With another service open, it is the service that exited.
   await source.click()
@@ -1188,7 +1194,7 @@ test("Events names each row by its service, rows keep their height, and an exit 
   await strip.getByRole("tab", { name: "Events" }).click()
   await loop.getByRole("button", { name: "Output around this" }).click()
   await expect(source).toHaveText("worker")
-  await expect.poll(lastHistory).toEqual(["stack:shop/worker", 120_000])
+  await expect.poll(lastHistory).toEqual(["stack:shop/worker", exit - 60_000, exit + 60_000])
 })
 
 // Rows in a list never grow: a loop's verbs wrapped Output to a line of its

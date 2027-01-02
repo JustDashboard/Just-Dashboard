@@ -81,7 +81,10 @@ export function CanvasHolds({
 }) {
   if (!focus && !locked && !relation) return null
   return (
-    <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1 pointer-coarse:max-w-[calc(100%-8rem)]">
+    <div
+      data-glass="solid"
+      className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2 pointer-coarse:top-1 pointer-coarse:max-w-[calc(100%-8rem)]"
+    >
       {!focus && relation && (
         <div className={HOLD}>
           <Button

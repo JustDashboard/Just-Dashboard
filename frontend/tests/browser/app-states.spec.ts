@@ -86,6 +86,58 @@ test("a failed page keeps the shell and can retry its read", async ({ page }) =>
   await expect(page.getByText("Signed in nowhere else.")).toBeVisible()
 })
 
+async function openBrokenEditor(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockShell(page)
+  const content = "# Project notes\n"
+  await page.route("**/api/v1/files/read?**", (route) =>
+    json(route, {
+      path: "/README.md",
+      content,
+      size: content.length,
+      language: "markdown",
+      binary: false,
+      modeOctal: "0644",
+    }),
+  )
+  // An entry the explorer cannot render takes the editor's own Back with it.
+  let directory: string | null = null
+  await page.route("**/api/v1/files/list?**", (route) => {
+    directory = new URL(route.request().url()).searchParams.get("path")
+    return json(route, { entries: [null] })
+  })
+  await page.goto("/files/editor?path=%2FREADME.md")
+  await expect.poll(() => directory).toBe("/")
+  await expect(
+    page.getByRole("heading", { name: "The dashboard couldn’t display this page" }),
+  ).toBeVisible()
+  await expect(page.locator("[data-slot=tab-bar]")).toHaveCount(0)
+}
+
+test("a full-screen editor that throws leaves a phone a way back", async ({ page }) => {
+  await openBrokenEditor(page)
+  const back = page.getByRole("main").getByRole("link", { name: "Overview", exact: true })
+  await expect(back).toBeInViewport()
+  await back.click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test("Try again reads the failed directory again and restores the editor", async ({ page }) => {
+  await openBrokenEditor(page)
+  await page.route("**/api/v1/files/list?**", (route) =>
+    json(route, {
+      path: "/",
+      parent: "/",
+      roots: ["/"],
+      entries: [{ path: "/README.md", name: "README.md", isDir: false, isSymlink: false }],
+    }),
+  )
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.locator('[data-entry-path="/README.md"]')).toBeAttached()
+  await expect(page.getByRole("button", { name: "Back to Files" })).toBeInViewport()
+  await expect(page.locator(".monaco-editor")).toContainText("Project notes", { timeout: 20_000 })
+})
+
 test.describe("a render that throws above the shell", () => {
   test("the dashboard's layout falls to the root error page", async ({ page }) => {
     // `can` reads this as a list from inside the rail, in the layout that

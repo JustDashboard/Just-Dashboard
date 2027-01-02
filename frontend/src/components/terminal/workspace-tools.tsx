@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Cross, FloppyDisk, FolderOpen, GitMerge } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { get, put } from "@/lib/api"
+import { ApiError, get, put } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { FileContent, GitDetect, GitFileChange, GitStatus } from "@/lib/types"
@@ -14,7 +14,7 @@ import { CodeEditor } from "@/components/code-editor"
 import { useStackOccupant } from "@/components/dock"
 import { IconAction } from "@/components/icon-action"
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
-import { EmptyState, ErrorState } from "@/components/state"
+import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -335,6 +335,7 @@ function InlineFile({
   const draft = edit ?? file?.content ?? ""
   const [error, setError] = useState<Error>()
   const [saving, setSaving] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
   // The diff, tagged with what it is a diff *of*. Holding the tag rather than
   // clearing the body when the request changes keeps every write to this state
@@ -395,17 +396,32 @@ function InlineFile({
   const dirty = edit !== undefined
 
   const save = async () => {
+    if (!file || file.binary || !canWrite || !dirty || saving) return
+    // An absent revision would authorize an unconditional write, and an
+    // empty revision would recreate a file removed by a checkout.
+    if (!file.revision) {
+      notify.error("Could not save", new Error("Reopen the file to read its revision."))
+      return
+    }
     setSaving(true)
     try {
-      await put("/files/write", { path, content: draft })
+      const { revision } = await put<{ revision: string }>("/files/write", {
+        path,
+        content: draft,
+        expectedRevision: file.revision,
+      })
       notify.success("Saved", { description: path })
-      setFile((f) => (f ? { ...f, content: draft } : f))
+      setFile({ ...file, content: draft, revision })
+      setConflict(false)
       setEdit((current) => (current === draft ? undefined : current))
       setSaves((n) => n + 1)
       onSaved()
     } catch (err) {
-      setEdit((current) => (current === file?.content ? undefined : current))
-      notify.error("Could not save", err)
+      if (err instanceof ApiError && err.code === "content_conflict") setConflict(true)
+      else {
+        if (!conflict) setEdit((current) => (current === file.content ? undefined : current))
+        notify.error("Could not save", err)
+      }
     } finally {
       setSaving(false)
     }
@@ -462,6 +478,12 @@ function InlineFile({
           <Cross className="size-3.5" />
         </IconAction>
       </PaneHeader>
+      {conflict && !readingDiff && (
+        <Notice tone="warning" live="alert" title="The file changed on disk" className="mx-3 my-2">
+          Your draft is kept. Restore the original file to retry, or copy your edits before
+          reopening the file.
+        </Notice>
+      )}
       <div className="relative min-h-0 flex-1 pointer-coarse:flex pointer-coarse:flex-col">
         {readingDiff ? (
           current?.error ? (
@@ -496,13 +518,11 @@ function InlineFile({
                 onChange={(value) => {
                   // While a write is pending, undoing to the old contents is a
                   // new edit against the version that may be about to land.
-                  setEdit(!saving && value === file.content ? undefined : value)
+                  setEdit(!saving && !conflict && value === file.content ? undefined : value)
                 }}
                 language={file.language}
                 readOnly={!canWrite}
-                onSave={() => {
-                  if (canWrite && dirty && !saving) void save()
-                }}
+                onSave={save}
               />
             )}
           </>
@@ -525,7 +545,7 @@ function InlineFile({
                 size="xs"
                 variant="ghost"
                 disabled={saving}
-                onClick={() => setEdit(undefined)}
+                onClick={() => (conflict ? onClose() : setEdit(undefined))}
               >
                 Discard
               </Button>

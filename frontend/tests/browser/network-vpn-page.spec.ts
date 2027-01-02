@@ -625,6 +625,87 @@ async function mockSession(page: Page, session: typeof admin) {
   await page.route("**/api/v1/auth/session", (route) => json(route, session))
 }
 
+test("tunnel History asks before leaving a hidden Tailscale draft", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await openMaturity(page, mutations)
+  await page.goto("/network/vpn?tab=tailscale")
+  const draft = page.getByRole("textbox", { name: "A network to offer" })
+  await draft.fill("10.99.0.0/24")
+  const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+  const openHistory = async () => {
+    await kind(page, "WireGuard")
+    await page.getByRole("button", { name: "wg0 actions" }).click()
+    await page.getByRole("menuitem", { name: "History" }).click()
+    await expect(leave).toContainText("Tailscale offers")
+    await expect(page).toHaveURL(/\/network\/vpn$/)
+  }
+  await openHistory()
+  await leave.getByRole("button", { name: "Keep editing" }).click()
+  await kind(page, "Tailscale")
+  await expect(draft).toHaveValue("10.99.0.0/24")
+  await openHistory()
+  await leave.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/network\/vpn\/wg0\?tab=history$/)
+  await expect(page.getByLabel("wg0 lifecycle")).toContainText("Created")
+  expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
+})
+
+test("a failed Tailscale poll keeps the last offers and reconciles the draft on recovery", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await mockNetwork(page, mutations)
+  let reading = vpn
+  await page.route("**/api/v1/network/vpn", (route) => json(route, reading))
+  await page.goto("/network/vpn?tab=tailscale")
+  const draft = page.getByRole("textbox", { name: "A network to offer" })
+  const refresh = page.getByRole("button", { name: "Refresh VPN" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: /^Save/ })
+  await draft.fill("10.99.0.0/24")
+  await page.getByRole("button", { name: "Stop offering 10.0.4.0/24" }).click()
+  await expect(bar).toContainText("2 unsaved changes")
+
+  const failed = {
+    ...vpn.tailscale,
+    error: "Could not read Tailscale status",
+    prefsReadable: false,
+    prefs: { ...vpn.tailscale.prefs, advertiseRoutes: [], advertisingExitNode: false },
+  }
+  reading = { ...vpn, tailscale: failed }
+  await refresh.click()
+  await expect(page.getByText("Tailscale could not be read")).toBeVisible()
+  await expect(draft).toHaveValue("10.99.0.0/24")
+  await expect(page.getByRole("button", { name: "Keep offering 10.0.4.0/24" })).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Offered" })).toBeChecked()
+  await expect(bar).toContainText("2 unsaved changes")
+  await expect(save).toBeDisabled()
+  await draft.press("Enter")
+  expect(mutations).toEqual([])
+
+  const recovered = {
+    ...vpn.tailscale,
+    prefs: { ...vpn.tailscale.prefs, advertiseRoutes: ["10.0.4.0/24", "10.0.5.0/24"] },
+  }
+  reading = { ...vpn, tailscale: recovered }
+  await refresh.click()
+  await expect(page.getByText("Tailscale could not be read")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Stop offering 10.0.5.0/24" })).toBeVisible()
+  await expect(draft).toHaveValue("10.99.0.0/24")
+  await expect(bar).toContainText("2 unsaved changes")
+  await expect(save).toBeEnabled()
+  expect(mutations).toEqual([])
+  await save.click()
+  await expect(draft).toHaveValue("")
+  expect(mutations).toEqual([
+    {
+      method: "POST",
+      path: "/network/vpn/tailscale",
+      body: { advertiseRoutes: ["10.0.5.0/24", "10.99.0.0/24"] },
+    },
+  ])
+})
+
 test("the tailnet's offers are edited, counted on the save bar and written in one request", async ({
   page,
 }) => {
@@ -689,6 +770,16 @@ test("a route that is no network holds the save, and Discard puts the offers bac
   await expect(form.getByText("Use a network such as 10.0.4.0/24.")).toBeVisible()
   await expect(form.getByRole("button", { name: "Offer it" })).toBeDisabled()
   await expect(bar.getByRole("button", { name: /^Save/ })).toBeDisabled()
+  await kind(page, "WireGuard")
+  await expect(form).toBeHidden()
+  await bar.getByRole("button", { name: /Fix .*A network to offer/ }).click()
+  await expect(kinds(page).getByRole("tab", { name: /^Tailscale/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await expect(page).toHaveURL(/\/network\/vpn\?tab=tailscale$/)
+  await expect(draft).toBeFocused()
+  await expect(draft).toHaveValue("office")
   await draft.fill("0.0.0.0/0")
   await expect(form.getByText("Every address is the exit node, not a subnet route.")).toBeVisible()
   await form.getByRole("radio", { name: "Off", exact: true }).click()

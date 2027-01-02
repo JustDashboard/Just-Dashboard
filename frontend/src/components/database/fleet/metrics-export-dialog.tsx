@@ -85,6 +85,7 @@ function MetricsExportDialog({
   }, [created])
   const guard = useDiscardGuard({
     busy: minting || saving,
+    oneTimePending: minting,
     oneTime: created ? "API key" : undefined,
     onClose,
   })

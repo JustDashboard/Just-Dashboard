@@ -10,7 +10,6 @@ import {
   Fullscreen,
   FullscreenClose,
   Layers,
-  ShieldOff,
   SidebarLeftClose,
   SidebarLeftOpen,
   SidebarRightClose,
@@ -78,6 +77,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { SessionRail } from "@/components/terminal/session-rail"
 import { TerminalFrame } from "@/components/terminal/terminal-frame"
+import { TerminalNotices } from "@/components/terminal/terminal-notices"
 import { WindowStrip } from "@/components/terminal/window-strip"
 import { WorkspaceTools, type ToolsTab } from "@/components/terminal/workspace-tools"
 import { SourceBranch } from "@/components/git/glyphs"
@@ -85,7 +85,7 @@ import { MissingOrError, MissingScreen } from "@/components/missing-thing"
 import { moduleOff } from "@/components/missing-thing-model"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
-import { EmptyState, Notice } from "@/components/state"
+import { EmptyState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -211,7 +211,7 @@ export default function TerminalPage() {
   const [short, setShort] = useState(false)
   // A landscape keyboard can leave only enough room for a single toolbar.
   const compact = landscape && !columns.single && short && !immersive && terminalShown
-  const paneBar = phone && !immersive && !compact
+  const paneBar = phone && (!immersive || !terminalShown) && !compact
   const focusPaneRef = useRef<(() => void) | null>(null)
   const navigationRef = useRef<Partial<Record<ShortcutAction, () => void>>>({})
   const params = useSearchParams()
@@ -699,12 +699,7 @@ export default function TerminalPage() {
   })
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      const inTerminal = Boolean(target?.closest(".xterm"))
-      const nothingFocused =
-        !target || target === document.body || target === document.documentElement
-      if (!inTerminal && !nothingFocused) return
-      const action = actionFor(event, "navigation", keymap())
+      const action = navigationAction(event)
       const handler = action ? navigationRef.current[action] : undefined
       if (
         !handler ||
@@ -873,21 +868,6 @@ export default function TerminalPage() {
     <Page fill="workspace">
       {/* A workbench draws no page header, so its name is said, not drawn. */}
       <h1 className="sr-only">Terminal</h1>
-      {data.persistenceError && (
-        <div className="p-2">
-          <Notice icon={ShieldOff} tone="danger" live="alert" title="New terminals are unavailable">
-            {data.persistenceError}. Existing sessions keep running on the server.
-          </Notice>
-        </div>
-      )}
-      {data.login.error && (
-        <div className="p-2">
-          <Notice icon={ShieldOff} tone="danger" title="No account to log in as">
-            {data.login.error} Set <code className="font-mono">JD_TERMINAL_USER</code> to an account
-            that exists.
-          </Notice>
-        </div>
-      )}
       <TerminalFrame
         ref={rowRef}
         rail={left.value}
@@ -895,6 +875,7 @@ export default function TerminalPage() {
         immersive={immersive}
         onShortChange={setShort}
       >
+        <TerminalNotices list={data} />
         <div className="flex min-h-0 min-w-0 flex-1">
           {/* Always drawn and hidden by a class, so the filter typed into it
               is still there after a look at the shell. */}
@@ -1111,7 +1092,7 @@ export default function TerminalPage() {
               ))}
               {!activeWindow && active && <LoadingPanel rows={4} />}
               {!activeWindow && !active && (
-                <Pane flush className="flex-1">
+                <Pane flush className="max-h-full overflow-y-auto">
                   <EmptyState
                     className="flex-1"
                     icon={TerminalWindow}
@@ -1257,6 +1238,22 @@ function SplitMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function navigationAction(event: KeyboardEvent) {
+  const target = event.target
+  const free = !target || target === document.body || target === document.documentElement
+  if (free || (target instanceof Element && target.closest(".xterm")))
+    return actionFor(event, "navigation", keymap())
+  // A tap on Fullscreen can leave its button focused. Allow the two pane
+  // switches there without focusing the shell and opening a touch keyboard.
+  if (!(
+    target instanceof Element &&
+    target.closest("[data-slot=terminal-pane] > [data-slot=pane-header] button")
+  ))
+    return null
+  const action = actionFor(event, "navigation", keymap())
+  return action === "workspace.rail" || action === "workspace.tools" ? action : null
 }
 
 function WorkspaceToggle({

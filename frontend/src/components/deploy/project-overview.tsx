@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { RotateCounterClockwise, Sparkles } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -148,11 +148,6 @@ export function ProjectOverview() {
   const rollbackEligible = project.releases.some(
     (release) => release.state === "retained" && release.id !== deployment.liveReleaseId,
   )
-  const domainHostnames = useMemo(() => {
-    if (opsDomains) return opsDomains.map((route) => route.hostname)
-    const host = url && hostOf(url)
-    return host ? [host] : []
-  }, [opsDomains, url])
 
   const celebrate = useCelebration(deployment)
   const releaseWatch = useReleaseWatch(
@@ -472,7 +467,7 @@ export function ProjectOverview() {
         liveRelease={project.liveRelease}
         releases={project.releases}
         runs={project.runs}
-        domains={domainHostnames}
+        domains={project.rollbackDomains}
       />
       <Confetti ref={celebrate} className="pointer-events-none fixed inset-0 z-overlay size-full" />
       {pulls.dialogs}

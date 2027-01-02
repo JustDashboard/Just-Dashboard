@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post, put } from "@/lib/api"
 import { createEditorDraftStore } from "@/lib/editor-drafts"
 import { plural } from "@/lib/format"
+import { eventNames, isComposingKey, OWNER_SELECTOR } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import type { ProxyValidation, VHost } from "@/lib/types"
 import { CodeEditor } from "@/components/code-editor"
@@ -94,27 +95,6 @@ function useConfigReview() {
     setReview(null)
   }
   return { review, setReview, editorFocusRef, resume }
-}
-
-/**
- * Ctrl+S while the review is shown. It takes the key on the way down: the
- * editor under the review is hidden but keeps the focus for an instant, and its
- * own Ctrl+S would only ask for the review that is already there. A key held
- * down asks once.
- */
-function useReviewSaveKey(shown: boolean, save: () => void) {
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
-    event.preventDefault()
-    event.stopPropagation()
-    if (!event.repeat) save()
-  })
-  useEffect(() => {
-    if (!shown) return
-    const listener = (event: KeyboardEvent) => press(event)
-    window.addEventListener("keydown", listener, true)
-    return () => window.removeEventListener("keydown", listener, true)
-  }, [shown])
 }
 
 /** The file being edited, with its copy. A long path scrolls rather than push the editor down. */
@@ -352,11 +332,6 @@ function ConfigEditorBody({
     }
   }
 
-  // Only a visible review owns Ctrl+S. History can cover a mounted draft.
-  useReviewSaveKey(open && view === "file" && review !== null, () => {
-    if (review && !busy && !leaving) void save(review.reload)
-  })
-
   const requestClose = (next: boolean) => {
     if (busy || (!loaded && dirty)) return
     if (next || !dirty) onOpenChange(next)
@@ -440,6 +415,8 @@ function ConfigEditorBody({
               reload={review.reload}
               shown={shown}
               diff={diff}
+              active={Boolean(reviewingFile)}
+              onSave={!busy && !leaving ? () => void save(review.reload) : undefined}
             />
           )}
           {/* Keep the editor mounted under the diff so Back to editing
@@ -654,16 +631,51 @@ function ConfigReview({
   reload,
   shown,
   diff,
+  active,
+  onSave,
 }: {
   name: string
   engine: string
   reload: boolean
   shown: Shown | null
   diff: string | null | undefined
+  active: boolean
+  onSave?: () => void
 }) {
+  const review = useRef<HTMLDivElement>(null)
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    // History can cover a review that is still mounted.
+    if (!active || event.defaultPrevented || isComposingKey(event)) return
+    if (!eventNames(event).includes("Mod+s")) return
+    if (
+      !(event.target instanceof Element) ||
+      event.target.closest(OWNER_SELECTOR) !== event.currentTarget
+    )
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) onSave?.()
+  })
+  useLayoutEffect(() => {
+    // Take focus from the hidden editor. Listen on this sheet, including
+    // its footer, so Search and other dialogs keep their own keys.
+    const node = review.current
+    const sheet = node?.closest<HTMLElement>('[role="dialog"]')
+    if (!node || !sheet) return
+    node.focus({ preventScroll: true })
+    const listener = (event: KeyboardEvent) => press(event)
+    sheet.addEventListener("keydown", listener, true)
+    return () => sheet.removeEventListener("keydown", listener, true)
+  }, [])
   const stat = diff ? diffStat(diff) : undefined
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div
+      ref={review}
+      role="group"
+      aria-label={`Review changes to ${name}`}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col gap-3 focus-ring-inset"
+    >
       <div className="shrink-0 space-y-1 text-hint wrap-anywhere">
         <p>
           <span className="font-id font-medium">{name}</span>{" "}

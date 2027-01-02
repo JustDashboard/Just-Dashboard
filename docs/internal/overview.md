@@ -59,7 +59,7 @@ the source cannot count, or whose tests cost several ordinary ones, says so in a
 its own (`// ci-plan: 190 tests, each weighs 2.5`, either half alone). The heaviest spec is dealt
 first and a section is spread over the jobs: about a hundred tests a job in a pull request, two
 hundred in a merge's run, and twelve jobs of about four hundred in a full run, which is twelve
-minutes of tests on the slowest runner seen, of the twenty a job has. A change to the UI docs alone
+minutes of tests on the slowest runner seen, of the thirty a job has. A change to the UI docs alone
 (`docs/internal/frontend/`) starts the `frontend` job, whose unit tests include the one that holds
 those docs to the code; any other documentation-only change starts nothing.
 

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
-import { expectPane } from "./phone-frame"
+import { expectPane, tabBar } from "./phone-frame"
 import { json, user } from "./host-fixture"
+import { expectGlassBudget } from "./live-glass"
+import { heldResponse } from "./progress-recording"
 import {
   BRIDGE,
   computers,
@@ -787,6 +789,7 @@ for (const path of [`/remote-desktop/${MAC}?mode=control`, "/remote-desktop/new"
   test(`a terminal-only account at ${path.split("?")[0]} is told so and asks nothing`, async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     await mockRemoteDesktop(page)
     await page.route("**/api/v1/auth/session", (route) =>
       json(route, {
@@ -809,8 +812,33 @@ for (const path of [`/remote-desktop/${MAC}?mode=control`, "/remote-desktop/new"
     await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
     await page.waitForLoadState("networkidle")
     expect(asked).toEqual([])
+    await tabBar(page).getByRole("link", { name: "Overview" }).click()
+    await expect(page).toHaveURL(/\/$/)
   })
 }
+
+test("a phone can leave a session while the computers load and after the first read fails", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockRemoteDesktop(page)
+  const message = "Computer inventory unavailable"
+  const read = await heldResponse(
+    page,
+    "/remote-desktop/",
+    { error: { code: "unavailable", message } },
+    503,
+    "GET",
+  )
+  await page.goto("/remote-desktop/4")
+  await expect.poll(read.calls).toBeGreaterThan(0)
+  const exit = tabBar(page).getByRole("link", { name: "Overview" })
+  await expect(exit).toBeInViewport()
+  read.release()
+  await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible()
+  await exit.click()
+  await expect(page).toHaveURL(/\/$/)
+})
 
 for (const width of [640, 820]) {
   test(`a remote desktop card keeps the account warning visible at ${width}px`, async ({
@@ -1399,6 +1427,8 @@ test.describe("switching computers by touch", () => {
     await page.setViewportSize({ width: 568, height: 320 })
     const sessions = page.getByRole("button", { name: "Remote sessions" })
     await expectPressBox(sessions)
+    await expect(tabBar(page)).toBeInViewport()
+    await expectGlassBudget(page, "the folded sessions above the phone tabs")
     await sessions.tap()
     await expect(dock.getByRole("link")).toHaveCount(2)
     for (const name of ["studio-mac", "office-pc"]) {
@@ -1569,6 +1599,14 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   await expect(name).toBeVisible()
   expect(await name.evaluate((node) => node.clientWidth)).toBeGreaterThan(100)
   expect(await strip.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await strip.getByRole("link", { name: "Back to the computers" }).click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect(tabBar(page)).toBeInViewport()
+  await expect(page.locator("[data-slot=held-session]")).toBeHidden()
+  const dock = page.getByRole("complementary", { name: "Remote sessions" })
+  await expect(dock).toBeInViewport()
+  await expect(dock).toHaveCSS("opacity", "1")
+  await expectGlassBudget(page, "the held session above the phone tabs")
 })
 
 test("large type keeps the session and tools controls separate before and after connection", async ({

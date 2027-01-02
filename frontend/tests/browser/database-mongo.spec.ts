@@ -2538,6 +2538,33 @@ test.describe("performance", () => {
     await expect(operation).toBeFocused()
   })
 
+  test("Tab and Shift+Tab return from Back when no profiler database is selected", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const mongo = await mockMongo(page, { rows: { 5: { database: "" } } })
+    await page.goto(`${PERFORMANCE}?view=slow`)
+    const database = page.getByRole("combobox", { name: "Database whose profiler is shown" })
+    await expect(database).toContainText("Choose a database")
+    await database.press("Enter")
+    const choices = page.getByRole("dialog", { name: "Profiler database" })
+    const first = choices.getByRole("option", { name: DB, exact: true })
+    const back = choices.getByRole("button", { name: "Back" })
+    await expect(first).toBeFocused()
+    for (const key of ["Tab", "Shift+Tab"]) {
+      await page.keyboard.press(key)
+      await expect(back).toBeFocused()
+      await page.keyboard.press(key)
+      await expect(first).toBeFocused()
+      await expect(choices.locator('[role="option"][data-state="checked"]')).toHaveCount(0)
+    }
+    await page.keyboard.press("Escape")
+    await expect(database).toBeFocused()
+    await expect(database).toContainText("Choose a database")
+    await expect(page).not.toHaveURL(/[?&]db=/)
+    expect(mongo.asked("PUT /mongo/profiler")).toHaveLength(0)
+  })
+
   test("the phone profiler switches databases without writing settings", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const mongo = await mockMongo(page)

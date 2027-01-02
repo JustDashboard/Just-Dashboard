@@ -2360,6 +2360,7 @@ function RoutePagesForm({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
+  const { responseDrafts } = useProject()
   const { runtime } = configuration
   const saved: RoutePages = {
     retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
@@ -2579,6 +2580,7 @@ function RoutePagesForm({
       {canAdmin && (
         <PageEditor
           key={`${projectId}:${environmentId}`}
+          drafts={responseDrafts}
           open={editing !== null}
           onOpenChange={(open) => !open && setEditing(null)}
           site={

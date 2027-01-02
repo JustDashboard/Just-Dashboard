@@ -110,8 +110,10 @@ Both paths use the same rule. Ignore a press
 - that ends a text selection, so selecting a path to copy it does not open it
 - on a disabled card.
 
-With Cmd, Ctrl or Shift held, a card with `href` opens it in a new tab. The surface is never a second
-tab stop: the title is the keyboard's way in.
+With Cmd, Ctrl or Shift held, a card with `href` opens it in a new tab. In the current tab,
+`useChoicePress` checks [the same draft guard](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
+as the title link before following the destination. The title is the card's only Tab stop
+for opening it.
 
 Docker inventories handle a whole group through `pressInventoryRow` in
 `components/docker/shared.tsx`. The primary link supplies the destination for modified

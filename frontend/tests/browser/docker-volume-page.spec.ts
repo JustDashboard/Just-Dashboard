@@ -1249,39 +1249,49 @@ for (const touch of [false, true]) {
       isMobile: touch,
     })
 
-    test("volume Contents selects the file in its own folder", async ({ page }) => {
+    test.beforeEach(async ({ page }) => {
       await mockVolumes(page, { volumes: FILE_VOLUMES })
       await mockJobs(page)
       await mockVolumeFiles(page)
-      const base = "/docker/volumes/shop_uploads?tab=files"
+    })
+
+    const root = UPLOADS
+    const file = `${root}/config.json`
+    const folder = `${root}/products`
+    const address = (path: string, child: string) =>
+      `/docker/volumes/shop_uploads?tab=files&${new URLSearchParams({ path, entry: child })}`
+
+    // Check requests as well as the final view so a fallback cannot hide a wrong first read.
+    function watchListings(page: Page) {
       const listed = new Set<string | null>()
       page.on("request", (request) => {
         const url = new URL(request.url())
         if (url.pathname === "/api/v1/files/list") listed.add(url.searchParams.get("path"))
       })
-      const root = UPLOADS
-      const file = `${root}/config.json`
-      const item = row(page, file)
-      const folder = `${root}/products`
-      // Check requests as well as the final view so a fallback cannot hide a wrong first read.
-      const other = PGDATA
-      const address = (path: string, child: string) =>
-        `${base}&${new URLSearchParams({ path, entry: child })}`
-      for (const target of [
-        address(other, `${other}/postgresql.conf`),
-        address(folder, `${folder}/list.csv`),
-      ]) {
-        listed.clear()
+      return listed
+    }
+
+    for (const [label, target] of [
+      ["another volume", address(PGDATA, `${PGDATA}/postgresql.conf`)],
+      ["a nested folder", address(folder, `${folder}/list.csv`)],
+    ]) {
+      test(`a URL naming ${label} lists only the volume root`, async ({ page }) => {
+        const listed = watchListings(page)
         await page.goto(target)
-        await expect(item).toBeVisible()
+        await expect.poll(() => [...listed]).toEqual([root])
+        await expect(row(page, file)).toBeVisible()
         await expect(page).toHaveURL(target)
         expect([...listed]).toEqual([root])
-      }
+      })
+    }
 
+    test("volume Contents selects the file in its own folder", async ({ page }) => {
+      const listed = watchListings(page)
+      const item = row(page, file)
       // A real child of the current root must still wait for an explicit choice.
       const here = address(root, file)
-      listed.clear()
       await page.goto(here)
+      await expect.poll(() => [...listed]).toEqual([root])
       await expect(item).toHaveAttribute("tabindex", "-1")
       await expect(page).toHaveURL(here)
       expect([...listed]).toEqual([root])

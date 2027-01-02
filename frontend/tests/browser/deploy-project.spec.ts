@@ -715,7 +715,9 @@ test("the live release's row opens what changed in it", async ({ page }) => {
 })
 
 test("a retained release's row rolls back to live through the dialog", async ({ page }) => {
-  const dashboard = await mockProject(page)
+  const dashboard = await mockProject(page, {
+    operations: { ...healthyOperations, domains: { status: "available", domains: [] } },
+  })
   await mockTwoCompletedReleases(page)
   await page.goto("/deploy/7/deployments")
 
@@ -726,7 +728,9 @@ test("a retained release's row rolls back to live through the dialog", async ({ 
   const dialog = page.getByRole("dialog", { name: "Roll back to release #1" })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole("textbox")).toHaveCount(0)
-  await expect(dialog.getByText("api.example.test")).toBeVisible()
+  await expect(dialog.getByRole("region", { name: "Domains" })).toHaveText(
+    "The live release has no public domains",
+  )
   await expect(dialog.getByText(/not rolled back/)).toBeVisible()
   // What moves is said as data, beside the release it moves to.
   await expect(dialog.getByText("Release #2", { exact: true })).toBeVisible()
@@ -734,6 +738,35 @@ test("a retained release's row rolls back to live through the dialog", async ({ 
   await dialog.getByRole("button", { name: "Roll back", exact: true }).click()
   await expect(page).toHaveURL(/\/deploy\/7\/runs\/90$/)
   expect(dashboard.actions()).toEqual(["rollback"])
+})
+
+test("the overview withdraws rollback domains while its shared operations read refreshes and fails", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await mockTwoCompletedReleases(page)
+  const refreshing = Promise.withResolvers<void>()
+  let reads = 0
+  await page.route("**/api/v1/deploy/7/operations*", async (route) => {
+    if (++reads === 1) return json(route, healthyOperations)
+    await refreshing.promise
+    return route.fulfill({ status: 503, json: { error: { message: "Unavailable" } } })
+  })
+  await page.goto("/deploy/7")
+  await page.getByRole("button", { name: "Production actions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Roll back", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: /^Roll back/ })
+  await dialog.getByRole("button", { name: "Continue" }).click()
+  const domains = dialog.getByRole("region", { name: "Domains" })
+  await expect(domains).toContainText("api.example.test")
+  expect(reads).toBe(1)
+  await page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")))
+  await expect.poll(() => reads).toBe(2)
+  await expect(domains).toHaveText("Domains not confirmed")
+  const failed = page.waitForResponse("**/api/v1/deploy/7/operations*")
+  refreshing.resolve()
+  expect((await failed).status()).toBe(503)
+  await expect(domains).toHaveText("Domains not confirmed")
 })
 
 test("pin and unpin a release from its row menu", async ({ page }) => {
@@ -2106,9 +2139,7 @@ test("Test this pull request posts the head, the variables choice and the fork a
   await expect(page).toHaveURL(/\/deploy\/7\/runs\/530$/)
 })
 
-test("a Compose stack's preview lists its services, and the dialog says what each one gets", async ({
-  page,
-}, testInfo) => {
+async function openComposePreview(page: import("@playwright/test").Page, width: number) {
   await mockProject(page)
   const service = (name: string, health: string) => ({
     containerId: `c-${name}`,
@@ -2162,9 +2193,16 @@ test("a Compose stack's preview lists its services, and the dialog says what eac
     }
   }
   await page.route("**/api/v1/deploy/7/pull-requests", (route) => json(route, listing()))
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto("/deploy/7")
+  await page.setViewportSize({ width, height: 900 })
+  const requests = page.waitForResponse("**/api/v1/deploy/7/pull-requests")
+  await page.goto("/deploy/7")
+  await requests
+  return composePreview
+}
+
+for (const width of [1280, 390]) {
+  test(`a Compose stack's preview lists its services at ${width}px`, async ({ page }, testInfo) => {
+    await openComposePreview(page, width)
     const row = page
       .getByRole("list", { name: "Pull requests" })
       .getByRole("listitem")
@@ -2188,9 +2226,13 @@ test("a Compose stack's preview lists its services, and the dialog says what eac
       }),
       contentType: "image/png",
     })
-  }
+  })
+}
 
-  await page.setViewportSize({ width: 1280, height: 900 })
+test("a Compose stack's preview dialog says what each service gets and when it is refused", async ({
+  page,
+}, testInfo) => {
+  const composePreview = await openComposePreview(page, 1280)
   await page
     .getByRole("list", { name: "Pull requests" })
     .getByRole("listitem")
@@ -2341,7 +2383,7 @@ test("a preview's database branch is listed under its row and refreshed from the
   await expect(dialog).toContainText("A preview of a fork never gets a database branch")
 })
 
-test("merging from the overview posts to the project's route, pins the head and re-reads the listing", async ({
+test("merging from the overview pins the repository, base and head and re-reads the listing", async ({
   page,
 }) => {
   await mockProject(page)
@@ -2374,12 +2416,57 @@ test("merging from the overview posts to the project's route, pins the head and 
     .toEqual({
       method: "merge",
       deleteBranch: true,
+      repository: "https://github.com/acme/api",
+      base: pullRequest.base,
       headSha: pullRequest.headSha,
     })
   await expect(
     page.getByText("Merged. The preview is closing and production redeploys automatically."),
   ).toBeVisible()
   await expect.poll(() => reads).toBeGreaterThan(before)
+})
+
+test("the overview holds a refused merge when only the pull request's base changed", async ({
+  page,
+}) => {
+  await mockProject(page)
+  let base = "release"
+  let refreshed = false
+  await page.route("**/api/v1/deploy/7/pull-requests", (route) => {
+    const listing = projectPullRequests(false)
+    if (base === "main") refreshed = true
+    return json(route, { ...listing, pulls: [{ ...listing.pulls[0], base }] })
+  })
+  const submissions: unknown[] = []
+  await page.route("**/api/v1/deploy/7/pull-requests/42/merge", (route) => {
+    submissions.push(route.request().postDataJSON())
+    base = "main"
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "pull_request_changed", message: "Review the new base." } },
+    })
+  })
+  await page.goto("/deploy/7")
+  const list = page.getByRole("list", { name: "Pull requests" })
+  await list.getByRole("button", { name: "More actions for #42" }).click()
+  await page.getByRole("menuitem", { name: /^Merge/ }).click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText("into release")
+  const confirm = dialog.getByRole("button", { name: "Merge on GitHub" })
+  await confirm.click()
+  await expect(dialog).toContainText("This request changed")
+  await expect(confirm).toBeDisabled()
+  await expect.poll(() => refreshed).toBe(true)
+  await expect(dialog).toContainText("into release")
+  expect(submissions).toEqual([
+    {
+      method: "merge",
+      deleteBranch: true,
+      repository: "https://github.com/acme/api",
+      base: "release",
+      headSha: pullRequest.headSha,
+    },
+  ])
 })
 
 test("Close preview asks first, then posts to the close route", async ({ page }) => {

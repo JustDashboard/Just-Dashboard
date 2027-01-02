@@ -42,7 +42,6 @@ import type {
   DbImportInspection,
   DbImportList,
   DbImportLive,
-  DbImportMode,
   DbImportRemoved,
   DbImportRequest,
   DbImportStarted,
@@ -199,10 +198,10 @@ export function OnlineImport() {
       }
       setInspection(answer)
       setCheckedDsn(dsn)
-      const mode: DbImportMode = answer.forms.includes(plan.mode) ? plan.mode : answer.forms[0]
+      // Only the first check picks a default. The operator can change modes during a recheck.
       setPlan((held) => ({
         ...held,
-        mode: held.database ? mode : answer.forms[0],
+        mode: checkedDsn && answer.forms.includes(held.mode) ? held.mode : answer.forms[0],
         database: held.database || suggestedDatabase(answer.source.database ?? "", [conn.database]),
         name: held.name || answer.name,
       }))

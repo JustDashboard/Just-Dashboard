@@ -220,7 +220,7 @@ const PROTOCOLS = [
  * and input chains (and Docker's), so the reader does not go and add a rule
  * for it, and the sources field is the only filter it has. A refusal is drawn
  * where the form is: the guard's sentence, and for "forwarding is off" the
- * switch that fixes it, after which the form sends itself again.
+ * switch that fixes it, after which the preview runs again.
  */
 export function ForwardSheet({
   forward,
@@ -247,10 +247,10 @@ export function ForwardSheet({
     forward?.sourceNat ?? "auto",
   )
   const [sources, setSources] = useState(forward?.sources.join(", ") ?? "")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>()
-
-  const body = (): ForwardRequest => ({
+  const [saving, setSaving] = useState<"save" | "decide">()
+  const busy = saving !== undefined
+  const saved = forward && forwardRequest(forward)
+  const body: ForwardRequest = {
     name: name.trim(),
     protocol,
     interface: device === ANY ? "" : device,
@@ -259,27 +259,37 @@ export function ForwardSheet({
     targetPort: targetPort.trim(),
     sourceNat,
     sources: splitList(sources),
-  })
-  const ready = name.trim() && ports.trim() && target.trim()
-  const { preview, pending } = useGatewayPreview(
-    ready ? { kind: "forward", id: forward?.id ?? 0, forward: body() } : undefined,
-    Boolean(ready && writable),
+  }
+  const ready = body.name && body.ports && body.target
+  const review = useGatewayPreview(
+    ready && writable ? { kind: "forward", id: forward?.id ?? 0, forward: body } : undefined,
   )
-  const submit = async () => {
-    setBusy(true)
-    setError(undefined)
+  const error = review.saveError
+  const family = forwardingFamily(error, review.preview)
+  const canSave = review.canSave && !family
+  // Decide again writes the saved forward, so only its own preview can enable it.
+  const unchanged = saved && JSON.stringify(saved) === JSON.stringify(body)
+  const submit = async (action: "save" | "decide" = "save") => {
+    if (!canSave || busy || (action === "decide" && !unchanged)) return
+    setSaving(action)
+    review.setSaveError(undefined)
     try {
-      if (forward) await put(`/network/gateway/forwards/${forward.id}`, body())
-      else await post("/network/gateway/forwards", body())
-      notify.success(forward ? "Forward saved" : "Forward made", {
-        description: "It is made again at every boot.",
-      })
-      onOpenChange(false)
+      if (forward) await put(`/network/gateway/forwards/${forward.id}`, body)
+      else await post("/network/gateway/forwards", body)
+      if (action === "decide" && forward) {
+        notify.success(`${forwardTitle(forward)} re-decided`)
+        review.retry()
+      } else {
+        notify.success(forward ? "Forward saved" : "Forward made", {
+          description: "It is made again at every boot.",
+        })
+        onOpenChange(false)
+      }
       onSaved()
     } catch (err) {
-      setError(err)
+      review.setSaveError(err)
     } finally {
-      setBusy(false)
+      setSaving(undefined)
     }
   }
   const remove = () => {
@@ -302,7 +312,6 @@ export function ForwardSheet({
     })
   }
 
-  const family = forwardingFamily(error)
   const message = error instanceof ApiError || error instanceof Error ? error.message : undefined
   // The field a refusal is about, when the server named one.
   const refused = (field: string) =>
@@ -319,7 +328,8 @@ export function ForwardSheet({
         verb={forward ? "Save forward" : "Forward port"}
         entry={forward}
         remove={remove}
-        disabled={!ready || !writable}
+        writable={writable}
+        canSave={canSave}
         busy={busy}
         onClose={() => onOpenChange(false)}
         onSubmit={submit}
@@ -442,20 +452,26 @@ export function ForwardSheet({
 
         {ready && (
           <GatewayEffect
-            current={forward && translationEffect(forwardRequest(forward))}
-            draft={translationEffect(body())}
+            current={saved && translationEffect(saved)}
+            draft={translationEffect(body)}
           />
         )}
-        <ImpactList preview={preview} pending={pending} />
+        <ImpactList {...review} />
 
-        {forward && <ForwardReadiness forward={forward} writable={writable} onChanged={onSaved} />}
+        {forward && (
+          <ForwardReadiness
+            forward={forward}
+            deciding={saving === "decide"}
+            onDecide={canSave && unchanged && !busy ? () => void submit("decide") : undefined}
+          />
+        )}
 
-        {family && message ? (
+        {family ? (
           <ForwardingOff
             family={family}
             message={message}
             disabled={busy}
-            onTurnedOn={() => void submit()}
+            onTurnedOn={review.retry}
           />
         ) : (
           message &&

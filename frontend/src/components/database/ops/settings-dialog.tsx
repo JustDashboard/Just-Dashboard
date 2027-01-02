@@ -48,6 +48,7 @@ export function TaskDialog({
   destructive,
   disabled,
   cancelLabel = "Cancel",
+  oneTimePending,
   oneTime,
   onRun,
   onClose,
@@ -81,6 +82,7 @@ export function TaskDialog({
    * way out, and every other way of closing it asks first.
    */
   cancelLabel?: string | null
+  oneTimePending?: boolean
   oneTime?: "password"
   onRun?: () => void
   onClose: () => void
@@ -93,7 +95,13 @@ export function TaskDialog({
   useEffect(() => {
     if (refused) problem.current?.focus()
   }, [refused])
-  const { asking, dismiss, footer } = useDiscardGuard({ dirty, busy, onClose, oneTime })
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty,
+    busy,
+    onClose,
+    oneTimePending,
+    oneTime,
+  })
 
   return (
     <Modal
@@ -137,8 +145,10 @@ export function TaskDialog({
         )
       }
     >
+      {/* The password shown on success must be the one that was submitted. */}
       <form
         id={form}
+        inert={oneTimePending}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()

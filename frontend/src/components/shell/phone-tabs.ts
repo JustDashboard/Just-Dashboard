@@ -73,7 +73,8 @@ type Leave = "last" | { href: string; label: string }
  * Pages that need all of a phone, by address. `leave` is for one that has no way
  * back in a head of its own, so the shell draws it.
  *
- * A flow says the same of itself (`WholeScreen`, `components/shell/whole-screen.tsx`).
+ * A flow, a loaded drawing and a visible remote session say this themselves
+ * (`WholeScreen`) once their own way back is on screen.
  */
 const WHOLE: { at: RegExp; tab?: string; leave?: (match: RegExpExecArray) => Leave }[] = [
   { at: /^\/terminal$/, leave: () => "last" },
@@ -81,8 +82,6 @@ const WHOLE: { at: RegExp; tab?: string; leave?: (match: RegExpExecArray) => Lea
   { at: /^(\/deploy\/\d+)\/assistant$/, leave: ([, href]) => ({ href, label: "the project" }) },
   { at: /^(\/databases\/\d+)\/assistant$/, leave: ([, href]) => ({ href, label: "the database" }) },
   { at: /^\/files\/editor$/ },
-  { at: /^\/remote-desktop\/(?!new$)[^/]+$/ },
-  { at: /^\/excalidraw\/[^/]+$/ },
   { at: /^\/vms\/[^/]+\/[^/]+$/, tab: "console" },
 ]
 

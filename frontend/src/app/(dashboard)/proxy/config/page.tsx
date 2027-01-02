@@ -2,7 +2,7 @@
 
 import { PageViewsWaiting } from "@/components/page-views"
 import { holdNavigation } from "@/lib/link-guard"
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Box, FileText, ListOrdered, Play, RefreshClockwise } from "@/components/icons"
@@ -122,9 +122,11 @@ function ConfigurationPage() {
     [],
     { enabled: admin && nginx && tab === "effective" },
   )
+  const readSettings = useRef<(() => void) | null>(null)
   const changed = () => {
     files.refresh()
     effective.refresh()
+    readSettings.current?.()
     configTest.refreshLast()
   }
 
@@ -296,7 +298,12 @@ function ConfigurationPage() {
               <EffectiveConfigView effective={effective} root={status.nginxDir} onOpen={openFile} />
             </TabsContent>
             <TabsContent value="settings" className="min-w-0">
-              <ConfigSettingsView root={status.nginxDir} onOpen={openFile} onChanged={changed} />
+              <ConfigSettingsView
+                ref={readSettings}
+                root={status.nginxDir}
+                onOpen={openFile}
+                onChanged={changed}
+              />
             </TabsContent>
             <TabsContent value="lint" className="min-w-0">
               <ConfigLintView root={status.nginxDir} onOpen={openFile} />

@@ -68,12 +68,14 @@ An action that takes under a second shows nothing. A button that waits keeps its
 
 One rule at the root of `globals.css` ends every animation and transition at once under
 `prefers-reduced-motion: reduce` and under `data-motion="paused"` on `<html>`. The second is **Pause
-animations** in the account menu, kept per browser and put back before the first paint. The final
-frame is always reached, so nothing has to be written twice.
+animations** in the account menu, kept per browser and put back before the first paint. Keyframe
+animations run once to their final frame, so a dialog finishes opening. Transitions are disabled
+including their delays. Giving every element a short transition makes a change in text size start
+thousands of transitions on inherited properties.
 
 | You write | It answers to both |
 | --- | --- |
-| a class | `motion-reduce:` and `motion-safe:` are variants in `globals.css`. Put a *delay* behind `motion-safe:`, because the root rule does not reach it |
+| a class | `motion-reduce:` and `motion-safe:` are variants in `globals.css`. Put an animation delay behind `motion-safe:`, because the root rule does not reach it |
 | a component that draws something else | `useReducedMotion` from `components/shell/motion-pause.ts`. The library's hook of that name reads once and is refused by ESLint. Keep one element whichever the answer |
 | a script that scrolls | `scrollIntoViewRespectingMotion` or `scrollBehavior()` from `lib/motion.ts`. Never `behavior: "smooth"` by hand |
 | a canvas | `motionMs(ms)` from `lib/motion.ts` |

@@ -14,9 +14,11 @@ must be reachable.
 
 A bar at the bottom of every page holds **Overview**, **Projects**, **Files** and **More**, with
 **Search** in a round button beside it. **More** opens every other page, your servers and the
-version. The bar steps aside while a terminal, an editor, a remote desktop, a form or the keyboard
-needs the whole screen, and those have a way back at the top. If your sidebar leaves out one of the
-tabs, the next page of your sidebar takes its place.
+version. A terminal, an editor, a drawing, a remote session or a full-screen form has a way back
+at the top in place of the bar. You can still use the bar while a drawing or the list of remote
+computers loads, if either fails to load or if your account lacks access to Remote Desktop.
+The bar steps aside for the keyboard and returns when you dismiss it.
+If your sidebar leaves out one of the tabs, the next page of your sidebar takes its place.
 
 Navigation, search, forms, the **View** list and actions with several sections fill the screen, even
 when you turn the phone sideways. The arrow takes you back one step. In search, **Cancel** returns
@@ -27,12 +29,18 @@ Use **View** above a page to switch views. In workspaces such as Logs and Git, s
 panes with the row of names under the title. Save and Discard stay above the bar at the bottom. Short questions
 and choices for a single field stay small so you can see what you're changing.
 
-If a value keeps a settings page from saving, the bar names the field. Press the name to go to
-it.
+If a value keeps a settings page from saving, press **Fix … before saving** on the bar
+to return to the field, even from another view of the account or DNS page.
 
 When a settings page asks about unsaved changes, **Keep editing** leaves the draft open.
+Ctrl+S and ⌘S leave your edits alone while a question, menu or list of choices is open.
 Back and Forward can pause for that question where your browser supports it. Save your
 work before refreshing or closing the tab. The browser may leave without a warning.
+
+When you create a key or password shown only once, Search and links in the same tab
+keep you on the page until you close the result. Back and Forward do the same where
+your browser supports it. Copy the value before closing. Choose your destination again
+when you're ready to leave.
 
 ## What you get
 
@@ -46,7 +54,7 @@ work before refreshing or closing the tab. The browser may leave without a warni
 - Every page remembers where you left it
 - Recognise apps and services by their logos and icons in lists and search results
 - Turn on **Reduce transparency** in the account menu to draw the sidebar, menus and dialogs in solid colours in this browser. **Pause animations** beside it stops all movement
-- Choose in **Account → Workspace** whether the sidebar floats a little away from the window or runs along its edge
+- Choose in **Account → Workspace** whether the sidebar floats a little away from the window or runs along its edge. All three appearance settings follow changes in other tabs, including a reset when you clear the site's local storage
 - Warning and error icons sit beside the message
 
 ---

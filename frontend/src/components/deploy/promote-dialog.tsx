@@ -147,15 +147,27 @@ export function PromoteDialog({
   const runOf = (release?: DeploymentRelease) =>
     release && runs.data?.runs.find((run) => run.id === release.runId)
   const read = reading.data
-  const blocked = (read?.blockers.length ?? 0) > 0
+  // A pull request can start serving a different image while its review is open.
+  // Name the release on the screen so admission can refuse the superseded one.
+  const releaseId = read?.source.release.id
+  const ready =
+    read &&
+    !reading.error &&
+    read.blockers.length === 0 &&
+    read.target.environmentId === targetId &&
+    releaseId !== undefined &&
+    releaseId > 0 &&
+    (preview
+      ? read.source.kind === "preview" && read.source.preview?.number === preview.number
+      : read.source.environmentId === stagingId && releaseId === chosen)
 
   const promote = async () => {
-    if (!preview && !chosen) return
+    if (!ready || busy) return
     setBusy(true)
     try {
       const started = await post<DeploymentEngineRun>(
         `/deploy/${projectId}/environments/${targetId}/promote`,
-        preview ? { source: "preview", preview: preview.number } : { releaseId: chosen },
+        preview ? { source: "preview", preview: preview.number, releaseId } : { releaseId },
       )
       router.push(`/deploy/${projectId}/runs/${started.id}`)
     } catch (error) {
@@ -204,11 +216,7 @@ export function PromoteDialog({
               Continue
             </Button>
           ) : (
-            <Button
-              disabled={!read || blocked || busy}
-              pending={busy}
-              onClick={() => void promote()}
-            >
+            <Button disabled={!ready || busy} pending={busy} onClick={() => void promote()}>
               Promote to {ends.target}
             </Button>
           )}

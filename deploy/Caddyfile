@@ -11,6 +11,12 @@
 	# Disable only the redirect listener — certificate management stays on,
 	# because `tls internal` below depends on it.
 	auto_https disable_redirects
+
+	# Caddy leaves {remote_host} empty for HTTP/3 early data. Wait for the
+	# handshake so the API can check the first request against its allowlist.
+	servers {
+		0rtt off
+	}
 }
 
 # JD_SITE is the address you actually type into the browser — your Tailscale

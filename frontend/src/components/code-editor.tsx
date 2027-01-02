@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react"
 import dynamic from "next/dynamic"
-import { CODE_FONT } from "@/lib/code-font"
 import { cn } from "@/lib/utils"
 import {
   defineEditorTheme,
@@ -185,7 +184,6 @@ export function CodeEditor({
           readOnly,
           minimap: { enabled: minimap ?? false },
           wordWrap: wordWrap ? "on" : "off",
-          fontFamily: CODE_FONT,
           fontSize,
           lineHeight: Math.round(fontSize * 1.55),
           bracketPairColorization: { enabled: true },

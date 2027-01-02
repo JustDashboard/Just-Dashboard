@@ -3,7 +3,9 @@ import {
   comparisonProblem,
   forgeFieldError,
   forgeRequestProblem,
+  githubPushSource,
   githubRequestPlan,
+  pullFromCheckout,
 } from "./git-request"
 
 test("published branch and title limits follow the UTF-8 request, including the fork owner", () => {
@@ -95,6 +97,23 @@ describe("the branches a pull request can actually use", () => {
     ).toContain("connected account")
     expect(githubRequestPlan(repo, [branch, main], remotes, "main", "ada").targets).toEqual([])
   })
+  test("a local default cannot stand in for another repository or another branch", () => {
+    const remotes = [origin, { name: "other", fetchUrl: "https://github.com/other/app" }]
+    const targets = (upstream) =>
+      githubRequestPlan(
+        repo,
+        [
+          { ...branch, name: "topic" },
+          { name: "main", upstream },
+        ],
+        remotes,
+        "topic",
+      ).targets
+    expect(targets(undefined)).toHaveLength(1)
+    expect(targets("origin/main")).toHaveLength(1)
+    expect(targets("other/main")).toEqual([])
+    expect(targets("origin/release/main")).toEqual([])
+  })
   test("a push override takes precedence over the tracking remote, even when missing", () => {
     const fork = { name: "personal", fetchUrl: "git@github.com:ada/App.git" }
     const plan = (pushRemote) =>
@@ -103,6 +122,67 @@ describe("the branches a pull request can actually use", () => {
     expect(plan("personal").targets[0].ref).toBe("origin/main")
     for (const remote of ["", "missing"]) {
       expect(plan(remote).problem).toContain("push remote")
+    }
+  })
+  test("the checkout and the request dialog agree on a personal push override", () => {
+    const remotes = [origin, { name: "personal", fetchUrl: "git@github.com:ada/App.git" }]
+    const branches = [{ ...branch, pushRemote: "personal" }, main]
+    const source = githubPushSource(branches, remotes, "main")
+    expect(source.slug).toBe(githubRequestPlan(repo, branches, remotes, "main", "ada").source)
+    const request = { head: "main", number: 7, url: repo.url + "/pull/7" }
+    const parent = { ...request, headRepository: "acme/app", fork: false }
+    const fork = { ...request, headRepository: "Ada/app", fork: true }
+    const mine = (pull) => pullFromCheckout(pull, "main", source)
+    expect(mine(parent)).toBe(false)
+    expect(mine(fork)).toBe(true)
+    expect(mine({ ...fork, head: "Main" })).toBe(false)
+    expect(mine({ ...fork, headRepository: undefined })).toBe(false)
+    expect(mine({ ...parent, headRepository: undefined })).toBe(false)
+    const parentSource = githubPushSource([branch], remotes, "main")
+    expect(pullFromCheckout(parent, "main", parentSource)).toBe(true)
+    expect(pullFromCheckout(request, "main", parentSource)).toBe(true)
+    expect(mine({ ...fork, url: "https://mirror.test/acme/app/pull/7" })).toBe(false)
+    expect(mine({ ...fork, url: undefined })).toBe(false)
+    expect(githubPushSource(branches, remotes, "topic")).toBeUndefined()
+    expect(githubPushSource(branches, [origin], "main")).toBeUndefined()
+    expect(githubPushSource([{ ...branch, pushRemote: "" }], remotes, "main")).toBeUndefined()
+    expect(pullFromCheckout(parent, "main", undefined)).toBe(false)
+  })
+  test("one remote can use two transports only for the same repository", () => {
+    const plan = (pushUrl) =>
+      githubRequestPlan(repo, [branch, main, release], [{ ...origin, pushUrl }], "main", "ada")
+    expect(plan("https://***@github.com/acme/app.git").problem).toBeUndefined()
+    const split = plan("git@github.com:ada/app.git")
+    expect(split.source).toBe("ada/app")
+    expect(split.problem).toContain("separate remotes")
+    expect(split.targets).toEqual([])
+  })
+  test("the source limit applies to the branch without a ref namespace", () => {
+    const plan = (name) => githubRequestPlan(repo, [{ ...branch, name }, main], [origin], name)
+    for (const length of [244, 245, 249, 250, 255]) {
+      expect(plan("a".repeat(length)).problem).toBeUndefined()
+    }
+    expect(plan("a".repeat(256)).problem).toContain("branch")
+  })
+  test("a target branch and its remote have separate name limits", () => {
+    const targets = (remoteName, local, name = remoteName + "/" + local) =>
+      githubRequestPlan(
+        repo,
+        [branch, { ...release, name, local, remoteName }],
+        [origin, { ...origin, name: remoteName }],
+        "main",
+      ).targets
+    for (const length of [248, 249, 250, 255]) {
+      const local = "release/" + "x".repeat(length - "release/".length)
+      expect(targets("origin", local)).toEqual([
+        { name: local, ref: "origin/" + local, sha: "bb45678" },
+      ])
+    }
+    expect(targets("r".repeat(255), "release")).toHaveLength(1)
+    expect(targets("origin", "x".repeat(256))).toEqual([])
+    expect(targets("origin", "main", "other/main")).toEqual([])
+    for (const remote of ["r".repeat(256), "-flag", "../origin", "origin/other", "bad name"]) {
+      expect(targets(remote, "release")).toEqual([])
     }
   })
   test("the comparison only counts for this pair of names at these commits", () => {

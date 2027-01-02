@@ -10,10 +10,9 @@
  * window's, and for a bar its own `style`. A bar is lifted by setting its
  * `bottom`, which changes its reach without changing its size, so a size
  * watch alone kept the reach it had before the lift and the stack's top fell
- * short by the bar under it. With reduced motion every change of a style is a
- * transition of a hundredth of a millisecond (`globals.css`), which the style
- * watch hears at its start, so a bar is measured again at its end. Returns the
- * way to stop watching.
+ * short by the bar under it. If a bar moves with a transition, the style
+ * watch hears its start, so measure again at the end. Returns the way to
+ * stop watching.
  */
 export function watchOccupant(
   element: HTMLElement,
