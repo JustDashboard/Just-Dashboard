@@ -165,7 +165,7 @@ export function FreePortFinder() {
   }
 
   return (
-    <Popover>
+    <Popover phoneTitle="Find a free port">
       <PopoverTrigger asChild>
         <Button size="sm">
           <MagnifyingGlass />

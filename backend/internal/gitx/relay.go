@@ -371,7 +371,7 @@ func runGit(ctx context.Context, run gitRunner, timeout time.Duration, input str
 		if said == "" {
 			said = err.Error()
 		}
-		return stdout.String(), fmt.Errorf("git %s: %s", args[0], said)
+		return ScrubRemoteURLs(stdout.String()), fmt.Errorf("git %s: %s", args[0], ScrubRemoteURLs(said))
 	}
 	return stdout.String(), nil
 }
@@ -523,7 +523,7 @@ func pipePack(ctx context.Context, from, to gitRunner, want, exclude []string) e
 
 func orErr(said string, err error) string {
 	if said = strings.TrimSpace(said); said != "" {
-		return said
+		return ScrubRemoteURLs(said)
 	}
 	return err.Error()
 }
@@ -1097,7 +1097,7 @@ func (s *Service) PushThrough(ctx context.Context, r *Relay, path, branch string
 	args := []string{"push", "--porcelain", r.Remote, refspec}
 	res := &Result{Command: "git push --porcelain origin HEAD:refs/heads/" + target}
 	output, err := runGit(ctx, r.runner(extra), 3*time.Minute, "", args...)
-	res.Output = strings.TrimSpace(output)
+	res.Output = ScrubRemoteURLs(strings.TrimSpace(output))
 	if uploaded > 0 {
 		res.Output = strings.TrimSpace(res.Output + "\n" + plural(uploaded, "Git LFS object was", "Git LFS objects were") + " uploaded through the relay.")
 	}

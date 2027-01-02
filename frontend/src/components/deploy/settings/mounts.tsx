@@ -198,10 +198,10 @@ export function MountRows({
             <Field
               label={head("Container path", index)}
               htmlFor={`${idPrefix}-target-${index}`}
-              // The toggle keeps only its mark on phones. Its state belongs
-              // over the lock, leaving the path the full width of the field.
+              // Name the mode above the lock. The toggle's accessible name
+              // stays the same when its pressed state changes.
               trailing={
-                <span className="text-hint text-muted-foreground sm:hidden">
+                <span className="text-hint text-muted-foreground">
                   {mount.readOnly ? "Read only" : "Writable"}
                 </span>
               }
@@ -216,7 +216,7 @@ export function MountRows({
                   onChange={(event) => change(index, { target: event.target.value })}
                   className="font-mono"
                 />
-                <InputGroupAddon align="inline-end" className="gap-0 p-0">
+                <InputGroupAddon align="inline-end" className="gap-0 p-0 [&_button_span]:hidden">
                   <InputGroupToggle
                     icon={mount.readOnly ? LockClosed : LockOpen}
                     label="Read only"

@@ -14,6 +14,7 @@ import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
 import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { VerdictButton } from "@/components/verdict-button"
 import {
   ChoiceRowsWaiting,
   GroupMark,
@@ -40,6 +41,7 @@ import { plural } from "@/lib/format"
 import type { SystemGroup } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 const BACK = { href: "/system-users", label: "System users" }
@@ -69,7 +71,8 @@ function SystemGroups() {
   const router = useRouter()
   const search = useSearchParams()
   const { confirm, dialog } = useConfirm()
-  const wide = useBreakpoint("xl")
+  const [measure, fits] = useComparisonTable(57)
+  const wide = useBreakpoint("xl") && fits
   const [showSystem, setShowSystem] = useViewState("system-groups.show-system", false)
   const [query, setQuery] = useSessionState("system-groups.query", "")
   const [scope, setScope] = useSessionState<GroupScope>("system-groups.scope", "all")
@@ -124,20 +127,16 @@ function SystemGroups() {
         state={
           data ? (
             figures.reachRoot > 0 ? (
-              <button
-                type="button"
-                onClick={() => setScope(scope === "root" ? "all" : "root")}
-                aria-label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
-                aria-pressed={scope === "root"}
-                // A flex box, so the line is the height of the words in it
-                // and not of a button's own line box around them.
-                className="flex rounded-sm focus-ring"
+              <VerdictButton
+                onPress={() => setScope(scope === "root" ? "all" : "root")}
+                label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root, only those groups`}
+                pressed={scope === "root"}
               >
                 <Status
                   tone="warning"
                   label={`${figures.reachRoot} ${figures.reachRoot === 1 ? "reaches" : "reach"} root`}
                 />
-              </button>
+              </VerdictButton>
             ) : (
               <Status verdict="ok" label="none reaches root" />
             )
@@ -171,7 +170,7 @@ function SystemGroups() {
       {error && !data ? (
         <ReadFailed error={error} onRetry={refresh} />
       ) : (
-        <Panel plain>
+        <Panel>
           <PanelToolbar>
             <SearchInput
               value={query}
@@ -203,7 +202,7 @@ function SystemGroups() {
               System groups
             </FilterChip>
           </PanelToolbar>
-          <PanelBody flush className="pt-3">
+          <PanelBody ref={measure} flush className="pt-3">
             {loading && !data && <ChoiceRowsWaiting />}
             {data && rows.length === 0 && (
               <EmptyState
@@ -266,6 +265,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
   const people = groupPeople(group)
   return (
     <ChoiceRow
+      wrapTitle
       href={groupHref(group.name)}
       verb={`Open ${group.name}`}
       leading={<GroupMark group={group} />}
@@ -275,7 +275,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
         wide || !reach.label ? (
           <span className="numeric block truncate font-mono">gid {group.gid}</span>
         ) : (
-          <span className={cn("block truncate", REACH_INK[reach.tone])}>{reach.label}</span>
+          <span className={cn("block wrap-anywhere", REACH_INK[reach.tone])}>{reach.label}</span>
         )
       }
       trailing={

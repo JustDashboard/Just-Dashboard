@@ -262,6 +262,7 @@ func (m *Manager) spawnHeld(ctx context.Context, sess *Session, account Account,
 		return fmt.Errorf("start the terminal holder: %w", err)
 	}
 	sess.pty, sess.holder, sess.PID = f, link, hello.PID
+	sess.loginStarted = time.Now()
 	return nil
 }
 

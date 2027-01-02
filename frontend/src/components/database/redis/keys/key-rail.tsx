@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   ChevronDown,
   ChevronRight,
@@ -670,6 +670,7 @@ function KeyRow({
   current: boolean
   onOpen: (key: RedisBytes) => void
 }) {
+  const typeId = useId()
   const label = bytesLabel(entry.key)
   const size = entry.type === "string" ? bytes(entry.size, 0) : grouped(entry.size)
   // The open key's row is brought into sight when it arrives and when it
@@ -686,6 +687,7 @@ function KeyRow({
       tabIndex={-1}
       aria-current={current ? "true" : undefined}
       aria-label={`Open ${label}`}
+      aria-describedby={typeId}
       title={entry.ttl >= 0 ? `${label} — expires in ${ttlWord(entry.ttl)}` : label}
       onClick={() => onOpen(entry.key)}
       style={indent(depth)}
@@ -698,6 +700,9 @@ function KeyRow({
       {/* The chevron's width, so a key's mark sits under its namespace's name. */}
       {depth > 0 && <span className="w-3 shrink-0" />}
       <KindMark type={entry.type} />
+      <span id={typeId} className="sr-only">
+        {kindOf(entry.type).label}
+      </span>
       <span className="min-w-0 truncate font-mono">{name || "(empty name)"}</span>
       <span className="numeric ml-auto flex shrink-0 items-baseline gap-1.5 pl-2 text-hint text-muted-foreground">
         {/* How long it has left, in words: a glyph this small read as a dot. */}

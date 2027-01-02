@@ -73,7 +73,12 @@ async function mockExport(page: Page, options: ExportMock = {}) {
       status: 201,
       json: {
         secret: SECRET,
-        token: { id: 9, name: "prometheus", scope: "metrics.read", role: "readonly" },
+        token: {
+          id: 9,
+          name: route.request().postDataJSON().name,
+          scope: "metrics.read",
+          role: "readonly",
+        },
       },
     })
   })
@@ -137,6 +142,18 @@ test.describe("metrics export", () => {
     await expect(config).toContainText(`credentials: ${SECRET}`)
     await expect(dialog.getByText("Create a key above to fill in its value.")).toHaveCount(0)
     await expect(dialog.getByText("stored hashed, so it cannot be shown again")).toBeVisible()
+    await expect(dialog).toContainText("grafana-cloud · Reads database metrics only")
+    await expect(dialog.getByRole("button", { name: "Create metrics key" })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(dialog.getByRole("button", { name: "Go back" })).toBeFocused()
+    await dialog.getByRole("button", { name: "Go back" }).click()
+    await expect(config).toContainText(SECRET)
+    await dialog.getByRole("button", { name: "I have saved it" }).click()
+    await expect(more(page)).toBeFocused()
+    await press(page)
+    await expect(dialog).toContainText("credentials: <metrics key>")
+    await expect(dialog).not.toContainText(SECRET)
+    expect(server.keys).toHaveLength(1)
   })
 
   test("keeps history for the window chosen, and asks before a shorter one deletes some", async ({

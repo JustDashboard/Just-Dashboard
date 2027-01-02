@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { ArrowRight, Check } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
+import { useBelow } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import { useMemoryState, useSessionState } from "@/lib/view-state"
 import type {
@@ -467,18 +468,6 @@ export function Configure({
   const current = step
   const [opening, setOpening] = useState<{ section: PlanSection } | null>(null)
 
-  /** The head of the screen, so a step change starts where the question is. */
-  const toTop = () =>
-    requestAnimationFrame(() => {
-      const header = document.querySelector<HTMLElement>("[data-slot='flow-header']")
-      const heading = header?.querySelector("h1")
-      if (heading) {
-        heading.tabIndex = -1
-        heading.focus({ preventScroll: true })
-      }
-      scrollIntoViewRespectingMotion(header)
-    })
-
   const goto = (next: ConfigureStepKey) => {
     setFailure(undefined)
     onStepChange(next)
@@ -792,6 +781,7 @@ export function Configure({
   ])
 
   const errors = validateConfiguration(configuration, flow.profile)
+  const takeover = useBelow("xl")
   const blockers = preflight ? blockingFindings(preflight.findings) : []
   const warnings = preflight ? warningFindings(preflight.findings) : []
   const outstanding = warnings.filter((finding) => !acknowledged.includes(finding.code))
@@ -1005,18 +995,32 @@ export function Configure({
           </FlowActions>
         </FlowPanel>
 
-        {!assist && rail}
+        {(!assist || takeover) && rail}
       </fieldset>
-      {assist && (
-        <SetupAssistant
-          flow={flow}
-          onClose={() => onAssistChange(false)}
-          onPrepare={assistant.prepare}
-          onReview={() => goto("review")}
-        />
-      )}
+      <SetupAssistant
+        key={flow.draft.id}
+        open={assist}
+        takeover={takeover}
+        flow={flow}
+        onClose={() => onAssistChange(false)}
+        onPrepare={assistant.prepare}
+        onReview={() => goto("review")}
+      />
     </div>
   )
+}
+
+/** Start a new step at the question, including when leaving the setup conversation. */
+function toTop() {
+  requestAnimationFrame(() => {
+    const header = document.querySelector<HTMLElement>("[data-slot='flow-header']")
+    const heading = header?.querySelector("h1")
+    if (heading) {
+      heading.tabIndex = -1
+      heading.focus({ preventScroll: true })
+    }
+    scrollIntoViewRespectingMotion(header)
+  })
 }
 
 // Errors land above the fields, often out of view of the command that raised them.

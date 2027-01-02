@@ -231,8 +231,15 @@ func rights(oob []byte) []int {
 
 // Read returns the next packet from the holder. The data aliases buf, which
 // must be MaxPacket long.
+//
+// A holder that leaves with a record of ours unread resets the link, and the
+// kernel reports that once, ahead of the packets it had already sent. Those are
+// the end of the session, so the read is asked again for them.
 func (c *Conn) Read(buf []byte) (Kind, []byte, error) {
 	n, err := c.conn.Read(buf)
+	if errors.Is(err, syscall.ECONNRESET) {
+		n, err = c.conn.Read(buf)
+	}
 	if err != nil {
 		return 0, nil, err
 	}

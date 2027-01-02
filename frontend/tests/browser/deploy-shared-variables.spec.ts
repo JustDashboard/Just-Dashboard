@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 
 /**
@@ -156,14 +157,19 @@ for (const { width, height } of [
     expect(box?.height).toBe(after?.height)
 
     // Opening who reads it is a layer over the list, and a press in it stays there.
-    await read.getByRole("button", { name: /Read by 2|Not live yet/ }).click()
+    const count = read.getByRole("button", { name: /Read by 2|Not live yet/ })
+    await count.click()
+    const detail = page.getByRole("dialog", { name: "Details for SENTRY_DSN" })
+    if (width === 390) await expectPhoneScreen(detail, "task", width, height)
+    else await expect(detail).toHaveAttribute("data-slot", "popover-content")
     const readers = page.getByRole("list", { name: "Variables reading SENTRY_DSN" })
     await readers.getByText("production as", { exact: false }).first().click()
     await expect(readers).toBeVisible()
     await expect(page.getByRole("dialog", { name: /Edit/ })).toHaveCount(0)
-    expect(await read.boundingBox()).toEqual(box)
     expect(reveals).toEqual([])
     await page.keyboard.press("Escape")
+    await expect(count).toBeFocused()
+    expect(await read.boundingBox()).toEqual(box)
 
     const actions = read.getByRole("button", { name: "Actions for SENTRY_DSN" })
     await expect(read.getByRole("button", { name: /Reveal value/ })).toHaveCount(0)
@@ -224,11 +230,18 @@ test.describe("shared variables on a narrow phone", () => {
     )
     expect(await overflow(page)).toBeLessThanOrEqual(1)
 
-    await stripe.getByRole("button", { name: /Read by 1/ }).tap()
+    const count = stripe.getByRole("button", { name: /Read by 1/ })
+    await count.tap()
+    const detail = page.getByRole("dialog", { name: "Details for STRIPE_SECRET_KEY" })
+    await expectPhoneScreen(detail, "task", 320, 640)
     await expect(
-      page.getByRole("list", { name: "Variables reading STRIPE_SECRET_KEY" }),
+      detail.getByRole("list", { name: "Variables reading STRIPE_SECRET_KEY" }),
     ).toContainText("(not live yet)")
-    await page.keyboard.press("Escape")
+    await detail.getByRole("button", { name: "Close", exact: true }).tap()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(count).toBeFocused()
+    expect(reveals).toEqual([])
+    expect(writes).toEqual([])
 
     const actions = stripe.getByRole("button", { name: "Actions for STRIPE_SECRET_KEY" })
     await actions.tap()
@@ -259,7 +272,7 @@ test("the server's shared variables name who reads each one and what is not live
 
   await expect(page.getByRole("heading", { name: "Shared variables", exact: true })).toBeVisible()
   await expect(
-    page.locator("[data-slot=panel-header]").filter({ hasText: "Server variables" }),
+    page.locator("[data-slot=panel-header]").filter({ hasText: "Shared variables" }),
   ).toContainText("3 variables · 1 not live yet")
   // The page opens on the list: no picture over it, each row names its readers.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)

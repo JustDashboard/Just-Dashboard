@@ -222,7 +222,8 @@ func (s *Server) chatTerminal(ctx context.Context, p *httpx.Principal, chat, tit
 			return nil, errNoChatTerminal
 		}
 		created, err := m.Create(ctx, term.CreateOptions{
-			Title: clipText("Assistant: "+title, 60), Owner: p.Username(), Rows: 40, Cols: 160, WindowName: name,
+			Opener: terminalOpener(p),
+			Title:  clipText("Assistant: "+title, 60), Owner: p.Username(), Rows: 40, Cols: 160, WindowName: name,
 		})
 		if err != nil {
 			return nil, err

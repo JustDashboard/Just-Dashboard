@@ -209,7 +209,7 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
     // screen. Stacked, the choice and what it means come first, so the
     // limitations are read before the command is reached.
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_24rem] xl:grid-rows-fill xl:items-stretch">
-      <Panel plain className="min-w-0 xl:min-h-0">
+      <Panel className="min-w-0 xl:min-h-0">
         <PanelHeader
           title={entry.title}
           actions={

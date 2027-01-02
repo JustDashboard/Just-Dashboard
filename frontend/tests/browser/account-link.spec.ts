@@ -1,3 +1,4 @@
+import { expectTextFits } from "./text-fit"
 import { expect, test, type Page, type Route } from "@playwright/test"
 
 /**
@@ -299,7 +300,35 @@ test("linking asks for the chosen scope, shows the code to approve, and follows 
   await expect(page.getByRole("button", { name: "Sync now" })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText("ABCD-1234")).toHaveCount(0)
   await expect(page.getByText("Linked to alice@example.com")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Unlink" })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "More actions for just-dashboard.com" }),
+  ).toBeVisible()
+})
+
+test("expired account approval keeps its code and cancel action at large text", async ({
+  page,
+}) => {
+  const request = pending("operate")
+  request.request.userCode = "ACCOUNT-CODE-1234-ABCD-1234"
+  request.request.expiresAt = iso(Date.now() - 2000)
+  const world = await mock(page, request)
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto("/dashboard/link")
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%"
+  })
+  const code = page.getByText(request.request.userCode)
+  await code.scrollIntoViewIfNeeded()
+  await expectTextFits(code)
+  await expect(page.getByText("Expired", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Approve on just-dashboard.com" })).toHaveCount(0)
+  const expired = page.getByRole("button", { name: "Approve on just-dashboard.com" })
+  await expect(expired).toBeDisabled()
+  await expired.scrollIntoViewIfNeeded()
+  await expectTextFits(expired)
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(scopeCard(page, "Observe")).toBeVisible()
+  expect(world.calls.map((call) => call.path)).toEqual(["/dashboard/link/request"])
 })
 
 test("a pending request can be cancelled", async ({ page }) => {
@@ -543,7 +572,9 @@ test("linked: unlinking asks first, and the page goes back to the choice", async
   const world = await mock(page, linked("operate"))
   await page.goto("/dashboard/link")
 
-  await page.getByRole("button", { name: "Unlink", exact: true }).click()
+  const menu = page.getByRole("button", { name: "More actions for just-dashboard.com" })
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Unlink this server" })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText("stops sending snapshots to just-dashboard.com")).toBeVisible()
@@ -553,9 +584,11 @@ test("linked: unlinking asks first, and the page goes back to the choice", async
 
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
+  await expect(menu).toBeFocused()
   expect(world.calls).toEqual([])
 
-  await page.getByRole("button", { name: "Unlink", exact: true }).click()
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click()
   await page
     .getByRole("dialog", { name: "Unlink this server" })
     .getByRole("button", { name: "Unlink", exact: true })
@@ -563,30 +596,35 @@ test("linked: unlinking asks first, and the page goes back to the choice", async
 
   await expect(scopeCard(page, "Observe")).toBeVisible()
   await expect(page.getByText("Not linked", { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole("button", { name: "Unlink" })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "More actions for just-dashboard.com" }),
+  ).toHaveCount(0)
   expect(world.calls).toEqual([
     { method: "DELETE", path: "/dashboard/link", body: undefined, csrf: "1" },
   ])
 })
 
-test("the page does not scroll sideways, in any state, on a phone or a wide screen", async ({
-  page,
-}) => {
-  const world = await mock(page, unlinked)
-  for (const [width, height] of [
-    [390, 900],
-    [1280, 1800],
-    [1720, 1800],
-  ]) {
+for (const [width, height] of [
+  [390, 900],
+  [1280, 1800],
+  [1720, 1800],
+]) {
+  test(`Connect stays within the page in every link state at ${width}px`, async ({ page }) => {
+    const world = await mock(page, unlinked)
     await page.setViewportSize({ width, height })
-    for (const [name, state] of [
-      ["unlinked", unlinked],
-      ["pending", pending("maintain")],
-      ["linked", linked("operate", { lastError: "just-dashboard.com answered 503" })],
+    for (const [name, state, marker] of [
+      ["unlinked", unlinked, "Not linked"],
+      ["pending", pending("maintain"), "ABCD-1234"],
+      [
+        "linked",
+        linked("operate", { lastError: "just-dashboard.com answered 503" }),
+        "Linked, not reaching the site",
+      ],
     ] as const) {
       world.link = state
       await page.goto("/dashboard/link")
       await expect(page.locator("[data-slot=page]")).toHaveClass(/animate-rise/)
+      await expect(page.getByText(marker, { exact: true }).first()).toBeVisible()
       await expect(page.locator("[data-slot=choice-card], [data-slot=well]").first()).toBeVisible()
       expect(await scrollsSideways(page), `${name} at ${width}`).toBe(false)
       await page.screenshot({
@@ -594,8 +632,8 @@ test("the page does not scroll sideways, in any state, on a phone or a wide scre
         fullPage: true,
       })
     }
-  }
-})
+  })
+}
 
 test("Settings lists the page beside Configuration, for an administrator", async ({ page }) => {
   await mock(page, unlinked)

@@ -92,7 +92,8 @@ export type StackLine = {
   segments: ServiceSegment[]
   /** Percent of one core, summed over the stack's measured containers. */
   cpu: number
-  memory: number
+  /** Zero is a reading. A stack without any sample has no memory figure. */
+  memory: number | undefined
   /** Whether any running container has a reading yet. */
   measured: boolean
 }
@@ -154,11 +155,11 @@ export function stackLines(
         }),
       }
       let cpu = 0
-      let memory = 0
+      let memory: number | undefined
       let measured = false
       for (const line of lines) {
         if (line.state !== "running" || !line.stat) continue
-        memory += line.stat.memUsage
+        memory = (memory ?? 0) + line.stat.memUsage
         if (line.stat.cpuReady === false) continue
         cpu += line.stat.cpuPercent
         measured = true
@@ -347,7 +348,7 @@ export function sortStacks<T extends { line: StackLine }>(
   const figure = ({ line }: T) => {
     if (line.stack.running === 0) return undefined
     if (sort.key === "cpu") return line.measured ? line.cpu : undefined
-    return line.memory > 0 ? line.memory : undefined
+    return line.memory
   }
   return [...rows].sort((a, b) => {
     switch (sort.key) {

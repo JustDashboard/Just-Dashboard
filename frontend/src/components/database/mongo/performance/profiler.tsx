@@ -102,6 +102,7 @@ export function ProfilerView({
   const listed = database && !names.includes(database) ? [database, ...names] : names
   const chooser = (
     <Select
+      phoneTitle="Profiler database"
       value={database}
       onValueChange={(db) => select({ db })}
       size="sm"
@@ -130,7 +131,7 @@ export function ProfilerView({
 
   if (profiler.error && !data) {
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Slow operations" actions={picker} />
         <ErrorState retryable error={profiler.error} onRetry={profiler.refresh} className="mt-4" />
       </Panel>
@@ -157,7 +158,7 @@ export function ProfilerView({
   const entries = data.entries
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Slow operations" actions={picker} />
       {profiler.error && (
         <p role="status" className="pt-3 text-hint text-warning">
@@ -169,6 +170,7 @@ export function ProfilerView({
           <Field label="Record" hint={LEVEL_HINT[data.level]}>
             {maySet ? (
               <Segments
+                activation="manual"
                 label="Profiler level"
                 value={`${data.level}`}
                 disabled={busy}
@@ -289,7 +291,11 @@ export function ProfilerView({
                     data-state={shown ? "selected" : undefined}
                   >
                     <TableCell className="max-w-96">
-                      <Popover open={shown} onOpenChange={(next) => setOpen(next ? key : null)}>
+                      <Popover
+                        phoneTitle="Slow operation"
+                        open={shown}
+                        onOpenChange={(next) => setOpen(next ? key : null)}
+                      >
                         <PopoverTrigger asChild>
                           <button
                             type="button"
@@ -346,7 +352,7 @@ function SlowDetail({ entry }: { entry: MongoProfilerEntry }) {
   const who = entry.appName || entry.user
   return (
     <div className="space-y-2 text-xs">
-      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap">
+      <Well className="max-h-48 overflow-auto text-hint leading-relaxed break-all whitespace-pre-wrap in-[[data-screen-content]]:max-h-none">
         {entry.command}
         {entry.commandTruncated ? "…" : ""}
       </Well>

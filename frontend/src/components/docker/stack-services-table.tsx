@@ -229,7 +229,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
  * share. Below 64rem the bindings live in Ports alone. At 48rem the other
  * columns still leave 176px for the service and its mark.
  */
-export const TABLE_WIDTH = 48 * 16
+export const SERVICE_TABLE_REM = 48
 
 type RowProps = Omit<ServiceRowsProps, "rows" | "wide"> & {
   reading: ServiceReading

@@ -333,6 +333,7 @@ const status = {
     name: "Just-Dashboard",
     path: "/home/ubuntu/Just-Dashboard",
     branch: "patch/0.7.0",
+    head: "aaaaaaa",
     ahead: 2,
     behind: 0,
     dirty: true,
@@ -435,7 +436,12 @@ const branch = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 const branches = [
-  branch("patch/0.7.0", { current: true, ahead: 2, upstream: "origin/patch/0.7.0" }),
+  branch("patch/0.7.0", {
+    current: true,
+    head: status.repo.head,
+    ahead: 2,
+    upstream: "origin/patch/0.7.0",
+  }),
   branch("main", { upstream: "origin/main", behind: 3 }),
   branch("feat/backup-cards", { worktree: "/home/ubuntu/Just-Dashboard-backups" }),
   branch("origin/main", { remote: true, remoteName: "origin", local: "main" }),
@@ -454,6 +460,7 @@ const pull = (
   number,
   title,
   head,
+  headSha: "a".repeat(40),
   base: "patch/0.7.0",
   url: `https://github.com/JustDashboard/Just-Dashboard/pull/${number}`,
   state: "open",
@@ -464,7 +471,10 @@ const pull = (
   ...extra,
 })
 const pulls = [
-  pull(146, "Redesign the backups page around job cards", "patch/0.7.0", { checks: "success" }),
+  pull(146, "Redesign the backups page around job cards", "patch/0.7.0", {
+    checks: "success",
+    base: "main",
+  }),
   pull(144, "Fix pasting images into split panes", "fix/terminal-paste", { checks: "pending" }),
   pull(141, "Draft: stream deploy logs over one socket", "feat/deploy-stream", {
     draft: true,
@@ -591,6 +601,12 @@ export async function mockWorkbench(page: Page, tab = "git") {
       })
     }
     if (path === "/git/branches") return json(route, branches)
+    if (path === "/git/remotes")
+      return json(route, [
+        { name: "origin", fetchUrl: "https://github.com/JustDashboard/Just-Dashboard.git" },
+        { name: "personal", fetchUrl: "git@github.com:operator/Just-Dashboard.git" },
+      ])
+    if (path === "/git/log") return json(route, [{ sha: "a".repeat(40) }])
     if (path === "/git/checkout")
       return json(route, { command: "git checkout", output: "Switched", ok: true })
     if (path === "/git/github/")
@@ -623,12 +639,13 @@ export async function mockWorkbench(page: Page, tab = "git") {
       return json(route, {
         path: `${repoPath}/README.md`,
         content: readme,
+        revision: "opened",
         size: readme.length,
         language: "markdown",
         binary: false,
         modeOctal: "0644",
       })
-    if (path === "/files/write") return json(route, { ok: true })
+    if (path === "/files/write") return json(route, { revision: "saved" })
     if (path === "/dashboard/update")
       return json(route, {
         version: "0.7.0",

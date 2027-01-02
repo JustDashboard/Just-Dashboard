@@ -8,19 +8,17 @@ import { Bone } from "@/components/bone"
 import { ErrorState } from "@/components/state"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
-import { CODE, ShellWords } from "@/components/code"
+import { ShellWords } from "@/components/code"
 import { Well } from "@/components/panel"
 import { Definition } from "@/components/docker/explain"
 import { restartWords } from "@/components/docker/container"
 import { exitWords } from "@/components/docker/words"
-import { ComposeExcerptSection } from "@/components/docker/docker-configuration"
+import { ComposeExcerptSection, LabelsButton } from "@/components/docker/docker-configuration"
 import {
   readSettings,
   type SettingFact,
   type ServiceExcerpt,
 } from "@/components/docker/container-settings"
-import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 /** The compose service's lines as the Settings view shows them: cut, and masked unless revealed. */
 export type ComposeBlock = ServiceExcerpt & { path: string }
@@ -190,35 +188,5 @@ function Facts({ title, facts }: { title: string; facts: SettingFact[] }) {
         ))}
       </DetailList>
     </Section>
-  )
-}
-
-/**
- * The labels fold behind their count: an image's dozen OCI labels are rarely
- * the question, and listing them would make the section the page.
- */
-function LabelsButton({ labels }: { labels: [string, string][] }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="xs" variant="outline">
-          Show
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
-      >
-        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
-          {labels.map(([name, value]) => (
-            <li key={name} className="break-all">
-              <span className={CODE.key}>{name}</span>
-              <span className={CODE.punct}>=</span>
-              <span className={CODE.string}>{value}</span>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
   )
 }

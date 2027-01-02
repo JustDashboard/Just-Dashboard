@@ -3,12 +3,14 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 import { cva, type VariantProps } from "class-variance-authority"
-import { SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
+import { ArrowLeft, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { Slot } from "radix-ui"
 
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { useFocusReturn } from "@/hooks/use-focus-return"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
+import { NAVIGATION_HELD } from "@/lib/link-guard"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,6 +18,7 @@ import { keepMovedFocus } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -67,7 +70,8 @@ function SidebarProvider({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const isMobile = useIsMobile()
+  const [shell, shellRem] = useColumnWidth("rem")
+  const isMobile = useIsMobile(shellRem)
   const [openMobile, setOpenMobile] = React.useState(false)
 
   // The drawer is how a phone gets to a page, so arriving on one puts it
@@ -146,7 +150,9 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <TooltipProvider delayDuration={0}>
         <div
+          ref={shell}
           data-slot="sidebar-wrapper"
+          data-drawer={isMobile || undefined}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH,
@@ -173,6 +179,7 @@ function Sidebar({
   side = "left",
   variant = "sidebar",
   collapsible = "offcanvas",
+  onPhoneBack,
   className,
   children,
   ...props
@@ -180,11 +187,19 @@ function Sidebar({
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
+  /** A panel opened inside navigation gets the first Back. */
+  onPhoneBack?: () => void
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   const drawerOpen = isMobile && openMobile
   const returnFocus = useFocusReturn(drawerOpen)
-  const surface = usePhoneOverlay(drawerOpen, () => setOpenMobile(false))
+  const surface = usePhoneOverlay(drawerOpen, onPhoneBack ?? (() => setOpenMobile(false)))
+  React.useEffect(() => {
+    if (!drawerOpen) return
+    const close = () => setOpenMobile(false)
+    window.addEventListener(NAVIGATION_HELD, close)
+    return () => window.removeEventListener(NAVIGATION_HELD, close)
+  }, [drawerOpen, setOpenMobile])
 
   if (collapsible === "none") {
     return (
@@ -209,11 +224,11 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          data-phone-screen="navigation"
           showCloseButton={false}
           className={cn(
             "top-[var(--overlay-top,env(safe-area-inset-top,0px))] h-[var(--overlay-height,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)))] max-w-[calc(100vw-2rem)] bg-sidebar p-0 text-sidebar-foreground",
-            // The fixed sheet escapes the body's inset. Keep the full rail
-            // beside a cutout, with the same strip of backdrop to tap away.
+            // On wider screens the drawer still fits a full rail beside a cutout.
             side === "left"
               ? "w-[calc(var(--sidebar-width)+env(safe-area-inset-left,0px))] pl-safe"
               : "w-[calc(var(--sidebar-width)+env(safe-area-inset-right,0px))] pr-safe",
@@ -294,30 +309,48 @@ function Sidebar({
   )
 }
 
-function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
+function SidebarTrigger({
+  backTo,
+  className,
+  onClick,
+  ...props
+}: React.ComponentProps<typeof Button> & {
+  /** Inside phone navigation the trigger goes back one level or closes the sheet. */
+  backTo?: string
+}) {
   const { toggleSidebar, isMobile, open, openMobile } = useSidebar()
   const showing = isMobile ? openMobile : open
 
-  return (
+  const trigger = (
     <Button
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon"
-      aria-label="Toggle the sidebar"
-      aria-expanded={showing}
+      aria-label={backTo ? `Back to ${backTo}` : "Toggle the sidebar"}
+      aria-expanded={backTo ? undefined : showing}
       className={cn("size-7", className)}
       onClick={(event) => {
         onClick?.(event)
+        if (backTo || event.defaultPrevented) return
         // Tapping a button does not give it focus in every browser.
         if (isMobile && !openMobile) event.currentTarget.focus({ preventScroll: true })
         toggleSidebar()
       }}
       {...props}
     >
-      {showing ? <SidebarLeftClose /> : <SidebarLeftOpen />}
+      {backTo ? (
+        <ArrowLeft aria-hidden className="size-5" />
+      ) : showing ? (
+        <SidebarLeftClose />
+      ) : (
+        <SidebarLeftOpen />
+      )}
     </Button>
   )
+  // The phone's Back button receives focus on entry. A tooltip would consume
+  // the first Escape. SheetClose lets a nested group handle Back first.
+  return backTo ? <SheetClose asChild>{trigger}</SheetClose> : trigger
 }
 
 function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
@@ -382,6 +415,7 @@ function SidebarSeparator({ className, ...props }: React.ComponentProps<typeof S
 }
 
 function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
+  const { isMobile } = useSidebar()
   return (
     <div
       data-slot="sidebar-content"
@@ -390,7 +424,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
         "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
         // In the drawer the list takes its natural height and grows to
         // anchor the account at the foot when there is room to spare.
-        "max-xl:flex-[1_0_auto] max-xl:overflow-visible",
+        isMobile && "flex-[1_0_auto] overflow-visible",
         className,
       )}
       {...props}

@@ -1975,11 +1975,17 @@ only renderer/executor/validation authority for their feature.
   the fleet, one gh read per repository under a 20 s budget. `POST …/preview/close` is destructive
   (session, no phrase; `202 {runId}`, `404 preview_not_found`; idempotent under
   `pull-request-close:<preview>[:a<n>]`; audited `deploy.preview.close`). `POST …/merge` (`service.control`,
-  session; `{method, deleteBranch, headSha?}` → `200 {merged, previewRunId, production {automatic,
+  session; `{repository, base, headSha, method, deleteBranch?}` → `200 {merged, previewRunId, production {automatic,
   awaitingFirstDeployment}}`; `409 github_login_required` without the dashboard's own login) and
   `POST …/comment` (`{body}`, on gh's stdin, `200 {ok}`) speak as the dashboard's own account and are
-  audited `github.pull.merge` and `github.pull.comment`; the merge reconciles the repository's previews
-  before answering. Storage: `deploy_preview_addresses` (`environment_id`, `kind`, `port`, `upstream_port`,
+  audited `github.pull.merge` and `github.pull.comment`. A merge requires the reviewed
+  `https://github.com/owner/name` URL, exact base branch, full head commit and a method of
+  `merge`, `squash` or `rebase`. Malformed targets return 400. The server checks the project's
+  current source, then reads the request afresh as the account that will merge it. Both commands
+  use the project's `--repo github.com/owner/name`. A changed target returns
+  `409 pull_request_changed` and clears the cached listing. GitHub enforces `--match-head-commit`
+  at merge time. A change of base after the final read can still race the merge. A successful
+  merge reconciles the repository's previews before answering. Storage: `deploy_preview_addresses` (`environment_id`, `kind`, `port`, `upstream_port`,
   `url`, `published`, `updated_at`, `UNIQUE(kind, port)`) and the added columns `deploy_preview_refs.origin`,
   `title`, `head_revision`, `variables_copied_revision` and `deploy_variable_revisions.copied_from_environment`,
   all in `store.addedColumns`. The activation step publishes the tailnet address after the route is
@@ -2891,9 +2897,10 @@ load-bearing: `SameSite=Strict` cookies, the mutation CSRF header and the WebSoc
 depend on it. The frontend's `src/proxy.ts` creates a fresh CSP nonce per document and passes the policy
 into Next so framework scripts and the pre-paint theme script receive it; no production policy grants
 `script-src 'unsafe-inline'`. Caddy preserves that header and supplies a deny-all fallback for
-non-document responses, plus Permissions-Policy. Caddy rewrites
-`X-Forwarded-For` to the real client address (what makes `JD_TRUSTED_PROXIES` safe); `flush_interval -1`
-and zero read/write timeouts keep the long-lived streams alive. The backend container runs `privileged`,
+non-document responses, plus Permissions-Policy. The dashboard's private Caddy disables HTTP/3 early
+data so it can set `X-Forwarded-For` to the verified client address on every API request
+([request lifecycle](../architecture/request-lifecycle.md)). `flush_interval -1` and zero read/write
+timeouts keep the long-lived streams alive. The backend container runs `privileged`,
 `pid: host`, `network_mode: host` with the Docker socket and real host paths mounted **at their real
 names** — remove a mount and git discovery, compose scanning and the other path-taking features
 silently operate on the container's own empty filesystem. The Files page alone does not depend on them:
@@ -3024,7 +3031,9 @@ that ended short of success, cancelled and superseded included) as the row's ver
 (`pull-request-verbs.tsx` for the Overview; the Git page's strip and workspace draw the same verbs under
 the same readings from `lib/pull-requests.ts`) and a link to the checkout on the Git page when one is
 under the roots. The header's verbs menu gains **Test a pull request…** for an administrator, which picks
-from the open requests (`pull-request-picker.tsx`). A service with no
+from the open requests (`pull-request-picker.tsx`). In the picker and in a narrow Overview list,
+the request number and subject precede checks and the separate **Open preview** command. Closing
+the test returns focus to that request if it remains open. A service with no
 public address draws its product and where it answers inside Docker in the preview's place. Deploy
 a specific version picks from the commits the project's runs recorded, with no remote call, and
 Connect a database takes a saved connection by its row. `GET /deploy/{id}/preview-frame` is an
@@ -3037,6 +3046,10 @@ it. The browser
 applies its normal cookie and mixed-content policies. Sites that disallow embedding, require login,
 or use an insecure URL under an HTTPS dashboard may require the direct website link. A preview is
 not a deployment health check and does not bypass the site's own framing policy.
+The tile always offers **Open site** for a public address. If the wrapper fails to load or returns
+an empty or non-HTML response, the tile keeps its place and shows **No preview of the site**.
+The dashboard cannot inspect a cross-origin site's response inside that wrapper. Desktop and Phone
+resize the same frame. The tab remembers that choice for the project and environment.
 
 `GET /deploy/{id}/favicon` is the one request the backend makes to a deployed website, so every place
 the dashboard draws a project can carry the site's own icon (the dashboard's image policy allows only

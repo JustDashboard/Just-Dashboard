@@ -3,7 +3,7 @@
 import { Fact, FactLine } from "@/components/fact-line"
 import { DesktopDevice, Terminal } from "@/components/icons"
 import { del, get, post } from "@/lib/api"
-import { useBelow } from "@/lib/breakpoints"
+import { useAccountColumns } from "./use-account-columns"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
 import { describeClient, parseAgent } from "@/lib/clients"
@@ -19,34 +19,10 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
-import { activeNow } from "@/components/account/access"
+import { activeNow, factorLabel } from "@/components/account/access"
 
 export function useSessions() {
   return usePoll((signal) => get<SessionInfo[]>("/account/sessions", undefined, signal), 20000)
-}
-
-function factorLabel(session: SessionInfo) {
-  switch (session.authMethod) {
-    case "password":
-      return session.twoFactorPassed ? "password only" : "password · second factor pending"
-    case "totp":
-      return "password and authenticator code"
-    case "recovery":
-      return "password and recovery code"
-    case "passkey":
-      return "passkey"
-    case "passkey+totp":
-      return "passkey and authenticator code"
-    case "passkey+recovery":
-      return "passkey and recovery code"
-    case "hub":
-      // "by hub user", as the grants on Settings → Hub say it: "as" would read as the account.
-      return session.hubUser
-        ? `signed in through Just Hub by hub user ${session.hubUser}`
-        : "signed in through Just Hub"
-    default:
-      return "authentication method not recorded"
-  }
 }
 
 /**
@@ -86,14 +62,14 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
  */
 export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
   const { data, refresh } = sessions
-  const stacked = useBelow("lg")
+  const [measure, wide] = useAccountColumns(48)
   const now = useNow(15_000)
   const others = (data ?? [])
     .filter((s) => !s.current)
     .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
 
   return (
-    <Panel plain className="@container/sessions">
+    <Panel ref={measure} className="@container/sessions">
       <PanelHeader
         title="Other sessions"
         count={others.length > 0 && plural(others.length, "session")}
@@ -103,7 +79,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
         {others.length === 0 ? (
           <EmptyNote className="py-4">Signed in nowhere else.</EmptyNote>
         ) : (
-          <RowList className="animate-rise">
+          <RowList reflow className="animate-rise">
             {others.map((session) => {
               const signedIn = `signed in ${relativeTime(session.createdAt)}`
               const seen = activeNow(session, now) ? (
@@ -116,21 +92,23 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
               return (
                 <Row
                   key={session.id}
-                  className="group max-lg:flex-wrap max-lg:gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-0!"
+                  className="group flex-wrap gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-0!"
                   leading={<ClientMark userAgent={session.userAgent} />}
                   title={<span title={session.userAgent}>{describeClient(session.userAgent)}</span>}
                   subtitle={
-                    <FactLine nowrap>
-                      {!stacked && (
+                    <FactLine className="wrap-anywhere whitespace-normal">
+                      <Fact className={session.twoFactorPassed ? undefined : "text-warning"}>
+                        {factorLabel(session)}
+                      </Fact>
+                      {wide && (
                         <Fact>
                           <NetworkFact ip={session.ip} />
                         </Fact>
                       )}
-                      <Fact className="shrink-0">{signedIn}</Fact>
-                      <Fact className="hidden shrink-0 md:block">{factorLabel(session)}</Fact>
+                      <Fact>{signedIn}</Fact>
                     </FactLine>
                   }
-                  trailing={!stacked && <span className="flex w-24 justify-end">{seen}</span>}
+                  trailing={wide && <span className="flex w-24 justify-end">{seen}</span>}
                 >
                   <DimActions className="@max-3xs/sessions:order-last @max-3xs/sessions:basis-full @max-3xs/sessions:justify-end">
                     <Button
@@ -151,7 +129,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                       Sign out
                     </Button>
                   </DimActions>
-                  {stacked && (
+                  {!wide && (
                     // A network and a full address cannot share the name's width with Sign out.
                     <span className="flex min-w-0 basis-full items-center justify-between gap-3 text-hint text-muted-foreground @max-3xs/sessions:flex-col @max-3xs/sessions:items-start @max-3xs/sessions:gap-1 @max-3xs/sessions:[&>.inline-flex]:flex-wrap">
                       <NetworkFact

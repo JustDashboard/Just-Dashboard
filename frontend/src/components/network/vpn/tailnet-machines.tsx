@@ -5,8 +5,7 @@ import { useState } from "react"
 import { External } from "@/components/icons"
 import type { TailscalePeer } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useColumnWidth } from "@/hooks/use-column-width"
-import { BREAKPOINTS } from "@/lib/breakpoints"
+import { useNetworkColumns } from "../use-network-columns"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -26,8 +25,7 @@ import {
 
 /** All cards in a list share one measurement, including Headscale's nodes. */
 export function useMachineLayout() {
-  const [ref, width] = useColumnWidth<HTMLElement>()
-  return { ref, wide: width >= BREAKPOINTS.md }
+  return useNetworkColumns("md")
 }
 
 /** A search is worth its row once the list is longer than a screen of cards. */
@@ -90,18 +88,18 @@ export function MachineRow({
         </>
       }
     >
-      {!wide && (
-        // One line box whatever is on it: a mono address beside the UI face
-        // made its card a pixel taller than a card that says "not reached".
-        <p className="flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-xs leading-4">
-          {narrow ??
-            readings.map((reading) => (
+      {!wide &&
+        (narrow ?? (
+          // One line box whatever is on it: a mono address beside the UI face
+          // made its card a pixel taller than a card that says "not reached".
+          <p className="flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-xs leading-4">
+            {readings.map((reading) => (
               <span key={reading.key} className="min-w-0 truncate">
                 {reading.node}
               </span>
             ))}
-        </p>
-      )}
+          </p>
+        ))}
     </ChoiceRow>
   )
 }
@@ -129,7 +127,7 @@ export function TailnetMachines({
     { key: "offline", label: "Offline", count: machines.length - online },
   ]
   return (
-    <Panel ref={ref} plain>
+    <Panel ref={ref}>
       <PanelHeader
         title="Machines"
         actions={

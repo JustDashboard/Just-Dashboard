@@ -92,7 +92,7 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
           lastSuccess={shaping.lastSuccess}
         />
       )}
-      <Panel plain aria-label="Queues">
+      <Panel aria-label="Queues">
         <PanelHeader
           title="Queues"
           actions={

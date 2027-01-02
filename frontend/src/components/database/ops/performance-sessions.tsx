@@ -10,7 +10,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Disclosure, FormFact } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
+import { IconAction, PlainActions } from "@/components/icon-action"
+import { TextLink } from "@/components/inline-link"
 import { Meter } from "@/components/meter"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
@@ -141,7 +142,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
   }
 
   return (
-    <Panel plain aria-label="Sessions" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Sessions" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {stopping.dialog}
       <PanelHeader
         title="Sessions"
@@ -151,7 +152,8 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
             <SearchInput
               dense
               aria-label="Filter the sessions"
-              placeholder="Filter by account, application or statement"
+              placeholder="Filter sessions"
+              aria-description="Filter by session ID, account, application, database, client, statement or wait"
               value={filter}
               containerClassName="sm:w-72"
               onChange={(event) => setFilter(event.target.value)}
@@ -196,20 +198,22 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
                   )}
                 </ChipStrip>
                 {longest && longest.seconds >= 1 && (
-                  <p className="text-hint text-muted-foreground">
+                  <TextLink
+                    face="onward"
+                    href={sessionHref(id, longest.pid, { state })}
+                    aria-label={`Longest statement ${duration(longest.seconds)}, open session ${longest.pid}`}
+                    className="min-h-6 max-w-full flex-wrap whitespace-normal max-sm:self-start pointer-coarse:min-h-11"
+                  >
                     Longest statement{" "}
-                    <button
-                      type="button"
-                      onClick={() => openSession(longest.pid)}
-                      aria-label={`${duration(longest.seconds)}: open session ${longest.pid}`}
+                    <span
                       className={cn(
-                        "numeric rounded-sm font-medium focus-ring hover:underline",
+                        "numeric",
                         longest.seconds >= THRESHOLDS.active ? "text-warning" : "text-foreground",
                       )}
                     >
                       {duration(longest.seconds)}
-                    </button>
-                  </p>
+                    </span>
+                  </TextLink>
                 )}
               </div>
 
@@ -343,7 +347,7 @@ function Stops({
   const offered = stopsFor(session, stops)
   if (!offered.cancel && !offered.terminate) return null
   return (
-    <span className="flex items-center justify-end gap-0.5">
+    <PlainActions className="justify-end">
       {offered.cancel && (
         <IconAction
           label={`Cancel the statement of session ${session.pid}`}
@@ -357,7 +361,7 @@ function Stops({
           <Cross />
         </IconAction>
       )}
-    </span>
+    </PlainActions>
   )
 }
 
@@ -384,16 +388,16 @@ function SessionRows({
           // Three lines in every state: what a session waits on stands
           // beside its state, and one with no statement keeps the line.
           <li key={session.pid} data-list-row="session" className="space-y-1.5 py-2.5">
-            <div className="flex h-6 min-w-0 items-center justify-between gap-3">
+            <div className="flex h-6 min-w-0 items-center justify-between gap-3 pointer-coarse:h-11">
               <span className="flex min-w-0 items-center gap-2 overflow-hidden">
                 <SessionState status={statusOf(session)} late={Boolean(concernOf(session))} />
                 {session.self && <Tag>this dashboard</Tag>}
                 <Waiting session={session} queued={queued} onOpen={onOpen} quiet />
               </span>
-              <span className="flex shrink-0 items-center gap-2 text-xs">
+              <div className="flex shrink-0 items-center gap-2 text-xs">
                 <StateFigure session={session} />
                 <Stops session={session} {...tools} />
-              </span>
+              </div>
             </div>
             <button
               type="button"
@@ -425,7 +429,7 @@ function SessionRows({
         <col className="w-14" />
         <col className="w-40" />
         <col />
-        <col className="w-[5.5rem]" />
+        <col className="w-[5.5rem] pointer-coarse:w-28" />
       </colgroup>
       <TableHeader className={continued ? "sr-only" : undefined}>
         <TableRow className="hover:bg-transparent">
@@ -558,7 +562,7 @@ function RunningQueries() {
     })
 
   return (
-    <Panel plain aria-label="Running queries" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Running queries" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {dialog}
       <PanelHeader title="Running queries" actions={<Stale poll={queries} />} />
       <Read

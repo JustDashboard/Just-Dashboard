@@ -331,7 +331,7 @@ export function DataCopiesPanel({
 
   return (
     <div id="data-copies" className="scroll-mt-6">
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Data copies"
           actions={
@@ -511,7 +511,7 @@ function CopyComparison({
   copy: DataCopy
 }) {
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover phoneTitle={`${copy.name}: copy and live`} open={open} onOpenChange={onOpenChange}>
       {/* The row's end is where the menu that opened it stands. */}
       <PopoverAnchor asChild>
         <span aria-hidden className="size-0" />
@@ -539,7 +539,9 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
   const comparison = result.data
   return (
     <div className="space-y-3">
-      <p className="text-body font-medium">{copy.name}: copy and live</p>
+      <p className="text-body font-medium in-[[data-screen-content]]:hidden">
+        {copy.name}: copy and live
+      </p>
       {result.error ? (
         <ErrorState error={result.error} />
       ) : !comparison ? (
@@ -632,9 +634,10 @@ function RestoreInPlaceDialog({
       open
       onOpenChange={onOpenChange}
       title={`Restore ${copy.name} in place`}
+      initialFocus="body"
       description="Restore production's database to the point this copy was made from."
       footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:[&>*]:flex-1">
+        <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -646,15 +649,15 @@ function RestoreInPlaceDialog({
               </Link>
             </Button>
           )}
-        </div>
+        </>
       }
     >
       <div className="space-y-4">
         <div className="flex min-w-0 items-center gap-3">
           <ProductLogo id={copy.engine} size="sm" />
           <div className="min-w-0 space-y-0.5">
-            <p className="truncate text-body font-medium">{copy.name}</p>
-            <p className="truncate text-hint text-muted-foreground">
+            <p className="text-body font-medium wrap-anywhere">{copy.name}</p>
+            <p className="text-hint wrap-anywhere text-muted-foreground">
               {dataPointWords({ ...copy.source })}
             </p>
           </div>
@@ -687,7 +690,7 @@ export function RunDataCopies({
   const mine = copies.filter((copy) => copy.afterRunId === runId)
   if (mine.length === 0) return null
   return (
-    <Panel plain aria-label="Side copies">
+    <Panel aria-label="Side copies">
       <PanelHeader title="Side copy of the database" />
       <PanelBody flush>
         <RowList aria-label="Side copies of this rollback">

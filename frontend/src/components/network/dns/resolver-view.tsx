@@ -52,7 +52,7 @@ export function ResolverView({
   return (
     <div className="flex min-w-0 flex-col gap-6 md:gap-8">
       {(view ? view.resolved.active : shape.readings) && (
-        <Panel plain aria-label="Lookup health">
+        <Panel aria-label="Lookup health">
           <PanelHeader
             title="Lookup health"
             count={inFlight !== undefined ? `${inFlight.toLocaleString()} in flight` : undefined}
@@ -63,14 +63,14 @@ export function ResolverView({
         </Panel>
       )}
 
-      <Panel plain aria-label="Resolver chain">
+      <Panel aria-label="Resolver chain">
         <PanelHeader title="Resolver chain" />
         <PanelBody flush>
           <ResolverChain view={view} asking={asking} shape={shape} />
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label="Answering on port 53">
+      <Panel aria-label="Answering on port 53">
         <PanelHeader
           title="Answering on port 53"
           actions={
@@ -84,7 +84,7 @@ export function ResolverView({
         </PanelBody>
       </Panel>
 
-      <Panel plain id="dns-links" className="scroll-mt-6">
+      <Panel id="dns-links" data-section-pending={!view || undefined} className="scroll-mt-6">
         <PanelHeader
           title="Per-link DNS"
           actions={

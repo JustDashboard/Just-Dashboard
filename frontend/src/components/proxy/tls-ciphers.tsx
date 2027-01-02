@@ -36,11 +36,10 @@ import { Toolbar } from "@/components/toolbar"
 import { RowList } from "@/components/row-list"
 import { FindingList } from "@/components/finding-list"
 import { ErrorState, Notice } from "@/components/state"
-import { Spinner } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
-import { useNow } from "@/hooks/use-now"
+import { ScanProgress } from "@/components/proxy/scan-progress"
 import { Button } from "@/components/ui/button"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { Ago } from "@/components/ago"
@@ -95,7 +94,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
   if (!admin) return null
   if (!deep)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Cipher suites"
           actions={
@@ -114,7 +113,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
     )
   if (cancelled)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" actions={<TurnOff onClick={() => ask(false)} />} />
         <PanelBody className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="text-body text-muted-foreground">
@@ -128,16 +127,19 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
     )
   if (result.loading || againOver)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" />
         <PanelBody>
-          <DeepProgress onCancel={cancel} />
+          <ScanProgress
+            message="Asking for every cipher suite, key exchange group and connection feature…"
+            onCancel={cancel}
+          />
         </PanelBody>
       </Panel>
     )
   if (result.error || !result.data)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" actions={<TurnOff onClick={() => ask(false)} />} />
         <PanelBody className="space-y-3">
           {result.error && <ErrorState error={result.error} />}
@@ -150,7 +152,7 @@ export function DeepScanSection({ scan }: { scan: TLSScan }) {
   const report = result.data
   if (!report.reachable)
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Deep scan" actions={<TurnOff onClick={() => ask(false)} />} />
         <PanelBody>
           <Notice tone="danger" icon={CrossCircle} title="The deep scan could not connect">
@@ -172,30 +174,6 @@ function TurnOff({ onClick }: { onClick: () => void }) {
     <Button type="button" variant="outline" size="xs" onClick={onClick}>
       Turn off deep scan
     </Button>
-  )
-}
-
-/**
- * A deep scan in flight: how long it has run, and the way out of it. It is
- * given 45 seconds, and a spinner with no clock is a page that may have hung.
- */
-function DeepProgress({ onCancel }: { onCancel: (seconds: number) => void }) {
-  const [started] = useState(() => Date.now())
-  const now = useNow(1000)
-  const seconds = Math.max(0, Math.floor((now - started) / 1000))
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="flex min-w-0 items-center gap-2 text-body text-muted-foreground">
-        <Spinner className="size-3.5 shrink-0" />
-        <span>
-          Asking for every cipher suite, key exchange group and connection feature…{" "}
-          <span className="numeric">{duration(seconds)}</span>
-        </span>
-      </p>
-      <Button type="button" variant="outline" size="xs" onClick={() => onCancel(seconds)}>
-        Cancel
-      </Button>
-    </div>
   )
 }
 
@@ -228,7 +206,7 @@ function DeepReport({
   return (
     <div className="grid animate-rise items-start gap-8 xl:grid-cols-[minmax(0,1fr)_24rem] [&>*]:min-w-0">
       <div className="min-w-0 space-y-8">
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Deep scan" actions={<TurnOff onClick={onTurnOff} />} />
           <PanelBody className="space-y-3">
             <p className="text-hint text-muted-foreground">
@@ -269,7 +247,7 @@ function SuitesPanel({ deep }: { deep: DeepScan }) {
   const total = versions.reduce((sum, v) => sum + v.count, 0)
   const groups = suiteGroups(deep, filter)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Cipher suites" />
       {total > 0 && (
         <Toolbar className="flex-col items-stretch gap-2 pt-3 sm:flex-row sm:items-center sm:justify-between">
@@ -356,7 +334,7 @@ function VersionGroup({ version }: { version: VersionSuites }) {
 function KeyExchangePanel({ deep }: { deep: DeepScan }) {
   const browser = browserGroupReading(deep)
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Key exchange" />
       <PanelBody flush>
         <RowList aria-label="Key exchange">
@@ -402,7 +380,7 @@ function KeyExchangePanel({ deep }: { deep: DeepScan }) {
 /** HTTP/2, HTTP/3, resumption, and what a client naming no site gets. */
 function ConnectionPanel({ deep }: { deep: DeepScan }) {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Connection" />
       <PanelBody flush>
         <RowList aria-label="Connection">

@@ -9,6 +9,7 @@ import {
   hostAlertDraft,
   hostAlertFact,
   hostAlertFields,
+  hostAlertHref,
   minutesWords,
   readsMetrics,
 } from "./host-alerts"
@@ -38,6 +39,25 @@ describe("host alerts", () => {
     )
     expect(hostAlertFields("account_changed")).toEqual({ threshold: false, minutes: false })
     for (const kind of HOST_ALERT_KINDS) expect(HOST_ALERT_DEFAULTS[kind]).toBeDefined()
+  })
+
+  test("subjects lead to their notification destinations and never supply an arbitrary path", () => {
+    for (const [kind, subject, destination] of [
+      ["cpu_high", "cpu", "/metrics"],
+      ["memory_high", "memory", "/metrics"],
+      ["disk_filling", "/srv", "/metrics"],
+      ["container_down", "shop-api_1", "/docker/containers/shop-api_1"],
+      ["container_down", "../", "/docker"],
+      ["container_down", "test", "/docker"],
+      ["backup_failed", "job:12", "/backups/12"],
+      ["backup_failed", "job:3?bad", "/backups"],
+      ["image_vulnerable", "env:21:4", "/deploy/21#vulnerabilities"],
+      ["image_vulnerable", "env:21:", "/deploy"],
+      ["tunnel_down", "cloudflared", "/proxy/tunnel"],
+      ["account_changed", "ubuntu", "/system-users"],
+    ]) {
+      expect(hostAlertHref({ kind, subject })).toBe(destination)
+    }
   })
 
   test("a form sends only the figures its kind reads, inside the server's ranges", () => {

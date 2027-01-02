@@ -560,6 +560,22 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   const readOnly = rows.nth(1).getByText("read-only", { exact: true }).filter({ visible: true })
   await expect(readOnly).toBeVisible()
   expect(await readOnly.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(rows.first()).not.toContainText("read-only")
+
+  // The phone row keeps the last result. Its job opens the full schedule.
+  const job = JOBS.find((entry) => entry.id === 3)!
+  await page.route("**/api/v1/backups/3", (route) => route.fulfill({ json: job }))
+  await page.route("**/api/v1/backups/3/runs", (route) =>
+    route.fulfill({ json: { runs: [job.lastRun], running: false } }),
+  )
+  await page.route("**/api/v1/backups/resources", (route) =>
+    route.fulfill({ json: { resources: [] } }),
+  )
+  await backups(page).getByRole("link", { name: "Shop data" }).click()
+  await expect(page).toHaveURL(/\/backups\/3$/)
+  const schedule = page.getByText("Every day at 03:00").filter({ visible: true }).first()
+  await expect(schedule).toBeVisible()
+  expect(await schedule.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 })
 
 const workbench = (page: Page) => page.locator("[data-slot=volume-configuration]")
@@ -1079,13 +1095,13 @@ for (const [width, height] of [
         .click()
       await shot("files-side")
     }
-    await page.goto("/docker/volumes/shop_media")
+    await page.goto("/docker/volumes/shop_media?tab=files")
     await row(page, `${MEDIA}/cover.png`).waitFor()
     await shot("files-bind")
-    await page.goto("/docker/volumes/nas-backups")
+    await page.goto("/docker/volumes/nas-backups?tab=files")
     await page.getByText("The SMB share is here only while a container uses it.").waitFor()
     await shot("files-share")
-    await page.goto("/docker/volumes/scratch")
+    await page.goto("/docker/volumes/scratch?tab=files")
     await page.getByText("This folder is empty").waitFor()
     await shot("files-empty")
   })
@@ -1224,5 +1240,78 @@ for (const path of ["backups/resources", "files/usage?*"]) {
     await expect(retry).toHaveCount(0)
     await expect(backups(page)).toBeVisible()
     await expect(page.locator("[data-slot=volume-contents-total]")).toBeVisible()
+  })
+}
+
+for (const touch of [false, true]) {
+  test.describe(`Volume Files links on ${touch ? "a phone" : "desktop"}`, () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+
+    test.beforeEach(async ({ page }) => {
+      await mockVolumes(page, { volumes: FILE_VOLUMES })
+      await mockJobs(page)
+      await mockVolumeFiles(page)
+    })
+
+    const root = UPLOADS
+    const file = `${root}/config.json`
+    const folder = `${root}/products`
+    const address = (path: string, child: string) =>
+      `/docker/volumes/shop_uploads?tab=files&${new URLSearchParams({ path, entry: child })}`
+
+    // Check requests as well as the final view so a fallback cannot hide a wrong first read.
+    function watchListings(page: Page) {
+      const listed = new Set<string | null>()
+      page.on("request", (request) => {
+        const url = new URL(request.url())
+        if (url.pathname === "/api/v1/files/list") listed.add(url.searchParams.get("path"))
+      })
+      return listed
+    }
+
+    for (const [label, target] of [
+      ["another volume", address(PGDATA, `${PGDATA}/postgresql.conf`)],
+      ["a nested folder", address(folder, `${folder}/list.csv`)],
+    ]) {
+      test(`a URL naming ${label} lists only the volume root`, async ({ page }) => {
+        const listed = watchListings(page)
+        await page.goto(target)
+        await expect.poll(() => [...listed]).toEqual([root])
+        await expect(row(page, file)).toBeVisible()
+        await expect(page).toHaveURL(target)
+        expect([...listed]).toEqual([root])
+      })
+    }
+
+    test("volume Contents selects the file in its own folder", async ({ page }) => {
+      const listed = watchListings(page)
+      const item = row(page, file)
+      // A real child of the current root must still wait for an explicit choice.
+      const here = address(root, file)
+      await page.goto(here)
+      await expect.poll(() => [...listed]).toEqual([root])
+      await expect(item).toHaveAttribute("tabindex", "-1")
+      await expect(page).toHaveURL(here)
+      expect([...listed]).toEqual([root])
+      const requested = address(root, `${root}/notes.md`)
+      await page.goto(requested.replace("tab=files", "tab=overview"))
+      const reveal = page
+        .locator("[data-slot=rank-row]")
+        .filter({ hasText: "config.json" })
+        .getByRole("button")
+      if (touch) await reveal.tap()
+      else await reveal.click()
+      await expect(item).toHaveAttribute("tabindex", "0")
+      const open = row(page, folder).locator("[data-file-name]")
+      if (touch) await open.tap()
+      else await open.dblclick()
+      await expect(row(page, `${folder}/list.csv`)).toBeVisible()
+      expect([...listed]).toEqual([root, folder])
+      await expect(page).toHaveURL(requested)
+    })
   })
 }

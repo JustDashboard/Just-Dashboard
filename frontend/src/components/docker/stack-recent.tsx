@@ -50,7 +50,7 @@ export function StackRecent({
   const now = useNow(30_000)
   if (shown.length === 0) return null
   return (
-    <Panel plain aria-label="Recent" className="animate-rise">
+    <Panel aria-label="Recent" className="animate-rise">
       <PanelHeader
         title="Recent"
         actions={

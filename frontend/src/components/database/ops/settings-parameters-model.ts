@@ -28,6 +28,8 @@ export type DbSetting = {
   context?: string
   /** The configured value differs from the running one. */
   pendingRestart?: boolean
+  /** A safe, checked startup value if the engine can report one to an administrator. */
+  configured?: string
   /** Not the default. */
   changed?: boolean
   /** `PUT /settings` would be accepted for this name. */
@@ -101,6 +103,8 @@ export type Parameter = {
   restart: boolean
   /** A stored value is waiting for a restart now. */
   pending: boolean
+  configured?: string
+  configuredRaw?: string
   /** Not the default. */
   changed: boolean
   editable: boolean
@@ -111,9 +115,28 @@ export type Parameter = {
 }
 
 const OTHER = "Other"
+const BARE_NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|0x[\da-f]+)$/i
+
+/** The file can spell out its own unit. A bare number is in the engine's units. */
+export function configuredReading(setting: DbSetting, admin: boolean): string | undefined {
+  if (!admin || !setting.pendingRestart || setting.redacted || !setting.configured) return undefined
+  const value = setting.configured
+  if (!setting.unit || !BARE_NUMBER.test(value)) return value
+  return (
+    readableValue({ value, unit: setting.unit, type: setting.type }) ?? `${value} ${setting.unit}`
+  )
+}
+
+/** A rounded label alone cannot tell two different restart readings apart. */
+export function restartReading(setting: DbSetting, admin: boolean) {
+  const configured = configuredReading(setting, admin)
+  return configured && configured !== setting.configured
+    ? { configured, configuredRaw: `${setting.configured} ${setting.unit}` }
+    : { configured }
+}
 
 /** A SQL engine's rows. Its category "A / B" is a heading and what is under it. */
-export function fromSettings(settings: readonly DbSetting[]): Parameter[] {
+export function fromSettings(settings: readonly DbSetting[], admin = false): Parameter[] {
   return settings.map((setting) => {
     const [group, ...rest] = (setting.category ?? "").split(" / ")
     return {
@@ -132,6 +155,7 @@ export function fromSettings(settings: readonly DbSetting[]): Parameter[] {
       source: setting.source,
       restart: Boolean(setting.restartRequired),
       pending: Boolean(setting.pendingRestart),
+      ...restartReading(setting, admin),
       changed: Boolean(setting.changed),
       editable: setting.editable,
       redacted: Boolean(setting.redacted),
@@ -232,10 +256,17 @@ const SECOND_UNITS: Record<string, number> = {
  * `16384` of `8kB` pages is 128 MB, `300000 ms` is five minutes. Nothing when
  * the raw value already reads well, or is one of the engine's "off" numbers.
  */
-export function readableValue(parameter: Pick<Parameter, "value" | "unit">): string | undefined {
-  const { value, unit } = parameter
-  if (!unit || !/^\d+(\.\d+)?$/.test(value)) return undefined
-  const amount = Number(value)
+export function readableValue(
+  parameter: Pick<Parameter, "value" | "unit" | "type">,
+): string | undefined {
+  const { value, unit, type } = parameter
+  if (!unit || !BARE_NUMBER.test(value)) return undefined
+  // PostgreSQL integer settings accept C-style octal. Number understands
+  // hexadecimal on its own, but treats a leading zero as decimal.
+  const amount =
+    type !== "real" && /^\+?0[0-7]+$/.test(value)
+      ? Number.parseInt(value, 8)
+      : Number(value.replace(/^\+/, ""))
   if (!Number.isFinite(amount) || amount <= 0) return undefined
   const pages = /^(\d+)(B|kB|MB|GB|TB)$/.exec(unit)
   const size = pages ? Number(pages[1]) * BYTE_UNITS[pages[2]] : BYTE_UNITS[unit]

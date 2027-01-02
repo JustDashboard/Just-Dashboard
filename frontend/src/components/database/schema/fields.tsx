@@ -59,7 +59,7 @@ export function TypeField({
 }) {
   const types = useColumnTypes()
   return (
-    <InputGroup className={cn(dense && "h-8 sm:h-8")}>
+    <InputGroup className={cn(dense && "pointer-fine:h-8")}>
       <InputGroupInput
         id={id}
         value={value}
@@ -80,7 +80,7 @@ export function TypeField({
                 aria-label={
                   label ? `${label}: choose from the list` : "Choose a type from the list"
                 }
-                className="px-2"
+                className="px-2 pointer-coarse:min-w-[44px]"
               >
                 <ChevronDown className="size-3.5" />
               </InputGroupButton>

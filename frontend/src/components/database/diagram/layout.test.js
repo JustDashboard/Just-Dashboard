@@ -3,6 +3,7 @@ import { NODE_WIDTH, nodeHeight, shortType, visibleColumns } from "./geometry"
 import {
   applyPositions,
   buildEdges,
+  connectedTables,
   edgeSides,
   handleId,
   layoutGraph,
@@ -64,6 +65,17 @@ const GRAPH = {
 }
 
 describe("the diagram keyed by schema and name", () => {
+  test("hidden neighbours remain related while a self reference never joins two tables", () => {
+    const edges = [...GRAPH.edges, edge("sales.lonely", "sales.lonely")]
+    expect([...connectedTables(edges)].sort()).toEqual([
+      "archive.orders",
+      "sales.items",
+      "sales.orders",
+    ])
+    const visible = new Set(["sales.orders", "archive.orders", "sales.lonely"])
+    expect(connectedTables(edges, visible).size).toBe(0)
+  })
+
   test("two tables of one name are two nodes, each with its own place", () => {
     const laid = layoutGraph(GRAPH, OPTS)
     const ids = laid.nodes.map((n) => n.id).sort()

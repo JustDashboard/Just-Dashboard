@@ -1151,6 +1151,9 @@ test.describe("Environment variables", () => {
 
     await page.goto("/deploy/7/settings/variables")
     await page.getByRole("button", { name: "Import .env" }).click()
+    await expect(
+      page.getByRole("dialog", { name: "Import a .env" }).locator(':scope > [tabindex="-1"]'),
+    ).toBeFocused()
     await page.getByLabel("Dotenv values").fill("FOO=bar\nBAZ=qux")
     expect(
       await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes("FOO=bar")),
@@ -1549,6 +1552,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
       // changes its word, keeps its height, and the row under it stays put.
       await form.getByRole("button", { name: "Edit Answers on /health" }).click()
       const sheet = page.getByRole("dialog")
+      await expect(sheet.getByText("Save this draft on the Runtime page")).toBeVisible()
       await expect(sheet.getByLabel("Health check 1 name")).toHaveValue("Answers on /health")
       await sheet.getByRole("switch", { name: "Required" }).click()
       await sheet.getByRole("button", { name: "Done", exact: true }).click()
@@ -1607,6 +1611,7 @@ test.describe("Settings lists are one line each, and a line opens its small form
       // A second task, from a starter: its form opens on the command.
       await form.getByRole("button", { name: "Add release task", exact: true }).click()
       const sheet = page.getByRole("dialog")
+      await expect(sheet.getByText("Save this draft on the Build page")).toBeVisible()
       await sheet.getByLabel("Release task 2 name").fill("Warm the cache")
       await sheet.getByLabel("Release task 2 command").fill("bun run warm")
       await sheet.getByRole("button", { name: "Done", exact: true }).click()
@@ -1781,6 +1786,14 @@ test.describe("Danger, Storage, Databases and Domains read at a glance", () => {
     expect(await drawn(0)).toBe(true)
     expect(await drawn(1)).toBe(false)
 
+    await expect(rows.nth(0).getByText("Writable", { exact: true })).toBeVisible()
+    await expect(
+      rows.nth(1).getByText("Read only", { exact: true }).filter({ visible: true }),
+    ).toBeVisible()
+    await expect(rows.nth(0).getByRole("button", { name: "Read only" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
     // Stacked on a phone, each row carries its own names again.
     await page.setViewportSize({ width: 390, height: 900 })
     expect(await drawn(1)).toBe(true)

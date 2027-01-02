@@ -81,3 +81,24 @@ export function checkField(spec: SiteSpec, id: string): string | undefined {
     if (id === "upstream:" + location.upstream) return `site-loc-${i}-upstream`
   }
 }
+
+/** Every id comes from checkField, never from the response as a CSS selector. */
+export function checkSection(id: string) {
+  if (id.startsWith("site-loc-")) return "paths"
+  if (id === "site-auth") return "access"
+  if (id === "site-key" || id === "site-cert") return "https"
+  return "general"
+}
+
+/** A repair can point into a closed disclosure in either form. */
+export function focusSiteField(id: string) {
+  const input = document.getElementById(id)
+  if (!input) return
+  let fold = input.closest("details")
+  while (fold) {
+    fold.open = true
+    fold = fold.parentElement?.closest("details") ?? null
+  }
+  input.focus({ preventScroll: true })
+  input.scrollIntoView({ block: "center" })
+}

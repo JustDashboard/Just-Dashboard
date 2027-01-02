@@ -51,7 +51,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
   const self = vlans?.ports.find((p) => p.self)
   return (
     <div className="flex min-w-0 flex-col gap-8 pb-6">
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Ports"
           actions={<span className="numeric text-hint text-muted-foreground">{ports.length}</span>}
@@ -119,7 +119,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
         </PanelBody>
       </Panel>
 
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Switch" />
         <PanelBody>
           {v && (
@@ -176,7 +176,7 @@ export function DevicePorts({ link, links }: { link: NetworkLink; links: Network
       </Panel>
 
       {v && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Forwarding database"
             actions={

@@ -1,15 +1,13 @@
-import { Archive, CloudUpload, Layers, Servers } from "@/components/icons"
+import { Archive, CloudUpload, Layers } from "@/components/icons"
 import type { BackupJob, BackupResource, Container } from "@/lib/types"
 import { useProjects } from "@/hooks/use-projects"
 import { DashboardMark } from "@/components/logo"
 import { ProjectMark, ProjectMarkOf } from "@/components/project-mark"
 import {
-  ProductGlyph,
   ProductLogo,
   ProductLogos,
   containerProduct,
   containerProducts,
-  hasProductLogo,
 } from "@/components/product-logo"
 import { rcloneProduct, rcloneService, sftpPlace } from "@/components/backups/shared"
 
@@ -283,10 +281,4 @@ function destinationPlace(job: BackupJob): string {
     default:
       return job.target.bucket ?? ""
   }
-}
-
-/** A destination's mark: the provider as itself, else a glyph for a disk or a bucket. */
-export function DestinationGlyph({ destination }: { destination: Destination }) {
-  if (hasProductLogo(destination.product)) return <ProductGlyph id={destination.product} />
-  return destination.offsite ? <CloudUpload aria-hidden /> : <Servers aria-hidden />
 }

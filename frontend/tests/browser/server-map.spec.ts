@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { MapItem } from "@/lib/types"
+import { expectPressBox } from "./press-box"
 import { busyMap, freshMap, keptLayout, mockServerMap, pinch } from "./server-map-fixture"
 
 /**
@@ -62,6 +63,9 @@ async function at(page: Page, id: string) {
 
 test("every system is its own diagram, listed in the rail by what anchors it", async ({ page }) => {
   await open(page)
+  const keys = page.locator("[data-slot=map-keys] [data-slot=key-hint]")
+  await expect(keys).toHaveCount(6)
+  await expect(keys.last()).toHaveText("ShiftLonger step")
   // Seventeen systems at once are a scatter of boxes: the page opens on one.
   await page.getByRole("button", { name: "All", exact: true }).click()
   await still(page)
@@ -274,6 +278,39 @@ test("the desk has the canvas and its panels, with no bar over them and no minim
   expect(mock.saved.puts).toBe(0)
 })
 
+test("enlarged map fits the editable frame clear of both columns", async ({ page }) => {
+  await open(page, "/map?system=system:project:1")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const canvas = page.locator("[data-slot=server-map]")
+  const bar = page.getByRole("navigation", { name: "Map panes" })
+  await expect(bar).toBeVisible()
+  await expect(rail(page)).toHaveCount(0)
+  await expect(inspector(page)).toHaveCount(0)
+  const fold = canvas.getByRole("button", { name: "Fold shop", exact: true })
+  const more = canvas.getByRole("button", { name: "More actions for shop", exact: true })
+  await canvas.getByRole("button", { name: "Fit", exact: true }).click()
+  await still(page)
+  for (const button of [fold, more]) await expectPressBox(button, 24)
+  await more.click()
+  await expect(page.getByRole("menuitem", { name: "Fold", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await canvas.getByRole("button", { name: "Zoom out", exact: true }).click()
+  await still(page)
+  const before = await view(page)
+  await bar.getByRole("button", { name: "Inspector" }).click()
+  const actions = inspector(page).getByRole("button", { name: "Frame actions for shop" })
+  await expectPressBox(actions, 24)
+  await expect(inspector(page).getByRole("button", { name: /^Move .+ right$/ })).toBeVisible()
+  await page.goBack()
+  await expect(inspector(page)).toHaveCount(0)
+  expect(await view(page)).toEqual(before)
+  await expectPressBox(fold, 24)
+  await expectPressBox(more, 24)
+  await fold.click()
+  await expect(canvas.getByRole("button", { name: "Unfold shop", exact: true })).toBeVisible()
+})
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
@@ -297,9 +334,10 @@ test.describe("on a phone", () => {
     await expect(bar.getByRole("button")).toHaveText(["Systems", "Map", "Inspector"])
     await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
     await expect(page.locator(".react-flow__minimap")).toHaveCount(0)
-    for (const gone of [/inspector/, "Full screen", "Zoom in", "Fit", "All"]) {
+    for (const gone of [/inspector/, "Full screen", "Zoom in", "All"]) {
       await expect(page.getByRole("button", { name: gone, exact: true })).toHaveCount(0)
     }
+    await expectPressBox(page.getByRole("button", { name: "Fit system" }))
     await expect(page.getByRole("link", { name: /^Open/ })).toHaveCount(0)
     const canvas = (await page.locator("[data-slot=server-map]").boundingBox())!
     expect(canvas.x).toBe(0)
@@ -974,6 +1012,35 @@ test("what Docker did not answer for is one line in the inspector, not four over
   await expect(floating.getByRole("listitem")).toHaveCount(1)
   await expect(floating.getByRole("link", { name: "Open Docker" })).toBeVisible()
   await expect(floating.getByText("What the server said")).toHaveCount(0)
+})
+
+test("unread sources keep independent keyboard disclosures", async ({ page }) => {
+  const reason = "systemd did not answer"
+  await open(page, "/map?system=system:project:1", {
+    map: {
+      ...withoutDocker,
+      kinds: withoutDocker.kinds.map((kind) =>
+        kind.key === "services" ? { ...kind, state: "unread", reason } : kind,
+      ),
+    },
+  })
+  await node(page, "system:project:1/db:1").click()
+  const chosen = inspector(page).getByRole("heading", { name: "shop-db" })
+  await expect(chosen).toBeVisible()
+  const notes = inspector(page).getByRole("list", { name: "Not read" })
+  const summaries = notes.locator("summary")
+  await expect(summaries).toHaveCount(2)
+  await summaries.first().press("Enter")
+  await expect(notes.getByText(daemon)).toBeVisible()
+  await expect(notes.getByText(reason)).toBeHidden()
+  await summaries.last().press("Space")
+  await expect(notes.getByText(reason)).toBeVisible()
+  await summaries.first().press("Enter")
+  await expect(summaries.first()).toBeFocused()
+  await expect(notes.getByText(daemon)).toBeHidden()
+  await expect(notes.getByText(reason)).toBeVisible()
+  await expect(chosen).toBeVisible()
+  await expect(page).toHaveURL(/\/map\?/)
 })
 
 test("on this server is a row for each kind, and a row lights that kind's boxes on the canvas", async ({

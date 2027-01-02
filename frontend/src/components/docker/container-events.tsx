@@ -242,8 +242,9 @@ export function ContainerEvents({
       </div>
 
       {/* Drawn while the feed is read too, so the list above it does not
-          lose its foot when the answer lands. */}
-      <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
+          lose its foot when the answer lands. Taller under a finger, to hold
+          the help's 44px press box. */}
+      <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2 pointer-coarse:py-3.5">
         {feed.error || !data?.listening ? (
           <Status
             tone="notice"
@@ -571,7 +572,11 @@ function useHeldOpen(row: string, what: "lines" | "events") {
 function FoldedEvents({ row, events }: { row: string; events: DockerEvent[] }) {
   const [open, setOpen] = useHeldOpen(row, "events")
   return (
-    <Popover open={open !== null} onOpenChange={(next) => setOpen(next)}>
+    <Popover
+      phoneTitle={`The ${events.length} events`}
+      open={open !== null}
+      onOpenChange={(next) => setOpen(next)}
+    >
       <PopoverTrigger asChild>
         <Button
           size="xs"
@@ -590,7 +595,7 @@ function FoldedEvents({ row, events }: { row: string; events: DockerEvent[] }) {
         aria-label={`The ${events.length} events`}
         className="w-[min(24rem,calc(100vw-2rem))] p-0"
       >
-        <ul className="max-h-80 overflow-y-auto px-3 py-2">
+        <ul className="max-h-80 overflow-y-auto px-3 py-2 in-[[data-screen-content]]:max-h-none">
           {events.map((folded) => (
             <li
               key={eventKey(folded)}
@@ -599,7 +604,7 @@ function FoldedEvents({ row, events }: { row: string; events: DockerEvent[] }) {
               <span className="numeric shrink-0" title={timestamp(folded.time)}>
                 {clock(folded.time)}
               </span>
-              <span className="min-w-0 truncate text-foreground">
+              <span className="min-w-0 truncate text-foreground in-[[data-screen-content]]:wrap-anywhere in-[[data-screen-content]]:whitespace-normal">
                 {ownWords(folded.message, folded.name)}
               </span>
             </li>
@@ -634,7 +639,11 @@ function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop
       ? "the minute before the kill"
       : "the minute before it exited"
   return (
-    <Popover open={opened !== null} onOpenChange={(open) => setOpen(open, event)}>
+    <Popover
+      phoneTitle={`Last lines, ${before}`}
+      open={opened !== null}
+      onOpenChange={(open) => setOpen(open, event)}
+    >
       <PopoverTrigger asChild>
         <Button
           size="xs"
@@ -675,7 +684,7 @@ function LastLinesBody({ state = {}, before }: { state?: LastOutput; before: str
     return <p className="px-3 py-2 text-hint text-muted-foreground">Nothing in {before}.</p>
   }
   return (
-    <div className="max-h-72 overflow-auto bg-surface-sunken py-1 font-mono text-xs leading-relaxed">
+    <div className="max-h-72 overflow-auto bg-surface-sunken py-1 font-mono text-xs leading-relaxed in-[[data-screen-content]]:max-h-none">
       {lines.map((line, i) => (
         <LogRow
           key={i}

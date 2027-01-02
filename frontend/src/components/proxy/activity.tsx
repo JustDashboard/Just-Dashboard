@@ -59,7 +59,7 @@ export function RecentChanges() {
   }, [entries, waiting, landed, rememberWaiting])
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Recent changes" link={{ href: "/audit", label: "Audit log" }} />
       <PanelBody flush>
         {activity.error && !entries ? (

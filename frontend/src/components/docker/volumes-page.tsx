@@ -13,10 +13,12 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DockerIdentity, useDockerHost, VerdictButton } from "@/components/docker/docker-identity"
-import { FormNote } from "@/components/form"
+import { DockerIdentity, useDockerHost } from "@/components/docker/docker-identity"
+import { VerdictButton } from "@/components/verdict-button"
 import { Definition } from "@/components/docker/explain"
 import { useVolumeReclaim, useVolumeVerbs } from "@/components/docker/volume-actions"
+import { InventorySort } from "@/components/docker/inventory-toolbar"
+import { useInventoryLayout } from "@/components/docker/use-table-room"
 import { useVolumeChoice } from "@/components/docker/volume-bulk"
 import { VolumeList } from "@/components/docker/volume-list"
 import { VolumeToolbar, type VolumeView } from "@/components/docker/volume-toolbar"
@@ -42,14 +44,12 @@ import {
 } from "@/components/docker/volumes"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { Fact } from "@/components/fact-line"
-import { Modal } from "@/components/modal"
+import { PromptDialog } from "@/components/prompt-dialog"
 import { Page, PageContext } from "@/components/page"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
 
@@ -103,7 +103,8 @@ export function VolumesPage() {
   const [rememberedView, setView] = useSessionState<string>(VOLUME_FILTER_KEYS.view, "list")
   // Below `md` there is no control for it, so a By holder remembered from a
   // wider window is not a list cut into groups with no way back.
-  const roomy = useBreakpoint("md")
+  const { ref: inventoryRef, wide, rem } = useInventoryLayout()
+  const roomy = useBreakpoint("md") && rem >= 36
   const view = (roomy && VIEWS.has(rememberedView) ? rememberedView : "list") as VolumeView
   const [creating, setCreating] = useState(false)
   const [live, setLive] = useState<Container[]>()
@@ -224,6 +225,7 @@ export function VolumesPage() {
     void reclaim()
   }
   const choice = useVolumeChoice({
+    wide,
     volumes,
     confirm,
     ownerOf,
@@ -354,11 +356,7 @@ export function VolumesPage() {
           host={host}
           state={
             share.volumes.length > 0 ? (
-              <VerdictButton
-                pressed={show === "prunable"}
-                label={`Only the ${plural(share.volumes.length, "volume")} a prune would delete`}
-                onPress={() => toggleShow("prunable")}
-              >
+              <VerdictButton pressed={show === "prunable"} onPress={() => toggleShow("prunable")}>
                 <Status
                   verdict="warning"
                   label={
@@ -372,6 +370,7 @@ export function VolumesPage() {
                     </>
                   }
                 />
+                <span className="sr-only">, only those volumes</span>
               </VerdictButton>
             ) : loaded && volumes.length > 0 ? (
               <Status verdict="ok" label="A prune would delete nothing" />
@@ -415,8 +414,23 @@ export function VolumesPage() {
         ) : (
           // No frame and no title: the page is the list, and the identity line
           // above names it. The toolbar and the rows are one block.
-          <section aria-label="Every volume" className="min-w-0 space-y-4">
+          <section ref={inventoryRef} aria-label="Every volume" className="min-w-0 space-y-4">
             <VolumeToolbar
+              sort={
+                !wide && (
+                  <InventorySort
+                    order={sort}
+                    labels={{
+                      name: "Volume",
+                      mounted: "Mounted by",
+                      standing: "State",
+                      created: "Created",
+                      size: "Size",
+                    }}
+                    onSort={onSort}
+                  />
+                )
+              }
               query={query}
               onQuery={setQuery}
               counts={counts}
@@ -425,7 +439,7 @@ export function VolumesPage() {
               owners={owners}
               holder={holding}
               onHolder={chooseHolder}
-              view={view}
+              view={roomy ? view : undefined}
               onView={setView}
               shown={visible.length}
               total={volumes.length}
@@ -461,6 +475,7 @@ export function VolumesPage() {
               />
             ) : (
               <VolumeList
+                wide={wide}
                 key={listKey}
                 rows={visible}
                 groups={groups}
@@ -498,62 +513,27 @@ function NewVolumeDialog({
   onOpenChange: (open: boolean) => void
   onCreated: () => void
 }) {
-  const [name, setName] = useState("")
-  const [busy, setBusy] = useState(false)
-
-  const create = async () => {
-    setBusy(true)
-    try {
-      await post("/docker/volumes/", { name })
-      notify.success(`${name} created`)
-      onCreated()
-      onOpenChange(false)
-      setName("")
-    } catch (err) {
-      notify.error("Could not create the volume", err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
-    <Modal
+    <PromptDialog
       open={open}
-      onOpenChange={(o) => !busy && onOpenChange(o)}
-      size="sm"
+      onOpenChange={onOpenChange}
       title="Create volume"
-      description="Storage Docker manages, ready to mount into a container. Empty until something writes to it."
-      footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={create} disabled={busy || !name.trim()} pending={busy}>
-            Create
-          </Button>
-        </>
+      label="Name"
+      placeholder="my-app-data"
+      mono
+      hint="Docker manages the storage. Name it after what will be in it. Volumes outlive the containers that use them."
+      validate={(value) =>
+        value.trim() && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value.trim())
+          ? "Start with a letter or digit, then use letters, digits, underscores, dots or dashes."
+          : undefined
       }
-    >
-      <div className="space-y-1.5">
-        <Label htmlFor="volume-name" className="text-xs">
-          Name
-        </Label>
-        <Input
-          id="volume-name"
-          value={name}
-          spellCheck={false}
-          className="font-mono"
-          placeholder="my-app-data"
-          onChange={(e) => setName(e.target.value)}
-          // Not while the first press is still being answered: Enter twice
-          // made the volume and then failed making it again.
-          onKeyDown={(e) => e.key === "Enter" && name.trim() && !busy && create()}
-        />
-        <FormNote>
-          Name it after what will be in it. Volumes outlive the containers that use them, and in six
-          months the name is all you will have to go on.
-        </FormNote>
-      </div>
-    </Modal>
+      verb="Create"
+      refusal="Could not create the volume"
+      onSubmit={async (name) => {
+        await post("/docker/volumes/", { name })
+        notify.success(`${name} created`)
+        onCreated()
+      }}
+    />
   )
 }

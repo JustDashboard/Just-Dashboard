@@ -1,14 +1,10 @@
 "use client"
 
 import { useState } from "react"
+import { PromptDialog } from "@/components/prompt-dialog"
 import { useConfirm } from "@/components/confirm-dialog"
-import { Field } from "@/components/form"
 import { Download, Pencil, RotateClockwise, StopCircle, Terminal, Trash } from "@/components/icons"
 import { JobConsole, useJobConsole } from "@/components/job-console"
-import { Modal } from "@/components/modal"
-import { ErrorState } from "@/components/state"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import type { Verb } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { del, getText, patch, post } from "@/lib/api"
@@ -165,84 +161,29 @@ export function useRunActions(
       <>
         {dialog}
         {page && (
-          <RenameDialog
-            key={`${run.id}:${renaming}`}
-            run={run}
+          <PromptDialog
+            key={run.id}
             open={renaming}
             onOpenChange={setRenaming}
-            onSaved={onChanged}
+            title="Rename saved run"
+            label="Saved run name"
+            initial={run.name}
+            requireChange
+            validate={diagnosticNameProblem}
+            verb="Save name"
+            hint={
+              <span className="block wrap-anywhere">
+                {runTool(run)} · {runRequestLine(run)}
+              </span>
+            }
+            onSubmit={async (name) => {
+              await patch(`/network/diagnostics/${id}`, { name })
+              notify.success("Run name saved")
+              onChanged()
+            }}
           />
         )}
       </>
     ),
   }
-}
-
-/** A saved run's name: the one thing about it that can be changed. */
-function RenameDialog({
-  run,
-  open,
-  onOpenChange,
-  onSaved,
-}: {
-  run: DiagnosticRun
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onSaved: () => void
-}) {
-  const [name, setName] = useState(run.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<Error>()
-  const problem = diagnosticNameProblem(name)
-  const save = async () => {
-    if (busy || problem || name.trim() === run.name) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      await patch(`/network/diagnostics/${encodeURIComponent(run.id)}`, { name: name.trim() })
-      notify.success("Run name saved")
-      onSaved()
-      onOpenChange(false)
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal
-      open={open}
-      onOpenChange={(next) => !busy && onOpenChange(next)}
-      title="Rename saved run"
-      description="The name the run is listed under."
-      footer={
-        <Button
-          disabled={busy || Boolean(problem) || name.trim() === run.name}
-          pending={busy}
-          onClick={() => void save()}
-        >
-          Save name
-        </Button>
-      }
-    >
-      <form
-        className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void save()
-        }}
-      >
-        {error && <ErrorState error={error} />}
-        <Field label="Saved run name" htmlFor="saved-run-name" error={problem}>
-          <Input
-            id="saved-run-name"
-            value={name}
-            autoFocus
-            onChange={(event) => setName(event.target.value)}
-            aria-invalid={Boolean(problem)}
-          />
-        </Field>
-      </form>
-    </Modal>
-  )
 }

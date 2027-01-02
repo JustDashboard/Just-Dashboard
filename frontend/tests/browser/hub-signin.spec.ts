@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test"
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 
 /**
  * Hub sign-in against a mocked API (hub-link-protocol.md §9): `/hub/enter`, where Just Hub opens
@@ -114,43 +116,49 @@ const ok: Redeem = {
 }
 
 test.describe("/hub/enter", () => {
-  test("the ticket leaves the address first, travels only in the redeem, and the page lands on next", async ({
-    page,
-  }) => {
-    const ticket = ticketFor(1)
-    const world = await mockEnter(page, null, ok)
-    const response = await page.goto(`/hub/enter#ticket=${ticket}`)
-    // The first script in the document is the inline one, with the response's CSP nonce.
-    const html = (await response?.text()) ?? ""
-    const csp = response?.headers()["content-security-policy"] ?? ""
-    const first = /<script\b[^>]*>/.exec(html)?.[0] ?? ""
-    const nonce = /nonce="([^"]+)"/.exec(first)?.[1]
-    expect(nonce).toBeTruthy()
-    expect(first).not.toContain("src=")
-    expect(csp).toContain(`'nonce-${nonce}'`)
-    expect(html.match(/<script\b/g)).toHaveLength(1)
+  for (const width of [390, 1440]) {
+    test.describe(`Private entry at ${width}px`, () => {
+      test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390 })
 
-    await expect(page).toHaveURL(/\/landed$/)
-    expect(world.redeems).toHaveLength(1)
-    expect(world.redeems[0].body).toEqual({ ticket })
-    expect(world.redeems[0].csrf).toBe("1")
-    // By the time anything was asked, the address had no fragment.
-    expect(world.redeems[0].urlDuring).toMatch(/\/hub\/enter$/)
+      test("the ticket leaves the address first, travels only in the redeem, and the page lands on next", async ({
+        page,
+      }) => {
+        const ticket = ticketFor(1)
+        const world = await mockEnter(page, null, ok)
+        const response = await page.goto(`/hub/enter#ticket=${ticket}`)
+        // The first script in the document is the inline one, with the response's CSP nonce.
+        const html = (await response?.text()) ?? ""
+        const csp = response?.headers()["content-security-policy"] ?? ""
+        const first = /<script\b[^>]*>/.exec(html)?.[0] ?? ""
+        const nonce = /nonce="([^"]+)"/.exec(first)?.[1]
+        expect(nonce).toBeTruthy()
+        expect(first).not.toContain("src=")
+        expect(csp).toContain(`'nonce-${nonce}'`)
+        expect(html.match(/<script\b/g)).toHaveLength(1)
 
-    // Nothing but the document, the session read and the redeem left /hub/enter, and nothing
-    // went to another origin.
-    const fromEnter = world.requests.filter((r) => !r.url().endsWith("/landed"))
-    expect(fromEnter.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([
-      "GET /hub/enter",
-      "GET /api/v1/auth/session",
-      "POST /api/v1/auth/hub/enter",
-    ])
-    expect(
-      world.requests.every((r) => new URL(r.url()).origin === new URL(page.url()).origin),
-    ).toBe(true)
-    // The ticket was never in a request's address.
-    expect(world.requests.some((r) => r.url().includes(ticket))).toBe(false)
-  })
+        await expect(page).toHaveURL(/\/landed$/)
+        expect(world.redeems).toHaveLength(1)
+        expect(world.redeems[0].body).toEqual({ ticket })
+        expect(world.redeems[0].csrf).toBe("1")
+        // By the time anything was asked, the address had no fragment.
+        expect(world.redeems[0].urlDuring).toMatch(/\/hub\/enter$/)
+
+        // Nothing but the document, the session read and the redeem left /hub/enter, and nothing
+        // went to another origin.
+        const fromEnter = world.requests.filter((r) => !r.url().endsWith("/landed"))
+        expect(fromEnter.map((r) => `${r.method()} ${new URL(r.url()).pathname}`)).toEqual([
+          "GET /hub/enter",
+          "GET /api/v1/auth/session",
+          "POST /api/v1/auth/hub/enter",
+        ])
+        expect(
+          world.requests.every((r) => new URL(r.url()).origin === new URL(page.url()).origin),
+        ).toBe(true)
+        // The ticket was never in a request's address.
+        expect(world.requests.some((r) => r.url().includes(ticket))).toBe(false)
+      })
+    })
+  }
 
   test("signed in as another account, it asks first and redeems only on Continue", async ({
     page,
@@ -234,13 +242,49 @@ test.describe("/hub/enter", () => {
     expect(world.requests.map((r) => new URL(r.url()).pathname)).toEqual(["/hub/enter"])
   })
 
-  test("it fits a phone", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 800 })
-    await mockEnter(page, signedIn(user(2, "a-rather-long-account-name")), ok)
+  test("handoff choices and recovery keep their full press areas at large text", async ({
+    page,
+  }) => {
+    const name = "operator".repeat(8)
+    const world = await mockEnter(page, signedIn(user(2, name)), ok)
     await page.goto(`/hub/enter#ticket=${ticketFor(1)}`)
-    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible()
-    const width = await page.evaluate(() => document.documentElement.scrollWidth)
-    expect(width).toBeLessThanOrEqual(390)
+    await expect(page.getByRole("heading", { name: "Continue through Just Hub?" })).toBeVisible()
+    for (const [width, size] of [
+      [390, 100],
+      [320, 200],
+    ]) {
+      await page.setViewportSize({ width, height: 780 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, size)
+      for (const label of ["Continue", "Stay"]) {
+        const button = page.getByRole("button", { name: label })
+        await button.scrollIntoViewIfNeeded()
+        await expectPressBox(button)
+        await expectTextFits(button)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      )
+    }
+    await page.reload()
+    const recover = page.getByRole("link", { name: "Sign in on this server" })
+    await expect(recover).toHaveAttribute("href", "/login")
+    for (const size of [100, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, size)
+      await recover.scrollIntoViewIfNeeded()
+      await expectPressBox(recover)
+      await expectTextFits(recover)
+      expect(await recover.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBe(
+        (14 * size) / 100,
+      )
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      )
+    }
+    expect(world.redeems).toEqual([])
   })
 })
 
@@ -405,7 +449,9 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     await page.keyboard.press("Enter")
     await expect(page).toHaveURL(/\/dashboard\/hub$/)
     await expect(page.getByRole("tab")).toHaveText(["Activity", "My sign-in"])
-    await expect(page.getByRole("button", { name: /Sync now|Disconnect/ })).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: /Sync now|Disconnect|More actions for hub\./ }),
+    ).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await choosePageView(page, "My sign-in")
     await expect(page.getByText("Accounts that let Just Hub sign them in")).toHaveCount(0)
@@ -510,28 +556,44 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     ).toBeVisible()
   })
 
-  test("an administrator sees every account's choice and can end one", async ({ page }) => {
-    const world = await mockSettings(
+  for (const width of [1280, 390]) {
+    test(`an administrator sees every account's choice and can end one at ${width}`, async ({
       page,
-      { enabled: true, offered: true, users: ["owner", "maria"] },
-      { grants: [{ userId: 2, username: "maria", hubUser: "maria", since: iso(now - 3_600_000) }] },
-    )
-    await page.goto("/dashboard/hub?tab=signin")
-    const section = page.locator("section", {
-      has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      const world = await mockSettings(
+        page,
+        { enabled: true, offered: true, users: ["owner", "maria"] },
+        {
+          grants: [{ userId: 2, username: "maria", hubUser: "maria", since: iso(now - 3_600_000) }],
+        },
+      )
+      await page.goto("/dashboard/hub?tab=signin")
+      const section = page.locator("section", {
+        has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
+      })
+      const row = section.getByRole("listitem").filter({ hasText: "maria" })
+      await expect(row).toContainText("by hub user maria")
+      const remove = row.getByRole("button", { name: "Remove" })
+      await remove.click()
+      const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
+      await expect(dialog).toHaveAccessibleName("Stop Just Hub signing in as maria")
+      await expect(dialog).toContainText("Every session the hub opened for that account ends now")
+      const cancel = dialog.getByRole("button", { name: "Cancel" })
+      await expect(cancel).toBeFocused()
+      await cancel.click()
+      await expect(remove).toBeFocused()
+      expect(world.calls).toEqual([])
+
+      await remove.click()
+      await dialog.getByRole("button", { name: "Remove" }).click()
+      await expect(row).toHaveCount(0)
+      expect(world.calls[world.calls.length - 1]).toEqual({
+        method: "DELETE",
+        path: "/dashboard/hub/signin/2",
+      })
     })
-    const row = section.getByRole("listitem").filter({ hasText: "maria" })
-    await expect(row).toContainText("by hub user maria")
-    await row.getByRole("button", { name: "Remove" }).click()
-    const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"))
-    await expect(dialog).toContainText("Every session the hub opened for that account ends now")
-    await dialog.getByRole("button", { name: "Remove" }).click()
-    await expect(row).toHaveCount(0)
-    expect(world.calls[world.calls.length - 1]).toEqual({
-      method: "DELETE",
-      path: "/dashboard/hub/signin/2",
-    })
-  })
+  }
 
   test("an idle link pauses it: no form, and a choice already made can still be ended", async ({
     page,

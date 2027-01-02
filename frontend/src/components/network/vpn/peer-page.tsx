@@ -229,8 +229,12 @@ function PeerIdentity({
         state={
           <>
             <Status tone={handshake.tone} label={handshake.label} />
-            {findings > 0 && (
-              <Status tone="warning" label={findings === 1 ? "Needs a look" : "Need a look"} />
+            {peer.quota?.state === "exceeded" ? (
+              <Status tone="warning" label="Over budget" />
+            ) : (
+              findings > 0 && (
+                <Status tone="warning" label={findings === 1 ? "Needs a look" : "Need a look"} />
+              )
             )}
           </>
         }

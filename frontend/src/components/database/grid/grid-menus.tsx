@@ -235,21 +235,21 @@ export function GridColumnsMenu({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent phoneTitle="Columns" align="end" className="w-64">
         {ordered.length > SEARCH_FROM && (
           <div className="p-1 pb-2">
             <Input
               value={query}
               placeholder="Find a column"
               aria-label="Find a column"
-              className="h-7 sm:h-7"
+              className="h-7 sm:h-7 phone-screen:h-11"
               onChange={(event) => setQuery(event.target.value)}
               // The menu reads typed letters as type-ahead; in the box they are text.
               onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
             />
           </div>
         )}
-        <div className="max-h-72 overflow-y-auto">
+        <div className="max-h-72 overflow-y-auto phone-screen:max-h-none phone-screen:overflow-visible">
           {shown.map((column) => (
             <DropdownMenuCheckboxItem
               key={column.key}

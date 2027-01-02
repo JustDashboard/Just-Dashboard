@@ -52,7 +52,7 @@ export function CertificateCoveragePanel({
   const unused = coverage.data?.unused
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Coverage"
         actions={

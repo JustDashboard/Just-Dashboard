@@ -69,12 +69,14 @@ export function siteSettingsHref(name: string, view?: SettingsView): string {
 }
 
 /**
- * Whether an address leaves a site's Settings: another page, or another view
- * of this one. A move between the parts of Settings stays in the form, and
- * so does an address that only changes the fragment.
+ * Parts of Settings and steps of the new-site form share their draft. A
+ * different copy source starts a fresh form even at the same step.
  */
 export function leavesSettings(from: URL, to: URL): boolean {
   if (to.origin !== from.origin) return false
   if (to.pathname !== from.pathname) return true
+  if (from.pathname === "/proxy/new") {
+    return from.searchParams.get("copy") !== to.searchParams.get("copy")
+  }
   return siteTab(to.searchParams.get("tab")) !== "settings"
 }

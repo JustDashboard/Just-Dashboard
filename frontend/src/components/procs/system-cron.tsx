@@ -92,10 +92,10 @@ export function SystemCronPanel({
               <TableRow>
                 {/* The whole row on a phone: the file rows span four columns, and a
                     fixed table gave the three hidden ones a share of the width. */}
-                <TableHead className="max-md:w-full">Job</TableHead>
-                <TableHead className="hidden w-[30%] lg:table-cell">Schedule</TableHead>
-                <TableHead className="hidden w-24 xl:table-cell">Runs as</TableHead>
-                <TableHead className="hidden w-36 md:table-cell">Next run</TableHead>
+                <TableHead className="@max-2xl/schedules:w-full">Job</TableHead>
+                <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">Schedule</TableHead>
+                <TableHead className="hidden w-24 @5xl/schedules:table-cell">Runs as</TableHead>
+                <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -196,22 +196,22 @@ function SystemLine({
       {job.schedule.toLowerCase() === "@reboot" ? "at boot" : "never"}
     </span>
   )
-  // Narrower than md the row is the cron jobs' shape: the name and the
+  // Below 42rem the row is the cron jobs' shape: the name and the
   // command, with when it runs under them. The next run's own column took a
   // fixed 144px there and left the name a cell of no width.
   return (
     <TableRow className="group" onActivate={onOpen} data-system-line={job.line}>
       <TableCell className="whitespace-normal">
         <JobCell job={job} onOpen={onOpen} dim={quiet} />
-        <div className="mt-1.5 pl-10 text-xs md:hidden">{when}</div>
+        <div className="mt-1.5 pl-10 text-xs @2xl/schedules:hidden">{when}</div>
       </TableCell>
-      <TableCell className="hidden whitespace-normal lg:table-cell">
+      <TableCell className="hidden whitespace-normal @4xl/schedules:table-cell">
         <ScheduleCell schedule={job.schedule} dim={quiet} />
       </TableCell>
-      <TableCell className="hidden text-muted-foreground xl:table-cell">
+      <TableCell className="hidden text-muted-foreground @5xl/schedules:table-cell">
         {job.user || "—"}
       </TableCell>
-      <TableCell className="hidden whitespace-normal md:table-cell">{when}</TableCell>
+      <TableCell className="hidden whitespace-normal @2xl/schedules:table-cell">{when}</TableCell>
     </TableRow>
   )
 }

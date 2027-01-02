@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SpotlightBorder } from "@/components/ui/spotlight-border"
 import { surfacePress } from "@/lib/choice-press"
 import { nameSays } from "@/lib/label-words"
+import { holdNavigation } from "@/lib/link-guard"
 import { cn } from "@/lib/utils"
 
 /**
@@ -31,8 +32,8 @@ export function useChoicePress({
   const router = useRouter()
   const go = () => {
     if (disabled) return
-    if (href) router.push(href)
-    else onSelect?.()
+    if (!href) onSelect?.()
+    else if (!holdNavigation(href)) router.push(href)
   }
   const onClick = (event: React.MouseEvent<HTMLElement>) =>
     surfacePress(event, go, { href, disabled })
@@ -158,74 +159,95 @@ export function ChoiceRow({
     "block max-w-full min-w-0",
     wrapTitle
       ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none"
-      : "truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
+      : "truncate @max-xs/choice:wrap-anywhere @max-xs/choice:whitespace-normal",
   )
+  // A role picker or several readings can grow even while the viewport
+  // stays put. Reserve a name before packing the trailing group. If the
+  // group needs its own line the name takes the rest of the first line.
   const lineClass =
-    "items-center gap-3 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end @max-3xs/choice:gap-y-1"
+    "flex-wrap items-center gap-x-3 gap-y-1 @max-3xs/choice:grid @max-3xs/choice:grid-cols-main-end"
+  // On a 320px phone that reserve is a third of a name. There the mark and
+  // the name are one item as wide as the name's own words, so a status that
+  // would cut them takes the line below, and a row whose name fits keeps one.
+  // The description asks for no width of its own: it is cut as it always was.
+  const whole = !wrapTitle
   const line = (
     <>
-      {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span
         className={cn(
-          "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full",
-          columns &&
-            "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3 @max-3xs/choice:block",
+          "contents",
+          whole &&
+            "@3xs/choice:@max-xs/choice:flex @3xs/choice:@max-xs/choice:min-w-0 @3xs/choice:@max-xs/choice:flex-auto @3xs/choice:@max-xs/choice:items-center @3xs/choice:@max-xs/choice:gap-x-3",
         )}
       >
-        {disabled ? (
-          <span className={nameClass}>{title}</span>
-        ) : (
-          // The press is laid over the title rather than wrapped round it: a
-          // title holds more than its name (a `Tag`, a kind, a port), and a
-          // press named by its verb ("Open ens3") round "ens3 bridge" held
-          // words its name did not, so a voice user who says what they see
-          // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
-          // The title stays readable unless the verb says every word of it.
-          <span className="relative block max-w-full min-w-0 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:items-center @max-3xs/choice:pointer-coarse:min-h-[44px]">
-            <span aria-hidden={nameSays(verb, title) || undefined} className={nameClass}>
-              {title}
+        {leading && <span className="flex shrink-0 items-center">{leading}</span>}
+        <span
+          className={cn(
+            "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full @3xs/choice:min-w-16 @sm/choice:min-w-24 @lg/choice:min-w-32",
+            columns &&
+              "grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-center gap-3 @max-3xs/choice:block @lg/choice:min-w-56",
+          )}
+        >
+          {disabled ? (
+            <span className={nameClass}>{title}</span>
+          ) : (
+            // The press is laid over the title rather than wrapped round it: a
+            // title holds more than its name (a `Tag`, a kind, a port), and a
+            // press named by its verb ("Open ens3") round "ens3 bridge" held
+            // words its name did not, so a voice user who says what they see
+            // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
+            // The title stays readable unless the verb says every word of it.
+            <span className="relative block max-w-full min-w-0 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:items-center @max-3xs/choice:pointer-coarse:min-h-[44px]">
+              <span aria-hidden={nameSays(verb, title) || undefined} className={nameClass}>
+                {title}
+              </span>
+              {href ? (
+                <Link
+                  data-workspace-item={workspaceItem?.id}
+                  data-workspace-name={workspaceItem?.name}
+                  data-slot="choice-press"
+                  href={href}
+                  aria-label={verb}
+                  onClick={(event) => event.stopPropagation()}
+                  className="absolute inset-0 rounded-sm focus-ring"
+                />
+              ) : (
+                <button
+                  data-workspace-item={workspaceItem?.id}
+                  data-workspace-name={workspaceItem?.name}
+                  data-slot="choice-press"
+                  type="button"
+                  aria-label={verb}
+                  // The row's own handler already fires on the pointer; this one
+                  // is for the keyboard and must not run the action twice.
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    press.go()
+                  }}
+                  className="absolute inset-0 rounded-sm focus-ring"
+                />
+              )}
             </span>
-            {href ? (
-              <Link
-                data-workspace-item={workspaceItem?.id}
-                data-workspace-name={workspaceItem?.name}
-                data-slot="choice-press"
-                href={href}
-                aria-label={verb}
-                onClick={(event) => event.stopPropagation()}
-                className="absolute inset-0 rounded-sm focus-ring"
-              />
-            ) : (
-              <button
-                data-workspace-item={workspaceItem?.id}
-                data-workspace-name={workspaceItem?.name}
-                data-slot="choice-press"
-                type="button"
-                aria-label={verb}
-                // The row's own handler already fires on the pointer; this one
-                // is for the keyboard and must not run the action twice.
-                onClick={(event) => {
-                  event.stopPropagation()
-                  press.go()
-                }}
-                className="absolute inset-0 rounded-sm focus-ring"
-              />
-            )}
-          </span>
-        )}
-        {description && (
-          // A literal in mono inside the line (an address, a URL) is set
-          // at its own size's height: the other face's taller ascent grew
-          // the line a pixel, and the row past the 58px every card and its
-          // ghost keep. An inline box the line opens with (a key beside a
-          // face) is held to the line's top for the same reason: at the
-          // baseline, the shorter mono inside it lifted it 1.5px.
-          <span className="block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-mono]:leading-none [&>.inline-flex]:align-top">
-            {description}
-          </span>
-        )}
+          )}
+          {description && (
+            // A literal in mono inside the line (an address, a URL) is set
+            // at its own size's height: the other face's taller ascent grew
+            // the line a pixel, and the row past the 58px every card and its
+            // ghost keep. An inline box the line opens with (a key beside a
+            // face) is held to the line's top for the same reason: at the
+            // baseline, the shorter mono inside it lifted it 1.5px.
+            <span
+              className={cn(
+                "block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-mono]:leading-none [&>.inline-flex]:align-top",
+                whole && "@3xs/choice:@max-xs/choice:contain-inline-size",
+              )}
+            >
+              {description}
+            </span>
+          )}
+        </span>
       </span>
-      <span className="flex shrink-0 items-center gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
+      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
         {actions && (
           // The row around these is a click target, so a press that lands
@@ -234,7 +256,7 @@ export function ChoiceRow({
           <span
             role="presentation"
             onClick={(event) => event.stopPropagation()}
-            className="flex shrink-0 items-center"
+            className="flex max-w-full shrink-0 flex-wrap items-center justify-end"
           >
             {actions}
           </span>
@@ -271,14 +293,10 @@ export function ChoiceRow({
           className,
         )}
       >
-        {children ? (
-          <>
-            <div className={cn("flex min-w-0", lineClass)}>{line}</div>
-            {children}
-          </>
-        ) : (
-          line
-        )}
+        {/* Keep the launcher's DOM node through a rotation. A dialog may
+            still need to give focus back to it after the readings move. */}
+        <div className={children ? cn("flex min-w-0", lineClass) : "contents"}>{line}</div>
+        {children}
       </div>
     </>
   )

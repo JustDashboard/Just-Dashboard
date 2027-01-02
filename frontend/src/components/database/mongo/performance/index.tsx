@@ -19,6 +19,7 @@ import { worthRetrying } from "@/components/database/kit/read-error"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { ViewTabs } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
+import { Stale } from "@/components/stale"
 import { usePoll } from "@/hooks/use-poll"
 import { useMemo, useState } from "react"
 
@@ -113,14 +114,12 @@ export function MongoPerformance() {
           hideWhenSingle
         >
           <TabsContent value={view} className="relative min-w-0">
-            {stats.error && (
-              <p
-                role="status"
-                className="absolute inset-x-0 bottom-full truncate text-hint leading-4 text-warning"
-              >
-                The last reading failed, so the figures are a few seconds old: {stats.error.message}
-              </p>
-            )}
+            <Stale
+              form="strip"
+              error={stats.error}
+              subject="server statistics"
+              onRetry={stats.refresh}
+            />
             {view === "operations" ? (
               <OperationsView mongo={mongo} confirm={confirm} />
             ) : view === "slow" ? (

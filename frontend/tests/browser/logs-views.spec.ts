@@ -1,6 +1,9 @@
-import { expect, test, type Page } from "@playwright/test"
-import { json, mockHost } from "./host-fixture"
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
+import { json, mockHost, user } from "./host-fixture"
 import { deploymentRequests } from "./deploy-fixture"
+import { expectPressBox } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
+import { risen } from "./risen"
 import { POSTGRES_RUNS } from "./processes-logs-fixture"
 
 /**
@@ -132,6 +135,8 @@ const connection = {
 }
 
 const SLOW_SQL = "SELECT o.id FROM orders o JOIN customers c ON c.id = o.customer_id"
+const TOKEN = "test-literal-".repeat(32)
+const OTHER_SQL = `${SLOW_SQL} WHERE c.name = '${TOKEN}'`
 
 const deployment = {
   id: 7,
@@ -187,7 +192,7 @@ function siteWindow(url: URL) {
 
 type Mocks = { searches: URL[]; asked: URL[] }
 
-async function mockViews(page: Page): Promise<Mocks> {
+async function mockViews(page: Page, runs = POSTGRES_RUNS): Promise<Mocks> {
   const mocks: Mocks = { searches: [], asked: [] }
   await mockHost(page)
   await page.route("**/api/v1/**", (route) => {
@@ -198,7 +203,7 @@ async function mockViews(page: Page): Promise<Mocks> {
       if (path === "/logs/search") {
         mocks.searches.push(url)
         if (url.searchParams.get("lens") === "systemd") {
-          return json(route, result(POSTGRES_RUNS, { lens: "systemd" }))
+          return json(route, result(runs, { lens: "systemd" }))
         }
         if (url.searchParams.get("source") === `file:${ERROR_LOG}`) {
           return json(
@@ -245,6 +250,14 @@ async function mockViews(page: Page): Promise<Mocks> {
             query: SLOW_SQL,
             fp: "3f2a9c1d0b7e",
             user: "app",
+            db: "shop",
+          },
+          {
+            at: iso(2 * 60_000),
+            durationMs: 2367,
+            query: OTHER_SQL,
+            fp: "1907adad8811",
+            user: "reports",
             db: "shop",
           },
         ],
@@ -379,6 +392,50 @@ test("/logs offers a container's Events and, for a saved database's server, its 
   await expect(strip(page).getByRole("button", { name: "Queries", exact: true })).toHaveCount(0)
 })
 
+test("equal-time statements keep their identity across sort, shape, History and Back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const mocks = await mockViews(page)
+  await page.goto(`/logs?source=docker:${DB_ID}&mode=queries`)
+  const rows = page.locator("[data-inspect-row]")
+  const inspector = page.locator("[data-slot=query-inspector]")
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByRole("button", { name: "Top statements" })).toHaveCount(0)
+  await page.getByRole("button", { name: "7d", exact: true }).click()
+  await risen(page)
+  const y = (await rows.nth(1).boundingBox())!.y
+  await rows.first().click()
+  await expect(inspector).toContainText(SLOW_SQL)
+  await expect(inspector).not.toContainText(TOKEN)
+  expect((await rows.nth(1).boundingBox())!.y).toBe(y)
+  await page.keyboard.press("ArrowDown")
+  await expect(inspector).toContainText(OTHER_SQL)
+  await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Slowest", exact: true }).click()
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true")
+  await expect(inspector).toContainText("reports")
+  await inspector.getByRole("button", { name: /More actions for this/ }).click()
+  await page.getByRole("menuitem", { name: "Every time this shape was slow" }).click()
+  await expect
+    .poll(() => mocks.searches.some((url) => url.search.includes("1907adad8811")))
+    .toBe(true)
+  const shape = mocks.searches.find((url) => url.search.includes("1907adad8811"))!
+  const ms =
+    Date.parse(shape.searchParams.get("until")!) - Date.parse(shape.searchParams.get("since")!)
+  expect(Math.abs(ms - 7 * 86_400_000)).toBeLessThan(1000)
+  expect(decodeURIComponent(page.url())).not.toContain(TOKEN)
+  await page.getByRole("button", { name: "Back to Queries" }).click()
+  await expect(inspector).toContainText(OTHER_SQL)
+  await expect(inspector.getByRole("button", { name: /More actions for this/ })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(rows.first()).toBeFocused()
+  await expect(page.getByRole("button", { name: "7d", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+})
+
 test("/logs offers a unit's Runs, and a run opens its own lines in History", async ({ page }) => {
   const mocks = await mockViews(page)
   await page.goto("/logs?source=journal:postgresql.service&mode=runs")
@@ -403,6 +460,142 @@ test("/logs offers a unit's Runs, and a run opens its own lines in History", asy
     )
     .toBeTruthy()
   await expect(page).toHaveURL(/source=journal%3Apostgresql\.service/)
+  await page.getByRole("button", { name: "Back to Runs" }).click()
+  await expect(page).toHaveURL(/[?&]mode=runs/)
+  await expect(runs.locator(":scope > li").first().getByRole("button").first()).toBeFocused()
+  const fold = runs.getByRole("button", { name: "List the 3 identical runs" })
+  await fold.click()
+  const sample = page.getByRole("dialog", { name: "3 identical runs" })
+  await expect(sample).toHaveAttribute("data-slot", "popover-content")
+  const second = sample.getByRole("listitem").nth(1).getByRole("button")
+  await second.click()
+  await expect(page).toHaveURL(/invocation%3Ac2/)
+  await page.goBack()
+  await expect(second).toBeFocused()
+  await sample.getByRole("button", { name: "Back to runs" }).click()
+  await expect(fold).toBeFocused()
+})
+
+test("the request chart opens beside its button on a short desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 470 })
+  await mockViews(page)
+  await page.goto("/logs?requests=deploy:7")
+  const show = page.getByRole("button", { name: "Show request chart" })
+  await show.press("Enter")
+  const chart = page.getByRole("dialog", { name: "Request chart" })
+  await expect(chart).toHaveAttribute("data-slot", "popover-content")
+  await expect(chart.locator("[data-slot=request-chart]")).toBeVisible()
+  await chart.getByRole("button", { name: "Back to the requests" }).click()
+  await expect(show).toBeFocused()
+})
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a read-only operator can inspect long SQL with the keyboard up and return", async ({
+    page,
+  }) => {
+    await mockViews(page)
+    await page.route("**/api/v1/auth/session", (route) =>
+      json(route, { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }),
+    )
+    await page.goto(`/logs?source=docker:${DB_ID}&mode=queries`)
+    const row = page.locator("[data-inspect-row]").nth(1)
+    await expectPressBox(page.getByRole("button", { name: "Latest", exact: true }))
+    await expectPressBox(row)
+    const y = (await row.boundingBox())!.y
+    // Model a same-document visit so browser Back has a real previous entry.
+    await page.evaluate(() => history.pushState(null, "", "#in-place"))
+    await row.tap()
+    const inspector = page.locator("[data-slot=query-inspector]")
+    await expect(inspector).toContainText(OTHER_SQL)
+    await expect(inspector.getByRole("button", { name: "Open in Query" })).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 430 })
+    const body = inspector.locator("[data-inspection-body]")
+    await expect.poll(() => body.evaluate((el) => el.clientHeight)).toBeGreaterThan(44)
+    expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const context = inspector.getByRole("button", { name: "Server log around this" })
+    await context.scrollIntoViewIfNeeded()
+    await expectPressBox(context)
+    await expectPressBox(inspector.getByRole("button", { name: /More actions for this/ }))
+    const back = inspector.getByRole("button", { name: "Back to Queries" })
+    await expectPressBox(back)
+    await back.tap()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(row).toBeFocused()
+    await row.tap()
+    await expect(back).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(row).toBeFocused()
+    await expect(page).toHaveURL(/#in-place$/)
+    expect((await row.boundingBox())!.y).toBe(y)
+    expect(decodeURIComponent(page.url())).not.toContain(TOKEN)
+  })
+
+  test("the request chart keeps one Back action across rotation", async ({ page }) => {
+    await mockViews(page)
+    await page.goto("/logs?requests=deploy:7")
+    const show = page.getByRole("button", { name: "Show request chart" })
+    await show.scrollIntoViewIfNeeded()
+    await expectPressBox(show)
+    await show.tap()
+    const chart = page.getByRole("dialog", { name: "Request chart" })
+    await expectPhoneScreen(chart, "task", 390, 844)
+    await expect(chart.locator("[data-slot=request-chart]")).toBeVisible()
+    const back = chart.getByRole("button", { name: "Back to the requests", exact: true })
+    await expect(back).toHaveAttribute("data-screen-close", "")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(chart, "task", 844, 390)
+    await expectPressBox(back)
+    await back.tap()
+    await expect(show).toBeFocused()
+
+    await show.tap()
+    await expectPhoneScreen(chart, "task", 844, 390)
+    await page.keyboard.press("Escape")
+    await expect(chart).toBeHidden()
+    await expect(show).toBeFocused()
+  })
+
+  test("a long fold keeps 50 runs reachable and returns to the same offset in the sample", async ({
+    page,
+  }) => {
+    const crash = POSTGRES_RUNS.filter((line) => line.attrs?.invocation === "c1")
+    const runs = Array.from({ length: 54 }, (_, i) =>
+      crash.map((line) => ({
+        ...line,
+        timestamp: new Date(Date.parse(line.timestamp!) - (54 - i) * 10_000).toISOString(),
+        attrs: { ...line.attrs, invocation: `r${i}` },
+      })),
+    ).flat()
+    await mockViews(page, runs)
+    await page.goto("/logs?source=journal:postgresql.service&mode=runs")
+    const fold = page.getByRole("button", { name: "List the 54 identical runs" })
+    await fold.scrollIntoViewIfNeeded()
+    await expectPressBox(fold)
+    await fold.tap()
+    const sample = page.getByRole("dialog", { name: "54 identical runs" })
+    const list = sample.getByRole("list", { name: "Identical runs" })
+    await expect(list.getByRole("button")).toHaveCount(50)
+    await expect(list).toContainText("And 4 earlier, the same.")
+    await expectPhoneScreen(sample, "task", 390, 844)
+    const body = sample.locator("[data-screen-content]").locator("..")
+    const run = list.getByRole("button").last()
+    await run.scrollIntoViewIfNeeded()
+    await expectPressBox(run)
+    const offset = await body.evaluate((el) => el.scrollTop)
+    expect(offset).toBeGreaterThan(0)
+    await run.tap()
+    await expect(page).toHaveURL(/invocation%3Ar4/)
+    await page.getByRole("button", { name: "Back to Runs" }).tap()
+    await expect(run).toBeFocused()
+    await expect(run).toBeInViewport({ ratio: 0.99 })
+    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(offset)
+    const back = sample.getByRole("button", { name: "Back to runs" })
+    await expectPressBox(back)
+    await back.tap()
+    await expect(fold).toBeFocused()
+  })
 })
 
 test("/logs lists the request records, and reads a deployment's in the workbench", async ({
@@ -430,9 +623,20 @@ test("/logs lists the request records, and reads a deployment's in the workbench
   await expect(page).not.toHaveURL(/[?&]source=/)
 
   // A failed request opens on what its container and its proxy wrote.
+  const list = page.locator("[data-slot=request-rows]")
+  const selected = list.locator("[data-inspect-row]").first()
+  const neighbour = list.locator("[data-inspect-row]").nth(1)
+  const chart = page.locator("[data-slot=request-chart]")
+  await expect(chart).toBeVisible()
+  await risen(page)
+  const position = await neighbour.boundingBox()
+  const picture = await chart.boundingBox()
   await page.getByText("/api/checkout", { exact: true }).first().click()
   await expect(page.getByRole("region", { name: "Proxy said" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Lines from this request" })).toBeVisible()
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  expect((await neighbour.boundingBox())!.y).toBe(position!.y)
+  expect(await chart.boundingBox()).toEqual(picture)
   const lines = mocks.searches.find((url) => url.searchParams.get("source") === `docker:${APP_ID}`)!
   expect(lines.searchParams.get("order")).toBe("asc")
 
@@ -460,6 +664,27 @@ test("/logs lists the request records, and reads a deployment's in the workbench
   const t = Date.parse("2026-09-03T11:59:31Z")
   expect(Date.parse(around.searchParams.get("since")!)).toBe(t - 60_000)
   expect(Date.parse(around.searchParams.get("until")!)).toBe(t + 60_000)
+  // The record can arrive before the releases that identify its container.
+  // Restore focus by action even when Output is missing on the first paint.
+  let answer!: () => void
+  const releases = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route(
+    "**/api/v1/deploy/7/environments/12/releases**",
+    async (route) => {
+      await releases
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  await page.getByRole("button", { name: "Back to Requests" }).click()
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  answer()
+  await expect(page.getByRole("button", { name: "Open in Output" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(selected).toBeFocused()
+  await expect(page.locator("[data-slot=request-inspector]")).toHaveCount(0)
 
   // Insights is the record's own, and a link carries it.
   await page.goto("/logs?requests=deploy:7&mode=insights")
@@ -496,6 +721,11 @@ test("/logs reads a site's record, and its access log's Requests view, with ngin
   await expect(page).toHaveURL(/source=file%3A%2Fvar%2Flog%2Fnginx%2Fshop\.error\.log/)
   await expect(page).not.toHaveURL(/[?&]requests=/)
 
+  await page.getByRole("button", { name: "Back to Requests" }).click()
+  await expect(said.getByRole("button", { name: "Open in the error log" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("[data-inspect-row]").first()).toBeFocused()
+
   // The site's access log offers the same record as a view of its own, with
   // the record's export and not a second one for the lines.
   await page.goto(`/logs?source=file:${ACCESS_LOG}&mode=requests`)
@@ -506,6 +736,17 @@ test("/logs reads a site's record, and its access log's Requests view, with ngin
   await expect(page.getByText("/api/checkout", { exact: true }).first()).toBeVisible()
   await expect(page.getByRole("link", { name: "Export" })).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0)
+  const rows = page.locator("[data-inspect-row]")
+  await risen(page)
+  const next = await rows.nth(1).boundingBox()
+  await rows.first().click()
+  await expect(said.getByText("upstream refused")).toBeVisible()
+  expect((await rows.nth(1).boundingBox())!.y).toBe(next!.y)
+  await page.keyboard.press("ArrowDown")
+  await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("Escape")
+  await expect(rows.nth(1)).toBeFocused()
+  expect(mocks.asked.some((url) => url.pathname.endsWith("/requests/record"))).toBe(false)
 })
 
 test("workspace: Back returns from a unit run's question to its Runs view", async ({ page }) => {
@@ -623,4 +864,142 @@ test("on a phone a request record is the pane, reached from the sources on the b
 
   await strip(page).getByRole("button", { name: "Insights" }).click()
   await expect(chart).toBeVisible()
+})
+
+test("a live arrival keeps the selected request in place and its expiry keeps the facts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockViews(page)
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/deploy\/7\/requests\/stream/, (socket) => {
+    sockets.push(socket)
+  })
+  await page.route("**/api/v1/deploy/7/requests?*", (route) => {
+    const data = deploymentRequests(new URL(route.request().url()))
+    return json(route, {
+      ...data,
+      entries: Array.from({ length: 50 }, (_, i) => ({
+        ...data.entries[1],
+        seq: 9917 - i,
+        path: `/api/before/${i}`,
+      })),
+    })
+  })
+  await page.goto("/logs?requests=deploy:7")
+  const live = page.getByRole("button", { name: "Live", exact: true })
+  await live.click()
+  await expect.poll(() => sockets.length).toBe(1)
+  const list = page.locator("[data-slot=request-rows]")
+  const selected = list.locator("[data-inspect-row]").filter({ hasText: "/api/before/0" })
+  const inspector = page.locator("[data-slot=request-inspector]")
+  await selected.click()
+  await expect(inspector).toContainText("/api/before/0")
+  await risen(page)
+  const y = (await selected.boundingBox())!.y
+  await page.getByRole("button", { name: "Pause", exact: true }).click()
+  sockets[0].send(
+    JSON.stringify({
+      type: "requests",
+      data: [{ time: iso(0), path: "/api/after", method: "GET", status: 200, seq: 9918 }],
+    }),
+  )
+  await expect(page.getByText("1 held", { exact: true })).toBeVisible()
+  await expect(list).not.toContainText("/api/after")
+  await page.getByRole("button", { name: "Resume", exact: true }).click()
+  await expect(list).toContainText("/api/after")
+  await expect(selected).toHaveAttribute("aria-pressed", "true")
+  expect((await selected.boundingBox())!.y).toBe(y)
+  const newer = inspector.getByRole("button", { name: "Newer request" })
+  await newer.click()
+  await expect(inspector).toContainText("/api/after")
+  await expect(newer).toBeDisabled()
+  // The live-only row is absent from the fixed window. Keep the open
+  // request, never pick its replacement by index or focus a different row.
+  await live.click()
+  await expect(list).not.toContainText("/api/after")
+  await expect(inspector).toContainText("/api/after")
+  await expect(newer).toBeDisabled()
+  await expect(inspector.getByRole("button", { name: "Older request" })).toBeDisabled()
+  await inspector.getByRole("button", { name: "Close the request" }).click()
+  await expect(list).toBeFocused()
+  await expect(list.locator("[aria-pressed=true]")).toHaveCount(0)
+})
+
+test.describe("inspection in a narrow or short request reader", () => {
+  test.use({ hasTouch: true })
+
+  for (const [width, height, scale] of [
+    [320, 568, 100],
+    [390, 844, 100],
+    [844, 390, 100],
+    [1280, 900, 200],
+    [1440, 900, 200],
+  ]) {
+    test(`a request and its neighbours survive Back at ${width}×${height}, ${scale}% text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockViews(page)
+      await page.route("**/api/v1/deploy/7/requests?*", (route) => {
+        const data = deploymentRequests(new URL(route.request().url()))
+        const entry = data.entries[1]
+        return json(route, {
+          ...data,
+          entries: Array.from({ length: 40 }, (_, index) => ({
+            ...entry,
+            seq: 100 - index,
+            path: `/api/items/${index}`,
+          })),
+        })
+      })
+      await page.goto("/logs?requests=deploy:7")
+      if (scale !== 100) {
+        await page.addStyleTag({ content: `html { font-size: ${scale}% !important }` })
+      }
+      const rows = page.locator("[data-slot=request-rows]")
+      const list = rows.locator("[data-inspect-row]")
+      await expect(list).toHaveCount(40)
+      await risen(page)
+      await expectPressBox(list.first())
+      const picked = list.nth(23)
+      await picked.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(picked)
+      const y = (await picked.boundingBox())!.y
+      const offset = await rows.evaluate((el) => el.scrollTop)
+      expect(offset).toBeGreaterThan(0)
+      await picked.tap()
+      const inspector = page.locator("[data-slot=request-inspector]")
+      await expect(inspector).toContainText("/api/items/23")
+      await expect(rows).toBeHidden()
+      const back = inspector.getByRole("button", { name: "Back to the requests" })
+      await expect(back).toBeFocused()
+      await expectPressBox(back)
+      await expectPressBox(inspector.getByRole("button", { name: "Older request" }))
+      const body = inspector.locator("[data-inspection-body]")
+      expect(await body.evaluate((el) => el.clientHeight)).toBeGreaterThan(44)
+      expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await back.tap()
+      await expect(picked).toBeFocused()
+      expect(await rows.evaluate((el) => el.scrollTop)).toBe(offset)
+      expect((await picked.boundingBox())!.y).toBe(y)
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0)
+      if (width === 320) {
+        const last = list.last()
+        await last.scrollIntoViewIfNeeded()
+        await expectPressBox(last)
+        const bottom = await rows.evaluate((el) => el.scrollTop)
+        await last.tap()
+        await expect(inspector).toContainText("/api/items/39")
+        await expect(inspector.getByRole("button", { name: "Older request" })).toBeDisabled()
+        await page.keyboard.press("Escape")
+        await expect(last).toBeFocused()
+        expect(await rows.evaluate((el) => el.scrollTop)).toBe(bottom)
+      }
+    })
+  }
 })

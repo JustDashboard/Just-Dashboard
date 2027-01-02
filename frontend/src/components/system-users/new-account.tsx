@@ -22,6 +22,7 @@ import { Page } from "@/components/page"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Notice } from "@/components/state"
 import { accountHref, groupGrant, isPrivateGroup } from "@/components/system-users/access"
+import { ACCOUNT_NAME_HINT, validAccountName } from "@/components/system-users/fields"
 import { GroupWord, ShellGlyph } from "@/components/system-users/marks"
 import { NewAccountSummary } from "@/components/system-users/new-account-summary"
 import { Button } from "@/components/ui/button"
@@ -29,10 +30,12 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { useComparisonTable } from "@/hooks/use-comparison-table"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type {
   AccountDefaults,
   AccountTemplate,
@@ -51,8 +54,6 @@ const MARKS: Record<string, { icon?: Icon; product?: string; hint: string }> = {
   service: { icon: SettingsGear, hint: "No interactive sign-in" },
 }
 
-const USERNAME = /^[a-z_][a-z0-9_-]{0,31}$/
-
 /**
  * Making an account, as a flow (§17): what it is for, then who it is and how they
  * get in, ending in the one command that creates it. The old dialog asked for a
@@ -67,6 +68,7 @@ const USERNAME = /^[a-z_][a-z0-9_-]{0,31}$/
  */
 export function NewAccount() {
   const router = useRouter()
+  const [measure, fits] = useComparisonTable(55)
   const [templateId, setTemplateId] = useState("person")
   const [username, setUsername] = useState("")
   const [comment, setComment] = useState("")
@@ -114,10 +116,7 @@ export function NewAccount() {
     setWay(next.system ? "none" : next.sudo === "password" ? "password" : "key")
   }
 
-  const nameError =
-    username && !USERNAME.test(username)
-      ? "Lower-case letters, digits, - and _, starting with a letter."
-      : undefined
+  const nameError = username && !validAccountName(username) ? ACCOUNT_NAME_HINT : undefined
 
   const wayReady =
     way === "key"
@@ -127,7 +126,7 @@ export function NewAccount() {
         : way === "password"
           ? password.length >= 8
           : true
-  const ready = USERNAME.test(username) && wayReady
+  const ready = validAccountName(username) && wayReady
   // What is sent if the operator leaves the picker alone, and so what it must show.
   const chosenShell = shell || template?.shell || defaults?.shell || ""
   const shells = Array.from(new Set([...(defaults?.shells ?? []), chosenShell].filter(Boolean)))
@@ -236,36 +235,43 @@ export function NewAccount() {
         back={{ href: "/system-users", label: "System users" }}
         question="Who is this account for?"
       />
-      <ChoiceGrid mode="single" join="narrow" label="Account type">
-        {(templates ?? []).map((option) => {
-          const mark = MARKS[option.id]
-          return (
-            <ChoiceCard
-              key={option.id}
-              verb={option.name}
-              selected={option.id === templateId}
-              onClick={() => pick(option)}
-              logo={
-                mark?.product ? (
-                  <ProductLogo id={mark.product} size="sm" />
-                ) : (
-                  <ProductLogo fallback={mark?.icon ?? Key} size="sm" />
-                )
-              }
-              title={option.name}
-              description={
-                option.id === "developer" &&
-                hostGroups &&
-                !hostGroups.some((group) => group.name === "docker")
-                  ? "No Docker group on this host"
-                  : (mark?.hint ?? (option.groups.join(", ") || "No extra groups"))
-              }
-            />
-          )
-        })}
-      </ChoiceGrid>
+      <div ref={measure} className="min-w-0">
+        <ChoiceGrid mode="single" join={fits ? "narrow" : "always"} label="Account type">
+          {(templates ?? []).map((option) => {
+            const mark = MARKS[option.id]
+            return (
+              <ChoiceCard
+                key={option.id}
+                verb={option.name}
+                selected={option.id === templateId}
+                onClick={() => pick(option)}
+                logo={
+                  mark?.product ? (
+                    <ProductLogo id={mark.product} size="sm" />
+                  ) : (
+                    <ProductLogo fallback={mark?.icon ?? Key} size="sm" />
+                  )
+                }
+                title={option.name}
+                description={
+                  option.id === "developer" &&
+                  hostGroups &&
+                  !hostGroups.some((group) => group.name === "docker")
+                    ? "No Docker group on this host"
+                    : (mark?.hint ?? (option.groups.join(", ") || "No extra groups"))
+                }
+              />
+            )
+          })}
+        </ChoiceGrid>
+      </div>
 
-      <div className="grid min-w-0 gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      <div
+        className={cn(
+          "grid min-w-0 gap-x-6 gap-y-8",
+          fits && "xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start",
+        )}
+      >
         <FlowPanel className="@container/account">
           <FlowPanelBody className="@max-3xs/account:px-2">
             <div className="grid gap-5">
@@ -485,7 +491,7 @@ export function NewAccount() {
           </FlowActions>
         </FlowPanel>
         <NewAccountSummary
-          username={USERNAME.test(username) ? username : ""}
+          username={validAccountName(username) ? username : ""}
           service={isService}
           way={way}
           sudo={sudo}

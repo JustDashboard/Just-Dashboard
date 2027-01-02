@@ -23,7 +23,7 @@ import { bytes, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
-import { useColumnWidth } from "@/hooks/use-column-width"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { FormFact } from "@/components/form"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { PanelHeader } from "@/components/panel"
@@ -45,7 +45,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
-import { rowObjectKind } from "@/components/database/data/kinds"
+import { ROW_OBJECT_KINDS, rowObjectKind } from "@/components/database/data/kinds"
 import { TableDefinition } from "@/components/database/data/structure"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
@@ -84,7 +84,7 @@ import {
 } from "@/components/database/schema/policies"
 import { dropPolicyRequest } from "@/components/database/schema/policy"
 import { RoleTester } from "@/components/database/schema/role-test"
-import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
+import { dropVerb, ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import { TriggerDialog } from "@/components/database/schema/program-forms"
 import { triggerFunctions } from "@/components/database/schema/programs"
 import { selectStatement } from "@/components/database/schema/select"
@@ -123,7 +123,7 @@ type Form =
   | { type: "replace-view" }
   | { type: "add-trigger" }
 
-const TOUCH = "max-sm:h-8"
+const TOUCH = "max-sm:h-8 pointer-coarse:min-h-11"
 
 /**
  * Keep one tabs root when the rail is resized or the phone rotates. Switching
@@ -138,9 +138,9 @@ function TableReadings({
   onView: (view: TableViewId) => void
   children: React.ReactNode
 }) {
-  const [frame, width] = useColumnWidth()
+  const { rowRef: frame, width, scale } = useColumnRoom()
   const { layout } = usePageViewLayout("workbench")
-  const picker = width > 0 && width < NARROW
+  const picker = width > 0 && width < NARROW * scale
   return (
     <Tabs
       ref={frame}
@@ -182,7 +182,7 @@ function TableSummary({ data, compact }: { data?: DbTableDetail; compact?: boole
   }
   if (!data) return null
   return (
-    <Popover>
+    <Popover phoneTitle={`Details of ${data.name}`}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost">
           Details
@@ -444,7 +444,16 @@ export function TableView({
         mark={<GroupGlyph group={group} />}
         prefix={(data?.schema ?? schema) || undefined}
         name={name}
-        kind={data?.type && data.type !== "table" ? <Tag>{data.type}</Tag> : undefined}
+        identityClassName={
+          isTable
+            ? undefined
+            : "flex-wrap @max-lg/object:basis-full @max-lg/object:[&_h2]:flex-wrap @max-lg/object:[&_h2>span]:max-w-full @max-lg/object:[&_h2>span]:whitespace-normal @max-lg/object:[&_h2>span]:wrap-anywhere"
+        }
+        kind={
+          data?.type && data.type !== "table" ? (
+            <Tag>{isTable ? data.type : ROW_OBJECT_KINDS[kind].label}</Tag>
+          ) : undefined
+        }
         verbs={
           !missing && (
             <>
@@ -497,7 +506,7 @@ export function TableView({
                 className="max-w-full min-w-0 border-b-0"
               />
               {data && (
-                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5">
+                <div className="ml-auto flex max-w-full flex-wrap items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5 pointer-coarse:py-1.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
                     <Button
                       size="xs"
@@ -519,34 +528,12 @@ export function TableView({
                     </Button>
                   )}
                   {open === "keys" && mayWrite && (
-                    <>
-                      {(has("uniqueConstraints") || has("checkConstraints")) && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          aria-label="Add constraint"
-                          className={TOUCH}
-                          onClick={() => setForm({ type: "add-constraint" })}
-                        >
-                          <Plus />
-                          {/* The strip is one line: the verb goes before the tabs do. */}
-                          <span className="@max-4xl/strip:hidden">Add constraint</span>
-                          <span className="@4xl/strip:hidden">Constraint</span>
-                        </Button>
-                      )}
-                      {has("foreignKeys") && (
-                        <Button
-                          size="xs"
-                          aria-label="Add foreign key"
-                          className={TOUCH}
-                          onClick={() => setForm({ type: "add-foreign-key" })}
-                        >
-                          <Plus />
-                          <span className="@max-4xl/strip:hidden">Add foreign key</span>
-                          <span className="@4xl/strip:hidden">Foreign key</span>
-                        </Button>
-                      )}
-                    </>
+                    <KeyCommands
+                      constraint={has("uniqueConstraints") || has("checkConstraints")}
+                      foreign={has("foreignKeys")}
+                      onConstraint={() => setForm({ type: "add-constraint" })}
+                      onForeign={() => setForm({ type: "add-foreign-key" })}
+                    />
                   )}
                   {open === "policies" && mayPolicy && security.data && (
                     <Button
@@ -666,11 +653,7 @@ export function TableView({
                       target.kind === "primary key" ? "Drop primary key" : `Drop ${target.kind}`,
                     subject: {
                       name: target.name,
-                      facts: (
-                        <FormFact label="On" mono>
-                          {full}
-                        </FormFact>
-                      ),
+                      facts: <KeyFacts detail={data} {...target} />,
                     },
                     sentence:
                       target.kind === "foreign key"
@@ -965,9 +948,7 @@ function Columns({
           },
         ]
       : []),
-    ...(droppable
-      ? [{ key: "drop", label: "Drop…", icon: Trash, danger: true, run: () => onDrop(column) }]
-      : []),
+    ...(droppable ? [dropVerb(() => onDrop(column))] : []),
   ]
 
   return (
@@ -1003,8 +984,8 @@ function Indexes({
   const dropsKeys = engine.capabilities.ddlOperations.includes("uniqueConstraints")
   // Across while there is room for the columns, down when there is not: one
   // shape, chosen by the width the reading is given, with every verb in reach.
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < NARROW
+  const { rowRef: box, width, scale } = useColumnRoom()
+  const narrow = width > 0 && width < NARROW * scale
 
   type Index = DbTableDetail["indexes"][number]
   const over = (index: Index) => (
@@ -1031,17 +1012,10 @@ function Indexes({
       <span aria-hidden className={ACTION_SPACE} />
     ) : (
       <VerbActions
-        dim={!narrow}
+        mode={narrow ? "plain" : "dim"}
+        menuLabel={`Actions for ${index.name}`}
         className={ROW_ACTIONS}
-        verbs={[
-          {
-            key: "drop",
-            label: `Drop ${index.name}`,
-            icon: Trash,
-            inline: true,
-            run: () => onDrop(index),
-          },
-        ]}
+        verbs={[dropVerb(() => onDrop(index))]}
       />
     ))
 
@@ -1129,6 +1103,71 @@ function Indexes({
 
 type KeyKind = "primary key" | "foreign key" | "unique" | "check" | "exclusion"
 
+function KeyCommands({
+  constraint,
+  foreign,
+  onConstraint,
+  onForeign,
+}: {
+  constraint: boolean
+  foreign: boolean
+  onConstraint: () => void
+  onForeign: () => void
+}) {
+  if (!foreign && !constraint) return null
+  return (
+    <>
+      <Button size="xs" className={TOUCH} onClick={foreign ? onForeign : onConstraint}>
+        <Plus />
+        {foreign ? "Add foreign key" : "Add constraint"}
+      </Button>
+      {foreign && constraint && (
+        <VerbMenu
+          label="More key actions"
+          verbs={[{ key: "constraint", label: "Add constraint", icon: Plus, run: onConstraint }]}
+        />
+      )}
+    </>
+  )
+}
+
+function KeyFacts({ detail, kind, name }: { detail: DbTableDetail; kind: KeyKind; name: string }) {
+  const table = qualified(detail.schema, detail.name)
+  const key = kind === "foreign key" && detail.foreignKeys.find((key) => key.name === name)
+  if (key) {
+    return (
+      <>
+        <FormFact label="From" mono>
+          {table} ({key.columns.join(", ")})
+        </FormFact>
+        <FormFact label="References" mono>
+          {qualified(key.refSchema ?? detail.schema, key.refTable)} ({key.refColumns.join(", ")})
+        </FormFact>
+        {key.onDelete && <FormFact label="On delete">{key.onDelete}</FormFact>}
+        {key.onUpdate && <FormFact label="On update">{key.onUpdate}</FormFact>}
+      </>
+    )
+  }
+  const rule = detail.constraints.find((entry) => entry.name === name && entry.type === kind)
+  const columns = kind === "primary key" ? detail.primaryKey : rule?.columns
+  return (
+    <>
+      <FormFact label="On" mono>
+        {table}
+      </FormFact>
+      {rule?.definition ? (
+        <FormFact label="Definition" mono>
+          {rule.definition}
+        </FormFact>
+      ) : columns?.length ? (
+        <FormFact label="Columns" mono>
+          {columns.join(", ")}
+        </FormFact>
+      ) : null}
+    </>
+  )
+}
+
 function Keys({
   detail,
   primaryConstraint,
@@ -1154,23 +1193,16 @@ function Keys({
     exclusion: mayDrop && operations.includes("uniqueConstraints"),
   }
   const acts = Object.values(drops).some(Boolean)
-  const [box, width] = useColumnWidth<HTMLDivElement>()
-  const narrow = width > 0 && width < NARROW
+  const { rowRef: box, width, scale } = useColumnRoom()
+  const narrow = width > 0 && width < NARROW * scale
   // A key this role cannot drop keeps the button's height, as the rows beside it do.
   const drop = (kind: KeyKind, name: string) =>
     drops[kind] && name !== "" ? (
       <VerbActions
-        dim={!narrow}
+        mode={narrow ? "plain" : "dim"}
+        menuLabel={`Actions for ${name}`}
         className={ROW_ACTIONS}
-        verbs={[
-          {
-            key: "drop",
-            label: `Drop ${name}`,
-            icon: Trash,
-            inline: true,
-            run: () => onDrop({ kind, name }),
-          },
-        ]}
+        verbs={[dropVerb(() => onDrop({ kind, name }))]}
       />
     ) : (
       acts && <span aria-hidden className={ACTION_SPACE} />

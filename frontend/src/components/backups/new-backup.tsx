@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ApiError, get, post } from "@/lib/api"
+import { useShortTouch } from "@/lib/breakpoints"
+import { revealDelta } from "@/lib/scroll-reveal"
 import { describeCron } from "@/lib/cron"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -117,6 +119,7 @@ export function NewBackup() {
   const router = useRouter()
   const search = useSearchParams()
   const admin = can("system.admin")
+  const short = useShortTouch()
 
   const coverage = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
@@ -274,6 +277,11 @@ export function NewBackup() {
   return (
     <Page register="flow" fill="xl" rise className="@container/backup-page xl:overflow-visible">
       <FlowHeader
+        className={
+          short
+            ? "@lg/backup-page:grid @lg/backup-page:grid-cols-[1.4fr_1fr] @lg/backup-page:items-end"
+            : undefined
+        }
         back={BACK}
         question={<BackupQuestion>{QUESTIONS[step]}</BackupQuestion>}
         steps={<FlowSteps steps={[...STEPS]} current={at} />}
@@ -302,14 +310,17 @@ export function NewBackup() {
           <FlowPanel className="@container/backup xl:max-h-full xl:min-h-0">
             <FlowPanelBody
               key={step}
+              ref={keepFieldInView}
               className={cn(
                 "xl:min-h-0 xl:overflow-y-auto",
+                short && "py-2",
                 backupChoiceLayout,
                 "@max-3xs/backup:[&_label:has([role=switch])]:flex-wrap @max-3xs/backup:[&_label:has([role=switch])]:gap-2",
               )}
             >
               {step === "what" ? (
                 <WhatFields
+                  compactFilters={short}
                   draft={draft}
                   onPicks={(picks) =>
                     setHeld((current) => {
@@ -342,7 +353,10 @@ export function NewBackup() {
             </FlowPanelBody>
             <StickyFlowFooter>
               <FlowActions
-                className="max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
+                className={cn(
+                  "max-sm:[&>div]:w-full max-sm:[&>div]:justify-between",
+                  short && "gap-y-1 py-1.5",
+                )}
                 note={
                   refusal ? (
                     <span role="alert" className="text-destructive">
@@ -402,6 +416,56 @@ export function NewBackup() {
   )
 }
 
+// A phone keyboard can pan or resize the visual viewport alone. Recheck
+// the focused field after it opens, leaving a pinch zoom and a tall editor alone.
+function keepFieldInView(body: HTMLDivElement | null) {
+  const shell = body?.closest<HTMLElement>("[data-workspace-shell-scroll]")
+  const viewport = window.visualViewport
+  if (!body || !shell || !viewport) return
+  let frame = 0
+  const show = () => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (!body.contains(active) || !active?.matches("input, textarea") || viewport.scale !== 1)
+        return
+      const page = shell.getBoundingClientRect()
+      const footer = body.nextElementSibling?.getBoundingClientRect()
+      const top = Math.max(page.top, viewport.offsetTop)
+      const bottom = Math.min(
+        page.bottom,
+        footer?.top ?? Infinity,
+        viewport.offsetTop + viewport.height,
+      )
+      const box = active.getBoundingClientRect()
+      if (box.height > bottom - top) return
+      const label = (active as HTMLInputElement).labels?.[0]?.getBoundingClientRect()
+      const region =
+        label && box.bottom - label.top + 24 <= bottom - top
+          ? { top: label.top, bottom: box.bottom }
+          : box
+      const scroll = body.scrollHeight > body.clientHeight ? body : shell
+      scroll.scrollTop += revealDelta(
+        region,
+        { top, bottom },
+        {
+          up: scroll.scrollTop,
+          down: scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop,
+        },
+      )
+    })
+  }
+  body.addEventListener("focusin", show)
+  viewport.addEventListener("resize", show)
+  viewport.addEventListener("scroll", show)
+  return () => {
+    cancelAnimationFrame(frame)
+    body.removeEventListener("focusin", show)
+    viewport.removeEventListener("resize", show)
+    viewport.removeEventListener("scroll", show)
+  }
+}
+
 const BACK = { href: "/backups", label: "Backups" }
 
 /**
@@ -440,7 +504,7 @@ function DraftSummary({
       `${inputs.pauseContainers.join(", ")} ${inputs.pauseContainers.length === 1 ? "is" : "are"} paused while the archive is written.`,
   ].filter(Boolean) as string[]
   return (
-    <Panel plain aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
+    <Panel aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
       <PanelHeader title="This backup" />
       <PanelBody flush className="pt-3">
         <dl className="flex min-w-0 flex-col gap-4 text-body">
@@ -450,12 +514,12 @@ function DraftSummary({
             ) : (
               <ul className="flex min-w-0 flex-col gap-0.5">
                 {things.map((name) => (
-                  <li key={`thing:${name}`} className="truncate">
+                  <li key={`thing:${name}`} className="wrap-anywhere">
                     {name}
                   </li>
                 ))}
                 {draft.picks.manual.sources.map((path) => (
-                  <li key={`path:${path}`} className="truncate font-mono text-xs">
+                  <li key={`path:${path}`} className="font-mono text-xs wrap-anywhere">
                     {path}
                   </li>
                 ))}
@@ -472,7 +536,7 @@ function DraftSummary({
               {whereProblem(draft, undefined) ? (
                 <span className="text-muted-foreground">Not set yet</span>
               ) : (
-                <span className="break-words">{placeLabel(draft, sameAs)}</span>
+                <span className="wrap-anywhere">{placeLabel(draft, sameAs)}</span>
               )}
               <p className="text-hint text-muted-foreground">
                 {encrypts(draft.encrypt, draft.targetKind) ? "Encrypted" : "Not encrypted"}

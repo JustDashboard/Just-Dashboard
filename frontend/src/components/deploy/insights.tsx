@@ -471,7 +471,7 @@ export function Insights({
 
   return (
     <div className={children ? "space-y-8" : undefined}>
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Delivery"
           actions={

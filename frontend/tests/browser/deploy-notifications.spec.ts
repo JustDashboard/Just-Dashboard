@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { checkCredentialResult } from "./credential-result"
 
 /**
  * Notification channel editing. The shared fixture only wires up creation,
@@ -248,6 +249,7 @@ test("each channel says how its last message went, and its sheet reads every att
 
   await page.getByRole("button", { name: "Open Status hook" }).click()
   const sheet = page.getByRole("dialog", { name: "Status hook · history" })
+  await expect(sheet.getByRole("heading", { name: "Status hook · history" })).toBeFocused()
   // One given up on; the one with a retry ahead is counted as retrying.
   await expect(sheet.getByText("1 failed", { exact: false })).toBeVisible()
   await expect(sheet.getByText("1 retrying", { exact: false })).toBeVisible()
@@ -388,3 +390,130 @@ test("a Teams channel names a retired connector, and a Pushover edit keeps its k
   expect(body.config.token).toBeUndefined()
   expect(body.config.userKey).toBeUndefined()
 })
+
+async function createSignedChannel(page: Page) {
+  const launch = page.getByRole("button", { name: "Add channel", exact: true })
+  await launch.click()
+  const sheet = page.getByRole("dialog")
+  await sheet.getByRole("radio", { name: /^Signed webhook/ }).click()
+  await sheet.getByLabel("Name", { exact: true }).fill("Release monitor")
+  await sheet.getByLabel("Endpoint URL").fill("https://receiver.example.test/releases")
+  await sheet.getByRole("button", { name: "Add channel", exact: true }).click()
+  await expect(sheet).toHaveAccessibleName("Release monitor is ready")
+  await expect(sheet.getByText("one-time-notification-secret", { exact: true })).toBeVisible()
+  return { launch, sheet }
+}
+
+test("a signed channel keeps its only secret through failed copy, Escape and a backdrop press", async ({
+  page,
+}) => {
+  await mockProject(page)
+  await page.goto("/deploy/notifications")
+  const { launch, sheet } = await createSignedChannel(page)
+  await checkCredentialResult(sheet, "signing secret", "one-time-notification-secret")
+  await expect(sheet.getByRole("button", { name: "Copy verify command" })).toBeVisible()
+  await sheet.getByRole("button", { name: "Done", exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText("one-time-notification-secret")).toHaveCount(0)
+  await expect(launch).toBeFocused()
+})
+
+test.describe("a signed channel on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 680 } })
+
+  test("Back asks before discarding a new signing secret", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy")
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await page.getByRole("link", { name: "Notifications", exact: true }).tap()
+    await expect(page).toHaveURL(/\/deploy\/notifications$/)
+    const { sheet } = await createSignedChannel(page)
+    await page.evaluate(() => history.back())
+    const keep = sheet.getByRole("button", { name: "Go back" })
+    await expect(keep).toBeFocused()
+    await expect(sheet.getByText("one-time-notification-secret")).toBeVisible()
+    await page.setViewportSize({ width: 680, height: 320 })
+    await keep.tap()
+    await expect(sheet.getByRole("button", { name: "Copy signing secret" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(sheet.getByRole("alert")).toContainText("The signing secret is not shown again.")
+    await sheet
+      .locator("[data-overlay-footer]")
+      .getByRole("button", { name: "Close", exact: true })
+      .tap()
+    await expect(sheet).toHaveCount(0)
+    await expect(page).toHaveURL(/\/deploy\/notifications$/)
+  })
+})
+
+for (const width of [390, 1440]) {
+  test.describe(`Teams workflow URL at ${width}px`, () => {
+    const touch = width === 390
+    test.use({ hasTouch: touch, viewport: { width, height: touch ? 844 : 900 } })
+
+    test("only the webhook field reads sig and validation never contacts the receiver", async ({
+      page,
+    }) => {
+      await mockProject(page)
+      const attempts: string[] = []
+      await page.route("**/api/v1/deploy/notifications**", async (route) => {
+        const request = route.request()
+        if (request.method() === "GET") return route.fallback()
+        attempts.push(request.method() + " " + new URL(request.url()).pathname)
+        return route.abort()
+      })
+      // These hostnames are form text only. Block any attempted delivery before it leaves Chromium.
+      await page.route(/^https?:\/\/fixture\./, async (route) => {
+        attempts.push(new URL(route.request().url()).hostname)
+        return route.abort()
+      })
+      const address = "/deploy/notifications?sig=route-only"
+      await page.goto(address)
+      const open = page.getByRole("button", { name: "Add channel", exact: true })
+      await expect(open).toBeVisible()
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      if (touch) await open.tap()
+      else await open.click()
+      const dialog = page.getByRole("dialog", { name: "Add channel" })
+      const teams = dialog.getByRole("radiogroup", { name: "Deliver to" }).getByRole("radio", {
+        name: /^Microsoft Teams/,
+      })
+      if (touch) await teams.tap()
+      else await teams.click()
+      const field = dialog.getByLabel("Teams Workflows webhook URL")
+      const submit = dialog.getByRole("button", { name: "Add channel", exact: true })
+      const recognized = dialog.getByText("Microsoft Teams webhook", { exact: true })
+      await expect(field).toHaveValue("")
+      await expect(submit).toBeDisabled()
+
+      const base = "https://fixture.logic.azure.com/workflows/example/triggers/manual/paths/invoke"
+      for (const invalid of [
+        base + "?api-version=2016-06-01",
+        base + "?sig=",
+        base + "#sig=present",
+        base.replace("/workflows/", "/other/") + "?sig=present",
+        base.replace("logic.azure.com", "example.test") + "?sig=present",
+      ]) {
+        await field.fill(invalid)
+        await expect(dialog.getByText("Enter a valid Microsoft Teams webhook URL.")).toBeVisible()
+        await expect(recognized).toHaveCount(0)
+        await expect(submit).toBeDisabled()
+      }
+      for (const host of ["logic.azure.com", "powerplatform.com"]) {
+        await field.fill(
+          base.replace("logic.azure.com", host) + "?api-version=2016-06-01&sig=present",
+        )
+        await expect(recognized).toBeVisible()
+        await expect(submit).toBeEnabled()
+        await expect(page).toHaveURL(address)
+      }
+      await field.fill(base + "?sig=")
+      await expect(recognized).toHaveCount(0)
+      await expect(submit).toBeDisabled()
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(page).toHaveURL(address)
+      expect(attempts).toEqual([])
+    })
+  })
+}

@@ -3,6 +3,7 @@ package netsec
 import (
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 // Real `last -F -w` output from a util-linux host. The columns are padded
@@ -66,26 +67,28 @@ func TestParseLastReadsEveryShapeOfRecord(t *testing.T) {
 }
 
 // A busybox `last` refuses -F, and its output carries no year. It still has to
-// parse: the alternative is an empty table on those hosts. The bubble's clock
-// stands at 1 January 2000 UTC, so that day is this year's and 31 December,
-// still ahead, is last year's.
+// parse: the alternative is an empty table on those hosts.
 func TestParseLastWithoutTheYear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		for printed, want := range map[string]string{
-			"Sat Jan  1 00:00": "2000-01-01 00:00",
-			"Fri Dec 31 03:15": "1999-12-31 03:15",
-		} {
+		// The same yearless August entry belongs to last year in January
+		// and to this year in September. Exercise both sides on every run.
+		check := func(printed, want string) {
+			t.Helper()
 			got := parseLast("root     pts/0        10.0.0.2         "+printed+" - 04:02  (00:46)\n", 10)
-			if len(got) != 1 {
-				t.Fatalf("%s: parsed %d records, want 1", printed, len(got))
-			}
-			if got[0].LoginTime == nil {
-				t.Fatalf("%s: no login time", printed)
+			if len(got) != 1 || got[0].LoginTime == nil {
+				t.Fatalf("missing yearless login: %+v", got)
 			}
 			if at := got[0].LoginTime.Format("2006-01-02 15:04"); at != want {
-				t.Errorf("%s: login time = %s, want %s", printed, at, want)
+				t.Errorf("login time = %s, want %s", at, want)
 			}
 		}
+		// synctest starts at midnight UTC on January 1, 2000.
+		check("Wed Aug 20 03:15", "1999-08-20 03:15")
+		// The days on either side of the year boundary.
+		check("Fri Dec 31 03:15", "1999-12-31 03:15")
+		check("Sat Jan  1 00:00", "2000-01-01 00:00")
+		time.Sleep(250 * 24 * time.Hour)
+		check("Wed Aug 20 03:15", "2000-08-20 03:15")
 	})
 }
 

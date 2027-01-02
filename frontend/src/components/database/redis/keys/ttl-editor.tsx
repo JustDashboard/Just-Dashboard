@@ -76,7 +76,7 @@ export function TtlControl({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={label} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"

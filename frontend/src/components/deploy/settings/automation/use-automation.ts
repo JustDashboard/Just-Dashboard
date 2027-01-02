@@ -19,6 +19,8 @@ export type Automation = {
   schedules: Poll<DeploymentSchedule[]>
   previews: Poll<DeploymentPreview[]>
   approvals: Poll<DeploymentPreviewApproval[]>
+  /** The first reads that determine the position and extent of Preview environments. */
+  previewsPending: boolean
   alerts: Poll<TrafficAlertList>
   channels: Poll<NotificationChannel[]>
   /** Everything again — after a change that shows up in more than one block. */
@@ -100,5 +102,9 @@ export function useAutomation(
     refreshAlerts()
   }, [refreshTriggers, refreshSchedules, refreshPreviews, refreshApprovals, refreshAlerts])
 
-  return { triggers, schedules, previews, approvals, alerts, channels, refresh }
+  // Webhooks and schedules above the previews can grow by several rows. Only
+  // the initial reads affect a section link. Later polls leave the scroll alone.
+  const previewsPending =
+    triggers.loading || schedules.loading || previews.loading || approvals.loading
+  return { triggers, schedules, previews, approvals, previewsPending, alerts, channels, refresh }
 }

@@ -32,7 +32,6 @@ import {
 import { EventMark } from "@/components/docker/event-marks"
 import { EventSource } from "@/components/docker/event-feed"
 import { stateWord } from "@/components/docker/container-cells"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /**
  * Each outcome in the hue that reads it: a failure red, a restart or a check
@@ -296,11 +295,12 @@ function Mark({ event, left, fresh }: { event: DockerEvent; left: number; fresh:
  * going, then a container that failed, then by when it was last touched.
  *
  * A press narrows the feed under it to that container; its name opens the
- * container's own page while Docker still lists it. Wide, from `xl`, the
- * columns are fixed and the lane takes what is left; below it the same row is
- * drawn down instead of across, its lane the row's whole width.
+ * container's own page while Docker still lists it. In a wide table the
+ * lane takes whatever is left after the fixed columns. In a compact row
+ * it uses the full width below the name.
  */
 export function ActivityTable({
+  wide,
   rows,
   containers,
   span,
@@ -308,6 +308,7 @@ export function ActivityTable({
   selected,
   onSelect,
 }: {
+  wide: boolean
   rows: ContainerActivity[]
   containers?: Container[]
   span: Span
@@ -316,7 +317,6 @@ export function ActivityTable({
   onSelect: (key: string) => void
 }) {
   const arrived = useArrivals(rows.map((row) => row.key))
-  const wide = useBreakpoint("xl")
   const live = (row: ContainerActivity) => listed(row, containers)
 
   if (wide) {

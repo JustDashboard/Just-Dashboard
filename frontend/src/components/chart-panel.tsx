@@ -52,7 +52,6 @@ export const ChartPanel = memo(function ChartPanel({
   note,
   legend = true,
   lastLabel,
-  plain,
   className,
   footer,
 }: {
@@ -82,8 +81,6 @@ export const ChartPanel = memo(function ChartPanel({
   legend?: boolean
   /** Name the final bucket when the plotted values are historical averages. */
   lastLabel?: string
-  /** No frame: title and plot — for a chart that is its own block on the page. */
-  plain?: boolean
   className?: string
   footer?: React.ReactNode
 }) {
@@ -102,7 +99,7 @@ export const ChartPanel = memo(function ChartPanel({
   const empty = rows.length === 0 || present.length === 0
 
   return (
-    <Panel plain={plain} className={className}>
+    <Panel className={className}>
       {titleHidden ? (
         <h3 className="sr-only">{title}</h3>
       ) : (
@@ -127,7 +124,7 @@ export const ChartPanel = memo(function ChartPanel({
           <ChartPlaceholder
             note={note ?? "Nothing recorded in this window."}
             height={height}
-            plain={plain}
+            plain
           />
         ) : (
           <>

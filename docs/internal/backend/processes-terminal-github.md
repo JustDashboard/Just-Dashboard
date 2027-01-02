@@ -328,6 +328,30 @@ and still reads the profile. The other half is `hostexec.CommandOnHostInDir`. Wi
 the shell su runs is the account's own POSIX login shell, so the profile read is the one ssh reads, and
 its bootstrap execs the window's shell (`JD_TERMINAL_SHELL` or the account's) for the interactive half.
 
+**A login that is refused is reported, never dropped** (`refusal.go`). Creating a window succeeds once the
+holder has started su, and it is su that then turns the login away: an expired account, a shell that is
+not installed, a profile that exits. The window was gone by the next listing with nothing said, so **Open
+session** looked dead. The `refusedWithin` interval starts once the holder has started the PTY,
+after directory checks and holder launch. A window whose shell ends in that interval with no input is
+kept as `Manager.Refused` with at most six lines and 600 bytes of output. `GET /terminal/` carries it
+as `refused` only for the user and session or key that opened the window. Opening another window with
+that credential clears it. An older window ending late cannot replace it. The entry expires after
+five minutes. Closing a window or typing `exit` never counts. A chosen account still requires
+`requireChosenAccount` at listing time. The notice stays inside the fullscreen workbench. A synchronous
+check would miss a refusal that su holds back for a second or for login.defs' `FAIL_DELAY`.
+
+The defaults also avoid a login that cannot open. With `JD_TERMINAL_USER` empty, the lowest regular
+account passes over one PAM turns away (`linuxusers.ClosedAccounts`: expired, which is what **Disable** on
+the Users page makes it, or a password past its grace) for the next regular one. When every regular
+account is closed the lowest is kept. Selection treats the day the maximum age plus grace is reached
+as potentially refused, even for long maximum ages. Older PAM versions can still allow that final
+day. The SSH administrator guard checks both cases. A named account is never substituted. The
+manager checks the default account at boot and another chosen account when opening its window.
+A missing absolute `JD_TERMINAL_SHELL` gives way to the account's own shell, then `/bin/bash` or
+`/bin/sh` (`useInstalledShell`). An empty shell field on the default account follows the same
+search. A replacement for a missing passwd shell reaches su explicitly,
+including without prompt setup. A login-denial shell (`nologin`, `false`, `sync`) is never replaced.
+
 **A requested directory is validated on the host, never with `os.Stat`.** The dashboard process sees the
 container's filesystem, in which only `/home`, `/opt`, `/srv`, `/root`, `/etc` and a few others are the
 host's, while the shell starts in the host's mount namespace. A local stat was wrong in both directions:
@@ -369,12 +393,12 @@ before native configuration runs. Their cleanup requests a native shell exit and
 including asynchronous editor helpers, before removing temporary HOME directories.
 PTY tests keep a background job in a different directory while
 checking the foreground prompt and new window, and also check a busy foreground program's directory,
-an empty argv and a pipeline whose leader has exited. These directory fixtures, and the API fixture
-(`terminalServer`, `terminalHolders`), own and wait for their detached holders before removing temporary
-HOME directories, so shell history writes cannot race cleanup: a holder exits only after it has reaped its
-shell, and a hung-up bash writes `.bash_history` into `$HOME` on the way out, which once in a while landed
-between `t.TempDir`'s listing of that directory and its removal ("directory not empty"). Waiting is also
-what showed the lost hangup above: a holder that was never hung up never exits.
+an empty argv and a pipeline whose leader has exited. The directory, account and login refusal fixtures
+(`ownedHeldManager`) and the API fixture (`terminalServer`, `terminalHolders`) close their windows and
+wait for each detached holder before removing temporary HOME directories. A holder exits only after
+it has reaped its shell. Bash can write `.bash_history` into `$HOME` as it exits, which once raced
+with `t.TempDir` cleanup ("directory not empty"). Waiting also exposed the lost hangup above, when
+a holder kept running after the test ended.
 API tests exercise live `cd` in a sibling source window, launch with a background job elsewhere, reject
 unknown agents and foreign source windows, and refuse an agent in a deleted source directory.
 For optional browser proof against real PTYs, set `JD_TERMINAL_BROWSER_EVIDENCE_DIR` to a temporary
@@ -672,18 +696,67 @@ deploy pages use for the repository a project deploys.
 - **Pull requests are the thing git has no verb for.** `CreatePull` shells to `gh pr create` and the
   handler pushes the branch first, since gh refuses an unseen branch and its remedy is an interactive
   prompt. That is also why `gitx.Push` sets the upstream itself rather than repeating git's advice.
+  In the branch list `pushRemote` names the current branch's destination. Git supplies the
+  effective push remote for a tracked branch, including a personal fork override. An untracked
+  branch or one with a missing upstream uses the explicit destination from `gitx.Push`.
+  Before that push the handler checks the checkout is still on the requested branch and
+  `CheckPullSource` validates the request. The head and base can share a name only across
+  repositories. In that case the request carries `headOwner` separately. The checkout's own
+  GitHub session must confirm that login, the parent repository and permission to push to
+  the fork before gh receives `--head owner:branch`. The branch rules still apply to each ref.
+  The dialog includes a `review` with the repository URL, local comparison base and both commit
+  IDs. The handler compares the URL with gh's answer and checks the selected remote's fetch
+  URL and single effective push URL against the verified source repository. For a fetched
+  comparison it also checks the base remote's fetch URL against the verified target, then
+  reads exactly `refs/remotes/<remote>/<base>`. Only the same repository's default branch
+  can use a local `refs/heads/<base>` instead. Its upstream, if set, must name the same
+  target branch and repository. These checks use Git's original addresses.
+  Only display copies have URL credentials masked, so an `@` in
+  a path or query cannot change the host. A remote can use different transports for the same
+  repository. A fork and parent need separate remotes because pushing updates matching
+  remote-tracking refs, including the parent tip the dialog would compare on a retry.
+  The handler rechecks both local tips and a nonempty commit range before pushing. A fork
+  always requires the destination check. For these requests
+  the checkout lock covers validation and publication. `gitx.PushPullBranch` sends one
+  local commit to the same branch name on that remote. Configured push refspecs, matching
+  branches, automatic tag following and recursive submodule pushes cannot widen that
+  choice. The 255-byte limit applies to the branch before adding `refs/heads/` or the
+  tracking ref's prefix. A live upstream stays in place, including one on the parent.
+  On first publication Git sets tracking when possible. A single-branch clone, common
+  with `--depth`, can lack a fetch mapping for a new branch. The handler keeps the
+  fetch rules, still asks gh to create the request and reports `trackingWarning` if
+  tracking failed. The `github.pull.create` audit distinguishes `pushed` from `ok`
+  and records the reviewed source and target repositories, branches, commit IDs and
+  tracking outcome without transport credentials. The audit middleware appends a
+  fixed failure message. Git and gh diagnostics stay in the response explanation with
+  credentials removed from URLs. `CreatePull` passes the verified base to
+  `gh pr create --repo host/owner/name` and checks the returned URL for that repository
+  and a positive pull number. `TestPullCreationRetainsTheVerifiedBaseAcrossPublication`
+  changes the CLI default between those steps, including for a fork of `acme/.github`.
+  A provider refusal after a push says the branch was published.
+  `TestGitPullCreationCanRetryAfterPublication` covers
+  both retries with Git over loopback and a stand-in CLI. Older same-repository callers
+  can still send only the branch names. These checks do not fetch remote branches.
   `ListPulls` takes a state (open, closed, merged, all) and folds each request's review decision and
   status-check rollup into one word each — one failing check outranks any number of passes, one pending
   outranks passes — so the row can say "checks failed" without a second call; it also carries the head
   commit (`headSha`), the head repository and whether it is a fork (`isCrossRepository`), labels,
   `updatedAt` and `merged`. `ViewPull` adds what GitHub computes lazily (mergeable, additions, deletions,
-  changed files, body). `MergePull` runs `gh pr merge` with merge, squash or rebase, an optional
-  `--delete-branch` and, when the request carries `headSha`, `--match-head-commit <sha>`, so a push that
-  lands between reading and merging is refused by GitHub rather than merged unseen; `CheckoutPull` runs
-  `gh pr checkout`; `ListRuns` reads `gh run list` for a branch. The `…In` variants — `ListPullsIn`,
-  `ViewPullIn`, `MergePullIn` — address a repository by name with `--repo owner/name` instead of a
-  checkout, with `dir ""` running as the dashboard's own account, and refuse an unknown state rather
-  than reading it as open; they are what the deploy pages and the reconciler use. `PullChecks` reads a
+  changed files, body). For a checkout, `gh repo view` resolves the owner's GitHub CLI default, which
+  can be the parent of the fork at `origin`. List and detail reads pin `--repo host/owner/name` and
+  verify the repository and number in each returned pull URL. A merge or checkout requires the
+  reviewed `repository` (the HTTPS URL), `base` and `headSha`. The server compares these with a fresh
+  repository and pull reading, returning `409 pull_request_changed` if they differ. Only the server's
+  reading supplies the destination to `gh pr merge` or `gh pr checkout`. Merges also check that the
+  request is still open, out of draft and free of known conflicts. GitHub enforces
+  `--match-head-commit <sha>` during the merge. The base branch check happens just before the command.
+  Merge, squash and rebase support optional `--delete-branch`. `ListRuns` reads `gh run list` for a
+  branch. The deploy pages and the reconciler use `ListPullsIn` and `ViewPullIn` with
+  `--repo owner/name` and `dir ""` for the dashboard's own account. The list refuses an unknown
+  state. `MergePullIn` uses that account for a fresh `gh pr view` and the merge, both with
+  `--repo github.com/owner/name` from the project's configured source. It checks the reviewed URL,
+  request number, base and full head before merging, including when a GitHub App read the list.
+  `PullChecks` reads a
   commit's check runs and its combined status (`gh api repos/o/r/commits/<sha>/check-runs` and
   `…/status`, a hundred each) and folds both into one list in the check run's vocabulary — a status
   context becomes `completed/success`, `completed/failure` or `in_progress/pending`, a third-party
@@ -691,23 +764,25 @@ deploy pages use for the repository a project deploys.
   runs. `ListIssues` runs `gh issue list --repo --state --limit --json`; `CommentIssue` posts
   `{"body"}` on gh's stdin to `gh api repos/o/r/issues/<n>/comments --method POST --input -`, which takes
   a pull request's number as readily as an issue's, so a body is never an argument. On the page:
-  `GET /pulls/{number}/checks?path=&head=` (the full head sha is required, so a listing's checks never
+  `GET /pulls/{number}/checks?path=&repository=&head=` (the full head sha is required, so a listing's checks never
   describe an older commit), `GET /issues?path=&state=&limit=` (open by default) and, under
-  `service.control`, `POST /pulls/{number}/comment?path=` (`{body}`, trimmed, at most 60000 bytes,
+  `service.control`, `POST /pulls/{number}/comment?path=` (`{repository, body}`, text trimmed, at most 60000 bytes,
   audited `github.pull.comment` with the number and never the text). Merging, checking out and
   commenting sit under `service.control` like every other recoverable git write, and each is audited
   with the request number. The list page reads `GET /git/pull-requests` once a minute: every checkout
   under the roots that is on github.com, each read as its owner, at most four gh at a time inside a
-  20-second budget and cached 60 s per path, with the previews the deploy projects built from each
-  request joined in — the Git page can then say where a request's preview stands without knowing
-  anything about deploy projects itself.
+  20-second budget and cached 60 s per path. The cache keeps the resolved repository alongside its
+  pulls. Only a github.com repository can join to projects, and each preview belongs to a pull
+  number within that repository. A successful merge reconciles that same verified repository.
   `gitConfigured` answers "would a commit and push from this page be this account's" with one dot, and
   knows an **ssh** remote never consults a credential helper.
 - **Reviews stay on the viewed revision.** `/pulls/{number}/files` pages through changed-file patches,
-  checking the head before and after each read. Missing binary/large patches and GitHub's 3,000-file
+  checking the requested `repository`, `base` and `head` and verifying the base and head commits around
+  each read. Missing binary/large patches and GitHub's 3,000-file
   ceiling are explicit. `/conversation` combines issue comments, review summaries and inline comments
-  in pages. `/review` requires `service.control`, a closed review event, and the viewed head SHA; the
-  server verifies that head and sends `commit_id` through `gh api --input -`. Comment text is never an
+  in pages. Conversation, checks and plain comments verify the expected repository URL.
+  `/review` requires `service.control`, a closed review event, and the same reviewed target as a merge.
+  The server verifies that target and sends `commit_id` through `gh api --input -`. Comment text is never an
   argument or audit field. Enterprise API calls derive their hostname from the authenticated repo URL.
 - **Runs open inside the preview.** `/runs/{id}` returns jobs and steps; `/runs/{id}/log` verifies the
   selected job/step belongs to that run and reads normal or failed logs through `gh run view`. Step

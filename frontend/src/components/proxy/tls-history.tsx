@@ -126,7 +126,7 @@ export function ScanHistoryPanel({
     })
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="History"
         actions={

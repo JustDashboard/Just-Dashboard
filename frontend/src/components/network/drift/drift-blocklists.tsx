@@ -28,7 +28,7 @@ function enforcementTone(list: List): DotTone {
  */
 export function DriftBlocklists({ lists }: { lists: List[] }) {
   return (
-    <Panel plain aria-label="Blocklists">
+    <Panel aria-label="Blocklists">
       <PanelHeader
         title="Blocklists"
         actions={

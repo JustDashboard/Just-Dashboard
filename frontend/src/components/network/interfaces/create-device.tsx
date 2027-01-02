@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Bridge, Hash, Linked, Servers, type Icon } from "@/components/icons"
 import { post } from "@/lib/api"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { notify } from "@/lib/toast"
 import type { NetworkLink } from "@/lib/types"
 import { Modal } from "@/components/modal"
@@ -127,6 +128,7 @@ export function CreateDevice({
   links: NetworkLink[]
   onCreated: (name: string) => void
 }) {
+  const wide = useBreakpoint("sm")
   const [kind, setKind] = useState<Kind>("bridge")
   const [name, setName] = useState("")
   const [parent, setParent] = useState("")
@@ -226,7 +228,7 @@ export function CreateDevice({
   return (
     <Modal
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       size="lg"
       title="New device"
       description="Create a bridge, VLAN, tunnel or virtual device on this server"
@@ -242,20 +244,45 @@ export function CreateDevice({
       }
     >
       <div className="flex flex-col gap-5">
-        <ChoiceGrid columns={3}>
-          {KINDS.map((k, index) => (
-            <ChoiceCard
-              key={k.kind}
-              index={index}
-              verb={`Make a ${k.title}`}
-              selected={kind === k.kind}
-              onClick={() => setKind(k.kind)}
-              mark={k.mark}
-              title={k.title}
-              description={k.hint}
-            />
-          ))}
-        </ChoiceGrid>
+        {wide ? (
+          <ChoiceGrid
+            columns="fill"
+            className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+          >
+            {KINDS.map((k, index) => (
+              <ChoiceCard
+                key={k.kind}
+                index={index}
+                verb={`Make a ${k.title}`}
+                selected={kind === k.kind}
+                onClick={() => setKind(k.kind)}
+                mark={k.mark}
+                title={k.title}
+                description={k.hint}
+              />
+            ))}
+          </ChoiceGrid>
+        ) : (
+          <Field
+            label="Device type"
+            htmlFor="device-type"
+            hint={KINDS.find((k) => k.kind === kind)?.hint}
+          >
+            <Select
+              id="device-type"
+              value={kind}
+              onValueChange={(next) => setKind(next as Kind)}
+              className="w-full"
+              disabled={busy}
+            >
+              {KINDS.map((k) => (
+                <SelectItem key={k.kind} value={k.kind}>
+                  {k.title}
+                </SelectItem>
+              ))}
+            </Select>
+          </Field>
+        )}
 
         <FieldRow>
           <Field

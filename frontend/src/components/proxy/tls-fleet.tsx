@@ -292,7 +292,7 @@ function TLSFleetPage() {
         onCancel={admin ? console_.cancel : undefined}
       />
 
-      <Panel plain>
+      <Panel>
         <PanelHeader
           title="Names"
           actions={
@@ -312,17 +312,18 @@ function TLSFleetPage() {
           }
         />
         <Toolbar className="justify-between gap-x-4 pt-3">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-1.5">
             {admin && (
-              <Checkbox
-                aria-label="Select every target shown"
-                checked={allChosen}
-                disabled={visible.length === 0}
-                onCheckedChange={(on) =>
-                  setSelected(on ? new Set(visible.map((t) => targetLabel(t))) : new Set())
-                }
-                className="ml-3"
-              />
+              <span className="flex size-11 shrink-0 items-center justify-center">
+                <Checkbox
+                  aria-label="Select every target shown"
+                  checked={allChosen}
+                  disabled={visible.length === 0}
+                  onCheckedChange={(on) =>
+                    setSelected(on ? new Set(visible.map((t) => targetLabel(t))) : new Set())
+                  }
+                />
+              </span>
             )}
             <SearchInput
               value={search}
@@ -426,7 +427,7 @@ function fleetFactLine(targets: FleetTarget[]) {
  * One name: drawn as what serves it — nginx for a site, a globe for an
  * endpoint only watched — with its report's verdict in the corner; then its
  * certificate, protocol, issues and age in aligned columns, its grade last.
- * Every state is one line, a target never scanned included.
+ * With less room the endpoint leads and its lifetime and grade follow.
  */
 function FleetRow({
   target,
@@ -445,10 +446,21 @@ function FleetRow({
   const scan = target.scan
   const verdict = gradeVerdict(scan?.grade)
   const life = fleetLife(target)
-  const servedBy = [
-    target.sites.length > 0 ? target.sites.join(", ") : undefined,
-    target.watched ? "watched" : undefined,
-  ].filter(Boolean)
+  const grade = (
+    <span
+      data-slot="grade"
+      className={cn("numeric w-6 text-right text-body font-semibold", TONE_TEXT[verdict])}
+    >
+      {scan?.grade || "—"}
+    </span>
+  )
+  const servedBy =
+    [
+      target.sites.length > 0 ? target.sites.join(", ") : undefined,
+      target.watched ? "watched" : undefined,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "not served by a site here"
   return (
     <ChoiceRow
       verb={`Open the report for ${label}`}
@@ -466,31 +478,45 @@ function FleetRow({
           </span>
         </span>
       }
-      title={<span className="code-inline">{label}</span>}
-      description={servedBy.join(" · ") || "not served by a site here"}
+      wrapTitle
+      title={
+        <span className="font-mono text-xs wrap-anywhere whitespace-normal" title={servedBy}>
+          {label}
+        </span>
+      }
+      description={
+        <>
+          <span className="hidden @2xl/choice:inline">{servedBy}</span>
+          <span
+            className="flex flex-wrap items-baseline gap-x-2 whitespace-normal @2xl/choice:hidden"
+            title={scan?.summary}
+          >
+            <span className={cn("wrap-anywhere", TONE_TEXT[life.tone])}>{life.words}</span>
+            {grade}
+          </span>
+        </>
+      }
       trailing={
-        <span className="flex items-center gap-4 text-hint" title={scan?.summary}>
+        <span
+          className="hidden items-center gap-4 text-hint @2xl/choice:flex"
+          title={scan?.summary}
+        >
           <span className={cn("w-28 truncate", TONE_TEXT[life.tone])}>{life.words}</span>
-          <span className="hidden w-14 truncate text-muted-foreground md:block">
+          <span className="hidden w-14 truncate text-muted-foreground @4xl/choice:block">
             {scan?.negotiated ?? "—"}
           </span>
           <span
             className={cn(
-              "numeric hidden w-16 truncate md:block",
+              "numeric hidden w-16 truncate @3xl/choice:block",
               scan && scan.issues > 0 ? "text-warning" : "text-muted-foreground",
             )}
           >
             {scan ? (scan.issues === 0 ? "no issues" : plural(scan.issues, "issue")) : "—"}
           </span>
-          <span className="hidden w-20 truncate text-muted-foreground sm:block">
+          <span className="hidden w-20 truncate text-muted-foreground @3xl/choice:block">
             {scan ? relativeTime(scan.checkedAt) : "never"}
           </span>
-          <span
-            data-slot="grade"
-            className={cn("numeric w-6 text-right text-body font-semibold", TONE_TEXT[verdict])}
-          >
-            {scan?.grade || "—"}
-          </span>
+          {grade}
         </span>
       }
       actions={

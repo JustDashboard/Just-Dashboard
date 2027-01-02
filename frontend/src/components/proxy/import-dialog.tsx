@@ -199,11 +199,12 @@ function ImportDialogBody({
     }
   }
 
+  const previous = inspection && !result ? () => !busy && setInspection(null) : undefined
   const footer = result ? (
     <Button onClick={() => onOpenChange(false)}>Done</Button>
   ) : inspection ? (
     <>
-      <Button variant="outline" onClick={() => setInspection(null)} disabled={busy}>
+      <Button variant="outline" className="phone-screen:hidden" onClick={previous} disabled={busy}>
         Back
       </Button>
       <Button
@@ -229,6 +230,7 @@ function ImportDialogBody({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
+      onBack={previous}
       size="lg"
       title={initialName ? `Replace ${initialName}` : "Import a certificate"}
       description="For a certificate you bought or were given. Nothing here renews it — that is what the expiry column is for."

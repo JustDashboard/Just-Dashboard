@@ -111,7 +111,7 @@ export function ReleaseWatch({
   const actionable = watch.state === "watching" && !watch.rollbackRunId
   const lead = watchLead(watch)
   return (
-    <Panel plain data-testid="release-watch">
+    <Panel data-testid="release-watch">
       <PanelHeader
         title={watchTitle(watch)}
         actions={

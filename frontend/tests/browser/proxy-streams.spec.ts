@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
-import { expectPressBoxes } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { carrying, mockCarrying } from "./fixtures/proxy/stream-traffic"
@@ -1756,6 +1757,102 @@ const stateShowcase = [
   }),
 ]
 
+test("at 200% text every stream still opens by name beside its state and menu", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await listing(page, { streams: stateShowcase })
+  await page.goto("/proxy/streams")
+  await page.addStyleTag({ content: "html{font-size:32px !important}" })
+  const rows = page.getByRole("list", { name: "Streams" }).locator("[data-slot=choice-row]")
+  await expect(rows).toHaveCount(stateShowcase.length)
+  await risen(page)
+  for (const name of ["cache", "web", "quiet", "zz-copy", "db"]) {
+    const open = { name: `Open ${name}`, exact: true }
+    const row = rows.filter({ has: page.getByRole("link", open) })
+    const link = row.getByRole("link", open)
+    await row.scrollIntoViewIfNeeded()
+    await expect(link).toBeInViewport({ ratio: 1 })
+    await expectTextFits(rows.getByText(name, { exact: true }))
+    await expect(rows.getByRole("button", { name: `More actions for ${name}` })).toBeInViewport({
+      ratio: 1,
+    })
+    await link.click({ trial: true })
+    await link.focus()
+    await expect(link).toBeFocused()
+  }
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/proxy\/streams\/db$/)
+  await page.goBack()
+  await rows.getByRole("link", { name: "Open cache" }).click()
+  await expect(page).toHaveURL(/\/proxy\/streams\/cache$/)
+})
+
+test.describe("new stream on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test("the service picker opens first and the preset and access help keep their own targets", async ({
+    page,
+  }) => {
+    await mockProxy(page, { included: true })
+    await page.route("**/api/v1/exposure", (route) => json(route, { client: "203.0.113.10" }))
+    await page.goto("/proxy/streams")
+    const open = page.getByRole("button", { name: "New stream" })
+    await open.click()
+    const sheet = page.getByRole("dialog")
+    await expect(sheet.getByLabel("Service preset")).toBeFocused()
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+    const quick = sheet.getByRole("button", { name: "My address" })
+    await quick.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(quick)
+    const help = sheet
+      .getByText("Who may connect", { exact: true })
+      .locator("xpath=..")
+      .getByRole("button", { name: "What this setting does" })
+    await expectPressBox(help)
+    await page.keyboard.press("Escape")
+    await expect(sheet).toBeHidden()
+    await expect(open).toBeFocused()
+  })
+})
+
+test("TCP-only settings survive a transport change until deliberately resolved", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const bodies = await onSave(page, (route) => json(route, saved({ name: "replica" })))
+  await page.goto("/proxy/streams")
+  await page.getByRole("button", { name: "New stream" }).click()
+  const sheet = await fillNew(page)
+  const encrypt = sheet.getByRole("switch", { name: "Encrypt to the backend" })
+  await encrypt.click()
+  const tcp = sheet.getByRole("radio", { name: "TCP", exact: true })
+  const udp = sheet.getByRole("radio", { name: "UDP", exact: true })
+  await tcp.press("ArrowRight")
+  await expect(udp).toBeChecked()
+  await expect(sheet.getByText("This draft uses TCP-only settings")).toBeVisible()
+  await expect(sheet.getByText(/Switch back to TCP .*TLS to the backend/)).toBeVisible()
+  // A retained option must remain visible and operable so it can be turned
+  // off here, without switching the transport back to TCP.
+  await expect(encrypt).toBeChecked()
+  await expect(encrypt).toBeEnabled()
+  await encrypt.click({ trial: true })
+  const save = sheet.getByRole("button", { name: "Save and reload" })
+  await expect(save).toBeDisabled()
+  await expect(sheet.getByLabel("Forward to")).toHaveValue("10.0.0.5:5432")
+  await udp.press("ArrowLeft")
+  await expect(tcp).toBeChecked()
+  await expect(encrypt).toBeChecked()
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect.poll(() => bodies.length).toBe(1)
+  expect(bodies[0].spec).toMatchObject({
+    protocol: "tcp",
+    upstreamTls: true,
+    upstream: "10.0.0.5:5432",
+  })
+  expect(bodies[0].spec).not.toHaveProperty("udpMode")
+})
+
 test("each stream says what nginx does with it, worst first, with where to look", async ({
   page,
 }) => {
@@ -1786,6 +1883,19 @@ test("each stream says what nginx does with it, worst first, with where to look"
   await expect(cards).toHaveCount(4)
   await verdict.click()
   await expect(cards).toHaveCount(5)
+
+  // The filter includes every inactive route. The warning only names the
+  // conflicts that actually stop a reload, each linked to its repair.
+  await expect(page.getByText("nginx cannot reload while these ports are in use")).toBeVisible()
+  for (const name of ["cache", "web"]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "href",
+      `/proxy/streams/${name}`,
+    )
+  }
+  for (const name of ["quiet", "zz-copy", "db"]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0)
+  }
 
   // Each row is one line: the state, and why as its tooltip.
   const cache = cards.filter({ hasText: "cache" })
@@ -2054,6 +2164,59 @@ test("a TCP stream traces its connection path on the Network page", async ({ pag
 
 const viewer = { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }
 
+test("a late stream result stays closed until the operator opens it again on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await mockCarrying(page)
+  let calls = 0
+  let finish = () => {}
+  const held = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  await page.route("**/api/v1/proxy/streams/test", async (route) => {
+    calls++
+    await held
+    return json(route, {
+      mode: "upstream",
+      protocol: "tcp",
+      address: "10.0.0.5:5432",
+      outcome: "connected",
+      ok: true,
+      ms: 11,
+      detail: "accepted",
+      warnings: ["Review the upstream"],
+    })
+  })
+  await page.goto("/proxy/streams")
+  const menu = page.getByRole("button", { name: "More actions for minecraft" })
+  const report = page.getByRole("dialog", { name: "Test of minecraft", exact: true })
+  await menu.click()
+  await page.getByRole("menuitem", { name: "Test", exact: true }).click()
+  try {
+    await expectPhoneScreen(report, "task", 390, 844)
+    await expect(report.locator('[data-slot="loading-rows"]')).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(report).toHaveCount(0)
+    await expect(menu).toBeFocused()
+  } finally {
+    finish()
+  }
+  await menu.click()
+  const view = page.getByRole("menuitem", { name: "View test result" })
+  await expect(view).toBeVisible()
+  await expect(report).toHaveCount(0)
+  const taken = calls
+  expect(taken).toBeGreaterThan(0)
+  await view.click()
+  await expectPhoneScreen(report, "task", 390, 844)
+  await expect(report).toContainText("Review the upstream")
+  await (await expectPhoneBack(report, "Close")).click()
+  await expect(menu).toBeFocused()
+  expect(calls).toBe(taken)
+})
+
 for (const width of [1280, 390]) {
   test(`every row is one height whatever it holds, and a test's result moves nothing at ${width}`, async ({
     page,
@@ -2091,9 +2254,19 @@ for (const width of [1280, 390]) {
     const before = await box()
     await page.getByRole("button", { name: "More actions for minecraft" }).click()
     await page.getByRole("menuitem", { name: "Test" }).click()
-    if (width >= 640) await expect(first.getByText("Test passed")).toBeVisible()
-    else
-      await expect(page.getByRole("button", { name: "More actions for minecraft" })).toBeEnabled()
+    if (width >= 640) {
+      await expect(first.getByText("Test passed")).toBeVisible()
+      await expect(page.getByRole("dialog", { name: "Test of minecraft" })).toHaveCount(0)
+    } else {
+      const report = page.getByRole("dialog", { name: "Test of minecraft", exact: true })
+      await expectPhoneScreen(report, "task", width, 900)
+      await expect(report).toContainText("Test passed")
+      await expect(report).toContainText("10.0.0.5:5432")
+      await (await expectPhoneBack(report, "Close")).click()
+      const menu = page.getByRole("button", { name: "More actions for minecraft" })
+      await expect(menu).toBeEnabled()
+      await expect(menu).toBeFocused()
+    }
     await risen(page)
     const after = await box()
     expect(Math.abs(after.first!.height - before.first!.height)).toBeLessThan(1)

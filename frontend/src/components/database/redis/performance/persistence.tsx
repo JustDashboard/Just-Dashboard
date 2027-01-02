@@ -86,7 +86,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
       )}
       <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
         {engine.can("persistence") && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               className="group-data-[plain]/panel:min-h-9"
               title="Snapshots"
@@ -154,7 +154,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
         )}
 
         {engine.can("persistence") && aof.supported && (
-          <Panel plain>
+          <Panel>
             <PanelHeader
               className="group-data-[plain]/panel:min-h-9"
               title="Append-only file"
@@ -206,7 +206,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
       </div>
 
       {engine.can("replication") && (
-        <Panel plain>
+        <Panel>
           <PanelHeader title="Replication" />
           <PanelBody className="space-y-4">
             <DetailList>

@@ -420,6 +420,7 @@ function SearchBody({
         <div className="col-span-full flex min-w-0 items-center gap-2 sm:col-span-1 pointer-coarse:min-h-11">
           {scopes.length > 1 && (
             <Segments
+              activation="manual"
               label="Search in"
               size="inline"
               value={chosen.key}

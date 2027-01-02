@@ -1,18 +1,27 @@
 "use client"
 
+import { useId } from "react"
+import type { PollState } from "@/hooks/use-poll"
+import { scheduledDumps } from "@/components/database/ops/backups-model"
+import { useDatabases } from "@/components/database/shell/databases-context"
+import { Button } from "@/components/ui/button"
 import { TextLink } from "@/components/inline-link"
 import { Clock, FolderOpen } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { BackupJob } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { useNow } from "@/hooks/use-now"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { copyTone } from "@/components/database/home/holdings"
 import type { DbBackups } from "@/components/database/ops/backups-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 
+// Each schedule owns a target, including adjacent jobs and a delayed first
+// reading. An invisible extension alone would reach into the next job.
+const scheduleTarget = "min-h-6 pointer-coarse:min-h-[44px]"
+
 /** The schedule as one line: its name, when it runs next or that it is paused, and whether it encrypts. */
-export function scheduleWords(schedule: BackupJob | undefined): string {
-  if (!schedule) return "No scheduled backup job"
+function scheduleWords(schedule: BackupJob): string {
   const when = schedule.enabled
     ? schedule.nextRun
       ? `Next ${timestamp(schedule.nextRun)}`
@@ -32,18 +41,16 @@ export function scheduleWords(schedule: BackupJob | undefined): string {
  */
 export function DumpsLines({
   data,
-  schedule,
-  scheduleRead,
-  scheduleFailed,
+  scheduled,
 }: {
   data?: DbBackups
-  schedule?: BackupJob
-  /** The scheduled jobs have been read: until then, the schedule is not said. */
-  scheduleRead: boolean
-  /** The jobs could not be read: said, rather than read for ever. */
-  scheduleFailed?: boolean
+  scheduled: PollState<BackupJob[]>
 }) {
   const { id } = useDatabase()
+  const { admin } = useDatabases()
+  const prefix = useId()
+  const jobs = scheduled.data && scheduledDumps(scheduled.data, id)
+  const absent = !scheduled.error && jobs?.length === 0
   const files = data?.files ?? []
   const newest = files[0]
   const dumping = Boolean(data?.job)
@@ -58,26 +65,66 @@ export function DumpsLines({
       <ReadingLine
         mark={<ReadingMark glyph={Clock} />}
         name="Schedule"
-        // Only a read that found no job may say dumps are taken by hand: while
-        // the jobs are read, or when they could not be, nobody knows.
-        hint={scheduleRead && !schedule ? "Dumps are taken by hand" : undefined}
-        action={
-          <TextLink href={`/backups/new?database=${id}`} face="onward">
-            Manage backup schedule
-          </TextLink>
-        }
+        hint={absent ? "Dumps are taken by hand" : undefined}
+        wrap
       >
-        {scheduleRead ? (
-          <span className={schedule ? undefined : "text-muted-foreground"}>
-            {scheduleWords(schedule)}
-          </span>
-        ) : (
-          <NoReading>{scheduleFailed ? "Could not be read" : "Reading…"}</NoReading>
-        )}
+        <span className={cn("grid min-w-0 items-center gap-2", admin && scheduleTarget)}>
+          {scheduled.error && (
+            <span className="flex flex-wrap items-center justify-between gap-2">
+              <NoReading>
+                {jobs?.length ? "Could not refresh. Last known schedules" : "Could not be read"}
+              </NoReading>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={scheduled.refresh}
+                pending={scheduled.loading}
+              >
+                Retry
+              </Button>
+            </span>
+          )}
+          {!jobs && !scheduled.error && <NoReading>Reading…</NoReading>}
+          {absent && (
+            <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <NoReading>No scheduled backup job</NoReading>
+              {admin && (
+                <TextLink
+                  href={`/backups/new?database=${id}`}
+                  face="onward"
+                  className={scheduleTarget}
+                >
+                  Schedule
+                </TextLink>
+              )}
+            </span>
+          )}
+          {jobs?.map((job) => (
+            <span
+              key={job.id}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+            >
+              <span id={`${prefix}-job-${job.id}`} className="min-w-0 wrap-anywhere">
+                {scheduleWords(job)}
+              </span>
+              {admin && !scheduled.error && (
+                <TextLink
+                  href={`/backups/${job.id}/edit`}
+                  face="onward"
+                  className={scheduleTarget}
+                  aria-describedby={`${prefix}-job-${job.id}`}
+                >
+                  Edit schedule
+                </TextLink>
+              )}
+            </span>
+          ))}
+        </span>
       </ReadingLine>
       <ReadingLine
         mark={<ReadingMark glyph={FolderOpen} tone={age === "warning" ? "warning" : "default"} />}
         name="Kept in"
+        wrap
         hint={
           dumping ? (
             "writing a dump now"

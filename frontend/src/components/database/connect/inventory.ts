@@ -134,6 +134,28 @@ export function foundActionWords(
   }
 }
 
+/** What the host grant handler changes. Clearing the administrator switch
+ * never revokes privileges that an existing account already has. */
+export function hostAccountScope(driver: DbDriver | "", administrator: boolean): string {
+  const login = "Sign-in only for a new account. Existing privileges stay."
+  switch (driver) {
+    case "postgres":
+      return administrator ? "Server administrator (PostgreSQL superuser)." : login
+    case "mysql":
+      return `For both localhost and 127.0.0.1. ${administrator ? "Server administrator with all privileges and the grant option." : login}`
+    case "clickhouse":
+      return administrator
+        ? "Server administrator with all privileges and the grant option."
+        : login
+    case "mongodb":
+      return administrator
+        ? "Server administrator (root role in admin)."
+        : `Account in admin. ${login}`
+    default:
+      return ""
+  }
+}
+
 /** The address a connection would dial, or the path of a file. */
 export function instanceAddress(instance: DbInstance): string {
   if (instance.file) return instance.file.path

@@ -2,19 +2,18 @@
 
 import { Explain } from "@/components/explain"
 import { useId, useState } from "react"
-import { Check, Copy, Plus, Trash } from "@/components/icons"
+import { Plus, Trash } from "@/components/icons"
 import { del, errorMessage, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { DbPooler, DbPoolerChange, DbPoolerStats } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { useCopy } from "@/hooks/use-copy"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
+import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -632,19 +631,16 @@ function AddressesSection({ pooler }: { pooler: DbPooler }) {
 }
 
 function AddressRow({ label, caption, value }: { label: string; caption?: string; value: string }) {
-  const { copy, copied } = useCopy()
   return (
     <div role="listitem" className="flex min-w-0 items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <p className="truncate text-hint text-muted-foreground" title={caption}>
+        <p className="text-hint wrap-anywhere text-muted-foreground">
           {label}
           {caption && ` · ${caption}`}
         </p>
         <p className="font-mono text-body wrap-anywhere">{value}</p>
       </div>
-      <IconAction label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(value, "Copied")}>
-        {copied ? <Check /> : <Copy />}
-      </IconAction>
+      <CopyAction text={value} label={`Copy ${label.toLowerCase()}`} />
     </div>
   )
 }

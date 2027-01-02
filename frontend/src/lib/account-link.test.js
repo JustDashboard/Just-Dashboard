@@ -341,3 +341,14 @@ test("empty and missing values say so instead of vanishing", () => {
     { label: "Empty", value: "—" },
   ])
 })
+
+test("only the endpoint as sent offers a copy action, including with a port", () => {
+  expect(rows("access").find((row) => row.copyLabel)).toEqual({
+    label: "Endpoint",
+    value: snapshot.access.endpoint,
+    copyLabel: "Copy endpoint",
+  })
+  for (const endpoint of ["", null, [], 0]) {
+    expect(sharedGroups({ access: { endpoint } })[0].rows[0].copyLabel).toBeUndefined()
+  }
+})

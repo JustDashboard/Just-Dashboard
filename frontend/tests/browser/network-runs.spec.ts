@@ -1,3 +1,4 @@
+import { doubleNetworkText, expectNetworkSubjects } from "./network-reflow"
 import { expectNetworkDetail } from "./network-detail"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
@@ -309,11 +310,26 @@ test("saved names survive failed writes, explicit reruns compare and export, and
   await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
   const rename = page.getByRole("dialog", { name: "Rename saved run" })
   const name = rename.getByRole("textbox", { name: "Saved run name" })
+  await expect(name).toBeFocused()
+  await expect
+    .poll(() =>
+      name.evaluate((input: HTMLInputElement) =>
+        input.value.slice(input.selectionStart!, input.selectionEnd!),
+      ),
+    )
+    .toBe("IPv6 DNS baseline")
+  await expect(rename.getByRole("button", { name: "Cancel", exact: true })).toBeVisible()
+  const saveName = rename.getByRole("button", { name: "Save name", exact: true })
+  await expect(saveName).toBeDisabled()
+  await name.fill("  IPv6 DNS baseline  ")
+  await expect(saveName).toBeDisabled()
+  await name.press("Enter")
+  await expect(rename).toBeVisible()
   await name.fill("DNS after resolver repair")
-  await rename.getByRole("button", { name: "Save name", exact: true }).click()
+  await saveName.click()
   await expect(rename.getByText(/could not be saved/)).toBeVisible()
   await expect(name).toHaveValue("DNS after resolver repair")
-  await rename.getByRole("button", { name: "Save name", exact: true }).click()
+  await saveName.click()
   await expect(rename).toHaveCount(0)
   await expect(detail(page)).toContainText("DNS after resolver repair")
   await page.getByRole("button", { name: "Rerun", exact: true }).click()
@@ -464,6 +480,12 @@ test("retention is bounded and confirms deletion, keeping the draft after refusa
   await editor.getByRole("textbox", { name: "Retention hours" }).fill("24")
   await editor.getByRole("button", { name: "Save retention", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Change diagnostic retention" })
+  await expect(dialog).toContainText("2 finished runs for 24 hours")
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+  const launcher = editor.getByRole("button", { name: "Save retention", exact: true })
+  await expect(launcher).toBeFocused()
+  await expect(editor.getByRole("textbox", { name: "Retention hours" })).toHaveValue("24")
+  await launcher.click()
   expect(state.calls.filter((call) => call.method === "PUT")).toHaveLength(0)
   await dialog.getByRole("button", { name: "Save retention", exact: true }).click()
   await expect(dialog).toBeVisible()
@@ -801,4 +823,26 @@ test("watched probes are the watch list's own, checked and stopped from the runs
   await panel.getByRole("button", { name: "Stop watching cache.example.test:6379" }).click()
   await expect(panel.getByText("cache.example.test:6379")).toHaveCount(0)
   expect(calls).toContain("DELETE /api/v1/certificates/watched/8")
+})
+
+test("the list keeps every subject operable at twice the text size", async ({ page }) => {
+  await fixture(page)
+  await page.goto("/network/runs")
+  await doubleNetworkText(page)
+  await expectNetworkSubjects(page)
+})
+
+test("a failed stage stays named beside its reported outcome", async ({ page }) => {
+  await fixture(page, [
+    run("timeout", {
+      status: "failed",
+      outcome: "timed_out",
+      stages: [{ id: "probe", status: "failed", outcome: "deadline_exceeded" }],
+    }),
+  ])
+  await page.goto("/network/runs/timeout")
+  const stage = page.getByRole("list", { name: "Diagnostic stages" }).getByRole("listitem")
+  await expect(stage).toContainText("probe")
+  await expect(stage).toContainText("failed")
+  await expect(stage).toContainText("deadline exceeded")
 })

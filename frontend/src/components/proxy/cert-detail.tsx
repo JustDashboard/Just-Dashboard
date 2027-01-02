@@ -260,19 +260,10 @@ function saveFile(blob: Blob, filename: string) {
  * The public parts as downloads anyone signed in may take, and for an administrator the
  * key, which is behind an explicit export dialog.
  */
-export function CertificateFiles({
-  cert,
-  hasChain,
-  canExport,
-}: {
-  cert: Certificate
-  hasChain: boolean
-  canExport: boolean
-}) {
-  const [exporting, setExporting] = useState(false)
+export function CertificateFiles({ cert, hasChain }: { cert: Certificate; hasChain: boolean }) {
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Public certificate downloads" className="flex flex-wrap gap-2">
         {CERT_PARTS.filter(({ part }) => part !== "chain" || hasChain).map(({ part, label }) => (
           <Button key={part} asChild variant="outline" size="xs">
             <a href={downloadUrl("/certificates/download", { path: cert.path, part })} download>
@@ -281,17 +272,11 @@ export function CertificateFiles({
             </a>
           </Button>
         ))}
-        {canExport && (
-          <Button variant="outline" size="xs" onClick={() => setExporting(true)}>
-            Export key…
-          </Button>
-        )}
       </div>
       <p className="text-hint text-muted-foreground">
         PEM files: the full chain is what nginx&apos;s ssl_certificate names. None of them holds the
         key.
       </p>
-      {exporting && <ExportDialog cert={cert} onClose={() => setExporting(false)} />}
     </div>
   )
 }
@@ -300,7 +285,7 @@ export function CertificateFiles({
  * The private key, bare or sealed in a PFX. Mounted only while open, so the password is
  * gone with the dialog.
  */
-function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => void }) {
+export function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => void }) {
   const [format, setFormat] = useState<"pfx" | "key">("pfx")
   const [password, setPassword] = useState("")
   const [legacy, setLegacy] = useState(false)
@@ -330,13 +315,18 @@ function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => voi
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
-      title={`Export the key of ${cert.name}`}
+      onOpenChange={(open) => !open && !busy && onClose()}
+      title={<span className="min-w-0 wrap-anywhere">Export the key of {cert.name}</span>}
       description="Downloads the private key, as a PEM file or sealed with a password in a PFX."
       footer={
-        <Button onClick={run} disabled={passwordShort} pending={busy}>
-          Export
-        </Button>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={run} disabled={passwordShort || busy} pending={busy}>
+            Export
+          </Button>
+        </>
       }
     >
       <div className="space-y-6">
@@ -344,6 +334,7 @@ function ExportDialog({ cert, onClose }: { cert: Certificate; onClose: () => voi
           Until the certificate expires, and nothing here can take a copy back: revoke the
           certificate if one leaks. The export is recorded in the audit log.
         </Notice>
+        <p className="font-mono text-hint wrap-anywhere">{cert.path}</p>
         <Field label="Format">
           <Segments
             label="Format"

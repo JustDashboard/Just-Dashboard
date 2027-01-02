@@ -26,7 +26,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
+import { SavedName } from "@/components/database/kit/saved-name"
 import type { Verb } from "@/components/verbs"
 import { RunningCommand } from "@/components/database/kit/running-command"
 import { useGridLayout } from "@/components/database/grid"
@@ -267,20 +267,27 @@ export function PipelineView({
   const markKind = info ? collectionKind(info) : "collection"
 
   return (
-    <div data-slot="mongo-pipeline" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      data-slot="mongo-pipeline"
+      className="@container/pipeline flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+    >
       <div className={OBJECT_HEAD}>
         <h2 className="flex min-w-0 items-center gap-1.5">
           <CollectionMark kind={markKind} />
-          <span className="min-w-0 truncate font-mono text-sm leading-6 font-medium">
+          <span className="min-w-0 font-mono text-sm leading-6 font-medium wrap-anywhere">
             {collection}
           </span>
         </h2>
-        <span className="min-w-0 truncate text-hint text-muted-foreground">
+        <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
           {loaded ? loaded.name : stages.length > 0 ? "not saved" : ""}
           {loaded && unsaved ? " · changed" : ""}
         </span>
         <span className="min-w-0 flex-1" />
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div
+          role="group"
+          aria-label="Saved pipelines and text"
+          className="flex min-w-0 flex-wrap items-center gap-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+        >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="xs" variant="ghost">
@@ -289,7 +296,7 @@ export function PipelineView({
                 <ChevronDown className="size-3" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuContent phoneTitle="Saved pipelines" align="end" className="w-72">
               <DropdownMenuLabel>Pipelines saved for {collection}</DropdownMenuLabel>
               {saved.length === 0 ? (
                 <p className="px-2 py-3 text-hint text-muted-foreground">
@@ -368,6 +375,12 @@ export function PipelineView({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+        </div>
+        <div
+          role="group"
+          aria-label="Preview and run"
+          className="flex min-w-0 flex-wrap items-center gap-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+        >
           <Button
             size="xs"
             variant="ghost"
@@ -422,7 +435,7 @@ export function PipelineView({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-48 flex-1 overflow-auto">
         {stages.length === 0 ? (
           <div className="space-y-2 p-3">
             <PipelineInput
@@ -692,9 +705,9 @@ function Result({
             label: entry === "list" ? "List" : entry === "json" ? "JSON" : "Table",
           }))}
         />
-        <span className="numeric min-w-0 flex-1 truncate text-hint text-muted-foreground">
+        <span className="numeric min-w-0 flex-auto basis-52 text-hint wrap-anywhere text-muted-foreground @max-2xl/pipeline:basis-full">
           {plural(result.returned, "document")}
-          {result.hasMore ? ", and more past the limit" : ""}
+          {result.hasMore ? `, and more past the limit of ${ran.limit}` : ""}
           {result.truncated ? " · cut at 8 MiB" : ""}
           {` · ${result.durationMs.toLocaleString("en-US")} ms`}
           {stale ? " · of the pipeline as it was run, not as it reads now" : ""}
@@ -714,7 +727,7 @@ function Result({
         </p>
       ) : view === "table" ? (
         // A frame because the grid is a working region with its own scroll.
-        <div className="flex h-96 min-h-0 flex-col overflow-hidden rounded-lg border border-hairline">
+        <div className="flex h-96 min-h-0 max-w-full min-w-0 flex-col overflow-hidden rounded-lg border border-hairline">
           <TableView
             label="Result of the pipeline"
             listed={listed}
@@ -779,30 +792,31 @@ function SaveDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!trimmed} onClick={submit}>
+          <Button type="submit" form="save-pipeline" disabled={!trimmed}>
             {taken.includes(trimmed) ? "Save over it" : "Save"}
           </Button>
         </>
       }
     >
-      <Field
-        label="Name"
-        htmlFor="mongo-pipeline-name"
-        hint={
-          taken.includes(trimmed)
-            ? "A pipeline of that name is saved for this collection: this one replaces it."
-            : "Kept in this browser, for this collection."
-        }
+      <form
+        id="save-pipeline"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
       >
-        <Input
+        <SavedName
           id="mongo-pipeline-name"
-          value={name}
-          autoComplete="off"
+          name={name}
+          onName={setName}
           placeholder="Revenue by status"
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && submit()}
+          hint={
+            taken.includes(trimmed)
+              ? "A pipeline with this name is saved for this collection. This one replaces it."
+              : "Kept in this browser, for this collection."
+          }
         />
-      </Field>
+      </form>
     </Modal>
   )
 }
@@ -834,11 +848,11 @@ function TextDialog({
       description="Edit the whole pipeline as one list, or paste one"
       footer={
         <>
-          <p className="mr-auto min-w-0 text-hint text-muted-foreground">
+          <FormNote className="mr-auto @max-lg/overlay:basis-full">
             {parsed.ok
               ? `${plural(parsed.stages.length, "stage")}. Stages that are switched off are not part of the text.`
               : ""}
-          </p>
+          </FormNote>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

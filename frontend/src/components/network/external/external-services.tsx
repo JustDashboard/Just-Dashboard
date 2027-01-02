@@ -39,7 +39,7 @@ export function ExternalServices({
   const sorted = newestFirst(checks)
   const services = approvedServices(vantages.filter((v) => !v.revokedAt))
   return (
-    <Panel plain aria-label="Approved services">
+    <Panel aria-label="Approved services">
       <PanelHeader title="Approved services" count={loading ? undefined : services.length} />
       <PanelBody>
         {!loading && services.length === 0 ? (

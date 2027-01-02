@@ -10,6 +10,7 @@ import {
   mockContainerPage,
 } from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { rowHeights } from "./row-heights"
 import { risen, stillFrame } from "./risen"
 
@@ -354,6 +355,24 @@ test("a standalone container's configuration keeps the manual specification", as
   await expect(page.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
 })
 
+for (const width of [390, 1440]) {
+  test(`scrolling through Usage stops at the last chart at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockContainerPage(page)
+    await page.goto(`/docker/containers/${N8N}?tab=usage`)
+    await expect(page.getByRole("heading", { name: "Utilisation", exact: true })).toBeVisible()
+    const usage = page.locator('[data-slot="tabs-content"][data-state="active"]')
+    await expect(usage.getByText("Series", { exact: true }).first()).toBeAttached()
+    const pane = page.locator("[data-workspace-shell-scroll]")
+    await usage.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect.poll(() => usage.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    // A hidden chart heading used to create a second, empty page below the tab.
+    await pane.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect(pane).toHaveJSProperty("scrollTop", 0)
+    await expect(usage).toBeInViewport({ ratio: 1 })
+  })
+}
+
 test("usage marks the restart loop on the runner's charts and says it is not running", async ({
   page,
 }) => {
@@ -584,6 +603,8 @@ for (const width of [390, 1440]) {
     const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     const before = (await waiting.boundingBox())!
+    const identity = page.locator("[data-slot=host-identity]")
+    const head = await identity.boundingBox()
     release()
     const panel = page.locator("[data-page-views=focus] > [data-state=active]")
     await expect(panel).toBeVisible()
@@ -592,6 +613,7 @@ for (const width of [390, 1440]) {
     // The scrollport includes the row hover gutter. Compare the actual
     // reading column to the placeholder, including both horizontal edges.
     const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await identity.boundingBox()).toEqual(head)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
@@ -624,6 +646,19 @@ test("on a phone the container's page is one pane with no rail", async ({ page }
   await expect(page.locator("[data-slot=container-rail]")).toHaveCount(0)
   // The one command is its icon on a phone, and the line is one row.
   await expect(page.getByRole("button", { name: "Restart", exact: true })).toBeVisible()
+
+  const more = page.getByRole("button", { name: /2 proxy sites forward to port 5678\/tcp/ })
+  await more.click()
+  const sites = page.getByRole("dialog", { name: "Proxy sites for port 5678/tcp" })
+  await expectPhoneScreen(sites, "task", 390, 844)
+  await expect(sites.getByRole("link")).toHaveCount(2)
+  await expect(sites.getByRole("link", { name: /hooks\.example\.test/ })).toHaveAttribute(
+    "href",
+    "/proxy/sites/hooks.example.test",
+  )
+  const back = await expectPhoneBack(sites, "Close")
+  await back.click()
+  await expect(more).toBeFocused()
 })
 
 // The line reads its exit by the container's own event log once that is read,
@@ -678,4 +713,25 @@ test("Essentials keeps active deep links while folding secondary views", async (
   await expect(rail.getByRole("link", { name: "Events", exact: true })).toHaveCount(0)
   await rail.getByRole("button", { name: "More pages" }).click()
   await expect(rail.getByRole("link", { name: "Events", exact: true })).toBeVisible()
+})
+
+test("Back from a container restores the status link and local search", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/docker/containers?status=running")
+  const search = page.getByPlaceholder("Name, image or project")
+  await search.fill("automations-n8n-1")
+  await page
+    .locator('[data-workspace-name="automations-n8n-1"]')
+    .getByRole("button", { name: "automations-n8n-1", exact: true })
+    .click()
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("automations-n8n-1")
+  await page.locator("[data-slot=page-context]").getByRole("link", { name: "Containers" }).click()
+  await expect(search).toHaveValue("automations-n8n-1")
+  await expect(
+    page.getByRole("group", { name: "Filters" }).getByRole("button", { name: /^Running/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await page.getByRole("button", { name: "Clear the search", exact: true }).click()
+  await expect(search).toHaveValue("")
+  await expect(search).toBeFocused()
 })

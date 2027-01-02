@@ -191,13 +191,15 @@ test("lifting a limit says it replaces the container, and is asked for with it n
   await expect(dialog).toContainText("Replace shop-db")
   await expect(dialog).toContainText("Every open session is dropped")
   await expect(dialog).toContainText("Up to 1.5 cores, any amount of memory")
-  // Cancelled, nothing is sent and the edit is still there to save.
-  // The bar holds the edit while it is asked, rather than saying it is saving.
-  await expect(saveBar(page)).toContainText("1 unsaved change")
+  // The dialog takes the background controls out of the reading order while the bar holds the edit.
+  await expect(saveBar(page)).toHaveCount(0)
+  const coveredBar = page.getByRole("region", { name: "Save changes", includeHidden: true })
+  await expect(coveredBar).toContainText("1 unsaved change")
   await dialog.getByRole("button", { name: "Cancel" }).click()
   await expect(dialog).toHaveCount(0)
   expect(server.sent).toEqual([])
   await expect(section(page)).toContainText("Unsaved changes")
+  await expect(saveBar(page)).toContainText("1 unsaved change")
 
   await save(page).click()
   await page.getByRole("dialog").getByRole("button", { name: "Replace and save" }).click()
@@ -226,7 +228,7 @@ test("a limit the machine cannot give, or one the server would die under, is sai
 })
 
 test("a refusal from the server stays under the form, and the edit is kept", async ({ page }) => {
-  await mockResources(page, {
+  const server = await mockResources(page, {
     change: {
       status: 400,
       body: {
@@ -240,10 +242,13 @@ test("a refusal from the server stays under the form, and the edit is kept", asy
   })
   await visit(page)
   await memory(page).fill("768")
+  await cpus(page).fill("0.75")
   await save(page).click()
   await expect(form(page)).toContainText("It was not saved. shop-db uses 980 MiB now")
   await expect(section(page)).toContainText("Not saved")
   await expect(memory(page)).toHaveValue("768")
+  await expect(cpus(page)).toHaveValue("0.75")
+  expect(server.sent).toEqual([{ memoryMb: 768, cpus: 0.75 }])
 })
 
 test("a stopped container is not replaced to lift a limit", async ({ page }) => {

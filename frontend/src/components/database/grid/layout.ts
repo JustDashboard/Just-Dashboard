@@ -41,13 +41,18 @@ export function columnHeaderWidth(
   column: GridColumn,
   touch: boolean,
   nameWidth = column.name.length * HEADER_CHAR,
+  scale = 1,
+  typeWidth = Math.min(column.typeName?.length ?? 0, 18) * TYPE_CHAR * scale,
+  sortWidth = 0,
 ): number {
+  // Touch spacing is held at four pixels, even when the text grows.
+  const spacing = touch ? 1 : scale
   // Each mark has a 6px gap. The type tag also has 4px of padding on each side.
   const marks = (column.primaryKey ? 18 : 0) + (column.foreignKey ? 18 : 0)
-  const type = column.typeName ? Math.min(column.typeName.length, 18) * TYPE_CHAR + 14 : 0
-  const menu = touch ? 44 : 24
+  const type = column.typeName ? typeWidth + 14 * spacing : 0
+  const menu = touch ? 44 : 24 * scale
   // Two 8px insets, a divider, the name's last pixel and the gap before the menu.
-  return Math.ceil(nameWidth + type + marks + menu + 24)
+  return Math.ceil(nameWidth + type + (marks + 24) * spacing + menu + sortWidth)
 }
 
 export function clampWidth(width: number, touch = false): number {
@@ -119,10 +124,16 @@ export function columnWidths(
   ordered: readonly OrderedColumn[],
   widths: Readonly<Record<string, number>>,
   touch = false,
+  measured: readonly number[] = [],
+  scale = 1,
 ): number[] {
-  return ordered.map(({ column }) => {
+  return ordered.map(({ column }, index) => {
     const width = widths[column.key]
-    return width === undefined ? defaultWidth(column, touch) : clampWidth(width, touch)
+    // A saved width belongs to this layout in pixels. Enlarging the type
+    // can raise its visible floor temporarily without rewriting it.
+    const opened = width === undefined ? defaultWidth(column, touch) : clampWidth(width, touch)
+    if ((width !== undefined || column.width) && scale <= 1) return opened
+    return Math.max(opened, Math.min(MAX_AUTO_WIDTH, measured[index] ?? 0))
   })
 }
 

@@ -63,7 +63,7 @@ export function BlocksPanel({
       },
     })
   return (
-    <Panel plain aria-label="Blocks from this page">
+    <Panel aria-label="Blocks from this page">
       <PanelHeader
         title="Blocks"
         actions={

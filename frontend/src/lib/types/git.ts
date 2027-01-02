@@ -256,6 +256,8 @@ export type GitBranch = {
   current: boolean
   remote: boolean
   upstream?: string
+  /** A tracked branch can fetch from upstream and push to a personal fork. */
+  pushRemote?: string
   head?: string
   subject?: string
   at?: string

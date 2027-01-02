@@ -107,6 +107,7 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
     const state = await inventory(page)
     state.portsFailed = true
+    let empty = true
     state.missing = true
     await page.route("**/api/v1/docker/stacks/", (route) => route.fulfill({ json: [] }))
     await page.route("**/api/v1/proxy/vhosts", (route) => route.fulfill({ json: [] }))
@@ -115,12 +116,17 @@ for (const width of [1280, 390]) {
         ? route.fulfill({
             json: { instances: [], scans: [{ source: "docker", ok: false }], ignored: [] },
           })
-        : route.fallback(),
+        : empty
+          ? route.fulfill({
+              json: { instances: [], scans: [{ source: "docker", ok: true }], ignored: [] },
+            })
+          : route.fallback(),
     )
     await page.goto(migration + "?step=review")
     const panel = page.locator("[data-slot=flow-panel]")
     const notice = panel.locator("[data-slot=notice]")
-    await expect(notice).toContainText("No services available to review")
+    await expect(notice).toContainText("Scan incomplete")
+    await expect(panel.getByText(/No .*services/)).toHaveCount(0)
     await expect(notice).toContainText("Incomplete results for databases, ports.")
     await expect(panel.locator("[data-slot=empty-state]")).toHaveCount(0)
     await expect(page.locator('[aria-current="step"]')).toHaveText("Select")
@@ -128,6 +134,11 @@ for (const width of [1280, 390]) {
     await expect(retry).toHaveCount(1)
     state.portsFailed = false
     await retry.click()
+    await expect(panel.getByText("No existing services found")).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await expect(retry).toHaveCount(0)
+    empty = false
+    await panel.getByRole("button", { name: "Refresh", exact: true }).click()
     const database = panel.getByRole("button", { name: "pg, Databases" })
     await expect(database).toBeVisible()
     await expect(notice).toHaveCount(0)

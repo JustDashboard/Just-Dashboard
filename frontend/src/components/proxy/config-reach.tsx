@@ -52,7 +52,7 @@ export function ConfigFolderPicker({
       onValueChange={(value) => onFolder(value === "all" ? null : value.slice(4))}
       size="sm"
       aria-label="Filter by folder"
-      className="w-36 sm:w-52"
+      className="w-36 max-w-full @max-xs/files:w-full @lg/files:w-52"
       displayValue={
         <span className="truncate">{folder === null ? "All folders" : label(folder)}</span>
       }

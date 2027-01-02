@@ -199,7 +199,9 @@ export function WhatFields({
               On a wide flow page the whole question already scrolls. */}
           <div
             className={cn(
-              "-mx-1 max-h-64 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
+              "-mx-1 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
+              // Leave a glimpse of the next source and room for Options above Continue.
+              compactFilters ? "max-h-64" : "max-h-[clamp(8rem,26svh,16rem)]",
               openList,
             )}
           >

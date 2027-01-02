@@ -198,8 +198,8 @@ function DatabasesBody({
   // has room and under it where it does not. A card holds two of them at its
   // end — a database's state and its dump, a run's two verdicts — which left
   // the name a word wide below 600.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 600
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 37.5
   const databaseDependencies = configuration.dependencies.filter((d) => d.kind === "database")
   const savedOthers = configuration.dependencies.filter((d) => d.kind !== "database")
   // Backup and volume dependencies stage through one draft and one Save, the
@@ -1266,6 +1266,9 @@ function BackupPolicy({
               disabled={!canAdmin || !jobs}
               id={`backup-job-${index}`}
               className="w-full"
+              displayValue={
+                !jobs && dependency.resourceId ? `Job #${dependency.resourceId}` : undefined
+              }
               placeholder={jobs ? "Choose a backup job" : "Loading…"}
             >
               {missing && (
@@ -1452,6 +1455,7 @@ function VolumeRow({
           disabled={!canAdmin || volumes.loading}
           id={`volume-${index}`}
           className="w-full"
+          displayValue={value || undefined}
           placeholder={volumes.loading ? "Loading…" : "Choose a volume"}
         >
           {value && !volume && <SelectItem value={value}>{value}</SelectItem>}

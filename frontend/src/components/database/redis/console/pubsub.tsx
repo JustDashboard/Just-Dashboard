@@ -43,6 +43,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
   const [filter, setFilter] = useState("")
   const channels = usePoll((signal) => redisPubSub(id, filter.trim(), signal), 5000, [id, filter])
 
+  const [publishing, setPublishing] = useState(false)
   const [channel, setChannel] = useState("")
   const [message, setMessage] = useState("")
   const [sending, setSending] = useState(false)
@@ -68,131 +69,153 @@ export function PubSubView({ redis }: { redis: Redis }) {
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 max-lg:flex-col max-lg:overflow-auto">
-      <div className="flex min-w-0 shrink-0 flex-col border-hairline max-lg:border-b lg:w-80 lg:border-r">
-        {/* As tall as the feed's strip beside it, so one rule runs under both. */}
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-hairline px-3">
-          <span className="text-xs font-medium">Channels with subscribers</span>
-          <span className="min-w-0 flex-1" />
-          {channels.data && (
-            <span className="numeric text-hint text-muted-foreground">
-              {channels.data.channels.length.toLocaleString()}
-            </span>
-          )}
-        </div>
-        <div className="shrink-0 border-b border-hairline p-2">
-          <Input
-            aria-label="Channel pattern"
-            placeholder="Pattern — orders.*"
-            value={filter}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => setFilter(event.target.value)}
-            className="h-7 px-2 font-mono text-xs sm:h-7 sm:text-xs"
-          />
-        </div>
-        <div className="min-h-24 overflow-auto lg:min-h-0 lg:flex-1">
-          {channels.error && !channels.data ? (
-            <ErrorState
-              retryable
-              error={channels.error}
-              onRetry={channels.refresh}
-              className="m-2"
-            />
-          ) : !channels.data ? (
-            <LoadingRows rows={3} className="p-2" />
-          ) : channels.data.channels.length === 0 ? (
-            <EmptyNote className="px-4 text-pretty">
-              No channel has a subscriber right now
-              {channels.data.patterns > 0
-                ? `; ${channels.data.patterns.toLocaleString()} pattern subscriptions are open.`
-                : "."}
-            </EmptyNote>
-          ) : (
-            <ul className="py-1">
-              {channels.data.channels.map((entry) => {
-                const name = bytesLabel(entry.name)
-                return (
-                  <li key={bytesId(entry.name)}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      title={`Publish to ${name}`}
-                      disabled={!canWrite || typeof entry.name !== "string"}
-                      onClick={() => setChannel(name)}
-                      className="h-7 w-full min-w-0 rounded-none px-3 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
-                    >
-                      <span className="min-w-0 flex-1 truncate font-mono">{name}</span>
-                      <span className="numeric shrink-0 text-hint text-muted-foreground">
-                        {entry.subscribers.toLocaleString()}
-                      </span>
-                    </Button>
-                  </li>
-                )
-              })}
-              {channels.data.channelsOmitted ? (
-                <li className="px-3 py-1 text-hint text-muted-foreground">
-                  {channels.data.channelsOmitted.toLocaleString()} more — narrow the pattern
-                </li>
-              ) : null}
-            </ul>
-          )}
-        </div>
-        {canWrite && (
-          <form
-            className="shrink-0 space-y-3 border-t border-hairline p-3"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void publish()
-            }}
-          >
-            <Field label="Publish to" htmlFor="redis-publish-channel">
-              <Input
-                id="redis-publish-channel"
-                value={channel}
-                spellCheck={false}
-                autoComplete="off"
-                placeholder="orders.created"
-                className="font-mono"
-                onChange={(event) => setChannel(event.target.value)}
-              />
-            </Field>
-            <Field label="Message" htmlFor="redis-publish-message">
-              <Textarea
-                id="redis-publish-message"
-                value={message}
-                spellCheck={false}
-                className="max-h-40 min-h-16 font-mono text-xs sm:text-xs"
-                onChange={(event) => setMessage(event.target.value)}
-              />
-            </Field>
-            <div className="flex items-center gap-3">
+    <div className="@container/pubsub min-h-0 min-w-0 flex-1 overflow-auto">
+      {/* Limit the feed itself. A wrapping flex row grows to every message's
+          combined height, so the log cannot follow its last line. */}
+      <div className="grid h-full grid-rows-[minmax(15rem,1fr)_auto] @4xl/pubsub:grid-cols-[20rem_minmax(0,1fr)] @4xl/pubsub:grid-rows-[minmax(15rem,1fr)]">
+        <div className="flex min-h-0 min-w-0 flex-col border-hairline @max-4xl/pubsub:order-last @max-4xl/pubsub:border-t @4xl/pubsub:overflow-y-auto @4xl/pubsub:border-r">
+          {/* As tall as the feed's strip beside it, so one rule runs under both. */}
+          <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3">
+            <span className="text-xs font-medium">Channels with subscribers</span>
+            <span className="min-w-0 flex-1" />
+            {channels.data && (
+              <span className="numeric text-hint text-muted-foreground">
+                {channels.data.channels.length.toLocaleString()}
+              </span>
+            )}
+            {canWrite && (
               <Button
-                type="submit"
+                type="button"
                 size="sm"
-                variant="outline"
-                pending={sending}
-                disabled={!channel}
+                variant="ghost"
+                aria-expanded={publishing}
+                aria-controls="redis-publish"
+                onClick={() => setPublishing(!publishing)}
+                className="@4xl/pubsub:hidden pointer-coarse:min-h-11"
               >
-                Publish
+                {publishing ? "Hide publisher" : "Publish"}
               </Button>
-              <div aria-live="polite" className="min-w-0 flex-1">
-                {sent && <FormNote tone={sent.ok ? "default" : "danger"}>{sent.text}</FormNote>}
+            )}
+          </div>
+          <div className="shrink-0 border-b border-hairline p-2">
+            <Input
+              aria-label="Channel pattern"
+              placeholder="Pattern — orders.*"
+              value={filter}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(event) => setFilter(event.target.value)}
+              className="h-7 px-2 font-mono text-xs sm:h-7 sm:text-xs"
+            />
+          </div>
+          <div className="min-h-24 overflow-auto @max-4xl/pubsub:max-h-36 @4xl/pubsub:min-h-0 @4xl/pubsub:flex-1">
+            {channels.error && !channels.data ? (
+              <ErrorState
+                retryable
+                error={channels.error}
+                onRetry={channels.refresh}
+                className="m-2"
+              />
+            ) : !channels.data ? (
+              <LoadingRows rows={3} className="p-2" />
+            ) : channels.data.channels.length === 0 ? (
+              <EmptyNote className="px-4 text-pretty">
+                No channel has a subscriber right now
+                {channels.data.patterns > 0
+                  ? `; ${channels.data.patterns.toLocaleString()} pattern subscriptions are open.`
+                  : "."}
+              </EmptyNote>
+            ) : (
+              <ul className="py-1">
+                {channels.data.channels.map((entry) => {
+                  const name = bytesLabel(entry.name)
+                  return (
+                    <li key={bytesId(entry.name)}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        title={`Publish to ${name}`}
+                        disabled={!canWrite || typeof entry.name !== "string"}
+                        onClick={() => {
+                          setChannel(name)
+                          setPublishing(true)
+                        }}
+                        className="h-7 w-full min-w-0 rounded-none px-3 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-mono">{name}</span>
+                        <span className="numeric shrink-0 text-hint text-muted-foreground">
+                          {entry.subscribers.toLocaleString()}
+                        </span>
+                      </Button>
+                    </li>
+                  )
+                })}
+                {channels.data.channelsOmitted ? (
+                  <li className="px-3 py-1 text-hint text-muted-foreground">
+                    {channels.data.channelsOmitted.toLocaleString()} more — narrow the pattern
+                  </li>
+                ) : null}
+              </ul>
+            )}
+          </div>
+          {canWrite && (
+            <form
+              id="redis-publish"
+              data-open={publishing}
+              className="shrink-0 space-y-3 border-t border-hairline p-3 @max-4xl/pubsub:data-[open=false]:hidden"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void publish()
+              }}
+            >
+              <Field label="Publish to" htmlFor="redis-publish-channel">
+                <Input
+                  id="redis-publish-channel"
+                  value={channel}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="orders.created"
+                  className="font-mono"
+                  onChange={(event) => setChannel(event.target.value)}
+                />
+              </Field>
+              <Field label="Message" htmlFor="redis-publish-message">
+                <Textarea
+                  id="redis-publish-message"
+                  value={message}
+                  spellCheck={false}
+                  className="max-h-40 min-h-16 font-mono text-xs sm:text-xs"
+                  onChange={(event) => setMessage(event.target.value)}
+                />
+              </Field>
+              <div className="flex items-center gap-3">
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  pending={sending}
+                  disabled={!channel}
+                >
+                  Publish
+                </Button>
+                <div aria-live="polite" className="min-w-0 flex-1">
+                  {sent && <FormNote tone={sent.ok ? "default" : "danger"}>{sent.text}</FormNote>}
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          )}
+        </div>
+        {live ? (
+          <LiveFeed id={id} onListen={() => setPublishing(false)} />
+        ) : (
+          <div className="flex min-h-40 min-w-0 flex-1 items-center justify-center p-6">
+            <EmptyNote className="max-w-md text-pretty">
+              The messages themselves are shown to administrators only: a feed carries every payload
+              published on the channels it listens to.
+            </EmptyNote>
+          </div>
         )}
       </div>
-      {live ? (
-        <LiveFeed id={id} />
-      ) : (
-        <div className="flex min-h-40 min-w-0 flex-1 items-center justify-center p-6">
-          <EmptyNote className="max-w-md text-pretty">
-            The messages themselves are shown to administrators only: a feed carries every payload
-            published on the channels it listens to.
-          </EmptyNote>
-        </div>
-      )}
     </div>
   )
 }
@@ -207,7 +230,7 @@ export function PubSubView({ redis }: { redis: Redis }) {
  * view — it closes when this one is left, and says so, with the press that
  * opens it again. Payloads are held in memory only, never written down.
  */
-function LiveFeed({ id }: { id: number }) {
+function LiveFeed({ id, onListen }: { id: number; onListen: () => void }) {
   const [targets, setTargets] = useMemoryState(`databases.${id}.redis.pubsub.targets`, "*")
   const [heard, setHeard] = useMemoryState<Heard[]>(`databases.${id}.redis.pubsub.heard`, [])
   /** The feed was open when this view was last left. */
@@ -260,11 +283,12 @@ function LiveFeed({ id }: { id: number }) {
     answered.current = false
     setFailed("")
     setLeft(false)
+    onListen()
     setRunning(true)
   }
 
   return (
-    <div className="flex min-h-80 min-w-0 flex-1 flex-col lg:min-h-0">
+    <div className="flex min-h-0 min-w-0 flex-col">
       <form
         className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-3 py-1"
         onSubmit={(event) => {
@@ -307,7 +331,7 @@ function LiveFeed({ id }: { id: number }) {
           spellCheck={false}
           autoComplete="off"
           onChange={(event) => setTargets(event.target.value)}
-          className="h-7 w-48 px-2 font-mono text-xs sm:h-7 sm:text-xs"
+          className="h-7 w-48 max-w-full px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
         />
         {heard.length > 0 && !running && (
           <Button type="button" size="sm" variant="ghost" onClick={() => setHeard([])}>
@@ -318,6 +342,7 @@ function LiveFeed({ id }: { id: number }) {
           type="submit"
           size="sm"
           variant={running ? "outline" : "default"}
+          className="pointer-coarse:min-h-11"
           disabled={!running && !valid}
         >
           {running ? <StopCircle /> : <Play />}
@@ -333,7 +358,7 @@ function LiveFeed({ id }: { id: number }) {
         </p>
       )}
       {heard.length === 0 ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-surface-sunken p-6">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-surface-sunken p-3">
           <EmptyNote className="max-w-md text-pretty">
             {running
               ? "Listening. A message appears here the moment it is published."
@@ -350,12 +375,15 @@ function LiveFeed({ id }: { id: number }) {
                 {clock(new Date(entry.at).toISOString())}
               </span>
               <span
-                className="max-w-56 shrink-0 truncate"
+                className="max-w-[35%] shrink-0 truncate"
+                title={bytesLabel(entry.channel)}
                 style={{ color: hueFor(bytesLabel(entry.channel), LANES) }}
               >
                 {bytesLabel(entry.channel)}
               </span>
-              <span className="min-w-0 truncate">{bytesLabel(entry.payload)}</span>
+              <span className="min-w-0 truncate" title={bytesLabel(entry.payload)}>
+                {bytesLabel(entry.payload)}
+              </span>
               {entry.truncated && <Tag>first 64 KiB</Tag>}
             </>
           )}

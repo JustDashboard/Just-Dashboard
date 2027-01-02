@@ -6,7 +6,14 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useSessionState } from "@/lib/view-state"
 import { CloudDownload, GitHubMark, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
-import { assignPulls, byUrgency, shelve, splitWorktrees, type RepoShelf } from "@/lib/git-repos"
+import {
+  assignPulls,
+  byUrgency,
+  forgeRepository,
+  shelve,
+  splitWorktrees,
+  type RepoShelf,
+} from "@/lib/git-repos"
 import type { GitPullRequest, GitPullRequestSummary, GitRepo } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -147,6 +154,11 @@ export default function GitPage() {
     }),
     [list, pullsByPath],
   )
+  // The GitHub read lands after the checkouts. Reserve the filter and its
+  // widest possible count before it does, even when it wraps onto another row.
+  const showPulls =
+    counts.pulls > 0 || list.some((r) => forgeRepository(r.remote)?.host === "github.com")
+  const waitingForPulls = !summary.data && !summary.error
   const removal = useCheckoutRemoval(() => {
     repos.refresh()
     summary.refresh()
@@ -194,6 +206,7 @@ export default function GitPage() {
         // the preview column follows a back or forward between two of them.
         key={`${active.path}:${openedPull}`}
         repo={active}
+        checkouts={list}
         onBack={closeRepo}
         onRepoChanged={() => {
           repos.refresh()
@@ -296,17 +309,23 @@ export default function GitPage() {
                   aria-label="Search local repositories"
                   placeholder="Filter by name, path, branch or pull request"
                 />
-                {/* A state nothing is in does not get a chip: a filter that can
-                  only ever return nothing is furniture. The counts on them are
-                  what the four tiles used to say. */}
-                <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <div
+                  role="group"
+                  aria-label="Repository filters"
+                  className="flex min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4"
+                >
                   {(
                     ["all", "dirty", "behind", "ahead", "detached", "pulls", "worktrees"] as const
                   ).map((key) =>
-                    key === "all" || counts[key] > 0 ? (
+                    key === "all" ||
+                    key === state ||
+                    counts[key] > 0 ||
+                    (key === "pulls" && showPulls) ? (
                       <FilterChip
                         key={key}
                         selected={state === key}
+                        disabled={key === "pulls" && !summary.data}
+                        aria-busy={(key === "pulls" && waitingForPulls) || undefined}
                         onClick={() => setState(key)}
                         className={
                           key === "detached" && counts.detached > 0
@@ -315,7 +334,22 @@ export default function GitPage() {
                         }
                       >
                         {FILTER_LABEL[key]}
-                        <ChipCount>{counts[key]}</ChipCount>
+                        <ChipCount>
+                          {key === "pulls" ? (
+                            <span
+                              className="inline-block text-center"
+                              style={{ minWidth: Math.max(2, String(list.length).length) + "ch" }}
+                            >
+                              {summary.data ? (
+                                counts.pulls
+                              ) : (
+                                <span aria-hidden>{waitingForPulls ? "…" : "–"}</span>
+                              )}
+                            </span>
+                          ) : (
+                            counts[key]
+                          )}
+                        </ChipCount>
                       </FilterChip>
                     ) : null,
                   )}
@@ -329,7 +363,11 @@ export default function GitPage() {
                 </span>
               </Toolbar>
 
-              {visible.cards.length === 0 && visible.worktrees.length === 0 ? (
+              {state === "pulls" && waitingForPulls ? (
+                <LoadingPanel />
+              ) : state === "pulls" && summary.error && !summary.data ? (
+                <ErrorState error={summary.error} onRetry={summary.refresh} />
+              ) : visible.cards.length === 0 && visible.worktrees.length === 0 ? (
                 <EmptyState
                   icon={GitHubMark}
                   title="No repository matches"

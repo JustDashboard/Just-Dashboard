@@ -37,6 +37,7 @@ export function useToolRun(def: ToolDef, prefill?: ToolPrefill) {
       : (def.recordOptions?.[0] ?? ""),
   )
   const [option, setOption] = useState(def.optionDefault ?? def.optionOptions?.[0]?.value ?? "")
+  const [chosenDevice, setChosenDevice] = useState<WakeDevice>()
   const [verify, setVerify] = useState("")
   const [verifyPort, setVerifyPort] = useState("")
   const [busy, setBusy] = useState(false)
@@ -113,6 +114,7 @@ export function useToolRun(def: ToolDef, prefill?: ToolPrefill) {
 
   /** A saved Wake-on-LAN device fills the inputs; sending is still a press. */
   const applyDevice = (device: WakeDevice) => {
+    setChosenDevice(device)
     setTarget(device.mac)
     setOption(device.interface)
     setVerify(device.verify ?? "")
@@ -133,6 +135,10 @@ export function useToolRun(def: ToolDef, prefill?: ToolPrefill) {
     verifyPort,
     setVerifyPort,
     verifyError,
+    deviceName:
+      chosenDevice && chosenDevice.mac === target.trim() && chosenDevice.interface === option.trim()
+        ? chosenDevice.name
+        : undefined,
     applyDevice,
     busy,
     error,

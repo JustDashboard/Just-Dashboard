@@ -263,7 +263,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
       {
         key: "capture",
         label: "Packet snapshot",
-        hint: "Collect up to 50 summaries for 15 seconds, or hand off to a retained PCAP capture; decoded fields may include sensitive data",
+        hint: "Read packet summaries for one interface and protocol without enabling promiscuous mode",
         needsTarget: true,
         targetLabel: "Interface",
         targetPlaceholder: "eno1",

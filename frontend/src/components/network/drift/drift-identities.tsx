@@ -13,7 +13,7 @@ import { ShortDigest } from "@/components/network/drift/marks"
  */
 export function DriftIdentities({ report }: { report: DriftReport }) {
   return (
-    <Panel plain aria-label="Configuration identities">
+    <Panel aria-label="Configuration identities">
       <PanelHeader title="Configuration identities" />
       <PanelBody className="@container/identities">
         <dl className="grid grid-cols-start-main gap-x-6 gap-y-2 text-body @max-3xs/identities:grid-cols-1 @max-3xs/identities:gap-y-1 @max-3xs/identities:[&_dt:not(:first-child)]:mt-2">

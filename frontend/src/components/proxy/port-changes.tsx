@@ -268,7 +268,7 @@ export function PortChanges({
   })()
 
   return (
-    <Panel plain id="changes">
+    <Panel id="changes">
       <PanelHeader
         title={
           history?.recordingSince ? (

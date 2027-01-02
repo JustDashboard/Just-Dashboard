@@ -1,7 +1,7 @@
 import { expectPressBoxes } from "./press-box"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
-import { hold } from "./database-fixture"
+import { hold, SHOP, summaryOf } from "./database-fixture"
 import { dockerInventory, dockerlessInventory, mockFleet, refusal } from "./database-fleet-fixture"
 import { risen } from "./risen"
 
@@ -329,7 +329,9 @@ test.describe("the control center", () => {
 
     // Stopped while deployments use it: Start is on the card.
     await card(page, "blog").getByRole("button", { name: "Start blog" }).click()
-    await expect.poll(() => server.bodies("POST /databases/2/power")).toEqual([{ action: "start" }])
+    await expect
+      .poll(() => server.bodies("POST /databases/2/power"))
+      .toEqual([{ action: "start", expectedTarget: { containerId: "b".repeat(64) } }])
 
     // A server found running that waits for a password is where found servers are.
     await expect(foundRow(page, "postgresql@17-main")).toBeVisible()
@@ -499,7 +501,26 @@ test.describe("the control center", () => {
     await expect(card(page, "blog").getByRole("button", { name: "Start blog" })).toHaveCount(0)
     started.release()
     await expect(page.getByText("blog started")).toBeVisible()
-    expect(server.bodies("POST /databases/2/power")).toEqual([{ action: "start" }])
+    expect(server.bodies("POST /databases/2/power")).toEqual([
+      { action: "start", expectedTarget: { containerId: "b".repeat(64) } },
+    ])
+  })
+
+  test("a replacement with the same container name cannot receive a fleet restart", async ({
+    page,
+  }) => {
+    const server = await mockFleet(page)
+    await page.goto("/databases")
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Restart" }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("Restarts shop-db")
+    server.answer("GET /databases/1", () => ({
+      body: summaryOf(SHOP, { container: { name: "shop-db", id: "d".repeat(64) } }),
+    }))
+    await dialog.getByRole("button", { name: "Restart" }).click()
+    await expect(page.getByText("Could not restart shop", { exact: true })).toBeVisible()
+    expect(server.bodies("POST /databases/1/power")).toEqual([])
   })
 
   test("stopping asks first, names the container and what depends on it", async ({ page }) => {
@@ -525,7 +546,9 @@ test.describe("the control center", () => {
     expect(server.sent).toEqual([])
     await dialog.getByRole("button", { name: "Stop" }).click()
     await expect(page.getByText("shop stopped")).toBeVisible()
-    expect(server.bodies("POST /databases/1/power")).toEqual([{ action: "stop" }])
+    expect(server.bodies("POST /databases/1/power")).toEqual([
+      { action: "stop", expectedTarget: { containerId: "a".repeat(64) } },
+    ])
 
     // A server somewhere else has no power here, and a file none at all.
     await card(page, "app").getByRole("button", { name: "Actions for app" }).click()
@@ -573,6 +596,142 @@ test.describe("the control center", () => {
     expect(server.asked.filter((request) => request === call)).toHaveLength(2)
   })
 
+  test("a masked copy starts during the press and a changed format cancels the write", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    await page.addInitScript(() => {
+      const write = navigator.clipboard.write.bind(navigator.clipboard)
+      navigator.clipboard.write = async (items) => {
+        const status = document.documentElement.dataset
+        status.copy = "pending"
+        try {
+          await write(items)
+          status.copy = "done"
+        } catch (error) {
+          status.copy = "cancelled"
+          throw error
+        }
+      }
+    })
+    const server = await mockFleet(page)
+    const reply = hold()
+    const call = "GET /databases/1/url"
+    server.answer(call, async () => {
+      await reply.until
+      return { body: { url: "postgres://app:synthetic_pw@127.0.0.1:5432/shop_main" } }
+    })
+    await page.goto("/databases")
+    await page.evaluate(() => navigator.clipboard.writeText("keep this"))
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Connect to shop" })
+    const copy = dialog.getByRole("button", { name: "Copy", exact: true })
+    const status = () => page.evaluate(() => document.documentElement.dataset.copy)
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+    await copy.click()
+    await expect.poll(status).toBe("pending")
+    await expect.poll(() => server.asked).toContain(call)
+    await dialog.getByRole("radio", { name: ".env", exact: true }).click()
+    reply.release()
+    await expect.poll(status).toBe("cancelled")
+    expect(await clipboard()).toBe("keep this")
+    await expect(page.getByText("Could not copy", { exact: true })).toHaveCount(0)
+    await copy.click()
+    await expect.poll(status).toBe("done")
+    await expect.poll(clipboard).toContain("synthetic_pw")
+    await expect(dialog.locator("[data-slot=connection-string]")).toContainText("••••••")
+    expect(server.asked.filter((request) => request === call)).toHaveLength(2)
+  })
+
+  test("the fleet discards credentials for a previous address or opening", async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async () => {
+            document.documentElement.dataset.wrote = "yes"
+          },
+        },
+      }),
+    )
+    const server = await mockFleet(page)
+    const first = hold()
+    const second = hold()
+    const routes: string[] = []
+    server.answer("GET /databases/1/pooler", () => ({
+      body: {
+        enabled: true,
+        port: 6432,
+        linkedHost: "pool-1.jd.internal",
+        linkedPort: 6432,
+        exposure: "local",
+      },
+    }))
+    server.answer("GET /databases/1/access", () => ({
+      body: { exposure: "local", container: "shop-db", publicAddresses: [] },
+    }))
+    server.answer("GET /databases/1/url", async ({ url }) => {
+      routes.push(`${url.searchParams.get("target")}:${url.searchParams.get("pooled") || "0"}`)
+      if (routes.length === 1) await first.until
+      else if (routes.length === 2) await second.until
+      return { body: { url: "postgres://app:synthetic_pw@127.0.0.1:6432/shop_main" } }
+    })
+    await page.goto("/databases")
+    const open = async () => {
+      await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+      await page.getByRole("menuitem", { name: "Connect…" }).click()
+    }
+    await open()
+    const dialog = page.getByRole("dialog", { name: "Connect to shop" })
+    const preview = dialog.locator("[data-slot=connection-string]")
+    const pool = dialog.getByRole("radio", { name: "The pooler" })
+    const copy = dialog.getByRole("button", { name: "Copy", exact: true })
+    await expect(pool).toBeVisible()
+    expect(routes).toEqual([])
+    await copy.click()
+    await expect.poll(() => routes.length).toBe(1)
+    await pool.click()
+    await expect(preview).toContainText("6432")
+    const answer = () => page.waitForResponse((r) => r.url().includes("/databases/1/url"))
+    const a = answer()
+    first.release()
+    await a
+    await dialog.getByRole("radio", { name: "Inside Docker" }).click()
+    await expect(preview).toContainText("pool-1.jd.internal")
+    await dialog.getByRole("radio", { name: ".env", exact: true }).click()
+    await copy.click()
+    await expect.poll(() => routes.length).toBe(2)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await open()
+    await expect(pool).not.toBeChecked()
+    await expect(dialog.getByRole("radio", { name: "This server" })).toBeChecked()
+    await expect(dialog.getByRole("radio", { name: ".env", exact: true })).toBeChecked()
+    const b = answer()
+    second.release()
+    await b
+    await expect(preview).toContainText("••••••")
+    await pool.click()
+    await dialog.getByRole("button", { name: "Show the password" }).click()
+    await expect(preview).toContainText("synthetic_pw")
+    await dialog.getByRole("radio", { name: "The database" }).click()
+    await pool.click()
+    await expect(preview).toContainText("••••••")
+    expect(routes).toEqual(["host:0", "container:1", "host:1"])
+    expect(await page.evaluate(() => document.documentElement.dataset.wrote)).toBeUndefined()
+    await copy.click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.wrote)).toBe("yes")
+    expect(routes).toEqual(["host:0", "container:1", "host:1", "host:1"])
+    expect(
+      await page.evaluate(() =>
+        [localStorage, sessionStorage].some((s) =>
+          Object.values(s).some((value) => String(value).includes("synthetic_pw")),
+        ),
+      ),
+    ).toBe(false)
+  })
+
   test("copying a URL without clipboard access leaves the stored password alone", async ({
     page,
   }) => {
@@ -587,6 +746,10 @@ test.describe("the control center", () => {
     await expect(
       page.getByText(/The browser would not give the page clipboard access/),
     ).toBeVisible()
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Copy", exact: true }).click()
+    await expect(page.getByText("Could not copy", { exact: true })).toBeVisible()
     expect(server.asked).not.toContain("GET /databases/1/url")
   })
 
@@ -1244,6 +1407,121 @@ test.describe("found on this server", () => {
     ])
   })
 
+  for (const entry of ["/databases", "/databases/new?mode=found"]) {
+    test(`both sign-in methods stay available after switching on a phone from ${entry}`, async ({
+      page,
+    }) => {
+      const server = await mockFleet(page)
+      await page.setViewportSize({ width: 320, height: 568 })
+      await page.goto(entry)
+      await page.getByRole("button", { name: "Connect postgresql@17-main" }).click()
+      const dialog = page.getByRole("dialog")
+      const methods = dialog.getByRole("group", { name: "How to sign in" })
+      const make = methods.getByRole("button", { name: "Make an account from this server" })
+      const known = methods.getByRole("button", { name: "I know a password" })
+
+      await dialog.getByLabel("Account to make").fill("reporting")
+      await known.click()
+      await expect(dialog.getByLabel("Password", { exact: true })).toBeVisible()
+      await expect(known).toHaveAttribute("aria-pressed", "true")
+      await expect(make).toBeVisible()
+
+      await make.press("Enter")
+      await expect(dialog.getByLabel("Account to make")).toHaveValue("reporting")
+      await expect(make).toBeFocused()
+      await expect(make).toHaveAttribute("aria-pressed", "true")
+      await expect(known).toBeVisible()
+      expect(server.bodies("POST /databases/host/grant")).toEqual([])
+      expect(server.bodies("POST /databases/host")).toEqual([])
+    })
+
+    test(`the host account review follows its privilege and sign-in mode from ${entry}`, async ({
+      page,
+    }) => {
+      const server = await mockFleet(page)
+      server.answer("POST /databases/host/grant", () =>
+        refusal(400, "bad_request", "The server refused the account"),
+      )
+      await page.goto(entry)
+      const trigger = page.getByRole("button", { name: "Connect postgresql@17-main" })
+      await trigger.click()
+      const dialog = page.getByRole("dialog")
+      const review = dialog.locator("[data-slot=found-review]")
+      const submit = dialog.getByRole("button", { name: "Make the account and connect" })
+      await expect(submit).toHaveAccessibleDescription(
+        /just_dashboard on 127.0.0.1:5438.*Server administrator.*PostgreSQL superuser.*password will be reset/,
+      )
+      for (const [width, size] of [
+        [320, 16],
+        [390, 16],
+        [430, 16],
+        [390, 32],
+      ]) {
+        await page.setViewportSize({ width, height: 640 })
+        await page.evaluate((px) => {
+          document.documentElement.style.fontSize = `${px}px`
+        }, size)
+        await submit.scrollIntoViewIfNeeded()
+        await expect(submit).toBeInViewport({ ratio: 0.99 })
+        if (size === 16) await expect(review).toBeInViewport({ ratio: 0.99 })
+        const bounds = await review.evaluate((el) => {
+          const action = el.parentElement!.querySelector("button:last-child")!
+          return {
+            before: el.getBoundingClientRect().bottom <= action.getBoundingClientRect().top,
+            fits: [el, action].every((node) => node.scrollWidth <= node.clientWidth + 1),
+          }
+        })
+        expect(bounds).toEqual({ before: true, fits: true })
+      }
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = ""
+      })
+      await dialog.getByLabel("Account to make").fill("reporting")
+      await dialog.getByRole("switch", { name: /Make it an administrator/ }).click()
+      await expect(submit).toHaveAccessibleDescription(
+        /reporting on .*Sign-in only.*Existing privileges stay.*password will be reset/,
+      )
+      await submit.click()
+      await expect(dialog.getByRole("alert")).toBeFocused()
+      await expect(dialog.getByRole("alert")).toContainText("The server refused the account")
+      await expect(dialog.getByLabel("Account to make")).toHaveValue("reporting")
+      expect(server.bodies("POST /databases/host/grant")).toMatchObject([
+        { user: "reporting", superuser: false, port: 5438 },
+      ])
+      await dialog.getByRole("button", { name: "I know a password" }).click()
+      await dialog.getByLabel("User", { exact: true }).fill("existing")
+      await expect(review).toContainText(
+        "Sign in as existing on 127.0.0.1:5438 with the existing password",
+      )
+      await expect(review).not.toContainText(/administrator|reset/i)
+      await expect(dialog.getByRole("alert")).toHaveCount(0)
+      await dialog.getByRole("button", { name: "Cancel" }).click()
+      await expect(trigger).toBeFocused()
+      expect(server.bodies("POST /databases/inventory/connect")).toEqual([])
+    })
+  }
+
+  test("each phone discovery action names its destination", async ({ page }) => {
+    await mockFleet(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/databases/new?mode=found")
+    for (const [name, action] of [
+      ["search-db", "Open stack"],
+      ["memcached", "Open container"],
+      ["data.db", "Open file"],
+    ]) {
+      const face = foundRow(page, name).locator("[data-slot=found-verb]")
+      await expect(face).toHaveText(action)
+      expect(
+        await face.evaluate(
+          (el) =>
+            el.scrollWidth <= el.clientWidth + 1 &&
+            el.getBoundingClientRect().right <= window.innerWidth,
+        ),
+      ).toBe(true)
+    }
+  })
+
   test("starts what is down, opens a file, ignores and brings back, and scans on request", async ({
     page,
   }) => {
@@ -1840,6 +2118,7 @@ test.describe("adding a database", () => {
     await expect(connect).toBeDisabled()
     await panel.getByRole("button", { name: "Test", exact: true }).click()
     await expect(panel).toContainText("It refused the connection")
+    await expect(panel.getByRole("alert")).toBeFocused()
     await expect(connect).toBeDisabled()
 
     await panel.getByLabel("Password").fill("right")
@@ -2035,6 +2314,13 @@ test.describe("adding a database", () => {
     await expect(panel.getByLabel("Host")).toHaveCount(0)
     await expect(panel.getByRole("radio", { name: "URL" })).toHaveCount(0)
     await expect(panel).toContainText("inside /srv or /home")
+    await expect(panel.getByLabel("Database file")).toHaveAttribute(
+      "placeholder",
+      "/srv/myapp/data.db",
+    )
+    await expect(panel).toContainText("Test opens the file on this server")
+    await expect(panel).not.toContainText(/password|server that is not answering/i)
+    await expect(panel.getByRole("switch", { name: /without opening the file/ })).toBeVisible()
     await panel.getByLabel("Database file").fill("/srv/app/reports.db")
     await panel.getByRole("button", { name: "Test", exact: true }).click()
     await expect(panel.locator("[data-slot=test-result]")).toBeVisible()
@@ -2069,7 +2355,11 @@ test.describe("adding a database", () => {
   }) => {
     const server = await mockFleet(page)
     await page.goto("/databases/new?mode=found")
-    await page.getByRole("button", { name: "Connect all 2" }).click()
+    const all = page.getByRole("button", { name: "Connect all 2" })
+    await expect(all).toHaveAccessibleDescription(
+      /orders-db, sessions.*port-only matches.*need a password/,
+    )
+    await all.click()
     await expect(page.getByText("Connected 2 databases")).toBeVisible()
     expect(server.sent.map((one) => one.call)).toEqual(["POST /databases/sync"])
   })

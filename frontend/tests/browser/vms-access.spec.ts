@@ -1,5 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { INCUS_ID, mockVMs, vmTarget } from "./vms-fixture"
 import type { Job, VMSetup } from "../../src/lib/types"
 
@@ -217,6 +218,44 @@ test("a delayed key file cannot reappear after a subsequent paste and clear", as
   await expect(page.getByText("Document ready")).toHaveCount(0)
   await expect(button(page, "Connect account")).toBeDisabled()
 })
+
+for (const width of [390, 1440]) {
+  test(`exploring console methods keeps the SSH draft at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const { inventory } = await mockVMs(page)
+    const guest = inventory.machines.find((vm) => vm.id === INCUS_ID)!
+    guest.keySSH = guest.ssh
+    await page.goto(`/vms/incus/${INCUS_ID}?tab=console`)
+    const method = (name: string) => page.getByRole("radio", { name, exact: true })
+    await method("SSH").click()
+    await method("Private key").click()
+    const fingerprint = page.getByRole("textbox", { name: "Guest host fingerprint" })
+    const draft = "SHA256:" + "A".repeat(43)
+    await fingerprint.fill(draft)
+    if (width === 390) {
+      const file = page.getByLabel("Choose SSH private key file")
+      await file.scrollIntoViewIfNeeded()
+      await expectPressBox(file)
+    }
+
+    for (const [selected, next] of [
+      ["SSH", "Guest shell"],
+      ["Private key", "Password"],
+    ]) {
+      await method(selected).press("ArrowLeft")
+      await expect(method(next)).toBeFocused()
+      await expect(method(selected)).toBeChecked()
+      await expect(fingerprint).toHaveValue(draft)
+    }
+    await page.keyboard.press("Space")
+    await expect(method("Password")).toBeChecked()
+    await expect(fingerprint).toHaveCount(0)
+    await method("Password").press("ArrowRight")
+    await expect(method("Private key")).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(fingerprint).toHaveValue("")
+  })
+}
 
 async function keyLogin(page: Page) {
   test.setTimeout(60_000)

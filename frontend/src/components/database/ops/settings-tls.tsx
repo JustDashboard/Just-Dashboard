@@ -31,6 +31,7 @@ import {
   namesLine,
   portWords,
   shortFingerprint,
+  tlsClientTitle,
   tlsState,
   type TLSChange,
 } from "@/components/database/ops/settings-tls-model"
@@ -290,10 +291,10 @@ export function TransportSecuritySection() {
           {data.client && (
             <div className="grid gap-2">
               <p className="flex items-center gap-1.5 text-body font-medium">
-                From another machine
-                <Explain label="How another machine connects">
-                  With the certificate checked. Save the CA certificate as{" "}
-                  <span className="font-mono">{data.client.caFile}</span> and replace the password.
+                {tlsClientTitle(data.client.host, data.exposure)}
+                <Explain label="How to verify the server certificate">
+                  Save the CA certificate as <span className="font-mono">{data.client.caFile}</span>{" "}
+                  to verify the server. Supply your own password.
                 </Explain>
               </p>
               {data.client.url && <PasteLine label="Connection string" text={data.client.url} />}

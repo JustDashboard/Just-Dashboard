@@ -41,7 +41,7 @@ export function DatabasesPanel({ read }: { read: PollState<DbFleet> }) {
   ).length
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Databases"
         actions={
@@ -139,7 +139,7 @@ export function BackupsPanel({ read }: { read: PollState<BackupJob[]> }) {
   const failed = failedBackups(jobs)
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Backups"
         actions={

@@ -35,15 +35,58 @@ func heldManager(t *testing.T, dir string) *Manager {
 	return m
 }
 
-func testHolderLauncher(_ context.Context, _ string, socket string) error {
+func startTestHolder(socket string) (*exec.Cmd, error) {
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), "JD_TEST_HOLDER="+socket)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return cmd, nil
+}
+
+func testHolderLauncher(_ context.Context, _ string, socket string) error {
+	cmd, err := startTestHolder(socket)
+	if err != nil {
 		return err
 	}
 	go cmd.Wait()
 	return nil
+}
+
+// Shutdown deliberately leaves shells running for the next manager. Tests
+// without a handoff own the holders they start and must reap each one before
+// its socket directory and the shell's temporary home go away.
+func ownedHeldManager(t *testing.T) *Manager {
+	t.Helper()
+	m := heldManager(t, t.TempDir())
+	m.SetHolderLauncherForTest(m.holders, func(_ context.Context, id, socket string) error {
+		cmd, err := startTestHolder(socket)
+		if err != nil {
+			return err
+		}
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		t.Cleanup(func() {
+			if err := m.Kill(context.Background(), id); err != nil && !errors.Is(err, ErrNotFound) {
+				t.Errorf("closing test window: %v", err)
+			}
+			// A broken link must not strand the holder or its shell.
+			cmd.Process.Signal(syscall.SIGTERM)
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Errorf("terminal fixture holder exited: %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				cmd.Process.Kill()
+				<-done
+				t.Error("terminal fixture holder did not exit after hangup")
+			}
+		})
+		return nil
+	})
+	return m
 }
 
 func TestDirectSessionRequiresAHolder(t *testing.T) {
@@ -456,16 +499,15 @@ func TestASessionAsAnotherAccountStaysThatAccount(t *testing.T) {
 		t.Skip(err)
 	}
 	// The default account is somebody else, so that AsUser is doing the work.
-	m := heldManager(t, t.TempDir())
+	m := ownedHeldManager(t)
 	m.account.Name = "default-account"
 	m.account.Home = "/nonexistent"
-	withPasswd(t, me.Username+":x:"+me.Uid+":"+me.Gid+"::"+me.HomeDir+":/bin/sh\n")
+	withPasswd(t, me.Username+":x:"+me.Uid+":"+me.Gid+"::"+t.TempDir()+":/bin/sh\n")
 	ctx := context.Background()
 	sess, err := m.Create(ctx, CreateOptions{Owner: "tester", AsUser: me.Username})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(m.Shutdown)
 	if sess.User != me.Username {
 		t.Fatalf("user = %q", sess.User)
 	}

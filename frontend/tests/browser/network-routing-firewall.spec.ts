@@ -191,7 +191,7 @@ test("a multipath route sends each leg, and a discard route is added only after 
   const add = second.getByRole("button", { name: "Add route", exact: true })
   await expect(add).toBeDisabled()
   await expect(second.getByText(/added only after its effect has been checked/)).toBeVisible()
-  await second.getByRole("button", { name: "Check effect", exact: true }).click()
+  await second.getByRole("button", { name: "Preview effect", exact: true }).click()
   await expect(second.getByText("the Docker network db")).toBeVisible()
   await expect(second.getByText("discarded", { exact: true })).toBeVisible()
   expect(previews[0]).toMatchObject({ destination: "10.0.0.0/8", type: "blackhole" })

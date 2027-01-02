@@ -219,6 +219,37 @@ for (const width of [1280, 390]) {
       await expect(page).toHaveURL(/\/network\/interfaces$/)
     })
 
+    test("device Settings keeps its draft and guards leaving from Traffic", async ({ page }) => {
+      const mutations: Mutation[] = []
+      await mockNetwork(page, mutations)
+      await page.goto("/network/interfaces/vlan30?tab=settings")
+      const mtu = device(page).getByRole("textbox", { name: "MTU", exact: true })
+      await mtu.fill("1400")
+      await expect(saveBar(page)).toContainText("1 unsaved change")
+      await choosePageView(page, "Traffic")
+      await expect(mtu).toBeHidden()
+      await expect(saveBar(page)).toHaveCount(0)
+      // A hidden form must not handle the window's Save shortcut.
+      expect(
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new KeyboardEvent("keydown", { ctrlKey: true, key: "s", cancelable: true }),
+          ),
+        ),
+      ).toBe(true)
+      const back = page.getByRole("link", { name: "Interfaces", exact: true }).first()
+      await back.click()
+      const leave = page.getByRole("dialog", { name: "Unsaved changes" })
+      await expect(leave).toContainText("MTU")
+      await leave.getByRole("button", { name: "Keep editing" }).click()
+      await choosePageView(page, "Settings")
+      await expect(mtu).toHaveValue("1400")
+      await saveBar(page).getByRole("button", { name: "Discard" }).click()
+      await back.click()
+      await expect(page).toHaveURL(/\/network\/interfaces$/)
+      expect(mutations).toEqual([])
+    })
+
     test("a device's line stands in one place while the devices are read", async ({ page }) => {
       await mockNetwork(page)
       const release = await hold(page, "/network/links", links)
@@ -262,13 +293,14 @@ for (const width of [1280, 390]) {
       await mockNetwork(page, [], { overrides: { "/audit/": trail } })
       await page.goto("/network/interfaces/jd-lab?tab=addresses")
       await loaded(page)
+      // On a phone the view picker takes the screen and hides the device.
+      await expect(device(page).getByRole("list", { name: "Addresses" })).toContainText(
+        "192.168.50.1",
+      )
       await openPageViews(page)
       await expect(page.getByRole("tab", { name: /Addresses/ })).toHaveAttribute(
         "aria-selected",
         "true",
-      )
-      await expect(device(page).getByRole("list", { name: "Addresses" })).toContainText(
-        "192.168.50.1",
       )
       for (const [name, tab] of [
         ["Ports", "ports"],
@@ -340,17 +372,19 @@ for (const width of [1280, 390]) {
       expect(await top(rows.nth(1))).toBe(second)
     })
 
-    test("the page is one pane that never scrolls sideways, on every view", async ({ page }) => {
-      await mockNetwork(page, [], { overrides: { "/audit/": trail } })
-      for (const tab of ["", "addresses", "ports", "settings", "history"]) {
+    for (const tab of ["", "addresses", "ports", "settings", "history"]) {
+      test(`the ${tab || "traffic"} view stays in one pane without scrolling sideways`, async ({
+        page,
+      }) => {
+        await mockNetwork(page, [], { overrides: { "/audit/": trail } })
         await page.goto(`/network/interfaces/jd-lab${tab ? `?tab=${tab}` : ""}`)
         await loaded(page)
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
           `${tab || "traffic"} at ${width}`,
         ).toBe(true)
-      }
-    })
+      })
+    }
   })
 }
 
@@ -785,6 +819,7 @@ test.describe("a device's page", () => {
       .getByRole("button", { name: "Cancel" })
       .click()
     await expect(saveBar(page)).toContainText("1 unsaved change")
+    await expect(saveBar(page).getByRole("button", { name: /^Save/ })).toBeFocused()
     expect(mutations).toEqual([])
     await saveBar(page).getByRole("button", { name: "Discard" }).click()
     await expect(saveBar(page)).toHaveCount(0)
@@ -911,4 +946,62 @@ test.describe("an account that may only read", () => {
     await expect(page.getByRole("button", { name: "Set up" })).toHaveCount(0)
     expect(asked).toEqual([])
   })
+})
+
+test("exceptional device states precede rates and retain a full IPv6 address on phones", async ({
+  page,
+}) => {
+  const address = "2001:db8:aaaa:bbbb:cccc:dddd:eeee:ffff"
+  const physical = {
+    ...links[0],
+    name: "ens4",
+    role: "physical",
+    state: "unknown",
+    carrier: false,
+    adminUp: true,
+  }
+  await mockNetwork(page, [], {
+    overrides: {
+      "/network/links": [
+        { ...downTunnel, addresses: [{ family: "inet6", scope: "global", cidr: address + "/64" }] },
+        physical,
+        { ...physical, name: "ens5", state: "down" },
+      ],
+    },
+  })
+  await page.goto("/network/interfaces")
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const [name, state] of [
+      ["gre1", "Down"],
+      ["ens4", "Unknown"],
+      ["ens5", "No carrier"],
+    ]) {
+      const row = page.locator("[data-slot=choice-row]").filter({ hasText: name })
+      await expectTextFits(row.getByText(state, { exact: true }).filter({ visible: true }))
+    }
+    await expectTextFits(page.getByText(address, { exact: false }).first())
+  }
+})
+
+test("the phone device picker exposes the name and keeps the draft when the kind changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  const mutations: Mutation[] = []
+  await mockNetwork(page, mutations)
+  await page.goto("/network/interfaces")
+  await page.getByRole("button", { name: "New device" }).click()
+  const dialog = page.getByRole("dialog")
+  const name = dialog.getByLabel("Name", { exact: true })
+  await expect(name).toBeInViewport({ ratio: 1 })
+  await name.fill("jd-lab-test")
+  const kind = dialog.getByRole("combobox", { name: "Device type" })
+  await kind.click()
+  await page.getByRole("option", { name: "VXLAN", exact: true }).click()
+  await expect(name).toHaveValue("jd-lab-test")
+  await expect(dialog.getByLabel("VNI", { exact: true })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Create jd-lab-test" })).toBeDisabled()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  expect(mutations).toEqual([])
 })

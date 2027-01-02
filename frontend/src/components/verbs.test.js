@@ -2,7 +2,18 @@ import { describe, expect, test } from "bun:test"
 import { Children, cloneElement, createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { DANGER_AT_REST, VerbActions, VerbItemList } from "./verbs"
+import { DANGER_AT_REST, hasMenuSections, VerbActions, VerbItemList } from "./verbs"
+
+test("the actions left in the menu decide whether the phone needs a screen", () => {
+  const open = { key: "open", label: "Open" }
+  const stop = { key: "stop", label: "Stop", danger: true }
+  const query = { key: "query", label: "Query", group: "Data" }
+  expect(hasMenuSections([])).toBe(false)
+  expect(hasMenuSections([open, stop])).toBe(false)
+  expect(hasMenuSections([{ ...open, group: "Data" }, query])).toBe(false)
+  expect(hasMenuSections([open, query])).toBe(true)
+  expect(hasMenuSections([query, { ...stop, group: "Server" }])).toBe(true)
+})
 
 // What a verb is drawn as, read from the markup of a first render. A menu's
 // items are only in the document while it is open, through a portal, so the

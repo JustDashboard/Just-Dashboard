@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { CONTAINERS, EVENTS, mockEvents, NOW as fixtureTime } from "./docker-events-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
@@ -10,10 +11,11 @@ import { risen } from "./risen"
  * name. Each test is a claim the 2026-10-08 overhaul rests on.
  */
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 test.beforeEach(async ({ page }) => {
   // A reused worker can load the fixture more than a restart window before these tests run.
   await page.clock.setFixedTime(fixtureTime)
-  await page.setViewportSize({ width: 1440, height: 900 })
 })
 
 test("a restart loop is the verdict and one row, not sixteen", async ({ page }) => {
@@ -313,13 +315,12 @@ test("the line is there while the record is read, and stays where it is when it 
   expect([after!.x, after!.y, after!.height]).toEqual([before!.x, before!.y, before!.height])
 })
 
-test.describe("under a finger", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test.describe("on a narrow touch screen", () => {
+  test.use({ viewport: { width: 320, height: 770 }, hasTouch: true, isMobile: true })
 
   test("at 200% the timeline stays aligned and the whole folded record is reachable", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 320, height: 770 })
     await mockEvents(page)
     await page.goto("/docker/events")
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
@@ -332,7 +333,7 @@ test.describe("under a finger", () => {
     // The shell clips overflow, so a document-width check alone missed the button.
     const state = page.locator('[data-slot="identity-state"]')
     await expect(
-      state.getByRole("button", { name: "shop-db-1 is in a restart loop" }),
+      state.getByRole("button", { name: "Restart loop for shop-db-1", exact: true }),
     ).toBeVisible()
     await expect(state.getByText("Live")).toBeVisible()
     const activity = page.getByRole("region", { name: "Containers", exact: true })
@@ -356,14 +357,21 @@ test.describe("under a finger", () => {
     await expectPressBox(show)
     await show.tap()
     const folded = page.getByRole("dialog", { name: "The 16 events" })
+    await expectPhoneScreen(folded, "task", 320, 770)
     const lines = folded.getByRole("listitem")
     await expect(lines).toHaveCount(16)
     await lines.last().scrollIntoViewIfNeeded()
     await expect(lines.last()).toBeInViewport({ ratio: 0.99 })
+    const back = await expectPhoneBack(folded, "Close")
+    await back.tap()
+    await expect(show).toBeFocused()
   })
+})
+
+test.describe("under a finger", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
   test("one age accompanies the exit cause, failure count and actor", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
     await mockEvents(page)
     await page.goto("/docker/events")
     const activity = page.getByRole("region", { name: "Containers", exact: true })
@@ -387,7 +395,6 @@ test.describe("under a finger", () => {
   // centre, and the lines stand far enough apart that no chip's box takes a
   // press meant for the chip above or below it.
   test("the outcome chips press as 44px and never take each other's presses", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
     await mockEvents(page)
     await page.goto("/docker/events")
     const chips = page.getByRole("group", { name: "Outcome" }).getByRole("button")
@@ -486,4 +493,36 @@ test("phone filters and long project names stay inside the page", async ({ page 
   expect(bounds).toEqual([])
   await kinds.getByRole("button", { name: /Networks/ }).click()
   await expect(page.getByText("created network monitoring_default")).toBeVisible()
+})
+
+test("a compact timeline jumps to search before Kind and keeps the chosen container", async ({
+  page,
+}) => {
+  await mockEvents(page)
+  await page.goto("/docker/events")
+  const containers = page.getByRole("region", { name: "Containers", exact: true })
+  await expect(containers.getByRole("table")).toBeVisible()
+  const jump = containers.getByRole("link", { name: "Jump to events" })
+  await expect(jump).toHaveCount(0)
+  await page.addStyleTag({ content: "html {font-size:200% !important}" })
+  const redis = containers.getByRole("listitem").filter({ hasText: "redis" })
+  await expect(redis).toBeVisible()
+  await expect(containers.getByRole("table")).toHaveCount(0)
+  await redis.press("Enter")
+  await expect(redis).toHaveAttribute("data-state", "selected")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await jump.click()
+  const feed = page.getByRole("region", { name: "Events", exact: true })
+  const search = feed.getByRole("searchbox", { name: "Search events" })
+  await expect(search).toBeInViewport()
+  await expect(feed.getByRole("button", { name: "Show every container's events" })).toContainText(
+    "redis",
+  )
+  const kind = feed.getByRole("group", { name: "Kind", exact: true })
+  expect((await search.boundingBox())!.y).toBeLessThan((await kind.boundingBox())!.y)
+  await search.fill("started")
+  await expect(
+    page.getByRole("region", { name: "Event feed" }).getByText("redis started"),
+  ).toBeVisible()
+  await expect(redis).toHaveAttribute("data-state", "selected")
 })

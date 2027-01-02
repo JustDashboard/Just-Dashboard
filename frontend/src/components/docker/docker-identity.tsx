@@ -5,6 +5,7 @@ import type { HostInfo } from "@/lib/types"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { platformProduct } from "@/components/product-logo"
+import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceHelp } from "@/components/workspace/workspace"
 import { useMetricsValue } from "@/hooks/use-metrics"
 import type { MetricsState } from "@/lib/metrics/store"
@@ -163,31 +164,15 @@ export function useDockerHost() {
   return useMetricsValue(selectHost) ?? undefined
 }
 
-/**
- * A verdict that narrows or opens something when pressed. A flex box, so the
- * button is as tall as the dot and word in it and the line does not grow when
- * the verdict lands.
- */
-export function VerdictButton({
-  pressed,
-  label,
-  onPress,
-  children,
-}: {
-  pressed?: boolean
-  label?: string
-  onPress: () => void
-  children: React.ReactNode
-}) {
+/** Reserve the mark, state and command while a stack or container is read. */
+export function DockerIdentityWaiting() {
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={label}
-      onClick={onPress}
-      className="inline-flex items-center rounded-sm focus-ring hover:underline"
-    >
-      {children}
-    </button>
+    <IdentityHeader
+      className="border-b-0 pb-0"
+      loading
+      state
+      command
+      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
+    />
   )
 }

@@ -5,17 +5,22 @@ import Link from "next/link"
 import { ArrowUpRight, Check, ChevronDown, External, GitBranch } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
+import { pullTarget } from "@/lib/git-pull-target"
+import { checkedOutPull, checkoutIdentity } from "@/lib/terminal/checkout-pull"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type {
   GitBranch as Branch,
+  GitCommit,
   GitDetect,
   GitPullRequest,
+  GitRemote,
+  GitRepo,
   GitResult,
   GitStatus,
 } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { AheadBehind } from "@/components/git/ahead-behind"
@@ -104,13 +109,13 @@ export function GitTools({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2 py-1.5">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2 py-1.5 pointer-coarse:min-h-12">
         <button
           type="button"
           title={`${repo.path} — switch branch`}
           aria-label={`On ${branch || "a detached HEAD"}, switch branch`}
           onClick={() => setView("branches")}
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 focus-ring transition-colors hover:bg-row-hover"
+          className="hit-area flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 focus-ring transition-colors hover:bg-row-hover"
         >
           <ProductGlyph id="git" />
           <span className="min-w-0 truncate font-mono text-xs text-foreground">
@@ -122,7 +127,7 @@ export function GitTools({
         <span className="flex-1" />
         <Link
           href={`/git?repo=${encodeURIComponent(repo.path)}`}
-          className="mr-1 inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring transition-colors hover:text-foreground"
+          className="hit-area mr-1 inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring transition-colors hover:text-foreground"
         >
           Open in Git
           <ArrowUpRight aria-hidden className="size-3" />
@@ -131,7 +136,7 @@ export function GitTools({
       <div
         role="group"
         aria-label="Git view"
-        className="flex shrink-0 items-center gap-1 border-b border-hairline px-2 py-1.5"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-hairline px-2 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2"
       >
         <FilterChip selected={view === "changes"} onClick={() => setView("changes")}>
           Changes
@@ -145,14 +150,23 @@ export function GitTools({
           {pulls.data && pulls.data.length > 0 && <ChipCount>{pulls.data.length}</ChipCount>}
         </FilterChip>
       </div>
-      {view === "changes" && <DiffTools repoPath={repo.path} status={status} />}
+      {/* Keep the reader's folds and scroll position until the checkout changes. */}
+      <div className={cn("flex min-h-0 flex-1 flex-col", view !== "changes" && "hidden")}>
+        <DiffTools
+          key={`${repo.path}:${branch}`}
+          repoPath={repo.path}
+          status={status}
+          active={active && view === "changes"}
+        />
+      </div>
       {view === "branches" && (
         <BranchList repoPath={repo.path} current={branch} onChanged={onChanged} />
       )}
       {view === "pulls" && (
         <PullList
           repoPath={repo.path}
-          current={branch}
+          current={status.error ? undefined : status.data?.repo}
+          active={active && signedIn}
           github={github}
           pulls={pulls}
           onChanged={() => {
@@ -363,20 +377,54 @@ function BranchRow({
 function PullList({
   repoPath,
   current,
+  active,
   github,
   pulls,
   onChanged,
 }: {
   repoPath: string
-  current: string
+  current?: GitRepo
+  active: boolean
   github: ReturnType<typeof useGitHubAccount>
-  pulls: { data?: GitPullRequest[]; error?: Error; loading: boolean }
+  pulls: PollState<GitPullRequest[]>
   onChanged: () => void
 }) {
   const { can } = useAuth()
   const canControl = can("service.control")
   const { busy, move } = useGitMove(onChanged)
   const gitPage = `/git?repo=${encodeURIComponent(repoPath)}`
+
+  // Only a matching branch in the visible list needs a local source and revision check.
+  const candidate =
+    current?.path === repoPath &&
+    !current.detached &&
+    current.head &&
+    !pulls.error &&
+    pulls.data?.some((p) => p.head === current.branch)
+      ? current
+      : undefined
+  const checkout = usePoll(
+    async (signal) => {
+      if (!candidate) return
+      const query = { path: repoPath }
+      const [branches, remotes, log] = await Promise.all([
+        get<Branch[]>("/git/branches", query, signal),
+        get<GitRemote[]>("/git/remotes", query, signal),
+        get<GitCommit[]>("/git/log", { ...query, limit: 1 }, signal),
+      ])
+      return checkoutIdentity(candidate, branches, remotes, log[0]?.sha)
+    },
+    0,
+    [
+      repoPath,
+      candidate?.branch,
+      candidate?.head,
+      candidate?.upstream,
+      candidate?.remote,
+      pulls.lastSuccess,
+    ],
+    { enabled: active && !!candidate },
+  )
 
   if (!github.data) return <LoadingRows className="p-3" rows={4} />
   if (!github.data.available) {
@@ -420,7 +468,7 @@ function PullList({
   return (
     <ul aria-label="Open pull requests" className="min-h-0 flex-1 overflow-y-auto py-1">
       {pulls.data.map((p) => {
-        const here = p.head === current
+        const here = !checkout.error && checkedOutPull(p, checkout.data)
         return (
           <li
             key={p.number}
@@ -466,7 +514,7 @@ function PullList({
                   pending={busy === String(p.number)}
                   onClick={() =>
                     void move(String(p.number), `Checked out #${p.number}`, () =>
-                      post(`/git/github/pulls/${p.number}/checkout`, undefined, {
+                      post(`/git/github/pulls/${p.number}/checkout`, pullTarget(p), {
                         query: { path: repoPath },
                       }),
                     )

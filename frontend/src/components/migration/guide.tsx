@@ -186,7 +186,6 @@ function Review({
   const targets = inventory ? migrationTargets(inventory, found, admin) : []
   const target = targets.find((t) => t.kind === selected?.kind && t.id === selected.id)
   const checking = loading.length > 0
-  const emptyScan = step === 0 && !checking && !targets.length && incomplete.length > 0
   const problem = target && checkProblem(target, discovery.unavailable)
   const verify = step === 3
   return (
@@ -210,17 +209,15 @@ function Review({
             Checking {loading.join(", ")}…
           </p>
         )}
-        {incomplete.length > 0 && !emptyScan && (
-          <p role="status" className="text-warning">
-            Incomplete results for {incomplete.join(", ")}.
-          </p>
-        )}
-        {emptyScan ? (
-          <Notice tone="warning" live="status" title="No services available to review">
+        {incomplete.length > 0 && (
+          <Notice tone="warning" live="status" title="Scan incomplete">
             Incomplete results for {incomplete.join(", ")}.
           </Notice>
-        ) : step === 0 ? (
-          <SelectService targets={targets} choose={choose} checking={checking} />
+        )}
+        {step === 0 ? (
+          (targets.length > 0 || checking || !incomplete.length) && (
+            <SelectService targets={targets} choose={choose} checking={checking} />
+          )
         ) : !target ? (
           checking ? (
             <ChoiceListSkeleton rows={2} />

@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { LoadingRows } from "@/components/loading"
+import { Fact, FactLine } from "@/components/fact-line"
+import { Markdown } from "@/components/markdown"
+import { useNow } from "@/hooks/use-now"
+import { ago, timestamp } from "@/lib/format"
 import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBack, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
@@ -198,7 +202,7 @@ export function RepoListWorkbench({
         ref={detailPane}
         flush
         data-slot="github-detail-pane"
-        className={cn("min-w-0 flex-1", paneShown(opened !== null, "tool"))}
+        className={cn("@container/detail min-w-0 flex-1", paneShown(opened !== null, "tool"))}
       >
         {detail}
       </Pane>
@@ -405,8 +409,8 @@ export function RepoListRow({
 
 /**
  * The detail pane's head: the way back on a phone, the state, the number
- * and the title, and the verbs at its end. The title is one line; its whole
- * is on hover.
+ * and the title. When the pane is narrow, the title gets two lines and
+ * the action stays beside the state on a separate line.
  */
 export function RepoDetailHead({
   back,
@@ -428,20 +432,24 @@ export function RepoDetailHead({
   children?: React.ReactNode
 }) {
   return (
-    <PaneHeader className={LIST_HEAD}>
-      <PaneBack until="tool" label={backLabel} onClick={back} />
-      {state}
-      <h2
-        className="min-w-0 flex-1 truncate text-body font-semibold"
-        title={title ? `#${number} ${title}` : undefined}
-      >
-        <span className="numeric text-muted-foreground">#{number}</span>{" "}
-        {title ??
-          (!failed && (
-            <Skeleton className="inline-block h-3.5 w-48 max-w-full rounded-sm align-middle" />
-          ))}
-      </h2>
-      <span className="flex shrink-0 items-center gap-1.5">{children}</span>
+    <PaneHeader className="min-h-11 gap-2 px-3 @max-md/detail:flex-wrap @max-md/detail:gap-y-0 @md/detail:h-11">
+      <div className="contents @max-md/detail:flex @max-md/detail:min-h-11 @max-md/detail:w-full @max-md/detail:items-center @max-md/detail:gap-2">
+        <PaneBack until="tool" label={backLabel} onClick={back} />
+        <h2
+          className="min-w-0 flex-1 text-body font-semibold @max-md/detail:line-clamp-2 @max-md/detail:wrap-anywhere @md/detail:order-1 @md/detail:truncate"
+          title={title ? `#${number} ${title}` : undefined}
+        >
+          <span className="numeric text-muted-foreground">#{number}</span>{" "}
+          {title ??
+            (!failed && (
+              <Skeleton className="inline-block h-3.5 w-36 max-w-[60%] rounded-sm align-middle" />
+            ))}
+        </h2>
+      </div>
+      {state ?? (!failed && <Skeleton className="h-3.5 w-14 rounded-sm" />)}
+      <span className="order-2 ml-auto flex shrink-0 items-center gap-1.5 @max-md/detail:min-h-11 pointer-coarse:gap-3">
+        {children}
+      </span>
     </PaneHeader>
   )
 }
@@ -452,5 +460,52 @@ export function RepoDetailBody({ label, children }: { label: string; children: R
     <div className="min-h-0 flex-1 overflow-y-auto" role="region" aria-label={label}>
       <div className="flex min-w-0 flex-col gap-6 px-4 py-4 md:px-5 md:py-5">{children}</div>
     </div>
+  )
+}
+
+/** The shared reading order. The issue and pull controllers still decide
+ * what can be done, and only a pull has branches, checks and reviews. */
+export function RepoDetailSummary({
+  kind,
+  item,
+  repoUrl,
+  facts,
+  children,
+}: {
+  kind: "pull" | "issue"
+  item: { number: number; body?: string; updatedAt: string; labels: GitHubLabel[] }
+  repoUrl: string
+  facts: React.ReactNode
+  children?: React.ReactNode
+}) {
+  const now = useNow(60_000)
+  return (
+    <RepoDetailBody label={(kind === "pull" ? "Pull request #" : "Issue #") + item.number}>
+      <div className="flex min-w-0 flex-col gap-6" data-slot={`github-${kind}`}>
+        <FactLine className="text-hint text-muted-foreground" data-slot={`github-${kind}-facts`}>
+          {facts}
+          <Fact className="numeric" title={timestamp(item.updatedAt)}>
+            updated {ago(Date.parse(item.updatedAt), now)}
+          </Fact>
+          {item.labels.length > 0 && (
+            <Fact>
+              <span className="inline-flex max-w-full flex-wrap items-center gap-1 align-middle">
+                {item.labels.map((label) => (
+                  <LabelTag key={label.name} label={label} />
+                ))}
+              </span>
+            </Fact>
+          )}
+        </FactLine>
+        <div className="min-w-0 wrap-anywhere">
+          {item.body?.trim() ? (
+            <Markdown source={item.body} repoUrl={repoUrl} sameTab />
+          ) : (
+            <p className="text-body text-muted-foreground">No description.</p>
+          )}
+        </div>
+        {children}
+      </div>
+    </RepoDetailBody>
   )
 }

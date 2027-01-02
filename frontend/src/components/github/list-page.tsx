@@ -92,7 +92,6 @@ const STATES: { key: GitHubListState; label: string }[] = [
   { key: "all", label: "All" },
   { key: "public", label: "Public" },
   { key: "private", label: "Private" },
-  { key: "archived", label: "Archived" },
 ]
 
 const ANY = "__any"
@@ -770,6 +769,7 @@ function AccountPicker({
   return (
     <VerbMenu
       align="start"
+      phoneTitle="Switch account"
       verbs={connections.map((connection) => ({
         key: String(connection.id),
         label: `@${connection.login}${connection.status === "active" ? "" : ` (${connection.status})`}`,
@@ -782,8 +782,7 @@ function AccountPicker({
         <button
           type="button"
           aria-label={`Account @${current.login}, switch account`}
-          // Radix opens on pointer down. Anchor the menu beyond the whole
-          // touch target so releasing a low tap cannot choose its first item.
+          // Keep the facts on one line while giving the login a full press.
           className="inline-flex h-4 items-center gap-1 rounded-sm text-foreground focus-ring hover:underline pointer-coarse:-my-3.5 pointer-coarse:h-11"
         >
           @{current.login}
@@ -852,7 +851,7 @@ function ConnectHelp({
     <div data-slot="github-connect-help" className="space-y-3">
       <p className="text-body">
         GitHub only sends a sign-in back to the addresses registered on the App, and{" "}
-        <span className="font-mono">{origin}</span> is not one of them.
+        <span className="font-mono wrap-anywhere">{origin}</span> is not one of them.
       </p>
       {registeredUrls.length > 0 && (
         <ul
@@ -860,13 +859,13 @@ function ConnectHelp({
           className="space-y-0.5 font-mono text-xs text-muted-foreground"
         >
           {registeredUrls.map((url) => (
-            <li key={url} className="truncate">
+            <li key={url} className="wrap-anywhere">
               {url}
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
         <Button size="sm" onClick={onCode}>
           <GitHubMark className="size-4" />
           Sign in with a code
@@ -1007,6 +1006,9 @@ function RepositoryList({
       />
     )
   }
+  // Preserve a saved Archived selection from when it was a visibility choice.
+  const visibility = filters.state === "archived" ? "all" : filters.state
+  const archived = filters.state === "archived" || !!filters.archived
   const page = shown.slice(0, shownRows)
   return (
     <>
@@ -1081,20 +1083,31 @@ function RepositoryList({
           </IconAction>
         }
         chips={
-          <ChipStrip aria-label="Which repositories are listed">
-            {STATES.filter(
-              ({ key }) => key === "all" || key === filters.state || (counts?.[key] ?? 0) > 0,
-            ).map(({ key, label }) => (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 pointer-coarse:gap-y-4">
+            <ChipStrip aria-label="Repository visibility" bleed={false}>
+              {STATES.filter(
+                ({ key }) => key === "all" || key === visibility || (counts?.[key] ?? 0) > 0,
+              ).map(({ key, label }) => (
+                <FilterChip
+                  key={key}
+                  selected={visibility === key}
+                  onClick={() => set({ state: key, archived })}
+                >
+                  {label}
+                  <ChipCount>{counts?.[key] ?? 0}</ChipCount>
+                </FilterChip>
+              ))}
+            </ChipStrip>
+            {(archived || !!counts?.archived) && (
               <FilterChip
-                key={key}
-                selected={filters.state === key}
-                onClick={() => set({ state: key })}
+                selected={archived}
+                onClick={() => set({ state: visibility, archived: !archived })}
               >
-                {label}
-                <ChipCount>{counts?.[key] ?? 0}</ChipCount>
+                Archived
+                <ChipCount>{counts?.archived ?? 0}</ChipCount>
               </FilterChip>
-            ))}
-          </ChipStrip>
+            )}
+          </div>
         }
       />
       {shown.length === 0 ? (

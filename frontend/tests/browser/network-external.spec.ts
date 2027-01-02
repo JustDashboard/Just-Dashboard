@@ -1,3 +1,4 @@
+import { doubleNetworkText } from "./network-reflow"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { checks, measured, queued, vantage, vantages } from "./network-evidence-fixture"
@@ -451,3 +452,27 @@ for (const width of [1280, 390]) {
     expect(after.table.y).toBe(before.table.y)
   })
 }
+
+test("complete stage outcomes identify each service before and after text enlargement", async ({
+  page,
+}) => {
+  await setup(page, checks, { sources: vantages })
+  await page.goto("/network/external")
+  await loaded(page)
+  const table = page.getByRole("region", { name: "Checks", exact: true })
+  await expectTextFits(
+    table
+      .getByRole("row")
+      .filter({ hasText: "IPv6" })
+      .getByText("Connected", { exact: true })
+      .first(),
+  )
+  await doubleNetworkText(page)
+  const compact = page.getByRole("list", { name: "Checks" })
+  const refused = compact.getByRole("listitem").filter({ hasText: "TCP refused" })
+  for (const text of ["Refused", "Skipped", "service.example"]) {
+    await expectTextFits(refused.getByText(text, { exact: true }), { scroll: true })
+  }
+  const expired = compact.getByRole("listitem").filter({ hasText: "Expired" })
+  await expect(expired.getByText("Unknown", { exact: true })).toHaveCount(3)
+})

@@ -5,12 +5,11 @@ import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import type { ContainerOwner } from "@/components/docker/containers"
 import { deploymentAdvice } from "@/components/docker/containers"
 import type { WorkspaceCommand } from "@/components/workspace/commands"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { BulkNames, type ConfirmFn } from "@/components/docker/shared"
 import type { BulkProgress } from "@/components/docker/container-actions"
 import type { StackTarget } from "@/components/docker/stack-actions"
 import { focusInBar, useHandBack } from "@/components/docker/container-bulk"
@@ -61,7 +60,7 @@ type Busy = { verb: Verb; done: number; total: number }
  * or page. A stack with no compose file this dashboard reaches, and the
  * dashboard's own, are never chosen (`choosable`).
  *
- * Only from `xl`, where the rows have their boxes, and a change of what is
+ * Only in the wide table, where each row has a box. A change of what is
  * shown (`scope`) lets go of what was chosen. A run holds what it was started
  * on until it ends, then lets go of all of it but what failed.
  */
@@ -69,17 +68,18 @@ export function useStackChoice({
   rows,
   confirm,
   actMany,
+  wide,
   scope,
 }: {
   rows: StackRow[]
   confirm: ConfirmFn
   actMany: ActMany
   scope: string
+  wide: boolean
 }) {
   const { can } = useAuth()
   const verbs = VERBS.filter((verb) => can("system.admin") && can(verb.needs))
   const able = verbs.length > 0
-  const wide = useBreakpoint("xl")
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const view = `${wide}\u0000${scope}`
   const [shown, setShown] = useState(view)
@@ -156,7 +156,7 @@ export function useStackChoice({
       description: (
         <>
           <p>{COMPOSE_ACTIONS[verb.action].blastRadius}</p>
-          <Names rows={apply} />
+          <BulkNames rows={apply} name={(row) => row.name} />
           {deployments.length > 0 && verb.action === "stop" && (
             <DeploymentsNote rows={deployments} of={apply.length} />
           )}
@@ -267,22 +267,6 @@ export function useStackChoice({
     bar,
     commands,
   }
-}
-
-/** The stacks a verb reaches, by what the list calls them, the first eight and how many more. */
-function Names({ rows }: { rows: StackRow[] }) {
-  const shown = rows.slice(0, 8)
-  return (
-    <p className="font-mono text-hint break-words">
-      {shown.map((row) => row.name).join(", ")}
-      {rows.length > shown.length && (
-        <span className="font-sans text-muted-foreground">
-          {" "}
-          and {rows.length - shown.length} more
-        </span>
-      )}
-    </p>
-  )
 }
 
 /**

@@ -235,6 +235,12 @@ now uses four `FilterChip` controls with `ChipCount`, in one, two or four column
 can wrap its label or move its count below it. SSH checks the selected filter and pressing it
 again opens every line. On fail2ban each press opens the matching log without a selected state.
 
+**One group, no boxes (31 Dec 2026).** Four chips with an edge each still read as four tiles: the
+boxes stood in a grid the width of the page and were louder than the findings over them and the
+tables under them. The counts keep their labels, their figures and their presses, and lost the
+edge. The figure stands right after its label, underlined because it opens something, and the group
+is at most 42rem wide. The group waits at the same size.
+
 SSH now puts the verdict beside *sshd* and the listening ports on the facts line. A warning
 about Match blocks comes first so a narrow phone keeps it in view.
 

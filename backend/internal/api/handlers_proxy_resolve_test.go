@@ -90,6 +90,9 @@ func TestRouteAccessExplainsLayersForAdmins(t *testing.T) {
 // that is no stream is a 404.
 func TestStreamPathIsReadByEveryAccount(t *testing.T) {
 	dir := t.TempDir()
+	// A missing stream is a 404 only on a host that has nginx. Otherwise
+	// nginxOnly reports the missing program on every failed stream read.
+	nginxDumping(t, dir, "")
 	if err := os.MkdirAll(filepath.Join(dir, "stream.d"), 0o755); err != nil {
 		t.Fatal(err)
 	}

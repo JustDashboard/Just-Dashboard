@@ -415,3 +415,17 @@ describe("a result held in memory", () => {
     ).toEqual([2, 1])
   })
 })
+
+test("a measured heading takes its actual font widths and keeps a saved width for normal text", () => {
+  const id = column("id", "number", { primaryKey: true, typeName: "bigint" })
+  const ordered = orderColumns([id], EMPTY_LAYOUT)
+  const normal = columnHeaderWidth(id, false, 14, 1, 39)
+  const large = columnHeaderWidth(id, false, 28, 2, 78, 28)
+  expect(large).toBe(normal * 2 + 28)
+  expect(columnWidths(ordered, {}, false, [large], 2)).toEqual([large])
+  const widths = { id: 120 }
+  expect(columnWidths(ordered, widths, false, [large], 2)).toEqual([large])
+  expect(columnWidths(ordered, widths, false, [normal])).toEqual([120])
+  expect(widths.id).toBe(120)
+  expect(columnHeaderWidth(id, true, 28, 2, 78, 14)).toBe(28 + 78 + 18 + 14 + 44 + 24 + 14)
+})

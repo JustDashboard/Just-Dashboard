@@ -2,19 +2,18 @@
 
 import { useCallback, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { Users } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import { FactLine } from "@/components/fact-line"
 import { DetailPage } from "@/components/detail-page"
 import { FormFact, FormFacts } from "@/components/form"
-import { Modal } from "@/components/modal"
+import { DiscardDialog } from "@/components/discard-guard"
 import { EmptyState } from "@/components/state"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
-import { useLinkGuard, useUnloadGuard } from "@/components/database/data/guard"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import {
   accessHref,
   isAccountTab,
@@ -46,7 +45,7 @@ export type AccountView = {
  * The page holds the largest unsaved work of the section — a set of staged
  * grants, a rule being rewritten — so every way off it asks first while any is
  * held, including the return link to Access and reload.
- * The browser's own Back is the one way that cannot be asked.
+ * A cancellable same-document Back can ask before the account unmounts.
  */
 export function AccountFrame({
   name,
@@ -71,7 +70,6 @@ export function AccountFrame({
   children: (tab: AccountTab) => React.ReactNode
 }) {
   const { id, conn, engine, param, select } = useDatabase()
-  const router = useRouter()
   const asked = param("tab")
   const tab = views.find((view) => view.key === asked)?.key ?? views[0].key
   const setTab = useCallback(
@@ -83,8 +81,16 @@ export function AccountFrame({
     [select, views],
   )
 
-  const [leaving, setLeaving] = useState<string>()
-  useLinkGuard(unsaved > 0, setLeaving)
+  const [leaving, setLeaving] = useState<() => void>()
+  useRouteGuard(
+    unsaved > 0,
+    (go) => setLeaving(() => go),
+    (to) =>
+      to.origin === window.location.origin &&
+      (to.pathname !== window.location.pathname ||
+        (!engine.can("aclRules") &&
+          (to.searchParams.get("host") || undefined) !== (param("host") || undefined))),
+  )
   useUnloadGuard(unsaved > 0)
 
   const label = host ? `${name}@${host}` : name
@@ -116,31 +122,13 @@ export function AccountFrame({
           {children(tab)}
         </ViewTabs>
       </DetailPage>
-      <Modal
+      <DiscardDialog
         open={leaving !== undefined}
-        onOpenChange={(open) => !open && setLeaving(undefined)}
-        size="sm"
+        onStay={() => setLeaving(undefined)}
         title="Unsaved changes"
         description={`${label} holds changes that have not been saved`}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLeaving(undefined)}>
-              Keep editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                const href = leaving
-                setLeaving(undefined)
-                if (href) router.push(href)
-              }}
-            >
-              Discard and go on
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
+        discard="Discard and go on"
+        subject={
           <div className="flex min-w-0 items-center gap-3">
             <AccountMark name={name} />
             <div className="min-w-0 space-y-0.5">
@@ -152,11 +140,14 @@ export function AccountFrame({
               </FormFacts>
             </div>
           </div>
-          <p className="text-body leading-relaxed">
-            Nothing here has been sent to the server yet. Going on throws it away.
-          </p>
-        </div>
-      </Modal>
+        }
+        onDiscard={() => {
+          setLeaving(undefined)
+          leaving?.()
+        }}
+      >
+        Nothing here has been sent to the server yet. Going on throws it away.
+      </DiscardDialog>
     </>
   )
 }

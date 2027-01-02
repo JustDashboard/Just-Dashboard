@@ -13,6 +13,7 @@ import {
   refusedByPolicy,
   usePasskeyPlace,
 } from "@/lib/passkeys"
+import { revealDelta, REVEAL_MARGIN } from "@/lib/scroll-reveal"
 import { returnAfterSignIn } from "@/lib/sign-in-return"
 import type { AuthStatus } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -281,7 +282,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-svh flex-col bg-ground pt-safe pb-safe">
+    <div ref={fitSignIn} className="flex min-h-svh flex-col bg-ground pt-safe pb-safe">
       <main className="@container/signin mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-[16px] py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 @max-3xs/signin:gap-4 @max-3xs/signin:p-[16px] [@media(max-height:32rem)]:gap-4 pointer-coarse:[@media(max-height:32rem)]:py-4">
@@ -540,6 +541,48 @@ function useExistingValue(setValue: (value: string) => void) {
     },
     [setValue],
   )
+}
+
+// Some touch keyboards shrink only the visual viewport. Leave enough scroll
+// room to reach the action and keep it beside the field whenever both fit.
+function fitSignIn(page: HTMLDivElement | null) {
+  const viewport = window.visualViewport
+  if (!page || !viewport || !window.matchMedia("(pointer: coarse)").matches) return
+  let frame = 0
+  const show = () => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      if (viewport.scale !== 1) return
+      const inset = Math.max(0, window.innerHeight - viewport.height)
+      page.style.marginBottom = inset ? `${inset}px` : ""
+      const input = document.activeElement
+      if (!(input instanceof HTMLInputElement) || !page.contains(input)) return
+      const field = input.getBoundingClientRect()
+      const button = input.form?.querySelector('button[type="submit"]')?.getBoundingClientRect()
+      const label = input.labels?.[0]?.getBoundingClientRect()
+      const room = viewport.height - 2 * REVEAL_MARGIN
+      if (field.height > room) return
+      const bottom = button && button.bottom - field.top <= room ? button.bottom : field.bottom
+      const top = label && bottom - label.top <= room ? label.top : field.top
+      const port = { top: viewport.offsetTop, bottom: viewport.offsetTop + viewport.height }
+      const scroll = document.scrollingElement
+      if (!scroll) return
+      scroll.scrollTop += revealDelta({ top, bottom }, port, {
+        up: scroll.scrollTop,
+        down: scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop,
+      })
+    })
+  }
+  page.addEventListener("focusin", show)
+  viewport.addEventListener("resize", show)
+  viewport.addEventListener("scroll", show)
+  show()
+  return () => {
+    cancelAnimationFrame(frame)
+    page.removeEventListener("focusin", show)
+    viewport.removeEventListener("resize", show)
+    viewport.removeEventListener("scroll", show)
+  }
 }
 
 function CredentialFields({

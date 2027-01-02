@@ -21,6 +21,7 @@ import {
   type PowerResponse,
 } from "@/components/database/home/power"
 import { powerConfirmation } from "@/components/database/home/power-subject"
+import { powerRequest, requestRestart } from "@/components/database/home/restart"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import type {
@@ -54,11 +55,11 @@ export function usePowerChange(id: number): PowerChange | undefined {
  * caller's to confirm first where the action interrupts.
  */
 export function usePower() {
-  const { id, conn, summary, engine, status, href } = useDatabase()
+  const { id, conn, summary, engine, status, href, powerTarget } = useDatabase()
   const { can } = useAuth()
   const router = useRouter()
   const change = usePowerChange(id)
-  const power = summary?.power
+  const power = powerTarget ? summary?.power : undefined
   const logs = engine.has("logs") ? href("logs") : undefined
   const mayStart = can("service.control")
   const mayInterrupt = mayStart && can("destructive")
@@ -69,7 +70,10 @@ export function usePower() {
     async (action: PowerAction) => {
       try {
         const { answer, settled } = await changePower(id, action, {
-          request: () => post<PowerResponse>(`/databases/${id}/power`, { action }),
+          request: () =>
+            action === "restart"
+              ? requestRestart(summary)
+              : post<PowerResponse>(`/databases/${id}/power`, powerRequest(summary, action)),
           read: async () => (await get<DbConnectionSummary>(`/databases/${id}`)).state,
         })
         const target = `${answer.via === "docker" ? "Container" : "Unit"} ${answer.target}`
@@ -98,7 +102,7 @@ export function usePower() {
         check()
       }
     },
-    [id, name, check, logs, router],
+    [id, name, check, logs, router, summary],
   )
 
   return useMemo(

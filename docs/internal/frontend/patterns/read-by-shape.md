@@ -75,6 +75,9 @@ a write takes the method hue while a read stays muted (a `DELETE` is a change, n
 path and query are tokens, and an address takes the address hue beside the client drawn as itself.
 Its Colour switch is the console's own; turned off it keeps a failure, a refusal and an answer
 slower than a second, because those are readings of state (§3) rather than decoration.
+In a wide request list the sticky heading leaves a pixel before the first row. That keeps
+the full row clickable even when the console starts between pixels. The same list serves
+deployment, site and file logs.
 
 **A step's record is read by its shapes, and code is coloured by the same rules.** The run page's
 Details drew a step's evidence as a well of grey JSON under an accordion row: the commit a build
@@ -121,8 +124,9 @@ the end of the field that read as the `/` shortcut and a letter "B". Now:
   unit, the window, Options, and on a request record Took, Live and Export, are outline controls at the
   field's height, a pressed one on the accent ground.
 - **The window is one control** (`logs/time-window.tsx`): its trigger always names what is on screen —
-  *Live* with the socket's dot, a preset, or the span — and its popover holds the tail, six presets one
-  press each, and a span typed as two times with one Apply. A preset picked on the stream opens History
+  *Live* with the socket's dot, a preset, or the span. **Time window** opens a screen on a phone
+  and a popover elsewhere. It holds the tail, six presets one press each, and a span typed
+  as two times with one Apply. A preset picked on the stream opens History
   over it.
 - **Every narrowing is in one row**, and stays in sight: Options' settings as chips that clear them, the
   level chips (a dot in each level's swatch, an error count red and a warning amber), Fields, the quick

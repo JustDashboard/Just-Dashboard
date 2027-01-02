@@ -6,7 +6,7 @@ import { get } from "@/lib/api"
 import { readDNSDHCPView, type DNSDHCPView } from "@/lib/network/dns-dhcp"
 import { DNS_SERVICE_BASE, type DNSConnection } from "@/lib/network/dns-services"
 import { plural } from "@/lib/format"
-import { Notice } from "@/components/state"
+import { EmptyNote, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -28,15 +28,17 @@ export function DNSServiceDHCP({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const read = async () => {
+    if (busy || ownerStale) return
     setBusy(true)
     setError(undefined)
     try {
-      setView(
-        readDNSDHCPView(
-          await get(`${DNS_SERVICE_BASE}/${encodeURIComponent(connection.id)}/dhcp`),
-          connection,
-        ),
+      const next = readDNSDHCPView(
+        await get(`${DNS_SERVICE_BASE}/${encodeURIComponent(connection.id)}/dhcp`),
+        connection,
       )
+      if (view?.inventory && !next.inventory && next.state === "unavailable") {
+        setError(next.error || "The native engine could not return a DHCP inventory.")
+      } else setView(next)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -61,10 +63,23 @@ export function DNSServiceDHCP({
           </Button>
         }
       />
-      {error && (
-        <p role="alert" className="text-body text-destructive">
-          {error}
-        </p>
+      <p className="text-hint text-muted-foreground">
+        Read address ranges and leases on demand to avoid polling the engine for private client
+        details.
+      </p>
+      {(error || ownerStale) && (
+        <Notice
+          tone="warning"
+          title={inventory ? "Showing the last known DHCP inventory" : "DHCP inventory unavailable"}
+          live="alert"
+        >
+          {ownerStale ? "Refresh the engine connection before reading DHCP again." : error}
+        </Notice>
+      )}
+      {inventory && view?.state === "partial" && (
+        <Notice tone="warning" title="Partial DHCP inventory">
+          {view.error || "Some native DHCP details could not be read."}
+        </Notice>
       )}
       {view && !inventory && (
         <div role="status">
@@ -95,6 +110,9 @@ export function DNSServiceDHCP({
               Interface <span className="font-mono">{inventory.interface}</span>
             </p>
           )}
+          {inventory.ranges.length === 0 && view.state === "available" && (
+            <EmptyNote>No address ranges reported.</EmptyNote>
+          )}
           {inventory.ranges.length > 0 && (
             <ul aria-label="DHCP ranges" className="space-y-1 text-body">
               {inventory.ranges.map((range, index) => (
@@ -113,7 +131,9 @@ export function DNSServiceDHCP({
           <div className="space-y-2">
             <p className="text-body font-medium">
               {inventory.leaseEvidence.state === "reported"
-                ? plural(inventory.leases.length, "lease")
+                ? inventory.leases.length
+                  ? plural(inventory.leases.length, "lease")
+                  : "No leases reported"
                 : "Lease table unavailable"}
             </p>
             <p className="text-hint text-muted-foreground">{inventory.leaseEvidence.summary}</p>
@@ -128,7 +148,7 @@ export function DNSServiceDHCP({
                       {lease.address}
                       {lease.hostname && <span className="font-sans"> · {lease.hostname}</span>}
                     </span>
-                    <span className="flex items-center gap-2 text-hint text-muted-foreground">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-hint wrap-anywhere text-muted-foreground">
                       {lease.hardware && <span className="font-mono">{lease.hardware}</span>}
                       {lease.static ? (
                         <Tag>static</Tag>

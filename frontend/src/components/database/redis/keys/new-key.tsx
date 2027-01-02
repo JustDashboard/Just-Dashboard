@@ -1,12 +1,14 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Minus, Plus } from "@/components/icons"
 import { ApiError, errorMessage } from "@/lib/api"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { Field, FieldRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
+import { Select, SelectItem } from "@/components/ui/select"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { redisWrite } from "@/components/database/redis/api"
@@ -43,6 +45,7 @@ type Draft = {
   name: string
   ttl: string
   value: string
+  document: string
   field: string
   score: string
   pairs: { field: string; value: string }[]
@@ -53,6 +56,7 @@ const EMPTY: Draft = {
   name: "",
   ttl: "",
   value: "",
+  document: "",
   field: "",
   score: "0",
   pairs: [{ field: "", value: "" }],
@@ -78,6 +82,7 @@ export function NewKeyDialog({
   onCreated: (key: RedisBytes) => void
 }) {
   const { target, db, server } = redis
+  const keyName = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState("")
@@ -94,11 +99,12 @@ export function NewKeyDialog({
   const score = parseScore(draft.score)
   const pairs = draft.pairs.filter((pair) => pair.field !== "" || pair.value !== "")
   const invalid =
+    !kinds.includes(draft.kind) ||
     draft.name === "" ||
     (ttl !== null && !ttl.ok) ||
     (draft.kind === "zset" && score === null) ||
     (draft.kind === "stream" && pairs.length === 0) ||
-    (draft.kind === "json" && !parseJsonDoc(draft.value))
+    (draft.kind === "json" && !parseJsonDoc(draft.document))
 
   const body = (): RedisWriteRequest => {
     const base = {
@@ -108,6 +114,8 @@ export function NewKeyDialog({
       ...(ttl?.ok ? { ttl: ttl.seconds } : {}),
     }
     switch (draft.kind) {
+      case "json":
+        return { ...base, value: draft.document }
       case "hash":
         return { ...base, field: draft.field, value: draft.value }
       case "zset":
@@ -120,6 +128,7 @@ export function NewKeyDialog({
   }
 
   const create = async () => {
+    if (busy || invalid || !redis.canWrite) return
     setBusy(true)
     setRefused("")
     setTaken("")
@@ -158,7 +167,8 @@ export function NewKeyDialog({
         setRefused("")
         setTaken("")
       }}
-      title={`New key in db${db ?? ""}`}
+      title={db === undefined ? "New key in the configured database" : `New key in db${db}`}
+      initialFocus={keyName}
       type={REDIS_KINDS[draft.kind].wire}
       db={db}
       command="Create key"
@@ -168,27 +178,13 @@ export function NewKeyDialog({
       disabled={invalid}
       size="lg"
     >
-      <ChoiceGrid columns={3} role="group" aria-label="Type of key" className="gap-2">
-        {kinds.map((kind) => (
-          <ChoiceCard
-            key={kind}
-            selected={draft.kind === kind}
-            onClick={() => set({ kind })}
-            className="h-full min-h-0 gap-1 p-2.5"
-          >
-            <span className="flex items-center gap-1.5">
-              <KindMark type={REDIS_KINDS[kind].wire} />
-              <ChoiceCardTitle>{REDIS_KINDS[kind].label}</ChoiceCardTitle>
-            </span>
-            <ChoiceCardHint>{HINT[kind]}</ChoiceCardHint>
-          </ChoiceCard>
-        ))}
-      </ChoiceGrid>
+      <KeyType kinds={kinds} selected={draft.kind} onPick={(kind) => set({ kind })} />
 
       <FieldRow>
         <Field
           label="Key name"
           htmlFor="redis-new-name"
+          hint="Key names are case-sensitive."
           error={
             taken && taken === draft.name
               ? `A key named ${taken} already exists, so nothing was written.`
@@ -196,7 +192,9 @@ export function NewKeyDialog({
           }
         >
           <Input
+            ref={keyName}
             id="redis-new-name"
+            autoCapitalize="none"
             value={draft.name}
             spellCheck={false}
             autoComplete="off"
@@ -300,18 +298,24 @@ export function NewKeyDialog({
             label={valueLabel}
             htmlFor="redis-new-value"
             error={
-              draft.kind === "json" && draft.value.trim() !== "" && !parseJsonDoc(draft.value)
+              draft.kind === "json" && draft.document.trim() !== "" && !parseJsonDoc(draft.document)
                 ? "That is not valid JSON."
                 : undefined
             }
           >
             <Textarea
               id="redis-new-value"
-              value={draft.value}
+              value={draft.kind === "json" ? draft.document : draft.value}
               spellCheck={false}
               placeholder={draft.kind === "json" ? '{ "name": "value" }' : undefined}
               className="max-h-64 min-h-20 font-mono text-xs sm:text-xs"
-              onChange={(event) => set({ value: event.target.value })}
+              onChange={(event) =>
+                set(
+                  draft.kind === "json"
+                    ? { document: event.target.value }
+                    : { value: event.target.value },
+                )
+              }
             />
           </Field>
           {draft.kind === "zset" && (
@@ -333,5 +337,54 @@ export function NewKeyDialog({
         </div>
       )}
     </MemberDialog>
+  )
+}
+
+function KeyType({
+  kinds,
+  selected,
+  onPick,
+}: {
+  kinds: Draft["kind"][]
+  selected: Draft["kind"]
+  onPick: (kind: Draft["kind"]) => void
+}) {
+  const { rowRef: frame, width, scale } = useColumnRoom()
+  return (
+    <div ref={frame}>
+      {width < 448 * scale ? (
+        <Field label="Type of key" htmlFor="redis-new-kind" hint={HINT[selected]}>
+          <Select
+            id="redis-new-kind"
+            value={selected}
+            onValueChange={(kind) => onPick(kind as Draft["kind"])}
+            leading={<KindMark type={REDIS_KINDS[selected].wire} />}
+          >
+            {kinds.map((kind) => (
+              <SelectItem key={kind} value={kind}>
+                {REDIS_KINDS[kind].label}
+              </SelectItem>
+            ))}
+          </Select>
+        </Field>
+      ) : (
+        <ChoiceGrid columns={3} role="group" aria-label="Type of key" className="gap-2">
+          {kinds.map((kind) => (
+            <ChoiceCard
+              key={kind}
+              selected={selected === kind}
+              onClick={() => onPick(kind)}
+              className="h-full min-h-0 gap-1 p-2.5"
+            >
+              <span className="flex items-center gap-1.5">
+                <KindMark type={REDIS_KINDS[kind].wire} />
+                <ChoiceCardTitle>{REDIS_KINDS[kind].label}</ChoiceCardTitle>
+              </span>
+              <ChoiceCardHint>{HINT[kind]}</ChoiceCardHint>
+            </ChoiceCard>
+          ))}
+        </ChoiceGrid>
+      )}
+    </div>
   )
 }

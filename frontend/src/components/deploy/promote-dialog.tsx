@@ -14,6 +14,7 @@ import type {
   DeploymentRunsPage,
   ReleaseListChange,
 } from "@/lib/types"
+import { FormFact, FormFacts } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -65,6 +66,7 @@ export function PromoteDialog({
   open,
   onOpenChange,
   projectId,
+  projectName,
   productionId,
   stagingId,
   remote,
@@ -74,6 +76,7 @@ export function PromoteDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   projectId: number
+  projectName: string
   productionId: number
   stagingId: number
   remote?: string
@@ -143,15 +146,27 @@ export function PromoteDialog({
   const runOf = (release?: DeploymentRelease) =>
     release && runs.data?.runs.find((run) => run.id === release.runId)
   const read = reading.data
-  const blocked = (read?.blockers.length ?? 0) > 0
+  // A pull request can start serving a different image while its review is open.
+  // Name the release on the screen so admission can refuse the superseded one.
+  const releaseId = read?.source.release.id
+  const ready =
+    read &&
+    !reading.error &&
+    read.blockers.length === 0 &&
+    read.target.environmentId === targetId &&
+    releaseId !== undefined &&
+    releaseId > 0 &&
+    (preview
+      ? read.source.kind === "preview" && read.source.preview?.number === preview.number
+      : read.source.environmentId === stagingId && releaseId === chosen)
 
   const promote = async () => {
-    if (!preview && !chosen) return
+    if (!ready || busy) return
     setBusy(true)
     try {
       const started = await post<DeploymentEngineRun>(
         `/deploy/${projectId}/environments/${targetId}/promote`,
-        preview ? { source: "preview", preview: preview.number } : { releaseId: chosen },
+        preview ? { source: "preview", preview: preview.number, releaseId } : { releaseId },
       )
       router.push(`/deploy/${projectId}/runs/${started.id}`)
     } catch (error) {
@@ -166,10 +181,12 @@ export function PromoteDialog({
     : step === "review" && number !== undefined
       ? `Promote staging release #${number}`
       : "Promote to production"
+  const previous = step === "review" && !reviewFirst ? () => !busy && setStep("choose") : undefined
   return (
     <Modal
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
+      onBack={previous}
       title={title}
       description={
         preview
@@ -177,10 +194,16 @@ export function PromoteDialog({
           : "Choose a staging release and review what production will run before promoting it."
       }
       size="lg"
+      initialFocus={step === "review" ? "body" : "first"}
       footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 max-sm:[&>*]:flex-1">
-          {step === "review" && !reviewFirst && (
-            <Button variant="outline" onClick={() => setStep("choose")} disabled={busy}>
+        <>
+          {previous && (
+            <Button
+              variant="outline"
+              className="phone-screen:hidden"
+              onClick={previous}
+              disabled={busy}
+            >
               Back
             </Button>
           )}
@@ -192,15 +215,11 @@ export function PromoteDialog({
               Continue
             </Button>
           ) : (
-            <Button
-              disabled={!read || blocked || busy}
-              pending={busy}
-              onClick={() => void promote()}
-            >
+            <Button disabled={!ready || busy} pending={busy} onClick={() => void promote()}>
               Promote to {ends.target}
             </Button>
           )}
-        </div>
+        </>
       }
     >
       {step === "choose" ? (
@@ -273,12 +292,19 @@ export function PromoteDialog({
           <Skeleton className="h-24 w-full" />
         </div>
       ) : (
-        <PromotionReview
-          reading={read}
-          run={runOf(read.source.release)}
-          ends={ends}
-          pullTitle={preview?.title}
-        />
+        <div className="space-y-5">
+          <FormFacts>
+            <FormFact label="Target">
+              {projectName} · {read.target.environmentName}
+            </FormFact>
+          </FormFacts>
+          <PromotionReview
+            reading={read}
+            run={runOf(read.source.release)}
+            ends={ends}
+            pullTitle={preview?.title}
+          />
+        </div>
       )}
     </Modal>
   )

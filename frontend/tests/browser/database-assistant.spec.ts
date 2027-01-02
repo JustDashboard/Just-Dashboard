@@ -1,6 +1,9 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { expectOnlyPane } from "./database-workbench"
 
 /**
  * A database's assistant: the connection's own Assistant page beside its Home,
@@ -884,6 +887,50 @@ test("a protected connection is never sent to a model", async ({ page }) => {
   expect(sent.asked).toHaveLength(0)
 })
 
+test.describe("saved chats on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the bottom of New chat stays clear of the first database conversation", async ({
+    page,
+  }) => {
+    await mockAssistant(page, {
+      settings: ON,
+      chats: [
+        {
+          id: "d1",
+          title: "How many orders have a customer?",
+          scope: { kind: "database", database: 1, name: "shop" },
+          createdAt: ago(60),
+          updatedAt: ago(5),
+          provider: "anthropic",
+          model: ON.model,
+          running: false,
+          waiting: false,
+          steps: 0,
+          changes: 0,
+        },
+      ],
+    })
+    await page.goto("/databases/1/assistant")
+    const chats = page
+      .getByRole("navigation", { name: "Assistant panes" })
+      .getByRole("button", { name: "Chats" })
+    await chats.tap()
+    const list = page.locator("[data-slot=agent-chats-list]")
+    await expect(list).toContainText("How many orders")
+    await expectPressBoxes(list.getByRole("button"))
+    const add = list.getByRole("button", { name: "New chat" })
+    const box = (await add.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 1)
+    await expect(chat(page)).toBeVisible()
+    await expect(page).toHaveURL("/databases/1/assistant")
+    await chats.tap()
+    await list.getByRole("button", { name: /^How many orders/ }).tap()
+    await expect(page).toHaveURL(/\?chat=d1$/)
+    await expect(chat(page)).toBeVisible()
+  })
+})
+
 test("on a phone the column lies over the editor, and the page is one pane at a time", async ({
   page,
 }) => {
@@ -896,6 +943,7 @@ test("on a phone the column lies over the editor, and the page is one pane at a 
     .getByRole("button", { name: "Assistant", exact: true })
     .click()
   await expect(pane(page)).toBeVisible()
+  await expectOnlyPane(page)
   await ask(pane(page), "How many orders has each customer placed?")
   await expect(statements(page)).toBeVisible()
   const sideways = await page.evaluate(
@@ -991,4 +1039,109 @@ test("the database's assistant, for the pull request @shots", async ({ page }) =
   await expect(chat(page).locator("[data-slot=suggestion]").first()).toBeVisible()
   await stillFrame(page)
   await shot("database-assistant-phone.png")
+})
+
+test.describe("SQL assistant touch controls", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the right edge of Settings keeps the assistant open and returns to the same trigger", async ({
+    page,
+  }) => {
+    await mockAssistant(page, { settings: ON })
+    await openEditor(page)
+    await page.locator("[data-slot=pane-bar]").getByRole("button", { name: "Assistant" }).tap()
+    const settings = pane(page).getByRole("button", { name: "Assistant settings" })
+    await expectPressBox(pane(page).getByRole("link", { name: /Open the assistant's page/ }))
+    await expectPressBox(settings)
+    await expectPressBox(pane(page).getByRole("button", { name: "Hide the assistant" }))
+    const { width, height } = (await settings.boundingBox())!
+    await settings.tap({ position: { x: width - 2, y: height / 2 } })
+    const sheet = page.getByRole("dialog", { name: "Assistant settings" })
+    await expect(sheet).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(sheet).toBeHidden()
+    await expect(settings).toBeFocused()
+  })
+})
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "Database prompt on a phone" : "Database prompt on a desktop", () => {
+    test.use({
+      hasTouch: phone,
+      viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    })
+
+    const address = "/databases/1/assistant?ask=diagnose"
+
+    test("a deployment shortcut leaves the database chat waiting for a question", async ({
+      page,
+    }) => {
+      const sent = await mockAssistant(page, {
+        settings: ON,
+        answers: [{ lines: [start("d1"), text("There are three tables in shop."), done()] }],
+      })
+      await page.goto(address)
+      const conversation = chat(page)
+      const box = question(conversation)
+      await expect(conversation).toContainText("Ask anything about shop")
+      await expect(box).toBeInViewport()
+      await expect(box).toHaveValue("")
+      // Wait for the configured assistant to read this connection's chats.
+      await expect
+        .poll(() => sent.listed.some((s) => new URLSearchParams(s).get("database") === "1"))
+        .toBe(true)
+      await expect(conversation.locator("[data-slot=agent-question]")).toHaveCount(0)
+      expect(sent.asked).toEqual([])
+
+      const words = "How many tables are in shop?"
+      await box.fill(words)
+      const submit = conversation.getByRole("button", { name: "Ask", exact: true })
+      if (phone) await submit.tap()
+      else await submit.click()
+      await expect(conversation).toContainText("There are three tables in shop.")
+      expect(sent.paths).toEqual(["/databases/1/assistant"])
+      expect(sent.asked.map((request) => request.question)).toEqual([words])
+    })
+
+    test("a deployment shortcut cannot start a chat on a protected database", async ({ page }) => {
+      const sent = await mockAssistant(page, { settings: ON, rows: { 1: { readOnly: true } } })
+      await page.goto(address)
+      await expect(page.getByText("Off for a protected connection", { exact: true })).toBeVisible()
+      await expect(chat(page)).toHaveCount(0)
+      const settings = page.getByRole("link", { name: "Open settings", exact: true })
+      await expect(settings).toHaveAttribute("href", "/databases/1/settings")
+      if (phone) await settings.tap()
+      else await settings.click()
+      await expect(page).toHaveURL("/databases/1/settings")
+      expect(sent.asked).toEqual([])
+    })
+  })
+}
+
+test("the assistant covers both query columns only while space is tight", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 844 })
+  await mockAssistant(page, { settings: ON })
+  await openEditor(page)
+  await write(page, "select 42 -- draft")
+  const rail = page.locator("[data-slot=query-rail]")
+  const tab = page.getByRole("button", { name: "New tab", exact: true })
+  await expect(rail).toBeVisible()
+  await openAssistant(page)
+  await expectOnlyPane(page)
+  await expect(
+    page.locator("[data-slot=workbench-side][inert] [data-slot=query-rail]"),
+  ).toHaveCount(1)
+  await toggle(page).click()
+  await expect(pane(page)).toHaveCount(0)
+  await tab.focus()
+  await expect(tab).toBeFocused()
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openAssistant(page)
+  await expect(page.locator("[data-slot=workbench-side][data-over]")).toHaveCount(0)
+  const first = rail.getByRole("tab").first()
+  await first.focus()
+  await expect(first).toBeFocused()
+  await tab.focus()
+  await expect(tab).toBeFocused()
+  expect(await editorText(page)).toBe("select 42 -- draft")
 })

@@ -62,6 +62,7 @@ test.describe("what protects the databases", () => {
     await line(page, "Backups").getByRole("button", { name: "Schedule" }).click()
 
     await expect(dialog(page)).toContainText("Back up 5 databases every night")
+    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused()
     await expect(dialog(page)).toContainText("/var/backups/just-dashboard")
     await expect(dialog(page)).toContainText("keeps the last 7")
     await dialog(page).getByRole("button", { name: "Schedule" }).click()

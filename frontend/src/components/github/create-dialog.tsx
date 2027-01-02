@@ -288,6 +288,14 @@ function CreateBody({
               </Select>
             </Field>
           </FieldRow>
+          {chosen && name && !problem && (
+            <p className="text-hint wrap-anywhere text-muted-foreground">
+              <span className="font-medium text-foreground">
+                {chosen.login}/{name}
+              </span>{" "}
+              · {visibility === "private" ? "Private" : "Public"}
+            </p>
+          )}
         </div>
       )}
     </Modal>

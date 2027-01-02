@@ -388,8 +388,14 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
   await cell.getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-46505$/)
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(identity.getByText("10.0.0.1, fe80::b482:4dff:fe92:4281")).toBeVisible()
-  await expect(identity.getByText("ubuntu", { exact: true })).toBeVisible()
+  const binding = identity.getByText("10.0.0.1, fe80::b482:4dff:fe92:4281")
+  await expect(binding).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  await expectTextFits(binding)
+  const user = identity.getByText("ubuntu", { exact: true })
+  await expect(user).toBeVisible()
+  await expectTextFits(user)
 })
 
 test("a database is coloured by who can connect, and counted once however it is bound", async ({
@@ -729,7 +735,10 @@ test("a failed poll keeps the rows and says they are the last list that arrived"
 })
 
 test("refreshing can be paused, resumed at once, and asked for", async ({ page }) => {
-  await page.clock.install()
+  // Keep the age of the reading independent of the time taken to open the menu.
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1000))
   await mockProxy(page, { included: true })
   let requests = 0
   await page.route("**/api/v1/ports", async (route) => {

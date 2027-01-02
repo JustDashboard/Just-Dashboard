@@ -1,10 +1,8 @@
 "use client"
 
-import { useEffect } from "react"
-import { guardLinks } from "@/lib/link-guard"
 import { FormFact } from "@/components/form"
-import { DialogSubject, Modal } from "@/components/modal"
-import { Button } from "@/components/ui/button"
+import { DiscardDialog } from "@/components/discard-guard"
+import { DialogSubject } from "@/components/modal"
 import type { ChangeCounts } from "@/components/database/grid"
 import { EngineMark } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
@@ -40,29 +38,14 @@ export function LeaveGuard({
 }) {
   const { engine } = useDatabase()
   return (
-    <Modal
+    <DiscardDialog
       open={open}
-      onOpenChange={(next) => !next && onStay()}
-      size="sm"
+      onStay={onStay}
       title="Unapplied changes"
       description="This table has staged changes that have not been applied"
-      footer={
-        <>
-          <Button variant="outline" onClick={onStay}>
-            Keep editing
-          </Button>
-          {onReview && (
-            <Button variant="outline" onClick={onReview}>
-              Review them
-            </Button>
-          )}
-          <Button variant="destructive" onClick={onDiscard}>
-            Discard and go on
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
+      onReview={onReview}
+      discard="Discard and go on"
+      subject={
         <DialogSubject
           mark={<EngineMark engine={engine} size="sm" />}
           name={table}
@@ -73,43 +56,11 @@ export function LeaveGuard({
             </>
           }
         />
-        <p className="text-body leading-relaxed">
-          {heading} leaves the rows these changes were made on. They have not been written to the
-          database; going on throws them away.
-        </p>
-      </div>
-    </Modal>
+      }
+      onDiscard={onDiscard}
+    >
+      {heading} leaves the rows these changes were made on. They have not been written to the
+      database; going on throws them away.
+    </DiscardDialog>
   )
-}
-
-/** The browser's own question before a reload or a closed tab loses staged edits. */
-export function useUnloadGuard(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return
-    const ask = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-    }
-    window.addEventListener("beforeunload", ask)
-    return () => window.removeEventListener("beforeunload", ask)
-  }, [dirty])
-}
-
-/**
- * Catches a press on a link that leads out of the table editor while edits
- * are staged, before the router acts on it, and hands the address over so the
- * reader can be asked first.
- *
- * The App Router cannot be told to wait: once a link's own handler has run
- * the page is gone. A capture listener on the document runs before it. Links
- * that stay on this page — another table, a foreign key — are not caught here:
- * they change the address, and the editor asks when it sees that.
- */
-export function useLinkGuard(active: boolean, onLeave: (href: string) => void) {
-  useEffect(() => {
-    if (!active) return
-    return guardLinks(
-      (to) => to.origin === window.location.origin && to.pathname !== window.location.pathname,
-      onLeave,
-    )
-  }, [active, onLeave])
 }

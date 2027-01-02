@@ -341,9 +341,14 @@ test("Delete unused lists every source, ticks what is safe, and deletes Caddy's 
   // certs[1] is the fixture's expired import that nothing serves.
   await mockCaddyOnly(page, [...caddyInventory, certs[1], validImport])
   const calls: string[] = []
-  await page.route("**/api/v1/certificates/caddy", (route) => {
+  let release = () => {}
+  const allowed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/certificates/caddy", async (route) => {
     const path = (route.request().postDataJSON() as { path: string }).path
     calls.push(`caddy ${path}`)
+    await allowed
     if (path === expired.path) {
       // A route claimed the name since the list was read.
       return route.fulfill({
@@ -367,6 +372,11 @@ test("Delete unused lists every source, ticks what is safe, and deletes Caddy's 
   await notice.getByRole("button", { name: "Delete unused" }).click()
 
   const dialog = page.getByRole("dialog", { name: "Delete unused certificates" })
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(dialog).toBeHidden()
+  expect(calls).toEqual([])
+  await notice.getByRole("button", { name: "Delete unused" }).click()
   const items = dialog.getByRole("list", { name: "Unused certificates" }).getByRole("listitem")
   await expect(items).toHaveCount(4)
   // Each names its source.
@@ -384,7 +394,7 @@ test("Delete unused lists every source, ticks what is safe, and deletes Caddy's 
       .getByRole("checkbox"),
   ).not.toBeChecked()
   await expect(items.filter({ hasText: "gone.example.com" }).getByRole("checkbox")).toBeChecked()
-  await expect(dialog.getByRole("button", { name: "Delete 2 certificates" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Review 2 certificates" })).toBeVisible()
 
   // Ticked by hand, the expired import goes with them.
   await items
@@ -392,14 +402,39 @@ test("Delete unused lists every source, ticks what is safe, and deletes Caddy's 
     .filter({ hasText: "imported" })
     .getByRole("checkbox")
     .click()
-  await dialog.getByRole("button", { name: "Delete 3 certificates" }).click()
-  await expect(dialog).toBeHidden()
+  const review = dialog.getByRole("button", { name: "Review 3 certificates" })
+  await review.click()
+  const question = page.getByRole("dialog", { name: "Delete 3 unused certificates" })
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused()
+  await expect(question).toContainText(expired.path)
+  await expect(question).toContainText(unused.path)
+  await expect(question).not.toContainText("kept.example.com")
+  await page.keyboard.press("Escape")
+  await expect(review).toBeFocused()
+  expect(calls).toEqual([])
+  await review.click()
+  await question.getByRole("button", { name: "Delete 3 certificates" }).click()
+  await expect.poll(() => calls.filter((c) => c.startsWith("caddy ")).length).toBe(1)
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(question).toBeVisible()
+  release()
+  await expect(question).toBeHidden()
+  await expect(items).toHaveCount(1)
   expect(calls.sort()).toEqual(
     [`caddy ${unused.path}`, `caddy ${expired.path}`, "imported old.example.com"].sort(),
   )
   // The one a route serves by now is said, not passed over.
   await expect(page.getByText("Some certificates were not deleted")).toBeVisible()
   await expect(page.getByText(/gone\.example\.com is served by shop · production/)).toBeVisible()
+  await expect(items.getByRole("checkbox")).toBeChecked()
+  await dialog.getByRole("button", { name: "Review 1 certificate" }).click()
+  await page
+    .getByRole("dialog", { name: "Delete 1 unused certificate" })
+    .getByRole("button", { name: "Delete 1 certificate" })
+    .click()
+  await expect.poll(() => calls.length).toBe(4)
+  expect(calls.at(-1)).toBe(`caddy ${expired.path}`)
 })
 
 test("leftover certificate copies are named in plain words", async ({ page }) => {

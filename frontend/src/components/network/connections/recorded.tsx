@@ -7,7 +7,7 @@ import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { flowOwnerName, type FlowReport } from "@/lib/network/flows"
 import { foldHistoricalFlows } from "@/lib/network/traffic"
-import { usePoll } from "@/hooks/use-poll"
+import { type PollState, usePoll } from "@/hooks/use-poll"
 import { ChoiceList } from "@/components/choice-row"
 import { ClockRewind } from "@/components/icons"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -56,17 +56,71 @@ export function RecordedConnections({
         )
       : folded
   }, [report.data?.rows, query])
-  const coverage = report.data?.coverageHours.find((c) =>
-    c.hour.startsWith(chosen.from.slice(0, 13)),
+  return (
+    <RecordedHistory
+      label="Recorded connections"
+      report={report}
+      hours={hours}
+      hour={chosen.from}
+      onHour={onHour}
+      summary={
+        <span className="numeric text-hint text-muted-foreground">
+          {plural(peers.length, "address", "addresses")} · from socket history
+        </span>
+      }
+      search={search}
+      empty={
+        peers.length ? undefined : query.trim() ? (
+          <>No recorded address matches &ldquo;{query.trim()}&rdquo;.</>
+        ) : (
+          "No remote address was recorded in this hour."
+        )
+      }
+    >
+      <ChoiceList aria-label="Recorded addresses">
+        {peers.map((p) => (
+          <RecordedRow key={p.address} peer={p} hour={chosen.from} />
+        ))}
+      </ChoiceList>
+    </RecordedHistory>
   )
+}
+
+/** Both views report the same coverage of one hour, but count and render different things. */
+export function RecordedHistory({
+  report,
+  label,
+  hours,
+  hour,
+  onHour,
+  summary,
+  search,
+  empty,
+  children,
+}: {
+  report: PollState<FlowReport>
+  label: string
+  hours: { from: string; to: string; label: string }[]
+  hour: string
+  onHour: (from: string) => void
+  summary: React.ReactNode
+  search?: React.ReactNode
+  empty?: React.ReactNode
+  children: React.ReactNode
+}) {
+  const coverage = report.data?.coverageHours.find((c) => c.hour.startsWith(hour.slice(0, 13)))
   const off = report.data && !report.data.settings.enabled && report.data.rows.length === 0
   return (
-    <div aria-label="Recorded connections" role="region" className="flex min-w-0 flex-col gap-3">
+    <div
+      aria-label={label}
+      role="region"
+      className="@container/history flex min-w-0 flex-col gap-3"
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Select
-          value={chosen.from}
+          value={hour}
           onValueChange={onHour}
-          className="w-full font-mono sm:w-72"
+          className="w-full max-w-full min-w-0 font-mono @xl/history:w-72"
           size="sm"
           aria-label="Which hour"
         >
@@ -76,13 +130,13 @@ export function RecordedConnections({
             </SelectItem>
           ))}
         </Select>
-        {report.data && !off && (
-          <span className="numeric text-hint text-muted-foreground">
-            {plural(peers.length, "address", "addresses")} · from socket history
-          </span>
+        {report.data && !off && summary}
+        {search && (
+          <>
+            <span className="flex-1" />
+            {search}
+          </>
         )}
-        <span className="flex-1" />
-        {search}
       </div>
       {report.data && (
         <StaleNotice
@@ -100,14 +154,10 @@ export function RecordedConnections({
         )
       ) : off ? (
         <HistoryOff />
-      ) : peers.length === 0 ? (
-        <EmptyNote>No remote address was recorded in this hour.</EmptyNote>
+      ) : empty ? (
+        <EmptyNote>{empty}</EmptyNote>
       ) : (
-        <ChoiceList aria-label="Recorded addresses">
-          {peers.map((p) => (
-            <RecordedRow key={p.address} peer={p} hour={chosen.from} />
-          ))}
-        </ChoiceList>
+        children
       )}
       {report.data && !off && (
         <p className="text-hint text-muted-foreground">
@@ -127,7 +177,7 @@ export function RecordedConnections({
  * Socket history is off and kept nothing of the hour: there is no past to
  * read, and the next step is the page that turns it on.
  */
-export function HistoryOff() {
+function HistoryOff() {
   return (
     <EmptyState
       icon={ClockRewind}

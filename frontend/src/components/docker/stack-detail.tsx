@@ -43,6 +43,7 @@ import type { ComposeView } from "@/components/docker/stack-compose-tab"
 import { isDashboardStack, type ContainerOwner } from "@/components/docker/containers"
 import { stackOwnerOf } from "@/components/docker/stack-readings"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
+import { DockerIdentityWaiting } from "@/components/docker/docker-identity"
 import { StackOverview } from "@/components/docker/stack-overview"
 import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
 import {
@@ -61,8 +62,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { VerdictButton } from "@/components/docker/docker-identity"
-import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
+import { VerdictButton } from "@/components/verdict-button"
+import { DetailFrame, DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
@@ -79,7 +80,6 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import type { Verb } from "@/components/verbs"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace } from "@/components/workspace/workspace"
@@ -522,7 +522,7 @@ function StackBody({
                     showServices()
                   }}
                 >
-                  <Status className="hit-area" tone={verdict.tone} label={verdict.label} />
+                  <Status tone={verdict.tone} label={verdict.label} />
                 </VerdictButton>
               ) : (
                 <Status
@@ -534,7 +534,7 @@ function StackBody({
             }
           />
         ) : error ? null : (
-          <StackIdentityWaiting />
+          <DockerIdentityWaiting />
         )}
         {data && <Stale form="strip" subject="stack details" error={error} onRetry={refresh} />}
         {data?.declaredError && (
@@ -576,11 +576,7 @@ function StackBody({
           <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
           <TabsContent
             value="overview"
-            className={cn(
-              // The scroller owns the panels' phone gutter and reading lines' hover bleed.
-              "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
-              tab === "overview" && "animate-rise",
-            )}
+            className={cn(READING_SCROLL, tab === "overview" && "animate-rise")}
           >
             <div ref={services} className={cn(READING, "scroll-mt-4")}>
               <StackOverview
@@ -658,19 +654,6 @@ function useStackNamedAsComposeNamesIt(named: string | undefined, asked: string)
       router.replace(`/docker/stacks/${encodeURIComponent(named)}${window.location.search}`)
     }
   }, [named, asked, router])
-}
-
-/** The head's shape while the stack is read, so the line lands where it stands. */
-function StackIdentityWaiting() {
-  return (
-    <IdentityHeader
-      className="border-b-0 pb-0"
-      loading
-      state
-      command
-      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
-    />
-  )
 }
 
 /**

@@ -104,7 +104,7 @@ export function RepoSettings({
 }) {
   const { repo } = useRepo()
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <SettingsColumn>
         {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
         <SettingsForm
@@ -186,6 +186,7 @@ function SettingsForm({
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(repo))
   const [topicsText, setTopicsText] = useState((repo.topics ?? []).join(", "))
   const [saving, setSaving] = useState(false)
+  const [renamedRepo, setRenamedRepo] = useState<GitHubRepositoryDetail>()
   // What a refused save sent, so an edit made after it is not marked refused.
   const [refused, setRefused] = useState<{ message: string; field?: string; sent: string[] }>()
   const branches = usePoll(
@@ -195,7 +196,7 @@ function SettingsForm({
     { enabled: canEdit },
   )
   const set = (patchDraft: Partial<SettingsDraft>) => setDraft((d) => ({ ...d, ...patchDraft }))
-  const changes = settingsChanges(repo, draft)
+  const changes = settingsChanges(renamedRepo ?? repo, draft)
   const count = changeCount(changes)
   const dirty = count > 0
   // Once another view is open the bar still says an edit waits, but not
@@ -229,6 +230,9 @@ function SettingsForm({
     try {
       const saved = await patch<GitHubRepositoryDetail>(path(), changes)
       const renamed = Boolean(changes.name) && saved.name !== repo.name
+      // The rename is already on GitHub. While the checkouts catch up, only
+      // edits made since that save should stop the reader leaving the page.
+      if (renamed) setRenamedRepo(saved)
       // Before the page moves, so the new address reads the checkouts there.
       const description = renamed
         ? await moveCheckouts(checkouts, repo.fullName, saved.fullName, can("service.control"))

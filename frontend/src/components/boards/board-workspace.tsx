@@ -47,6 +47,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
 import { Page, WORKBENCH_WAITING } from "@/components/page"
 import { PaneHeader } from "@/components/panel"
+import { SidePanel } from "@/components/side-panel"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { ProductLogo } from "@/components/product-logo"
 import { WorkbenchHeader } from "@/components/workbench-header"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -54,7 +56,7 @@ import { LoadingPanel } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Modal } from "@/components/modal"
+import { DiscardDialog } from "@/components/discard-guard"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { sectionHref } from "@/components/database/engine"
 import { ApiError, del, get, put } from "@/lib/api"
@@ -69,6 +71,7 @@ import type { DbFleet, DeployProject } from "@/lib/types"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { BoardMenus } from "@/components/boards/board-menus"
 import { listOf } from "@/components/boards/drawing-list"
 import { LiveCard, LiveCardProvider } from "@/components/boards/live-card"
@@ -344,6 +347,7 @@ function nudgeSelection(
 }
 
 function LoadedBoard({ board }: { board: Board }) {
+  const { rowRef, width, rem } = useColumnRoom()
   const router = useRouter()
   const { can } = useAuth()
   const canWrite = can("service.control")
@@ -717,9 +721,9 @@ function LoadedBoard({ board }: { board: Board }) {
   }
 
   const stopped = saveState === "conflict" || saveState === "missing"
-  const toggleInsert = () => {
-    if (!insertOpen) void loadCatalog()
-    setInsertOpen((open) => !open)
+  const openInsert = () => {
+    void loadCatalog()
+    setInsertOpen(true)
   }
   // Everything but the one verb. Saving is in here because the drawing saves
   // itself a moment after every change and on Ctrl+S; the item is for the
@@ -741,21 +745,30 @@ function LoadedBoard({ board }: { board: Board }) {
       ? [{ key: "delete", label: "Delete drawing", icon: Trash, danger: true, run: remove }]
       : []),
   ]
-  const said = SAVE_WORDS[saveState]
+  // At a narrow measure, even a short save message needs the space under
+  // both Back and Add. Keep the same status region while its text changes.
+  const ownLine = width > 0 && width < 32 * rem
+  const status = (
+    <DrawingStatus
+      saveState={saveState}
+      canWrite={canWrite}
+      onRetry={() => void flush()}
+      peers={live.peers.map((p) => p.name || p.user)}
+    />
+  )
 
   return (
     <Page fill="workspace">
       <div
+        ref={rowRef}
         data-slot="drawing-workspace"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
       >
-        {/* Two rows on a phone, on purpose: back, the name and the verbs, then
-            the save state under the name. Wrapped wherever the next control
-            ran out of room, the status landed between the buttons. */}
         <WorkbenchHeader
+          className={ownLine ? "compact-toolbar" : undefined}
           back={{ label: "Back to Excalidraw", onClick: () => void go("/excalidraw") }}
           heading={`Drawing: ${name.trim() || board.name}`}
-          mark={<ProductLogo id="excalidraw" size="sm" className="max-sm:hidden" />}
+          mark={<ProductLogo id="excalidraw" size="sm" className="@max-lg:hidden" />}
           name={
             <Input
               aria-label="Drawing name"
@@ -771,34 +784,14 @@ function LoadedBoard({ board }: { board: Board }) {
               // Keep the name beside its save state. Without the mark on
               // phones, the field needs the full gap after Back.
               className={cn(
-                "[field-sizing:content] h-8 w-auto max-w-full min-w-24 border-transparent bg-transparent px-2 text-body font-semibold shadow-none max-sm:pl-0 sm:-ml-2 sm:max-w-80",
+                "[field-sizing:content] h-8 w-auto max-w-full min-w-0 border-transparent bg-transparent px-2 text-body font-semibold shadow-none @max-lg:pl-0 @lg:-ml-2 @lg:max-w-80",
                 // A name that cannot be edited is a name, not a field.
                 canWrite ? "hover:border-input" : "dark:bg-transparent",
               )}
             />
           }
-          // As tall as the button a failed save puts in it, so the strip is
-          // one height whatever the state says.
-          state={
-            <span className="flex h-6 min-w-0 items-center gap-x-3">
-              <span role="status" className="flex min-w-0">
-                <Status tone={said.tone} label={said.label} className="min-w-0 font-normal" />
-              </span>
-              {saveState === "error" && canWrite && (
-                <Button variant="outline" size="xs" onClick={() => void flush()}>
-                  Try again
-                </Button>
-              )}
-              {live.peers.length > 0 && (
-                <Status
-                  tone="running"
-                  live
-                  label={`Live with ${listOf(live.peers.map((p) => p.name || p.user))}`}
-                  className="min-w-0 font-normal text-muted-foreground"
-                />
-              )}
-            </span>
-          }
+          state={!ownLine && status}
+          tools={ownLine && status}
           command={
             // Nothing added to a drawing another tab changed could be saved,
             // so until it is read again the one verb is to read it again.
@@ -813,11 +806,11 @@ function LoadedBoard({ board }: { board: Board }) {
                   size="sm"
                   aria-label="Add server item"
                   aria-expanded={insertOpen}
-                  onClick={toggleInsert}
+                  onClick={insertOpen ? () => setInsertOpen(false) : openInsert}
                 >
                   <Plus />
-                  <span className="max-sm:hidden">Add server item</span>
-                  <span className="sm:hidden">Add</span>
+                  <span className="@max-lg:hidden">Add server item</span>
+                  <span className="@lg:hidden">Add</span>
                 </Button>
               )
             )
@@ -865,10 +858,7 @@ function LoadedBoard({ board }: { board: Board }) {
                 <BoardMenus
                   canWrite={canWrite}
                   onSave={() => void flush()}
-                  onAddServerItem={() => {
-                    void loadCatalog()
-                    setInsertOpen(true)
-                  }}
+                  onAddServerItem={openInsert}
                   onDescribe={() =>
                     apiRef.current?.updateScene({
                       appState: { openDialog: { name: "ttd", tab: "text-to-diagram" } },
@@ -898,8 +888,9 @@ function LoadedBoard({ board }: { board: Board }) {
               </Excalidraw>
             </LiveCardProvider>
           </div>
-          {insertOpen && canWrite && (
+          {canWrite && (
             <ServerItems
+              open={insertOpen}
               projects={projects}
               databases={databases}
               failed={Boolean(catalogError)}
@@ -911,40 +902,68 @@ function LoadedBoard({ board }: { board: Board }) {
         </div>
       </div>
       {dialog}
-      <Modal
+      <DiscardDialog
         open={leaving !== null}
-        onOpenChange={(open) => !open && setLeaving(null)}
+        onStay={() => setLeaving(null)}
         title="Leave without saving?"
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLeaving(null)}>
-              Stay
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                abandonedRef.current = true
-                drawingDrafts.forget(String(board.id), owner)
-                if (leaving) router.push(leaving)
-              }}
-            >
-              Leave without saving
-            </Button>
-          </>
-        }
+        stay="Stay"
+        discard="Leave without saving"
+        onDiscard={() => {
+          abandonedRef.current = true
+          drawingDrafts.forget(String(board.id), owner)
+          if (leaving) router.push(leaving)
+        }}
       >
-        <p className="text-body leading-relaxed">
-          Your latest changes to this drawing are not on the server. Leaving discards them.
-        </p>
-      </Modal>
+        Your latest changes to this drawing are not on the server. Leaving discards them.
+      </DiscardDialog>
     </Page>
+  )
+}
+
+function DrawingStatus({
+  saveState,
+  canWrite,
+  onRetry,
+  peers,
+}: {
+  saveState: SaveState
+  canWrite: boolean
+  onRetry: () => void
+  peers: string[]
+}) {
+  const said = SAVE_WORDS[saveState]
+  return (
+    // The narrow toolbar reserves a full control even with a mouse. Keep
+    // the canvas still when a failed save adds the retry button.
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] pointer-coarse:min-h-11">
+      <span role="status" className="flex min-w-0">
+        <Status
+          tone={said.tone}
+          label={said.label}
+          className="min-w-0 font-normal wrap-anywhere whitespace-normal"
+        />
+      </span>
+      {saveState === "error" && canWrite && (
+        <Button variant="outline" size="xs" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+      {peers.length > 0 && (
+        <Status
+          tone="running"
+          live
+          label={`Live with ${listOf(peers)}`}
+          className="min-w-0 font-normal wrap-anywhere whitespace-normal text-muted-foreground"
+        />
+      )}
+    </span>
   )
 }
 
 type InsertResource = (kind: "server" | "project" | "database", link: string, id?: number) => void
 
 function ServerItems({
+  open,
   projects,
   databases,
   failed,
@@ -952,6 +971,7 @@ function ServerItems({
   onClose,
   onInsert,
 }: {
+  open: boolean
   projects: DeployProject[]
   databases: DbFleet["connections"]
   failed: boolean
@@ -959,12 +979,76 @@ function ServerItems({
   onClose: () => void
   onInsert: InsertResource
 }) {
+  const phone = usePhoneScreen()
+  if (!phone && !open) return null
+  const choices = (
+    <div className="space-y-4 p-2">
+      {failed && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-hint text-warning">
+          Some of this server could not be read.
+          <Button variant="outline" size="xs" onClick={onRetry}>
+            Try again
+          </Button>
+        </p>
+      )}
+      <section>
+        <h3 className="eyebrow px-2 pt-1 pb-1.5">Host</h3>
+        <ResourceButton
+          icon={Servers}
+          title="This server"
+          detail="Dashboard overview"
+          onClick={() => onInsert("server", "/")}
+        />
+      </section>
+      <section>
+        <h3 className="eyebrow px-2 pt-1 pb-1.5">Deployments</h3>
+        {projects.length === 0 && <EmptyNote dense>No projects yet.</EmptyNote>}
+        {projects.map((project) => (
+          <ResourceButton
+            key={project.id}
+            icon={CloudUpload}
+            projectId={project.id}
+            title={project.name}
+            detail={project.enabled ? "Active project" : "Paused project"}
+            onClick={() => onInsert("project", `/deploy/${project.id}`, project.id)}
+          />
+        ))}
+      </section>
+      <section>
+        <h3 className="eyebrow px-2 pt-1 pb-1.5">Databases</h3>
+        {databases.length === 0 && <EmptyNote dense>No saved connections yet.</EmptyNote>}
+        {databases.map((database) => (
+          <ResourceButton
+            key={database.id}
+            icon={Database}
+            title={database.name}
+            detail={`${database.driver} · ${database.ok ? "reachable" : "unreachable"}`}
+            onClick={() => onInsert("database", sectionHref(database.id), database.id)}
+          />
+        ))}
+      </section>
+    </div>
+  )
+  // Keep the canvas mounted so the chosen item lands at its current pan and zoom.
+  if (phone) {
+    return (
+      <SidePanel
+        open={open}
+        title="Add from this server"
+        backLabel="Back"
+        initialFocus="heading"
+        bodyClassName="p-0"
+        onOpenChange={(next) => {
+          if (!next) onClose()
+        }}
+      >
+        {choices}
+      </SidePanel>
+    )
+  }
   return (
-    // A column beside the canvas from `sm`; on a phone it takes the
-    // canvas's place, since a 320px panel left a strip of canvas no
-    // finger could draw on.
     <aside
-      className="absolute inset-0 z-raised flex min-h-0 flex-col border-hairline bg-card sm:relative sm:inset-auto sm:w-80 sm:shrink-0 sm:border-l"
+      className="flex min-h-0 w-80 shrink-0 flex-col border-l border-hairline bg-card"
       aria-label="Server items"
     >
       <PaneHeader className="h-10 py-0 pl-3">
@@ -973,52 +1057,7 @@ function ServerItems({
           <Cross />
         </IconAction>
       </PaneHeader>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
-        {failed && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-hint text-warning">
-            Some of this server could not be read.
-            <Button variant="outline" size="xs" onClick={onRetry}>
-              Try again
-            </Button>
-          </p>
-        )}
-        <section>
-          <h3 className="eyebrow px-2 pt-1 pb-1.5">Host</h3>
-          <ResourceButton
-            icon={Servers}
-            title="This server"
-            detail="Dashboard overview"
-            onClick={() => onInsert("server", "/")}
-          />
-        </section>
-        <section>
-          <h3 className="eyebrow px-2 pt-1 pb-1.5">Deployments</h3>
-          {projects.length === 0 && <EmptyNote dense>No projects yet.</EmptyNote>}
-          {projects.map((project) => (
-            <ResourceButton
-              key={project.id}
-              icon={CloudUpload}
-              projectId={project.id}
-              title={project.name}
-              detail={project.enabled ? "Active project" : "Paused project"}
-              onClick={() => onInsert("project", `/deploy/${project.id}`, project.id)}
-            />
-          ))}
-        </section>
-        <section>
-          <h3 className="eyebrow px-2 pt-1 pb-1.5">Databases</h3>
-          {databases.length === 0 && <EmptyNote dense>No saved connections yet.</EmptyNote>}
-          {databases.map((database) => (
-            <ResourceButton
-              key={database.id}
-              icon={Database}
-              title={database.name}
-              detail={`${database.driver} · ${database.ok ? "reachable" : "unreachable"}`}
-              onClick={() => onInsert("database", sectionHref(database.id), database.id)}
-            />
-          ))}
-        </section>
-      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">{choices}</div>
     </aside>
   )
 }

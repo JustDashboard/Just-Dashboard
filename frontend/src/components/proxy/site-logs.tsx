@@ -192,12 +192,15 @@ export function SiteLogs({
           markers={[]}
           renderInline={
             errors
-              ? (entry) =>
+              ? (entry, _window, remember) =>
                   entry.status >= 500 ? (
                     <FailedRequestLines
                       entry={entry}
                       errors={errors}
-                      onOpen={() => openAround(entry)}
+                      onOpen={() => {
+                        remember()
+                        openAround(entry)
+                      }}
                     />
                   ) : undefined
               : undefined
@@ -304,7 +307,13 @@ export function FailedRequestLines({
       }}
       empty={PROXY_SILENT}
       action={
-        <Button size="xs" variant="ghost" className="h-6 px-1.5" onClick={onOpen}>
+        <Button
+          size="xs"
+          variant="ghost"
+          className="h-auto min-h-6 max-w-full px-1.5 text-left whitespace-normal pointer-coarse:min-h-[44px]"
+          data-inspection-action="error-log"
+          onClick={onOpen}
+        >
           <ClockRewind className="size-3" />
           Open in {logName(errors)}
         </Button>

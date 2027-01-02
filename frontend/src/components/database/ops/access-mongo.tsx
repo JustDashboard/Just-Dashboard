@@ -114,7 +114,7 @@ export function MongoAccess() {
         }))}
       >
         <TabsContent value={view}>
-          <Panel plain aria-label="Accounts" ref={frame}>
+          <Panel aria-label="Accounts" ref={frame}>
             <PanelHeader
               title={view === "users" ? "Users" : "Roles"}
               actions={
@@ -299,14 +299,9 @@ function NewUser({
         title="User created"
         description={`${typed} was created; its password is shown once`}
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
-        cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
-        onRun={onClose}
+        oneTime="password"
         onClose={onClose}
       >
         <SecretShown
@@ -343,6 +338,7 @@ function NewUser({
       )}
       dirty={typed !== ""}
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Its password is shown once, after it is made."
       command="Create user"

@@ -17,6 +17,7 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
+import { useDiscardGuard, useMoved } from "@/components/discard-guard"
 import { DimActions } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
@@ -227,7 +228,7 @@ export function BlocklistList({
               verb={admin ? `Edit ${list.name}` : `Open ${list.name}`}
               description={
                 <>
-                  <span className="max-md:hidden">
+                  <span className="@max-3xl/choice:hidden">
                     {/* Its own line box is the letters' height, or the mono
                         face's taller one makes a feed's row a pixel taller. */}
                     <span className={list.kind === "feed" ? "font-mono leading-none" : undefined}>
@@ -235,10 +236,10 @@ export function BlocklistList({
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
                   </span>
-                  {/* The columns start at `md`. On a phone the state leads the
+                  {/* When the columns no longer fit, the state leads the
                       line and the list size follows. The switch beside it
                       already says in force or off, unless there is none. */}
-                  <span className="numeric md:hidden">
+                  <span className="numeric @3xl/choice:hidden">
                     {(!state.plain || !admin) && (
                       <>
                         <span className={STATE_INK[state.tone]}>{state.label}</span>
@@ -252,7 +253,7 @@ export function BlocklistList({
               trailing={
                 <span className="flex items-center gap-4">
                   <span
-                    className="hidden w-44 text-right leading-tight xl:grid"
+                    className="hidden w-44 text-right leading-tight @4xl/choice:grid"
                     title={refreshWord(list, relativeTime)}
                   >
                     <span className="truncate text-hint">{fetch?.fetched ?? "kept as typed"}</span>
@@ -262,8 +263,10 @@ export function BlocklistList({
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>
-                  <span className="numeric hidden w-28 text-right text-hint md:block">{size}</span>
-                  <span className="hidden w-36 md:flex" title={list.error || undefined}>
+                  <span className="numeric hidden w-28 text-right text-hint @3xl/choice:block">
+                    {size}
+                  </span>
+                  <span className="hidden w-36 @3xl/choice:flex" title={list.error || undefined}>
                     <Status tone={state.tone} label={state.label} />
                   </span>
                   {admin && (
@@ -362,6 +365,12 @@ export function BlocklistModal({
   const [previewing, setPreviewing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  // Not the kind: looking at another kind of list enters nothing yet.
+  const { asking, dismiss, footer } = useDiscardGuard({
+    dirty: useMoved(name, countries, preset, url, entries, refresh, signatureUrl, publicKey),
+    busy,
+    onClose: () => onOpenChange(false),
+  })
 
   const suggestion =
     kind === "country"
@@ -390,7 +399,8 @@ export function BlocklistModal({
     ...(kind === "manual" ? {} : { refresh }),
     ...(signed ? { signatureUrl: signatureUrl.trim(), publicKey: publicKey.trim() } : {}),
   })
-  const bodyKey = JSON.stringify(body())
+  const proposed = body()
+  const bodyKey = JSON.stringify(proposed)
   const preview = previewed?.key === bodyKey ? previewed.preview : undefined
   const runPreview = async () => {
     setPreviewing(true)
@@ -454,7 +464,7 @@ export function BlocklistModal({
     <>
       <Modal
         open
-        onOpenChange={(next) => !busy && onOpenChange(next)}
+        onOpenChange={dismiss}
         size="lg"
         title={list ? list.name : "New blocklist"}
         description="Networks this server refuses before anything answers"
@@ -462,16 +472,19 @@ export function BlocklistModal({
           list &&
           writable &&
           can("destructive") && (
-            <Button size="sm" variant="outline" onClick={remove}>
+            <Button size="sm" variant="outline" onClick={remove} disabled={busy}>
               Remove
             </Button>
           )
         }
         footer={
-          writable ? (
+          footer ??
+          (writable ? (
             <>
               {kind !== "manual" && (
-                <FormNote className="mr-auto max-sm:hidden">Fetched before it is saved.</FormNote>
+                <FormNote className="mr-auto @max-md/overlay:basis-full">
+                  Fetched before it is saved.
+                </FormNote>
               )}
               <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
                 Cancel
@@ -484,7 +497,7 @@ export function BlocklistModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-          )
+          ))
         }
       >
         <form
@@ -492,13 +505,16 @@ export function BlocklistModal({
           className="flex min-w-0 flex-col gap-5"
           onSubmit={(event) => {
             event.preventDefault()
-            if (writable && ready && !busy) void submit()
+            if (writable && ready && !busy && !asking) void submit()
           }}
         >
           {list ? (
             <ListStanding list={list} presets={presets} />
           ) : (
-            <ChoiceGrid className="sm:grid-cols-3">
+            <ChoiceGrid
+              columns="fill"
+              className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+            >
               {KINDS.map((k) => (
                 <ChoiceCard key={k.kind} selected={kind === k.kind} onClick={() => setKind(k.kind)}>
                   <ChoiceCardTitle>{k.title}</ChoiceCardTitle>
@@ -519,7 +535,10 @@ export function BlocklistModal({
 
             {kind === "feed" && (
               <>
-                <ChoiceGrid className="sm:grid-cols-3">
+                <ChoiceGrid
+                  columns="fill"
+                  className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
+                >
                   {presets.map((p) => {
                     const product = blocklistProduct(p.name)
                     return (
@@ -655,6 +674,29 @@ export function BlocklistModal({
             </Field>
           </fieldset>
 
+          {writable && ready && (
+            <div
+              aria-label="Blocklist sources"
+              className="min-w-0 space-y-1 text-hint wrap-anywhere"
+            >
+              <p className="font-medium">{proposed.name}</p>
+              <p className="max-h-32 overflow-y-auto text-muted-foreground">
+                {kind === "feed"
+                  ? (presets.find((p) => p.id === proposed.preset)?.url ?? proposed.url)
+                  : kind === "country"
+                    ? countriesWord(countries, countries.length)
+                    : proposed.entries.join(", ")}
+              </p>
+              {proposed.refresh && (
+                <p className="text-muted-foreground">
+                  Refresh{" "}
+                  {REFRESH_CHOICES.find((item) => item.value === proposed.refresh)?.label ??
+                    proposed.refresh}
+                  {signed && " · Signature required"}
+                </p>
+              )}
+            </div>
+          )}
           {writable && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
@@ -662,7 +704,7 @@ export function BlocklistModal({
                 size="sm"
                 variant="outline"
                 onClick={() => void runPreview()}
-                disabled={!ready || previewing}
+                disabled={!ready || previewing || busy}
                 pending={previewing}
               >
                 Preview what it blocks

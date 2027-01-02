@@ -1,4 +1,5 @@
-import { expectPressBox } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import {
   expect,
   test,
@@ -275,6 +276,52 @@ async function mockFiles(
 async function openFiles(page: Page) {
   await page.goto("/files")
   await page.locator("tr[data-entry-path]").first().waitFor()
+}
+
+for (const touch of [false, true]) {
+  test.describe(touch ? "checksum on a phone" : "checksum at a desk", () => {
+    test.use({
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: touch,
+    })
+
+    test("the checksum copies the full digest without its algorithm or a form submit", async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"])
+      await mockFiles(page)
+      const sum = "0123456789abcdef".repeat(4)
+      const path = `${home}/notes.md`
+      await page.route("**/api/v1/files/checksum**", (route) =>
+        json(route, { path, algo: "sha256", sum, size: 12 }),
+      )
+      await openFiles(page)
+      const row = page.locator(`tr[data-entry-path='${path}']`)
+      if (touch) {
+        await row.locator("[data-file-name]").tap()
+        await page
+          .getByRole("navigation", { name: "Files", exact: true })
+          .getByRole("button", { name: "Details", exact: true })
+          .tap()
+      } else {
+        await row.click()
+      }
+      await page.getByRole("button", { name: "Checksum", exact: true }).click()
+      const checksum = page.getByRole("button", { name: `Copy sha256 ${sum}`, exact: true })
+      await expect(checksum).toHaveAttribute("type", "button")
+      await expect(checksum).toContainText(sum)
+      if (touch) {
+        await checksum.scrollIntoViewIfNeeded()
+        await expectPressBox(checksum)
+        await checksum.tap()
+      } else {
+        await checksum.click()
+      }
+      await expect(page.getByText("Checksum copied", { exact: true })).toBeVisible()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(sum)
+    })
+  })
 }
 
 test.describe("native Files interactions", () => {
@@ -1026,6 +1073,11 @@ test("content search highlights matches, opens at the line and rejects stale res
   await expect(page.getByRole("dialog", { name: "Find files", exact: true })).toBeHidden()
 })
 
+async function expectSearchScreen(dialog: Locator, width: number, height: number, y = 0) {
+  await expect(dialog).toHaveAttribute("data-phone-screen", "search")
+  await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y, width, height })
+}
+
 test.describe("fixed search palette", () => {
   for (const viewport of [
     { name: "desktop", width: 1280, height: 960 },
@@ -1120,11 +1172,18 @@ test.describe("fixed search palette", () => {
           return { outline: style.outlineStyle, border: style.borderWidth }
         })
         expect(border).toEqual({ outline: "none", border: "0px" })
-        const frame = (await dialog.boundingBox())!
-        expect(frame.x).toBeGreaterThanOrEqual(15)
-        expect(frame.y).toBeGreaterThanOrEqual(15)
-        expect(frame.x + frame.width).toBeLessThanOrEqual(viewport.width - 15)
-        expect(frame.y + frame.height).toBeLessThanOrEqual(viewport.height - 15)
+        // The 640px window has a fine pointer. Only the narrower phone fills this frame.
+        if (viewport.name === "phone") {
+          await expectSearchScreen(dialog, viewport.width, viewport.height)
+          await expectPressBox(input)
+          await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
+        } else {
+          const frame = (await dialog.boundingBox())!
+          expect(frame.x).toBeGreaterThanOrEqual(15)
+          expect(frame.y).toBeGreaterThanOrEqual(15)
+          expect(frame.x + frame.width).toBeLessThanOrEqual(viewport.width - 15)
+          expect(frame.y + frame.height).toBeLessThanOrEqual(viewport.height - 15)
+        }
         for (const [query, count] of [
           ["many", 30],
           ["single", 1],
@@ -1388,6 +1447,20 @@ test("a deep-linked file unfolds its ancestor folders in the full editor", async
   ).toBeVisible()
 })
 
+test("leaving the Details drawer restores the active file in the folder", async ({ page }) => {
+  await mockFiles(page)
+  await openFiles(page)
+  const row = page.locator(`tr[data-entry-path="${home}/notes.md"]`)
+  await row.click()
+  await page.getByRole("button", { name: "Show the details" }).click()
+  const drawer = page.getByRole("dialog", { name: "Details" })
+  await expect(drawer).toContainText("notes.md")
+  await page.keyboard.press("Escape")
+  await expect(drawer).toBeHidden()
+  await expect(row).toBeFocused()
+  await expect(row).toBeInViewport()
+})
+
 test("image edits have crop handles, redo and a full editor that keeps the edit", async ({
   page,
 }) => {
@@ -1408,6 +1481,13 @@ test("image edits have crop handles, redo and a full editor that keeps the edit"
   await page.getByRole("button", { name: "Open full editor" }).click()
   await expect(page).toHaveURL(/\/files\/editor\?/)
   await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
+  const original = page.getByRole("button", { name: "Original", exact: true })
+  await original.click()
+  await expect(original).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "80")
+  await expect(page.getByText("80 × 40", { exact: true })).toBeVisible()
+  await original.click()
+  await expect(page.getByText("40 × 80", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Crop", exact: true }).click()
   await expect(page.locator(".ReactCrop__drag-handle").first()).toBeVisible()
   await expect(page.getByRole("combobox", { name: "Crop aspect ratio" })).toBeVisible()
@@ -1709,6 +1789,21 @@ test("pictures are visible in the listing and Space opens the viewer", async ({ 
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
 })
+
+for (const width of [1440, 390]) {
+  test(`Permissions hands the keyboard back to its file at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockFiles(page)
+    await openFiles(page)
+    const row = page.locator(`[data-file-listing] [data-entry-path="${home}/notes.md"]`)
+    await row.click({ button: "right" })
+    await page.getByRole("menuitem", { name: /Permissions/ }).click()
+    const dialog = page.getByRole("dialog", { name: "notes.md" })
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(row).toBeFocused()
+    await expect(row).toBeInViewport()
+  })
+}
 
 test("a right-click offers the row's verbs, or the folder's between rows", async ({ page }) => {
   await mockFiles(page)
@@ -2821,8 +2916,7 @@ test.describe("Files on a phone", () => {
   const listing = (page: Page) => page.getByRole("region", { name: "Folder contents" })
   const places = (page: Page) => page.getByRole("navigation", { name: "Places" })
   const inspector = (page: Page) => page.locator("[data-files-inspector]")
-  // A mouse crossing the parent menu can dismiss a left-opening submenu.
-  // On a phone each choice is a tap, with no hover between levels.
+  // Exercise the same taps a phone uses to enter and pick from each list.
   const pick = async (page: Page, ...names: string[]) => {
     await page.getByRole("button", { name: "More", exact: true }).tap()
     const choices = ["View", "Sort by", "Colour all folders"].includes(names[0])
@@ -2839,9 +2933,13 @@ test.describe("Files on a phone", () => {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await mockFiles(page)
     await openFiles(page)
-    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    const stripHeight = () => strip(page).evaluate((element) => element.clientHeight)
+    const initial = await stripHeight()
+    const larger = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const folder = listing(page).getByRole("button", { name: "photos", exact: true })
     await expect(folder).toBeVisible()
+    const current = strip(page).getByRole("button", { name: "operator", exact: true })
+    await expect(current).toBeInViewport({ ratio: 0.99 })
     const more = strip(page).getByRole("button", { name: "More", exact: true })
     await expect(more).toBeInViewport({ ratio: 1 })
     await more.tap()
@@ -2860,6 +2958,9 @@ test.describe("Files on a phone", () => {
     await folder.tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", home + "/photos")
     await expectHeldToTheWindow(page)
+    // A resize would hide a stale container query. Restore the text in place.
+    await larger.evaluate((style) => style.parentNode?.removeChild(style))
+    await expect.poll(stripHeight).toBe(initial)
   })
 
   async function checkFolderStrip(page: Page, sizes: { width: number; height: number }[]) {
@@ -2913,13 +3014,36 @@ test.describe("Files on a phone", () => {
       await expectHeldToTheWindow(page)
     }
     await siblings.tap()
-    await page.getByRole("menuitem", { name: "photos", exact: true }).tap()
+    const menu = page.getByRole("menu", { name: `Folders in ${home}`, exact: true })
+    const { width, height } = sizes.at(-1)!
+    const leave = menu.getByRole("menuitem", { name: "Back", exact: true })
+    if (compact) {
+      await expectPhoneScreen(menu, "destinations", width, height)
+      await expectPressBox(leave)
+      await leave.tap()
+      await expect(siblings).toBeFocused()
+      await expect(listing(page)).toHaveAttribute("data-folder-path", home)
+      await siblings.tap()
+    } else {
+      await expect(menu).toBeVisible()
+      await expect(leave).toHaveCount(0)
+      expect((await menu.boundingBox())!.width).toBeLessThan(width)
+    }
+    await menu.getByRole("menuitem", { name: "photos", exact: true }).tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", `${home}/photos`)
     const back = toolbar.getByRole("button", { name: "Back to previous folder" })
     await expectPressBox(back)
     await back.tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", home)
-    if (compact) await toolbar.getByRole("button", { name: "More", exact: true }).tap()
+    if (compact) {
+      await toolbar.getByRole("button", { name: "More", exact: true }).tap()
+      await expectPhoneScreen(
+        page.getByRole("menu", { name: "More", exact: true }),
+        "destinations",
+        width,
+        height,
+      )
+    }
     const forward = compact
       ? page.getByRole("menuitem", { name: "Forward", exact: true })
       : toolbar.getByRole("button", { name: "Forward to next folder" })
@@ -3024,8 +3148,9 @@ test.describe("Files on a phone", () => {
       })
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect(dialog).toHaveCSS("height", "273px")
-    await expect(dialog).toHaveCSS("top", "52px")
+    await expectSearchScreen(dialog, 360, 305, 36)
+    await expectPressBox(input)
+    await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
     const scopes = dialog.getByRole("radiogroup", { name: "Search in" })
     const result = dialog.getByRole("option").filter({ hasText: "notes.md" })
     const footer = dialog.locator("[data-slot=pane-footer]")
@@ -3045,12 +3170,12 @@ test.describe("Files on a phone", () => {
       Object.defineProperty(viewport, "height", { configurable: true, value: 180 })
       viewport.dispatchEvent(new Event("resize"))
     })
-    await expect(dialog).toHaveCSS("height", "148px")
+    await expectSearchScreen(dialog, 360, 180, 36)
     await footer.scrollIntoViewIfNeeded()
     await expectPressBox(scopes.getByRole("radio", { name: "Home" }))
     await input.scrollIntoViewIfNeeded()
     await expectPressBox(input)
-    await expect(dialog).toHaveCSS("top", "52px")
+    await expectSearchScreen(dialog, 360, 180, 36)
     await page.evaluate(() => {
       const viewport = window.visualViewport!
       Reflect.deleteProperty(viewport, "height")
@@ -3064,6 +3189,8 @@ test.describe("Files on a phone", () => {
     ]) {
       await page.setViewportSize(viewport)
       await expect(dialog).toBeInViewport({ ratio: 1 })
+      if (viewport.height === 390) await expectSearchScreen(dialog, viewport.width, viewport.height)
+      else await expect.poll(async () => (await dialog.boundingBox())?.x).toBeGreaterThan(0)
       await expectPressBox(scopes.getByRole("radio", { name: "Everywhere" }))
       await expectPressBox(result)
       await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
@@ -3412,6 +3539,35 @@ test.describe("Files on a phone", () => {
     await expect(page.getByRole("dialog", { name: "notes.md", exact: true })).toBeVisible()
   })
 
+  test("Tab keeps each image tool fully visible while cropping", async ({ page }) => {
+    await mockFiles(page)
+    await mockPicture(page, 440, 250)
+    await openFiles(page)
+    await page.locator(`tr[data-entry-path='${home}/logo.png'] [data-file-name]`).tap()
+    await stop(page, "Details").tap()
+    await inspector(page).getByRole("button", { name: "Crop, rotate, resize" }).tap()
+    await page.getByRole("button", { name: "Crop", exact: true }).tap()
+
+    // A native Tab can stop with the end of the next tool outside the strip.
+    const apply = page.getByRole("button", { name: /^Apply \d+×\d+$/ })
+    const open = page.getByRole("button", { name: "Open full editor" })
+    const original = page.getByRole("button", { name: "Original", exact: true })
+    await apply.focus()
+    for (const [key, target] of [
+      ["Tab", open],
+      ["Tab", original],
+      ["Shift+Tab", open],
+      ["Shift+Tab", apply],
+    ] as const) {
+      await page.keyboard.press(key)
+      await expect(target).toBeFocused()
+      await expect(target).toBeInViewport({ ratio: 1 })
+    }
+    await page.keyboard.press("Enter")
+    await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "352")
+    await expectHeldToTheWindow(page)
+  })
+
   test("a submenu stays usable when it cannot fit beside More", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 810 })
     await mockFiles(page)
@@ -3419,8 +3575,8 @@ test.describe("Files on a phone", () => {
     await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     await page.getByRole("button", { name: "More", exact: true }).tap()
     await page.getByRole("menuitem", { name: "Sort by" }).tap()
-    const choices = page.locator("[data-slot=dropdown-menu-sub-content]")
-    await expect(choices).toBeInViewport({ ratio: 1 })
+    const choices = page.getByRole("menu", { name: "Sort by", exact: true })
+    await expectPhoneScreen(choices, "destinations", 320, 810)
     const size = choices.getByRole("menuitemcheckbox", { name: "Size", exact: true })
     await expectPressBox(size)
     await size.tap()
@@ -3428,6 +3584,66 @@ test.describe("Files on a phone", () => {
     await page.getByRole("button", { name: "More", exact: true }).tap()
     await page.getByRole("menuitem", { name: "Sort by" }).tap()
     await expect(choices.getByRole("menuitemcheckbox", { name: /^Size/ })).toBeChecked()
+  })
+
+  test("permission bits have separate targets for owner, group and other", async ({ page }) => {
+    await mockFiles(page)
+    await openFiles(page)
+    const row = page.locator(`[data-file-listing] [data-entry-path="${home}/notes.md"]`)
+    await row.click({ button: "right" })
+    await page.getByRole("menuitem", { name: /Permissions/ }).click()
+    const dialog = page.getByRole("dialog", { name: "notes.md" })
+    const bits = dialog.getByRole("table").getByRole("checkbox")
+    await expect(bits).toHaveCount(9)
+    await expectPressBoxes(bits)
+    const owner = dialog.getByRole("checkbox", { name: "owner Write" })
+    const group = dialog.getByRole("checkbox", { name: "group Write" })
+    const checked = await owner.isChecked()
+    const neighbour = await group.isChecked()
+    const box = (await owner.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+    await expect(owner).toBeChecked({ checked: !checked })
+    await expect(group).toBeChecked({ checked: neighbour })
+    // Empty boxes above checked ones expose a shifted target at the row boundary.
+    await dialog.getByRole("textbox", { name: "Octal mode" }).fill("174")
+    await expect(owner).not.toBeChecked()
+    await expect(group).toBeChecked()
+    await expectPressBoxes(bits)
+    await dialog.getByRole("button", { name: "Cancel" }).tap()
+    await expect(row).toBeFocused()
+  })
+
+  test("folder choices take one screen and Back restores the same row", async ({ page }) => {
+    await mockFiles(page)
+    await openFiles(page)
+    const more = page.getByRole("button", { name: "More", exact: true })
+    const root = page.getByRole("menu", { name: "More", exact: true })
+    const view = root.getByRole("menuitem", { name: "View", exact: true })
+    const choices = page.getByRole("menu", { name: "View", exact: true })
+    const tiles = choices.getByRole("menuitemcheckbox", { name: "Tiles", exact: true })
+    const back = choices.getByRole("menuitem", { name: "Back", exact: true })
+    await more.tap()
+    await expectPhoneScreen(root, "destinations", PHONE.width, PHONE.height)
+    await view.tap()
+    await expectPhoneScreen(choices, "destinations", PHONE.width, PHONE.height)
+    await expect(page.getByRole("menu")).toHaveCount(1)
+    await expect(page.getByRole("menuitem", { name: "Sort by" })).toHaveCount(0)
+    await expectPressBox(back)
+    await expectPressBox(tiles)
+    await back.tap()
+    await expect(view).toBeFocused()
+    await view.press("ArrowRight")
+    await expect(choices.getByRole("menuitemcheckbox").first()).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(view).toBeFocused()
+
+    await view.tap()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(choices, "destinations", 844, 390)
+    await expectPressBox(tiles)
+    await tiles.tap()
+    await expect(page.locator("[data-file-grid]")).toBeVisible()
+    await expect(more).toBeFocused()
   })
 
   test("how the wide strip moves and draws the folder is a word in More", async ({ page }) => {
@@ -3600,10 +3816,15 @@ test.describe("Files on a phone", () => {
 
   test("the editor opened from the listing has one row of commands too", async ({ page }) => {
     await mockFiles(page)
+    const writes: string[] = []
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/files/write") writes.push(request.method())
+    })
     await openFiles(page)
     await page.locator(`tr[data-entry-path='${home}/notes.md'] [data-file-name]`).dblclick()
     const sheet = page.getByRole("dialog", { name: "notes.md", exact: true })
     await expect(sheet.locator(".monaco-editor")).toBeVisible({ timeout: 20_000 })
+    await expectPhoneBack(sheet, "Close")
     const toolbar = sheet.locator("[data-slot=editor-toolbar]")
     // One row of compact controls, which are 40 under a finger.
     expect((await boxOf(toolbar)).height).toBe(40)
@@ -3619,6 +3840,23 @@ test.describe("Files on a phone", () => {
         width,
       )
     }
+
+    await sheet.locator(".monaco-editor .view-lines").click()
+    await expect(sheet.locator(".monaco-editor.focused")).toBeVisible()
+    await page.keyboard.insertText("sheet draft")
+    const draft = page.getByRole("dialog", { name: /notes\.md.*unsaved/i })
+    await draft.getByRole("button", { name: "More editor commands" }).tap()
+    await page.getByRole("menuitemcheckbox", { name: "Review the changes" }).tap()
+    const code = draft.locator(".monaco-editor")
+    const back = await expectPhoneBack(draft, "Back to editing")
+    await expect(code).toHaveCount(0)
+    await expect(draft).toContainText("sheet draft")
+    await back.tap()
+    await expect(code).toBeVisible()
+    await expect(code).toContainText("sheet draft")
+    await expectPhoneBack(draft, "Close")
+    await expect(draft.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
+    expect(writes).toEqual([])
   })
 })
 
@@ -3860,6 +4098,19 @@ test.describe("the file editor on a phone", () => {
     await expectPressBox(note.getByRole("link", { name: "Download" }))
     await expectPressBox(note.getByRole("button", { name: "Delete" }))
     await expectHeldToTheWindow(page)
+    await page.route("**/api/v1/files/trash/check?*", (route) =>
+      route.fulfill({ json: { available: true, keepDays: 30 } }),
+    )
+    const remove = note.getByRole("button", { name: "Delete" })
+    await remove.tap()
+    const question = page.getByRole("dialog", { name: "Move notes.md to Trash" })
+    await expect(question).toContainText(`${home}/notes.md`)
+    await expect(question).toContainText("30 days")
+    const cancel = question.getByRole("button", { name: "Cancel", exact: true })
+    await expect(cancel).toBeFocused()
+    await cancel.tap()
+    await expect(question).toHaveCount(0)
+    await expect(note).toBeVisible()
   })
 
   test("one pane and a bar, one row of commands, and a draft that outlives a look at the tree", async ({
@@ -3940,6 +4191,33 @@ test.describe("the file editor on a phone", () => {
     await page.getByRole("button", { name: "Cancel", exact: true }).click()
     await expect(editor(page).locator(".monaco-editor")).toContainText("phone draft")
     await expect(page).toHaveURL(/notes\.md/)
+  })
+
+  test("Indentation replaces the commands and returns to the same row after rotation", async ({
+    page,
+  }) => {
+    await openEditor(page)
+    const screen = page.getByRole("menu")
+    const indent = screen.getByRole("menuitem", { name: /^Indentation/ })
+    const back = screen.getByRole("menuitem", { name: "Back", exact: true })
+    await menu(page).tap()
+    await expectPhoneScreen(screen, "destinations", PHONE.width, PHONE.height)
+    await indent.tap()
+    await expect(screen).toHaveAccessibleName("Indentation")
+    await expect(screen.getByRole("menuitem", { name: "Commands" })).toHaveCount(0)
+    await expect(screen.getByRole("menuitemradio").first()).toBeFocused()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await expectPressBox(back)
+    await back.tap()
+    await expect(indent).toBeFocused()
+    await expect(indent).toBeInViewport({ ratio: 1 })
+    await indent.press("ArrowRight")
+    await expect(screen).toHaveAccessibleName("Indentation")
+    await page.keyboard.press("ArrowLeft")
+    await expect(indent).toBeFocused()
+    await back.tap()
+    await expect(menu(page)).toBeFocused()
   })
 
   test("the commands the row has no room for are words in its menu", async ({ page }) => {
@@ -4253,3 +4531,65 @@ test.describe("Files at a desk", () => {
     await expect(page.locator("[data-files-inspector]")).toBeVisible()
   })
 })
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "File editor exit on a phone" : "File editor exit on a desktop", () => {
+    test.use({
+      hasTouch: phone,
+      viewport: phone ? PHONE : { width: 1440, height: 900 },
+    })
+
+    test("a dirty editor stays on its own page until leaving is confirmed", async ({ page }) => {
+      await mockFiles(page)
+      let writes = 0
+      await page.route("**/api/v1/files/write", (route) => {
+        writes++
+        return json(route, { ok: true })
+      })
+      const address = editorAddress("notes.md")
+      await page.goto(address)
+      const editor = page.getByRole("region", { name: "File editor", exact: true })
+      const code = editor.locator(".monaco-editor")
+      const back = page.getByRole("button", { name: "Back to Files", exact: true })
+      const leave = page.getByRole("dialog", { name: "Leave without saving?" })
+      const press = (control: Locator) => (phone ? control.tap() : control.click())
+      // Check the browser's close guard without actually closing the page.
+      const guardsClose = () =>
+        page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
+
+      await expect(code).toContainText("hello", { timeout: 20_000 })
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      expect(await guardsClose()).toBe(false)
+      await code.click()
+      await page.keyboard.press("Control+End")
+      await page.keyboard.insertText("keep this draft")
+      await expect(editor).toContainText("Unsaved changes")
+      await expect.poll(guardsClose).toBe(true)
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toHaveCount(0)
+      await expect(page).toHaveURL(address)
+      await expect(code).toContainText("keep this draft")
+
+      await press(back)
+      await expect(leave).toContainText("not been written to disk")
+      await expect(page).toHaveURL(address)
+      await press(leave.getByRole("button", { name: "Cancel", exact: true }))
+      await expect(leave).toBeHidden()
+      await expect(page).toHaveURL(address)
+      await expect(code).toContainText("keep this draft")
+      expect(await guardsClose()).toBe(true)
+      expect(writes).toBe(0)
+
+      await press(back)
+      await press(leave.getByRole("button", { name: "Discard and leave", exact: true }))
+      await expect(page).toHaveURL("/files?path=" + encodeURIComponent(home))
+      await expect(page.getByRole("region", { name: "Folder contents" })).toHaveAttribute(
+        "data-folder-path",
+        home,
+      )
+      await expect(editor).toHaveCount(0)
+      await expect.poll(guardsClose).toBe(false)
+      expect(writes).toBe(0)
+    })
+  })
+}

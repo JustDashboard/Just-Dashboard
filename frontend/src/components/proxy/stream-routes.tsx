@@ -65,6 +65,7 @@ export function StreamRoutes({
               <li key={i} className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center">
                 <Input
                   value={route.name}
+                  data-fault={!route.name.trim() || undefined}
                   onChange={(e) => update(i, { name: e.target.value })}
                   placeholder="app.example.com"
                   aria-label={`Route ${i + 1} name`}
@@ -73,6 +74,7 @@ export function StreamRoutes({
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <Input
                     value={route.upstream}
+                    data-fault={!route.upstream.trim() || undefined}
                     onChange={(e) => update(i, { upstream: e.target.value })}
                     placeholder="10.0.0.5:443"
                     aria-label={`Route ${i + 1} backend`}

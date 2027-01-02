@@ -68,7 +68,7 @@ export function AccessRules({
       info="The first rule a client matches decides; nothing below it is read. A stream has no authentication of its own, so these rules are the only gate."
       error={error}
     >
-      <div className="@container space-y-2">
+      <div className="@container space-y-2 pointer-coarse:pt-4">
         {rules.length > 0 && (
           <ol className="space-y-1.5 @max-lg:space-y-4">
             {rules.map((rule, i) => (
@@ -124,7 +124,7 @@ export function AccessRules({
           </ol>
         )}
 
-        <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
+        <div className="flex flex-wrap gap-1.5 pointer-coarse:gap-y-4 pointer-coarse:[&_button]:min-h-11">
           <Button size="xs" variant="outline" onClick={() => add([""])}>
             <Plus />
             Rule

@@ -347,7 +347,7 @@ function StagePreview({
       <div className="flex min-h-5 items-center gap-2 pb-1.5 text-hint text-muted-foreground">
         {waiting && <Spinner className="size-3" />}
         {data && held && (
-          <span className={cn("min-w-0 truncate", waiting && "opacity-60")}>
+          <span className={cn("min-w-0 wrap-anywhere", waiting && "opacity-60")}>
             {data.writeStage
               ? `What reaches ${data.writeStage}: it is not run in a preview`
               : `${plural(data.returned, "sample document")} after ${stage.op}`}

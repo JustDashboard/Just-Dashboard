@@ -28,7 +28,7 @@ import { useDashboardUsers } from "@/components/account/dashboard-users"
  */
 export default function ProfilePage() {
   return (
-    <SaveBarProvider>
+    <SaveBarProvider guard="page">
       <Profile />
     </SaveBarProvider>
   )

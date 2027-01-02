@@ -360,7 +360,7 @@ test("the verdict, the chips and the holder menu narrow the list, and Escape let
   // The verdict narrows to exactly what it counts, and is the Reclaimable chip.
   const verdict = page
     .locator("[data-slot=host-identity]")
-    .getByRole("button", { name: "Only the 4 volumes a prune would delete" })
+    .getByRole("button", { name: /^4 volumes a prune would delete\s*, only those volumes$/ })
   await verdict.click()
   await expect(verdict).toHaveAttribute("aria-pressed", "true")
   await expect(rows(page)).toHaveCount(4)
@@ -543,7 +543,7 @@ async function holdVolumes(page: Page, width: number, height: number) {
   return { release, ghost, identity }
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`the list waits in its own rows, and lands where they stood, at ${width}px`, async ({
     page,
   }) => {
@@ -823,8 +823,17 @@ test("a new volume rises into the list", async ({ page }) => {
   await open(page)
 
   await page.getByRole("button", { name: "Create volume" }).first().click()
-  await page.getByLabel("Name").fill("photos")
-  await page.getByRole("dialog").getByRole("button", { name: "Create" }).click()
+  const dialog = page.getByRole("dialog", { name: "Create volume" })
+  const name = dialog.getByRole("textbox", { name: "Name" })
+  const submit = dialog.getByRole("button", { name: "Create" })
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription(/Volumes outlive the containers/)
+  await name.fill("-bad/name")
+  await expect(name).toHaveAttribute("aria-invalid", "true")
+  await expect(name).toHaveAccessibleDescription(/Start with a letter or digit/)
+  await expect(submit).toBeDisabled()
+  await name.fill("photos")
+  await submit.click()
   await expect.poll(() => mocks.calls).toContain("POST /docker/volumes/")
   await expect(row(page, "photos")).toHaveClass(/animate-rise/)
 })

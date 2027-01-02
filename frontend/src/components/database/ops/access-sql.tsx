@@ -177,7 +177,7 @@ export function SqlAccess() {
 
   return (
     <SectionFrame section="access">
-      <Panel plain aria-label="Accounts" ref={frame}>
+      <Panel aria-label="Accounts" ref={frame}>
         <PanelHeader
           title="Accounts"
           actions={

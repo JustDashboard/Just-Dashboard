@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
-import { N8N, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
+import { N8N, RUNNER, STANDALONE, eventsOf, mockContainerPage } from "./container-page-fixture"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { framesAlongTheSheet } from "./sheet-frame"
 
 /**
@@ -7,6 +8,11 @@ import { framesAlongTheSheet } from "./sheet-frame"
  * deployment's Logs page is: one strip of views, the source and its question
  * under it, then the lines — no readings over them, no frame round them.
  */
+
+// The newest exit stayed down. The loop ends with the previous exit and its restart.
+// Keep it on the same day as the page even when the worker spans midnight.
+const [, restarted] = eventsOf(RUNNER).filter((event) => event.action === "die")
+const runnerExit = Date.parse(restarted.time)
 
 /** What the History pane asked `/logs/search` for, newest last. */
 function searches(page: Page) {
@@ -131,6 +137,7 @@ test("Output and Events are the strip's two views, Events counting the hour's di
 })
 
 test("an exit's Output around this opens History on the minute either side", async ({ page }) => {
+  await page.clock.setFixedTime(runnerExit)
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   const asked = searches(page)
@@ -162,9 +169,9 @@ test("an exit's Output around this opens History on the minute either side", asy
     .poll(() => {
       const last = asked.filter((one) => one.get("limit") === "3000").at(-1)
       if (!last) return undefined
-      return [last.get("source"), Date.parse(last.get("until")!) - Date.parse(last.get("since")!)]
+      return [last.get("source"), Date.parse(last.get("since")!), Date.parse(last.get("until")!)]
     })
-    .toEqual([`docker:${RUNNER}`, 120_000])
+    .toEqual([`docker:${RUNNER}`, runnerExit - 60_000, runnerExit + 60_000])
 
   // Live lets go of the moment.
   await page
@@ -253,9 +260,33 @@ for (const width of [390, 1440]) {
       .toBeLessThanOrEqual(1)
     expect(await rows.count()).toBeGreaterThan(1)
     // Its verbs are all there, by name.
-    await expect(loop.getByRole("button", { name: /^Show the \d+ events$/ })).toBeVisible()
-    await expect(loop.getByRole("button", { name: "Last lines" })).toBeVisible()
+    const show = loop.getByRole("button", { name: /^Show the \d+ events$/ })
+    const output = loop.getByRole("button", { name: "Last lines" })
+    await expect(show).toBeVisible()
+    await expect(output).toBeVisible()
     await expect(loop.getByRole("button", { name: "Output around this" })).toBeVisible()
+
+    if (width === 390) {
+      await show.click()
+      const folded = page.getByRole("dialog", { name: /^The \d+ events$/ })
+      await expectPhoneScreen(folded, "task", width, 900)
+      const oldest = folded.getByRole("listitem").last()
+      await expect(oldest).toContainText("Exited with status 1")
+      await oldest.scrollIntoViewIfNeeded()
+      await expect(oldest).toBeInViewport()
+      const back = await expectPhoneBack(folded, "Close")
+      await back.click()
+      await expect(show).toBeFocused()
+
+      await output.click()
+      const lines = page.getByRole("dialog", {
+        name: "Last lines, the minute before its last exit",
+      })
+      await expectPhoneScreen(lines, "task", width, 900)
+      await expect(lines).toContainText("ECONNRESET")
+      await page.keyboard.press("Escape")
+      await expect(output).toBeFocused()
+    }
   })
 }
 
@@ -424,6 +455,7 @@ test("an empty record is no claim that nothing happened while the stream is not 
 })
 
 test("a source picked on a moment stays picked when Output is opened again", async ({ page }) => {
+  await page.clock.setFixedTime(runnerExit)
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/docker/containers/${RUNNER}?tab=logs`)

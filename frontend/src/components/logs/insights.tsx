@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   ChartActivity,
+  Information,
   LineChart,
   Logs,
   MagnifyingGlassMinus,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/log/filter"
 import { fieldOf, isFilterable } from "@/lib/log/fields"
 import {
+  busiestMinute,
   groupPress,
   groupScope,
   overviewFacets,
@@ -37,6 +39,9 @@ import {
 } from "@/lib/log/insights"
 import { eventLabel, eventMeta, type LensGroup, type LogLens } from "@/lib/log/lenses"
 import { RankList, SplitBar, type RankItem } from "@/components/rank-list"
+import { RowPopover } from "@/components/row-popover"
+import { IconAction } from "@/components/icon-action"
+import { useLogSize } from "@/components/logs/use-log-size"
 import { FAMILY_HUE, Facet } from "@/components/deploy/traffic-facets"
 import { LatencyReadings } from "@/components/deploy/latency-readings"
 import { FieldMark, FieldValue } from "@/components/logs/field-value"
@@ -133,7 +138,7 @@ type Answer = {
  * request record's is: the window's figures, the events over time, the
  * measure's figures where there is one, each of the lens's keys as a ranked
  * list of figures and shares (a press narrows to the value and stays here,
- * as the request lists do), each of the lens's groups as a ranked table — the
+ * as the request lists do), then the lens's groups in server order — the
  * slow statements by their shape, the attackers by address — and the patterns
  * every line falls into, which a log with no lens has too.
  *
@@ -375,11 +380,7 @@ function Readings({
   const errors = (levels.critical ?? 0) + (levels.error ?? 0)
   const warnings = levels.warn ?? 0
   const buckets = overview.histogram
-  const totals = buckets.map((b) => b.total)
-  const peakAt = totals.indexOf(Math.max(0, ...totals))
-  const peak = peakAt >= 0 ? buckets[peakAt] : undefined
-  const width = overview.bucketSeconds ?? 60
-  const perMinute = peak ? Math.round((peak.total * 60) / width) : 0
+  const peak = busiestMinute(overview)
   const share = (n: number) =>
     overview.matched
       ? `${((n / overview.matched) * 100).toFixed(n / overview.matched < 0.1 ? 1 : 0)}% of lines`
@@ -398,7 +399,6 @@ function Readings({
 
   const errorTone = errorsOut ? "default" : errors > 0 ? "danger" : "success"
   const warningTone = !warningsOut && warnings > 0 ? "warning" : "default"
-  const busiest = peak && peak.total > 0
 
   return (
     <div className="shrink-0 border-b border-hairline px-4 py-1">
@@ -459,19 +459,21 @@ function Readings({
           mark={<ReadingMark glyph={ChartActivity} hue="var(--chart-2)" />}
           name="Busiest"
           hint={
-            busiest
+            peak?.start
               ? `at ${clock(peak.start)}`
-              : // The chart counts the lines that carry a time; a log whose lines
-                // carry none has matches and no column to be busiest.
-                overview.matched > 0
-                ? "these lines carry no time"
-                : "nothing in the window"
+              : peak?.rate === 0
+                ? "nothing in the window"
+                : overview.matched > 0 && buckets.length === 0
+                  ? "these lines carry no time"
+                  : "rate unavailable"
           }
         >
-          {busiest ? (
+          {peak?.rate === "<1/min" ? (
+            <span className="numeric">{peak.rate}</span>
+          ) : peak ? (
             <>
               <span className="numeric">
-                <NumberTicker value={perMinute} />
+                <NumberTicker value={peak.rate} />
               </span>{" "}
               a minute
             </>
@@ -741,7 +743,7 @@ function measured(key: string | undefined) {
  * row of names over rows of one height, the figures in columns at the right.
  */
 const HEAD = "h-6 px-2 text-micro font-normal"
-const CELL = "h-8 px-2 py-0"
+const CELL = "h-8 px-2 py-0 pointer-coarse:h-11"
 const FIGURE = cn(CELL, "numeric text-right text-muted-foreground")
 
 /**
@@ -779,90 +781,189 @@ function GroupTable({
     return <EmptyNote dense>None in this window.</EmptyNote>
   }
   const values = facet.values.slice(0, GROUP_ROWS)
-  const errors = values.some((v) => v.errors > 0)
-  const timed = Boolean(group.measure) && values.some((v) => v.sum !== undefined)
-  const format = measured(group.measure)
   const byQuery = group.by === "fp" && values.some((v) => v.samples?.query)
-
-  // A table is for readings down its columns (D7): one or two values are a
-  // ranked line each, with what the columns said in words, not a framed head
-  // over a row.
-  if (values.length < FEW)
-    return (
-      <RankList
-        items={values.map((v) => ({
-          key: v.value,
-          label: <GroupValue value={v} by={group.by} byQuery={byQuery} lensId={lensId} />,
-          mono: false,
-          value: plural(v.count, "line"),
-          hint: [
-            v.errors > 0 && plural(v.errors, "error"),
-            timed && v.max !== undefined && `longest ${format(v.max)}`,
-            v.last && `seen ${relativeTime(v.last)}`,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          title: groupPress(group.by, v, byQuery),
-          onClick: () => onPick(v.value),
-        }))}
-      />
-    )
-
   return (
-    <Table containerClassName="-mx-2 w-auto">
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className={HEAD}>{byQuery ? "Query" : titleOf(group.by)}</TableHead>
-          <TableHead className={cn(HEAD, "text-right")}>Lines</TableHead>
-          {errors && <TableHead className={cn(HEAD, "text-right")}>Errors</TableHead>}
-          {timed && (
-            <>
-              <TableHead className={cn(HEAD, "text-right max-sm:hidden")}>Total</TableHead>
-              <TableHead className={cn(HEAD, "text-right max-md:hidden")}>Mean</TableHead>
-              <TableHead className={cn(HEAD, "text-right")}>Max</TableHead>
-            </>
+    <InsightRanking
+      name={byQuery ? "Query" : titleOf(group.by)}
+      values={values}
+      measure={group.measure}
+      row={(v) => ({
+        label: <GroupValue value={v} by={group.by} byQuery={byQuery} lensId={lensId} />,
+        mono: false,
+        title: groupPress(group.by, v, byQuery),
+        onClick: () => onPick(v.value),
+      })}
+    />
+  )
+}
+
+type RankedRow = Pick<RankItem, "label" | "shows" | "mono"> & {
+  title: string
+  onClick: () => void
+}
+
+type RankColumn = {
+  name: string
+  reading: (value: LogFacetValue) => string
+  detail?: (value: LogFacetValue) => string
+  tone?: (value: LogFacetValue) => string | undefined
+  title?: (value: LogFacetValue) => string | undefined
+}
+
+/** The comparison and the narrow list share the order, evidence and press.
+ * Only the caller knows how to name a value and what its selection means. */
+function InsightRanking({
+  name,
+  values,
+  measure,
+  row,
+}: {
+  name: string
+  values: LogFacetValue[]
+  measure?: string
+  row: (value: LogFacetValue) => RankedRow
+}) {
+  const { width, measure: ruler } = useLogSize()
+  const errors = values.some((v) => v.errors > 0)
+  const timed = Boolean(measure) && values.some((v) => v.sum !== undefined || v.max !== undefined)
+  const format = measured(measure)
+  const columns: RankColumn[] = [
+    { name: "Lines", reading: (v) => grouped(v.count), tone: () => "font-medium text-foreground" },
+  ]
+  if (errors)
+    columns.push({
+      name: "Errors",
+      reading: (v) => (v.errors > 0 ? grouped(v.errors) : "—"),
+      tone: (v) => (v.errors > 0 ? "text-destructive" : undefined),
+    })
+  if (timed)
+    columns.push(
+      { name: "Total", reading: (v) => (v.sum !== undefined ? format(v.sum) : "—") },
+      {
+        name: "Mean",
+        reading: (v) => (v.sum !== undefined && v.count > 0 ? format(v.sum / v.count) : "—"),
+      },
+      { name: "Max", reading: (v) => (v.max !== undefined ? format(v.max) : "—") },
+    )
+  columns.push({
+    name: "Last seen",
+    reading: (v) => (v.last ? relativeTime(v.last) : "—"),
+    detail: (v) => (v.last ? timestamp(v.last) : "—"),
+    title: seenTitle,
+  })
+
+  const narrow = width < (timed ? 39 : 30)
+  return (
+    <div className="min-w-0">
+      {ruler}
+      {narrow || values.length < FEW ? (
+        <RankList
+          items={values.map((v, index) => ({
+            ...row(v),
+            key: v.value,
+            value: plural(v.count, "line"),
+            hint: [
+              v.errors > 0 && plural(v.errors, "error"),
+              timed && v.max !== undefined && `longest ${format(v.max)}`,
+              v.last && `seen ${relativeTime(v.last)}`,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            trailing: <RankDetails name={name} value={v} index={index} columns={columns} />,
+          }))}
+        />
+      ) : (
+        <Table containerClassName="-mx-2 w-auto">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={HEAD}>{name}</TableHead>
+              {columns.map((column) => (
+                <TableHead key={column.name} className={cn(HEAD, "text-right")}>
+                  {column.name}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {values.map((v) => {
+              const { title, label, onClick } = row(v)
+              return (
+                <TableRow key={v.value} onActivate={onClick} title={title}>
+                  <TableCell className={cn(CELL, "w-full max-w-0")}>{label}</TableCell>
+                  {columns.map((column) => (
+                    <TableCell
+                      key={column.name}
+                      className={cn(FIGURE, column.tone?.(v))}
+                      title={column.title?.(v)}
+                    >
+                      {column.reading(v)}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  )
+}
+
+/** The row still applies its filter. A separate touch target reads the whole
+ * value and the figures that would otherwise be available only by hovering. */
+function RankDetails({
+  name,
+  value,
+  index,
+  columns,
+}: {
+  name: string
+  value: LogFacetValue
+  index: number
+  columns: RankColumn[]
+}) {
+  return (
+    <RowPopover
+      title={name}
+      back="Back to the ranking"
+      trigger={
+        <IconAction
+          label={`Read ${name.toLowerCase()} ${index + 1}`}
+          className="pointer-coarse:size-[44px]"
+        >
+          <Information />
+        </IconAction>
+      }
+    >
+      <div className="space-y-3 p-3">
+        <p className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">{value.value}</p>
+        <dl className="space-y-1.5 text-body">
+          {Object.entries(value.samples ?? {}).map(
+            ([key, sample]) =>
+              sample && (
+                <div key={key}>
+                  <dt className="text-muted-foreground">{fieldOf(key).label}</dt>
+                  <dd className="font-mono wrap-anywhere whitespace-pre-wrap">{sample}</dd>
+                </div>
+              ),
           )}
-          <TableHead className={cn(HEAD, "text-right max-sm:hidden")}>Last seen</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {values.map((v) => (
-          <TableRow
-            key={v.value}
-            onActivate={() => onPick(v.value)}
-            title={groupPress(group.by, v, byQuery)}
-          >
-            <TableCell className={cn(CELL, "w-full max-w-0")}>
-              <GroupValue value={v} by={group.by} byQuery={byQuery} lensId={lensId} />
-            </TableCell>
-            <TableCell className={cn(FIGURE, "font-medium text-foreground")}>
-              {grouped(v.count)}
-            </TableCell>
-            {errors && (
-              <TableCell className={cn(FIGURE, v.errors > 0 && "text-destructive")}>
-                {v.errors > 0 ? grouped(v.errors) : "—"}
-              </TableCell>
-            )}
-            {timed && (
-              <>
-                <TableCell className={cn(FIGURE, "max-sm:hidden")}>
-                  {v.sum !== undefined ? format(v.sum) : "—"}
-                </TableCell>
-                <TableCell className={cn(FIGURE, "max-md:hidden")}>
-                  {v.sum !== undefined && v.count > 0 ? format(v.sum / v.count) : "—"}
-                </TableCell>
-                <TableCell className={FIGURE}>
-                  {v.max !== undefined ? format(v.max) : "—"}
-                </TableCell>
-              </>
-            )}
-            <TableCell className={cn(FIGURE, "max-sm:hidden")} title={seenTitle(v)}>
-              {v.last ? relativeTime(v.last) : "—"}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+          {columns.map((column) => (
+            <div key={column.name} className="flex flex-wrap justify-between gap-x-2">
+              <dt className="text-muted-foreground">{column.name}</dt>
+              <dd className={cn("numeric min-w-0 wrap-anywhere", column.tone?.(value))}>
+                {(column.detail ?? column.reading)(value)}
+              </dd>
+            </div>
+          ))}
+          {value.first && (
+            <div className="flex flex-wrap justify-between gap-x-2">
+              <dt className="text-muted-foreground">First seen</dt>
+              <dd className="numeric">{timestamp(value.first)}</dd>
+            </div>
+          )}
+        </dl>
+      </div>
+    </RowPopover>
   )
 }
 
@@ -941,58 +1042,16 @@ function GroupValue({
  * History on the lines of that shape.
  */
 function PatternTable({ facet, onPick }: { facet: LogFacet; onPick: (pattern: string) => void }) {
-  const values = facet.values.slice(0, GROUP_ROWS)
-  const errors = values.some((v) => v.errors > 0)
-  if (values.length < FEW)
-    return (
-      <RankList
-        items={values.map((v) => ({
-          key: v.value,
-          label: <PatternText pattern={v.value} />,
-          // PatternText draws the pattern as it is; the press's name says it.
-          shows: v.value,
-          value: plural(v.count, "line"),
-          hint: [
-            v.errors > 0 && plural(v.errors, "error"),
-            v.last && `seen ${relativeTime(v.last)}`,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          title: patternPress(v.value),
-          onClick: () => onPick(v.value),
-        }))}
-      />
-    )
   return (
-    <Table containerClassName="-mx-2 w-auto">
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className={HEAD}>Pattern</TableHead>
-          <TableHead className={cn(HEAD, "text-right")}>Lines</TableHead>
-          {errors && <TableHead className={cn(HEAD, "text-right")}>Errors</TableHead>}
-          <TableHead className={cn(HEAD, "text-right max-sm:hidden")}>Last seen</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {values.map((v) => (
-          <TableRow key={v.value} onActivate={() => onPick(v.value)} title={patternPress(v.value)}>
-            <TableCell className={cn(CELL, "w-full max-w-0")}>
-              <PatternText pattern={v.value} />
-            </TableCell>
-            <TableCell className={cn(FIGURE, "font-medium text-foreground")}>
-              {grouped(v.count)}
-            </TableCell>
-            {errors && (
-              <TableCell className={cn(FIGURE, v.errors > 0 && "text-destructive")}>
-                {v.errors > 0 ? grouped(v.errors) : "—"}
-              </TableCell>
-            )}
-            <TableCell className={cn(FIGURE, "max-sm:hidden")} title={seenTitle(v)}>
-              {v.last ? relativeTime(v.last) : "—"}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <InsightRanking
+      name="Pattern"
+      values={facet.values.slice(0, GROUP_ROWS)}
+      row={(v) => ({
+        label: <PatternText pattern={v.value} />,
+        shows: v.value,
+        title: patternPress(v.value),
+        onClick: () => onPick(v.value),
+      })}
+    />
   )
 }

@@ -643,7 +643,7 @@ function Groups({
       <EditorStrip className="py-0">
         {tabs}
         <span className="min-w-0 flex-1" />
-        {canWrite && (
+        {canWrite && stream && stream.groups.length > 0 && (
           <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
             <Plus />
             New group
@@ -683,7 +683,7 @@ function Groups({
                 description="A group hands each entry to one of its consumers and remembers which were acknowledged."
                 action={
                   canWrite && (
-                    <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                    <Button size="sm" onClick={() => setCreating(true)}>
                       <Plus />
                       New group
                     </Button>

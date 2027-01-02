@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import Link from "next/link"
 import { INLINE_LINK, TextLink } from "@/components/inline-link"
-import { ArrowRight, Code, FolderOpen, Globe, Warning, type Icon } from "@/components/icons"
+import { Code, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -21,9 +21,9 @@ import type {
 } from "@/lib/types"
 import { plural } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
-import { ChoiceCard, ChoiceGrid, ProductCard } from "@/components/choice-card"
+import { KindChoice, Starters } from "@/components/proxy/site-form/kind"
 import { CodeEditor } from "@/components/code-editor"
-import { DiffView } from "@/components/diff-view"
+import { ConfigDiff } from "@/components/proxy/config-diff"
 import {
   Disclosure,
   FieldRow,
@@ -36,6 +36,7 @@ import { Pane, Well } from "@/components/panel"
 import { EmptyNote, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { StatusDot } from "@/components/status-dot"
+import { DiscardDialog } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -65,11 +66,10 @@ import {
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { useSiteReview, useSiteSaveKey } from "@/components/proxy/site-form/use-site-review"
 import { CreateSiteFlow, SITES, useSiteStep } from "@/components/proxy/site-form/create"
-import { routeProblem } from "@/components/proxy/site-form/validation"
+import { checkSection, focusSiteField, routeProblem } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
 import { changedFields, changedViews } from "@/components/proxy/site-sections"
 import {
-  DiscardDialog,
   SettingsParts,
   SiteSaveBar,
   UnsavedStrip,
@@ -78,23 +78,18 @@ import {
 } from "@/components/proxy/site-settings"
 import { siteSettingsHref, type SettingsView } from "@/components/proxy/site-tabs"
 import { SettingSection } from "@/components/settings/setting-card"
-import {
-  applyPreset,
-  BLANK,
-  leavePreset,
-  presetById,
-  PRESETS,
-} from "@/components/proxy/site-presets"
+import { applyPreset, BLANK, leavePreset, presetById } from "@/components/proxy/site-presets"
 import { saveOutcome, saveRequest } from "@/components/proxy/site-save"
 import { SiteCertificate, type ChallengeSave } from "@/components/proxy/site-certificate"
 import { nothingListening, upstreamOptions } from "@/components/proxy/upstream-options"
 import { UpstreamPicker } from "@/components/proxy/upstream-picker"
-import { PageLayout, Field, Part } from "@/components/proxy/site-form/fields"
+import { PageLayout, SiteField, Part } from "@/components/proxy/site-form/fields"
 import { LocationsField } from "@/components/proxy/site-form/locations"
 import { UpstreamAdvanced, poolFrom, PoolField } from "@/components/proxy/site-form/upstream"
 import { RealIPSection, LimitsSection, CachingSection } from "@/components/proxy/site-form/limits"
 import { HeadersSection } from "@/components/proxy/site-form/headers"
 import { AccessSection } from "@/components/proxy/site-form/access"
+import { usePageDrafts } from "@/components/proxy/page-editor"
 import { CrawlerSection, PagesSection } from "@/components/proxy/site-form/pages"
 import { HSTSOptions } from "@/components/proxy/site-form/encryption"
 import {
@@ -110,7 +105,7 @@ export {
   HSTS_MAX_AGES,
   HSTS_DEFAULT_MAX_AGE,
   HSTS_PRELOAD_MAX_AGE,
-} from "@/components/proxy/site-form/hsts"
+} from "@/components/hsts-fields-model"
 export { HeaderListField } from "@/components/proxy/site-form/headers"
 
 /**
@@ -150,6 +145,14 @@ export { HeaderListField } from "@/components/proxy/site-form/headers"
  */
 export type LeaveGuard = (proceed: () => void) => void
 
+function siteExit(name: string, settings: boolean, responses: boolean) {
+  if (!responses)
+    return `What you changed in ${name} is not saved. Discarding it leaves the file as it is.`
+  return settings
+    ? `Leaving discards the unsaved settings and response drafts for ${name}.`
+    : `Leaving discards the unsaved response drafts for ${name}.`
+}
+
 /**
  * An existing site's Settings, as a view of its page: the form's parts in
  * one column, the part on screen named in the address, and the saves
@@ -157,11 +160,14 @@ export type LeaveGuard = (proceed: () => void) => void
  */
 export function SiteSettings({
   name,
+  path,
   view,
   guardRef,
   onSaved,
 }: {
   name: string
+  /** The site's file as the page knows it, named until a preview says which one a save writes. */
+  path: string
   /** The part of the form on screen. */
   view: SettingsView
   /** Holds the form's question about unsaved changes while it is on screen. */
@@ -175,6 +181,7 @@ export function SiteSettings({
       view={view}
       guardRef={guardRef}
       editing={name}
+      path={path}
       copyFrom={null}
       onSaved={onSaved}
     />
@@ -184,6 +191,21 @@ export function SiteSettings({
 export function NewSite({ copyFrom }: { copyFrom: string | null }) {
   const hosts = useProxyRead("vhosts")
   return <SiteFormBody editing={null} copyFrom={copyFrom} onSaved={hosts.refresh} />
+}
+
+/**
+ * The rendered file under its path. The path is drawn from the first frame: a line that arrived
+ * with the preview pushed the tabs under it down as a thumb was landing on one.
+ */
+function FileSection({ path, children }: { path?: string; children: React.ReactNode }) {
+  return (
+    <SettingSection title="The file" state={path && <span className="font-mono">{path}</span>}>
+      {/* A pane's height of its own: beside the sheet's fields it
+        took what the sheet had left, and a column has no such
+        remainder to give it. */}
+      <div className="flex h-[32rem] min-h-0 flex-col">{children}</div>
+    </SettingSection>
+  )
 }
 
 /**
@@ -198,24 +220,18 @@ const SAVE_MODES: Record<SaveMode, { reload: boolean; enable?: boolean }> = {
   enable: { reload: true, enable: true },
 }
 
-/** The glyph for a preset with no product of its own: its kind's. */
-const KIND_MARK: Record<SiteSpec["kind"], Icon> = {
-  proxy: Globe,
-  static: FolderOpen,
-  redirect: ArrowRight,
-  php: Code,
-}
-
 function SiteFormBody({
   view = "general",
   guardRef,
   editing,
+  path,
   copyFrom,
   onSaved,
 }: {
   view?: SettingsView
   guardRef?: React.RefObject<LeaveGuard | null>
   editing: string | null
+  path?: string
   copyFrom: string | null
   /** Told whether nginx was reloaded with the save. */
   onSaved: (reloaded: boolean) => void
@@ -230,12 +246,12 @@ function SiteFormBody({
     : copyFrom
       ? `proxy.site.copy.${encodeURIComponent(copyFrom).replaceAll(".", "%2E")}`
       : NEW_SITE_DRAFT
+  const pageDrafts = usePageDrafts()
   const [spec, setSpec] = useSessionState<SiteSpec>(`${draft}.spec`, BLANK)
   const [domainText, setDomainText] = useSessionState(`${draft}.domains`, "")
   // The preset last picked, drawn as the chosen card; the fields it filled
   // stay the operator's to change.
   const [preset, setPreset] = useSessionState<string | null>(`${draft}.preset`, null)
-  const presetNote = useRef<HTMLParagraphElement>(null)
   // Whether somebody chose the upstream — typed, picked, a preset's or a
   // link's. Until then it is BLANK's suggestion, and a blank form opened on
   // a warning that nothing listens behind an address nobody had given.
@@ -278,6 +294,19 @@ function SiteFormBody({
   const active = busy !== null || issuing
   const locked = !page && (active || !!challenge)
   const { step, repair } = useSiteStep(locked, copyFrom)
+  const [documentView, setDocumentView] = useState<string>()
+  const correction = useRef<string | null>(null)
+  const repairSaved = (id: string) => {
+    if (!editing) return
+    correction.current = id
+    router.push(siteSettingsHref(editing, checkSection(id)), { scroll: false })
+  }
+  useEffect(() => {
+    const id = correction.current
+    if (!id || view !== checkSection(id)) return
+    correction.current = null
+    focusSiteField(id)
+  }, [view])
   // Bumped to read the file again: after the raw editor saved it, after a
   // save refused because it changed, or when a preview found a newer one.
   const [reads, setReads] = useState(0)
@@ -290,7 +319,7 @@ function SiteFormBody({
   const refused = useRef(false)
   // Where the reader was going when Settings held unsaved changes: asked
   // about first, and gone to once they let the edits go.
-  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
+  const [leaving, setLeaving] = useState<{ go: () => void; keepSite: boolean } | null>(null)
   const [rawOpen, setRawOpen] = useState(false)
   const customRef = useRef<HTMLTextAreaElement>(null)
 
@@ -468,9 +497,6 @@ function SiteFormBody({
     setSpec((s) => applyPreset(s, chosen))
     setPreset(id)
     setUpstreamSet(true)
-    // What to set on the application's side lands under the cards, often
-    // past the pane's edge on a phone.
-    requestAnimationFrame(() => presetNote.current?.scrollIntoView({ block: "nearest" }))
   }
   // Another kind picked by hand is no longer the preset's site: its card
   // lets go, its note goes, and so does what it put in.
@@ -575,18 +601,18 @@ function SiteFormBody({
     setConflict(null)
     setOverridden(null)
   }
-  // A form-owned trip to Certificates keeps this draft. For ordinary
-  // navigation the operator can discard just the draft they are leaving.
-  const askToLeave: LeaveGuard = (go) => {
+  // A trip from the form to Certificates keeps the site fields in this tab.
+  const guardExit = dirty || active || (!page && !!base)
+  const askToLeave = (go: () => void, keepSite = false) => {
     if (busy || issuing) return
-    if (dirty) setLeaving({ go })
+    if (dirty || pageDrafts.dirty) setLeaving({ go, keepSite })
     else go()
   }
-  useLeaveGuard(dirty || !!busy || issuing || (!page && !!base), (href) =>
+  useLeaveGuard(guardExit, pageDrafts.dirty, (go, keepSite) =>
     askToLeave(() => {
       if (!page) clearNew()
-      router.push(href)
-    }),
+      go()
+    }, keepSite),
   )
   useEffect(() => {
     if (!guardRef || !page) return
@@ -617,7 +643,6 @@ function SiteFormBody({
     spec.kind === "proxy" && !spec.pool && (source !== null || upstreamSet)
       ? nothingListening(spec.upstream ?? "", picker.listeners, picker.containers)
       : undefined
-  const chosenPreset = !source ? presetById(preset) : undefined
   const warnings = preview?.warnings ?? []
   const checks = preflight?.checks ?? []
   const dnsChecks = checks.filter((c) => c.domain !== undefined)
@@ -630,7 +655,13 @@ function SiteFormBody({
   const heldNote = !held ? null : page && editing ? (
     <>
       {plural(failed, "check")} failed. Save waits until they pass, or until you{" "}
-      <Link href={siteSettingsHref(editing, "file")} replace scroll={false} className={INLINE_LINK}>
+      <Link
+        href={siteSettingsHref(editing, "file")}
+        replace
+        scroll={false}
+        onClick={() => setDocumentView("checks")}
+        className={INLINE_LINK}
+      >
         allow it under Checks
       </Link>
       .
@@ -733,7 +764,7 @@ function SiteFormBody({
             heldNote ??
             (droppedLines > 0
               ? `Saving drops ${plural(droppedLines, "line")} of the file, listed ${page ? "under General" : "above"}.`
-              : "Validated with nginx\u2019s own parser before it takes effect, and rolled back if the test fails."),
+              : "nginx tests first. Reload applies all pending changes."),
           primary: { mode: "reload", label: "Save and reload" },
           secondary: { mode: "save", label: "Save only" },
         }
@@ -849,8 +880,8 @@ function SiteFormBody({
                   </>
                 )}
               </p>
-              <Well className="mt-2 overflow-hidden p-0">
-                <DiffView body={droppedDiff(dropped)} singleFile lineNumbers className="max-h-56" />
+              <Well className="mt-2 flex max-h-56 flex-col overflow-hidden p-0">
+                <ConfigDiff body={droppedDiff(dropped)} />
               </Well>
               {movable.length < dropped.length && (
                 <p className="text-hint text-muted-foreground">
@@ -901,7 +932,7 @@ function SiteFormBody({
   )
   const identity = (
     <>
-      <Field
+      <SiteField
         label="Domains"
         htmlFor="site-domains"
         tip={
@@ -919,10 +950,10 @@ function SiteFormBody({
           placeholder="app.example.com www.app.example.com"
           className="font-mono text-xs"
         />
-      </Field>
+      </SiteField>
       <DomainChecks checks={dnsChecks.filter((c) => spec.domains.includes(c.domain ?? ""))} />
 
-      <Field
+      <SiteField
         label="File name"
         htmlFor="site-name"
         error={nameError}
@@ -955,60 +986,15 @@ function SiteFormBody({
           aria-invalid={nameError ? true : undefined}
           className={cn("font-mono text-xs", editing && "text-muted-foreground")}
         />
-      </Field>
+      </SiteField>
     </>
   )
-  const startFrom = (
-    <>
-      {!source && (
-        <Part title="Start from">
-          <ChoiceGrid columns={2}>
-            {PRESETS.map((p) => (
-              <ProductCard
-                key={p.id}
-                product={p.product}
-                fallback={KIND_MARK[p.spec.kind ?? "proxy"]}
-                label={p.label}
-                detail={p.detail}
-                selected={preset === p.id}
-                onClick={() => choosePreset(p.id)}
-              />
-            ))}
-          </ChoiceGrid>
-          {chosenPreset?.note && <FormNote ref={presetNote}>{chosenPreset.note}</FormNote>}
-        </Part>
-      )}
-    </>
-  )
-  const kindChoice = (
-    <ChoiceGrid columns={2} className="grid-cols-2 sm:grid-cols-4">
-      {(
-        [
-          { kind: "proxy", label: "An app" },
-          { kind: "static", label: "Files" },
-          { kind: "php", label: "PHP" },
-          { kind: "redirect", label: "A redirect" },
-        ] as const
-      ).map(({ kind, label }) => {
-        const Mark = KIND_MARK[kind]
-        return (
-          <ChoiceCard
-            key={kind}
-            selected={spec.kind === kind}
-            onClick={() => chooseKind(kind)}
-            className="min-h-20 justify-center"
-          >
-            <Mark aria-hidden className="size-4 text-muted-foreground" />
-            <span className="text-body font-medium">{label}</span>
-          </ChoiceCard>
-        )
-      })}
-    </ChoiceGrid>
-  )
+  const kindChoice = <KindChoice kind={spec.kind} onChoose={chooseKind} />
   const kindFields = (
     <>
       {spec.kind === "proxy" && (
         <Segments
+          activation="manual"
           label="How many servers"
           fill
           value={spec.pool ? "pool" : "one"}
@@ -1026,7 +1012,7 @@ function SiteFormBody({
         <PoolField pool={spec.pool} onChange={(pool) => set("pool", pool)} />
       )}
       {spec.kind === "proxy" && !spec.pool && (
-        <Field
+        <SiteField
           label="Send it to"
           htmlFor="site-upstream"
           hint={
@@ -1047,11 +1033,11 @@ function SiteFormBody({
             onRetry={picker.onRetry}
             placeholder="http://127.0.0.1:3000"
           />
-        </Field>
+        </SiteField>
       )}
       {spec.kind === "static" && (
         <>
-          <Field label="Directory" htmlFor="site-root" tip="The folder holding index.html.">
+          <SiteField label="Directory" htmlFor="site-root" tip="The folder holding index.html.">
             <Input
               id="site-root"
               value={spec.root ?? ""}
@@ -1059,7 +1045,7 @@ function SiteFormBody({
               placeholder="/var/www/site"
               className="font-mono text-xs"
             />
-          </Field>
+          </SiteField>
           <IndexFilesField spec={spec} onChange={(v) => set("indexFiles", v)} />
           <OptionList>
             <OptionRow
@@ -1085,7 +1071,7 @@ function SiteFormBody({
       )}
       {spec.kind === "php" && (
         <>
-          <Field
+          <SiteField
             label="Directory"
             htmlFor="site-root"
             tip="The folder holding index.php: a Laravel app's public folder."
@@ -1097,8 +1083,8 @@ function SiteFormBody({
               placeholder="/var/www/site"
               className="font-mono text-xs"
             />
-          </Field>
-          <Field
+          </SiteField>
+          <SiteField
             label="PHP-FPM socket"
             htmlFor="site-php-socket"
             hint={
@@ -1137,7 +1123,7 @@ function SiteFormBody({
                 className="font-mono text-xs"
               />
             )}
-          </Field>
+          </SiteField>
           <IndexFilesField spec={spec} onChange={(v) => set("indexFiles", v)} />
           <OptionList>
             <OptionRow
@@ -1151,7 +1137,7 @@ function SiteFormBody({
       )}
       {spec.kind === "redirect" && (
         <>
-          <Field
+          <SiteField
             label="Redirect to"
             htmlFor="site-redirect"
             hint={
@@ -1167,8 +1153,8 @@ function SiteFormBody({
               placeholder="https://new.example.com"
               className="font-mono text-xs"
             />
-          </Field>
-          <Field
+          </SiteField>
+          <SiteField
             label="Status"
             hint={REDIRECT_CODES.find((c) => c.code === redirectCode(spec))?.hint}
           >
@@ -1190,7 +1176,7 @@ function SiteFormBody({
                 }))
               }}
             />
-          </Field>
+          </SiteField>
           <OptionList>
             <OptionRow
               title="Keep the path and query"
@@ -1206,7 +1192,7 @@ function SiteFormBody({
   const canonical = (
     <>
       {spec.domains.some((d) => !d.startsWith("*.")) && (
-        <Field
+        <SiteField
           label="Canonical name"
           hint={
             spec.canonical === "www"
@@ -1227,7 +1213,7 @@ function SiteFormBody({
             ]}
             onChange={(v) => set("canonical", v === "none" ? undefined : v)}
           />
-        </Field>
+        </SiteField>
       )}
     </>
   )
@@ -1267,22 +1253,22 @@ function SiteFormBody({
         >
           <div className="space-y-3">
             <FieldRow>
-              <Field label="Certificate" htmlFor="site-cert">
+              <SiteField label="Certificate" htmlFor="site-cert">
                 <Input
                   id="site-cert"
                   value={spec.certPath ?? ""}
                   onChange={(e) => setCertificate("certPath", e.target.value)}
                   className="font-mono text-hint"
                 />
-              </Field>
-              <Field label="Private key" htmlFor="site-key">
+              </SiteField>
+              <SiteField label="Private key" htmlFor="site-key">
                 <Input
                   id="site-key"
                   value={spec.keyPath ?? ""}
                   onChange={(e) => setCertificate("keyPath", e.target.value)}
                   className="font-mono text-hint"
                 />
-              </Field>
+              </SiteField>
             </FieldRow>
             {!certificateFollows && (
               <Button
@@ -1332,7 +1318,7 @@ function SiteFormBody({
         )}
       </OptionList>
       {spec.tls && (
-        <Field
+        <SiteField
           label="TLS versions"
           htmlFor="site-tls-profile"
           hint={
@@ -1350,7 +1336,7 @@ function SiteFormBody({
             <SelectItem value="compatible">TLS 1.2 and 1.3</SelectItem>
             <SelectItem value="modern">TLS 1.3 only (modern)</SelectItem>
           </Select>
-        </Field>
+        </SiteField>
       )}
     </>
   )
@@ -1365,7 +1351,7 @@ function SiteFormBody({
         />
       </OptionList>
       <FieldRow>
-        <Field
+        <SiteField
           label="Upload limit"
           htmlFor="site-body"
           tip="nginx refuses a larger request body with a 413."
@@ -1377,8 +1363,8 @@ function SiteFormBody({
             placeholder="50m"
             className="font-mono text-xs"
           />
-        </Field>
-        <Field
+        </SiteField>
+        <SiteField
           label="Timeout"
           htmlFor="site-timeout"
           tip="Seconds nginx waits for the application to answer."
@@ -1390,7 +1376,7 @@ function SiteFormBody({
             onChange={(e) => set("proxyTimeout", Number(e.target.value) || 0)}
             className="font-mono text-xs"
           />
-        </Field>
+        </SiteField>
       </FieldRow>
       <OptionList>
         <OptionRow
@@ -1438,7 +1424,7 @@ function SiteFormBody({
         />
       </OptionList>
       {spec.accessLog && (
-        <Field
+        <SiteField
           label="Log format"
           htmlFor="site-log-format"
           tip="Timed is what the traffic pages read latency from."
@@ -1452,7 +1438,7 @@ function SiteFormBody({
             <SelectItem value="timed">Timed (adds response time)</SelectItem>
             <SelectItem value="combined">Standard</SelectItem>
           </Select>
-        </Field>
+        </SiteField>
       )}
     </>
   )
@@ -1476,7 +1462,7 @@ function SiteFormBody({
     <>
       <HeadersSection spec={spec} set={set} />
 
-      <PagesSection spec={spec} set={set} site={editing} />
+      <PagesSection spec={spec} set={set} site={editing} drafts={pageDrafts} />
     </>
   )
   const paths = (
@@ -1499,7 +1485,7 @@ function SiteFormBody({
   )
   const anythingElse = (
     <Part title="Anything else">
-      <Field
+      <SiteField
         label="Extra configuration"
         htmlFor="site-custom"
         tip="Added verbatim inside the server block."
@@ -1513,13 +1499,14 @@ function SiteFormBody({
           className="font-mono text-hint"
           placeholder="# valid nginx directives"
         />
-      </Field>
+      </SiteField>
     </Part>
   )
   const review = (
     <Tabs
       // Settings send a reader here from "allow it under Checks".
-      defaultValue={!page || held ? "checks" : "preview"}
+      value={documentView ?? (!page || held ? "checks" : "preview")}
+      onValueChange={setDocumentView}
       className="flex min-h-0 flex-1 flex-col gap-3"
     >
       <TabsList>
@@ -1593,7 +1580,7 @@ function SiteFormBody({
                 Saving writes the file exactly as it is on disk.
               </EmptyNote>
             ) : (
-              <DiffView body={changes} singleFile lineNumbers className="h-full" />
+              <ConfigDiff body={changes} />
             )}
           </Pane>
         </TabsContent>
@@ -1631,7 +1618,11 @@ function SiteFormBody({
             password files, folders, upstreams and DNS.
           </EmptyNote>
         ) : (
-          <SiteChecks checks={checks} spec={spec} repair={page ? undefined : repair} />
+          <SiteChecks
+            checks={checks}
+            spec={spec}
+            repair={page ? (frozen ? undefined : repairSaved) : repair}
+          />
         )}
       </TabsContent>
       <TabsContent value="notes" className="min-h-0 flex-1 overflow-y-auto">
@@ -1673,6 +1664,25 @@ function SiteFormBody({
     </>
   )
 
+  const discard = (
+    <DiscardDialog
+      open={leaving !== null}
+      onStay={() => setLeaving(null)}
+      onDiscard={() => {
+        const go = leaving?.go
+        setLeaving(null)
+        if (page && dirty && !leaving?.keepSite) resetDraft()
+        go?.()
+      }}
+    >
+      {page
+        ? siteExit(editing ?? "", dirty && !leaving?.keepSite, pageDrafts.dirty)
+        : challenge
+          ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
+          : "This new site is not saved. Discarding it throws away what was filled in."}
+    </DiscardDialog>
+  )
+
   if (page) {
     const name = editing ?? ""
     const command = ({ label, mode }: typeof saves.primary) => ({
@@ -1698,6 +1708,9 @@ function SiteFormBody({
             view={view}
             unsaved={start ? changedViews(spec, start) : []}
             marks={{ file: fileMark }}
+            failures={failed}
+            warnings={cautions + warnings.length}
+            onReview={() => setDocumentView(failed + cautions > 0 ? "checks" : "notes")}
           />
           {dirty && start && (
             <UnsavedStrip
@@ -1769,17 +1782,7 @@ function SiteFormBody({
                     {anythingElse}
                   </>
                 )}
-                {view === "file" && (
-                  <SettingSection
-                    title="The file"
-                    state={filePath && <span className="font-mono">{filePath}</span>}
-                  >
-                    {/* A pane's height of its own: beside the sheet's fields it
-                      took what the sheet had left, and a column has no such
-                      remainder to give it. */}
-                    <div className="flex h-[32rem] min-h-0 flex-col">{review}</div>
-                  </SettingSection>
-                )}
+                {view === "file" && <FileSection path={filePath ?? path}>{review}</FileSection>}
               </FormSections>
             </fieldset>
           )}
@@ -1803,18 +1806,7 @@ function SiteFormBody({
             saving={busy !== null}
           />
         )}
-        <DiscardDialog
-          open={leaving !== null}
-          onStay={() => setLeaving(null)}
-          onDiscard={() => {
-            const go = leaving?.go
-            setLeaving(null)
-            resetDraft()
-            go?.()
-          }}
-        >
-          What you changed in {name} is not saved. Discarding it leaves the file as it is.
-        </DiscardDialog>
+        {discard}
         {rawEditor}
       </PageLayout.Provider>
     )
@@ -1878,7 +1870,7 @@ function SiteFormBody({
         {step === "kind" ? (
           <>
             {kindChoice}
-            {startFrom}
+            {!source && <Starters kind={spec.kind} preset={preset} onChoose={choosePreset} />}
           </>
         ) : step === "routing" ? (
           <div data-slot="site-routing" className="space-y-6">
@@ -1935,19 +1927,7 @@ function SiteFormBody({
         )}
         {step !== "kind" && checkNotice}
       </CreateSiteFlow>
-      <DiscardDialog
-        open={leaving !== null}
-        onStay={() => setLeaving(null)}
-        onDiscard={() => {
-          const go = leaving?.go
-          setLeaving(null)
-          go?.()
-        }}
-      >
-        {challenge
-          ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
-          : "This new site is not saved. Discarding it throws away what was filled in."}
-      </DiscardDialog>
+      {discard}
     </>
   )
 }

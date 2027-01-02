@@ -123,15 +123,15 @@ export function StackFilesTab({
     ? rows.filter((row) => !listedWhenThere(row) || found[row.key]?.state === "there")
     : rows.filter((row) => row.place === "directory" || row.place === "compose")
 
-  const open = (row: ReadRow, at: ScopeAt) => {
+  const open = (row: ReadRow, at: ScopeAt, showFolder: () => void) => {
     if (row.place === "compose") return onOpenCompose()
     const there = found[row.key]
     if (!row.path || there?.state !== "there") return
-    if (row.place === "outside") {
-      if (there.folder) setPlace(row.path)
-      else setFile(there.entry)
-      return
-    }
+    // A mounted file opens over Reads. Switching panes here would
+    // unmount its opener before the editor could remember it.
+    if (row.place === "outside" && !there.folder) return setFile(there.entry)
+    showFolder()
+    if (row.place === "outside") return setPlace(row.path)
     const target = there.folder ? { dir: row.path } : { dir: parentOf(row.path), entry: row.path }
     if (place !== null) {
       setPlace(null)
@@ -161,10 +161,7 @@ export function StackFilesTab({
           at={at}
           queued={queued}
           onQueuedShown={() => setQueued(null)}
-          onPick={(row) => {
-            open(row, at)
-            opened()
-          }}
+          onPick={(row) => open(row, at, opened)}
         />
       ),
     },

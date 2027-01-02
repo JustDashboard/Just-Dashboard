@@ -47,7 +47,7 @@ export function RouteHistoryPanel({
   )
   const data = history.data
   return (
-    <Panel plain aria-label="Route history">
+    <Panel aria-label="Route history">
       <PanelHeader
         title="Route history"
         actions={

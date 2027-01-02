@@ -1,11 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { Cross } from "@/components/icons"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
-import { OVERLAY_CLOSE, OVERLAY_GROUND } from "@/components/ui/overlay-styles"
+import { OverlayClose } from "@/components/ui/overlay-close"
+import { OVERLAY_GROUND } from "@/components/ui/overlay-styles"
 import { usePortalContainer } from "@/lib/portal-container"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -44,16 +44,21 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onBack,
+  backLabel,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
+  onBack?: () => void
+  backLabel?: string
 }) {
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
         data-slot="sheet-content"
+        data-phone-screen="task"
         className={cn(
           // One length each way, the sheet's slide (`--duration-slow`): it
           // arrived in 500ms and left in 300, so it felt slower to open than
@@ -73,10 +78,7 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className={OVERLAY_CLOSE}>
-            <Cross className="size-4" />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
+          <OverlayClose slot="sheet-close" task onBack={onBack} backLabel={backLabel} />
         )}
       </SheetPrimitive.Content>
     </SheetPortal>

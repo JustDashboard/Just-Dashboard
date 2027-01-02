@@ -41,7 +41,7 @@ export function ProfileDetails({
           href={blog}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-sm text-foreground focus-ring hover:underline"
+          className="hit-area inline-block rounded-sm text-foreground focus-ring hover:underline"
         >
           {blogWords(blog)}
         </a>
@@ -143,7 +143,10 @@ export function AccessList({
 function AccessEntry({ installation }: { installation: GitHubInstallation }) {
   const all = installation.repositorySelection === "all"
   return (
-    <li data-slot="github-installation" className="flex h-8 min-w-0 items-center gap-2.5 text-body">
+    <li
+      data-slot="github-installation"
+      className="flex min-h-8 min-w-0 items-center gap-2.5 text-body pointer-coarse:min-h-11"
+    >
       <ForgeFace login={installation.account.login} provider="github" size="md" />
       <span className="min-w-0 truncate font-mono">{installation.account.login}</span>
       <span className="shrink-0 text-hint text-muted-foreground">
@@ -160,7 +163,7 @@ function AccessEntry({ installation }: { installation: GitHubInstallation }) {
         target="_blank"
         rel="noreferrer"
         aria-label={`Change what ${installation.account.login} grants`}
-        className="ml-auto shrink-0 rounded-sm text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
+        className="hit-area ml-auto shrink-0 rounded-sm text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
       >
         Change
       </a>

@@ -64,7 +64,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
   }
 
   return (
-    <Panel plain aria-label="Controls">
+    <Panel aria-label="Controls">
       <PanelHeader
         title="Controls"
         actions={

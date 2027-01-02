@@ -52,16 +52,20 @@ export function namesLine(names: string[]): string {
  * A form that gives a `note` speaks for itself, and for why it cannot be
  * saved too: the account's password form says "The new passwords do not
  * match yet" there, which is more use than the line every other form gets.
- * So a note comes first. Without one, a value that cannot be saved is said
- * in the bar's own words, and otherwise the line is when the saves apply.
+ * So a note comes first. Without one, the line names the field that cannot be
+ * saved (`fault`: its label, or its form's name where no field is marked), and
+ * otherwise it is when the saves apply. "A value is out of range" left the
+ * reader to look for it, on a page that can hold five forms. The line is a
+ * press beside Save, so it says "saving": two controls that both answer to
+ * "save" are one too many for a reader who asks for them by voice.
  */
 export function pendingLine(
   entries: { name: string; applies: SettingApplies; note?: string }[],
-  invalid: boolean,
+  fault?: string,
 ): string {
   const note = entries.find((entry) => entry.note)?.note
   const names = namesLine(entries.map((entry) => entry.name))
   if (note) return `${names} · ${note}`
-  if (invalid) return "A value is out of range — fix it to save"
+  if (fault) return `Fix “${fault}” before saving`
   return `${names} · ${appliesLine(entries.map((entry) => entry.applies))}`
 }

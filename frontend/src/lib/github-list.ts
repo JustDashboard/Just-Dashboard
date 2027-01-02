@@ -2,8 +2,8 @@ import type { GitHubRepository } from "@/lib/github-types"
 
 /**
  * How the GitHub page narrows and orders one account's repositories. The
- * list page and the repository page's rail read the same filters from the
- * same session key, so the rail is the list the reader left, in its order.
+ * session keeps the search, visibility, archive filter and order when the
+ * reader opens one repository and comes back.
  */
 
 export type GitHubListState = "all" | "public" | "private" | "archived"
@@ -12,6 +12,8 @@ export type GitHubListSort = "updated" | "name" | "created" | "stars" | "visibil
 export type GitHubListFilters = {
   query: string
   state: GitHubListState
+  /** Sessions from before Archived became independent still use state="archived". */
+  archived?: boolean
   /** An owner's login, or "" for every owner. */
   owner: string
   /** A language, or "" for every language. */
@@ -25,6 +27,7 @@ export const GITHUB_LIST_FILTERS_KEY = "github.list.filters"
 export const GITHUB_LIST_DEFAULTS: GitHubListFilters = {
   query: "",
   state: "all",
+  archived: false,
   owner: "",
   language: "",
   sort: "updated",
@@ -43,6 +46,7 @@ export function isNarrowed(filters: GitHubListFilters): boolean {
   return (
     filters.query.trim() !== "" ||
     filters.state !== "all" ||
+    !!filters.archived ||
     filters.owner !== "" ||
     filters.language !== ""
   )
@@ -93,6 +97,7 @@ export function narrowRepositories(
     .filter(
       (repo) =>
         inState(repo, filters.state) &&
+        (!filters.archived || repo.archived) &&
         (!owner || repo.owner.login.toLowerCase() === owner) &&
         (!filters.language || repo.language === filters.language) &&
         matches(repo, needle),
