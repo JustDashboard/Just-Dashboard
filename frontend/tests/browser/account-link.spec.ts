@@ -604,24 +604,27 @@ test("linked: unlinking asks first, and the page goes back to the choice", async
   ])
 })
 
-test("the page does not scroll sideways, in any state, on a phone or a wide screen", async ({
-  page,
-}) => {
-  const world = await mock(page, unlinked)
-  for (const [width, height] of [
-    [390, 900],
-    [1280, 1800],
-    [1720, 1800],
-  ]) {
+for (const [width, height] of [
+  [390, 900],
+  [1280, 1800],
+  [1720, 1800],
+]) {
+  test(`Connect stays within the page in every link state at ${width}px`, async ({ page }) => {
+    const world = await mock(page, unlinked)
     await page.setViewportSize({ width, height })
-    for (const [name, state] of [
-      ["unlinked", unlinked],
-      ["pending", pending("maintain")],
-      ["linked", linked("operate", { lastError: "just-dashboard.com answered 503" })],
+    for (const [name, state, marker] of [
+      ["unlinked", unlinked, "Not linked"],
+      ["pending", pending("maintain"), "ABCD-1234"],
+      [
+        "linked",
+        linked("operate", { lastError: "just-dashboard.com answered 503" }),
+        "Linked, not reaching the site",
+      ],
     ] as const) {
       world.link = state
       await page.goto("/dashboard/link")
       await expect(page.locator("[data-slot=page]")).toHaveClass(/animate-rise/)
+      await expect(page.getByText(marker, { exact: true }).first()).toBeVisible()
       await expect(page.locator("[data-slot=choice-card], [data-slot=well]").first()).toBeVisible()
       expect(await scrollsSideways(page), `${name} at ${width}`).toBe(false)
       await page.screenshot({
@@ -629,8 +632,8 @@ test("the page does not scroll sideways, in any state, on a phone or a wide scre
         fullPage: true,
       })
     }
-  }
-})
+  })
+}
 
 test("Settings lists the page beside Configuration, for an administrator", async ({ page }) => {
   await mock(page, unlinked)

@@ -7,8 +7,9 @@ import { FormFact, FormFacts, FormNote, Statement } from "@/components/form"
 import { Notice } from "@/components/state"
 import { SetupSequence } from "@/components/database/ops/setup-sequence"
 import { Button } from "@/components/ui/button"
-import { changePower, POWER, type PowerResponse } from "@/components/database/home/power"
+import { changePower, POWER } from "@/components/database/home/power"
 import { powerConfirmation } from "@/components/database/home/power-subject"
+import { requestRestart } from "@/components/database/home/restart"
 import { usePower } from "@/components/database/home/verbs"
 import { refusal as refusalWords } from "@/components/database/schema/change-dialog"
 import type { DdlRequest } from "@/components/database/schema/changes"
@@ -50,12 +51,15 @@ import type { DbConnectionSummary } from "@/components/database/shell/types"
 export function PreloadExtension({
   extension,
   preload,
+  ready,
   onClose,
   onChanged,
 }: {
   extension: DbExtension
   /** What the server loads now and from its next start, as the page last read it. */
   preload: PreloadState
+  /** The catalogue and restart review have both answered for this change. */
+  ready: boolean
   onClose: () => void
   /** The server's configuration or state changed: read it again. */
   onChanged: () => void
@@ -65,7 +69,7 @@ export function PreloadExtension({
   const library = extension.library ?? extension.name
   const stage = preloadStage(extension, preload)
   const [busy, setBusy] = useState<"load" | "restart" | "create">()
-  const [refusal, setRefusal] = useState<string>()
+  const [refusal, setRefusal] = useState<{ step: PreloadStage; message: string }>()
   // The step that has just been taken, until the server's answer moves the
   // dialog on: a second press in between would only be refused.
   const [taken, setTaken] = useState<PreloadStage>()
@@ -86,7 +90,7 @@ export function PreloadExtension({
     try {
       await work()
     } catch (err) {
-      setRefusal(errorMessage(err))
+      setRefusal({ step, message: errorMessage(err) })
     } finally {
       setBusy(undefined)
     }
@@ -106,12 +110,12 @@ export function PreloadExtension({
     act("restart", async () => {
       try {
         const { settled } = await changePower(id, "restart", {
-          request: () => post<PowerResponse>(`/databases/${id}/power`, { action: "restart" }),
+          request: () => requestRestart(summary),
           read: async () => (await get<DbConnectionSummary>(`/databases/${id}`)).state,
         })
         if (!settled) {
           throw new Error(
-            `${conn.name} was restarted and is not answering yet. Its log says why; this step can be taken again once it answers.`,
+            `${conn.name} was restarted but did not answer within a minute. Check its log for details.`,
           )
         }
         notify.success(`${conn.name} ${POWER.restart.done}`, {
@@ -145,7 +149,7 @@ export function PreloadExtension({
     ) {
       return "running"
     }
-    return refusal ? "failed" : "pending"
+    return refusal?.step === stage ? "failed" : "pending"
   }
 
   const steps = [
@@ -231,7 +235,7 @@ export function PreloadExtension({
       }}
       dirty={false}
       busy={busy !== undefined}
-      refusal={refusal}
+      refusal={refusal?.message}
       cancelLabel={command ? "Cancel" : "Close"}
       secondary={
         stage === "restart" &&
@@ -241,6 +245,7 @@ export function PreloadExtension({
             variant="outline"
             onClick={() => {
               setTaken(undefined)
+              status.refresh()
               onChanged()
             }}
           >
@@ -250,7 +255,7 @@ export function PreloadExtension({
       }
       command={command?.label}
       destructive={command?.destructive}
-      disabled={!command?.ready}
+      disabled={!ready || !command?.ready}
       onRun={() => void command?.run()}
       onClose={onClose}
     >
@@ -273,6 +278,9 @@ export function PreloadExtension({
         <FormNote tone="success" role="status">
           {extension.name} is loaded when the server starts.
         </FormNote>
+      )}
+      {summary?.ok === false && (
+        <FormNote role="status">Waiting for {conn.name} to answer before continuing.</FormNote>
       )}
     </TaskDialog>
   )

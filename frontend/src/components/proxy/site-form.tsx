@@ -160,11 +160,14 @@ function siteExit(name: string, settings: boolean, responses: boolean) {
  */
 export function SiteSettings({
   name,
+  path,
   view,
   guardRef,
   onSaved,
 }: {
   name: string
+  /** The site's file as the page knows it, named until a preview says which one a save writes. */
+  path: string
   /** The part of the form on screen. */
   view: SettingsView
   /** Holds the form's question about unsaved changes while it is on screen. */
@@ -178,6 +181,7 @@ export function SiteSettings({
       view={view}
       guardRef={guardRef}
       editing={name}
+      path={path}
       copyFrom={null}
       onSaved={onSaved}
     />
@@ -187,6 +191,21 @@ export function SiteSettings({
 export function NewSite({ copyFrom }: { copyFrom: string | null }) {
   const hosts = useProxyRead("vhosts")
   return <SiteFormBody editing={null} copyFrom={copyFrom} onSaved={hosts.refresh} />
+}
+
+/**
+ * The rendered file under its path. The path is drawn from the first frame: a line that arrived
+ * with the preview pushed the tabs under it down as a thumb was landing on one.
+ */
+function FileSection({ path, children }: { path?: string; children: React.ReactNode }) {
+  return (
+    <SettingSection title="The file" state={path && <span className="font-mono">{path}</span>}>
+      {/* A pane's height of its own: beside the sheet's fields it
+        took what the sheet had left, and a column has no such
+        remainder to give it. */}
+      <div className="flex h-[32rem] min-h-0 flex-col">{children}</div>
+    </SettingSection>
+  )
 }
 
 /**
@@ -205,12 +224,14 @@ function SiteFormBody({
   view = "general",
   guardRef,
   editing,
+  path,
   copyFrom,
   onSaved,
 }: {
   view?: SettingsView
   guardRef?: React.RefObject<LeaveGuard | null>
   editing: string | null
+  path?: string
   copyFrom: string | null
   /** Told whether nginx was reloaded with the save. */
   onSaved: (reloaded: boolean) => void
@@ -1761,17 +1782,7 @@ function SiteFormBody({
                     {anythingElse}
                   </>
                 )}
-                {view === "file" && (
-                  <SettingSection
-                    title="The file"
-                    state={filePath && <span className="font-mono">{filePath}</span>}
-                  >
-                    {/* A pane's height of its own: beside the sheet's fields it
-                      took what the sheet had left, and a column has no such
-                      remainder to give it. */}
-                    <div className="flex h-[32rem] min-h-0 flex-col">{review}</div>
-                  </SettingSection>
-                )}
+                {view === "file" && <FileSection path={filePath ?? path}>{review}</FileSection>}
               </FormSections>
             </fieldset>
           )}

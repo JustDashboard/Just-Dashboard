@@ -651,10 +651,11 @@ generating a client, opened in a new tab so the secret stays on screen).
 `components/account/deploy-keys.ts` describes deployment reach and has unit tests. The API and MCP key
 dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
 The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
-The secret dialog stays mounted through the first-key refresh and cannot close while creation
-is pending. The dialog focuses **Copy key** when the key arrives. Until the operator chooses
-**I have saved it**, Escape, Back, the close button or an outside press asks in the footer
-whether to lose the only copy (`useDiscardGuard`). **Go back** keeps the value and the command.
+The secret dialog stays mounted through the first-key refresh. While creation is pending,
+links, Search and supported Back and Forward moves cannot leave the page. The dialog focuses
+**Copy key** when the key arrives. Until the operator chooses **I have saved it**, trying to
+leave, pressing Escape or using the close button or backdrop asks in the footer whether to
+lose the only copy (`useDiscardGuard`). **Go back** keeps the value and the command.
 **Close** clears them, leaving the previous key alone. **Revoke previous key** has its own
 confirmation. After revocation the new key stays visible and **Copy key** regains focus.
 Closing returns to **New key** if the original command has gone away. Key and user forms
@@ -982,8 +983,9 @@ A pull request preview starts reading checks and comments together. The first ch
 reveals the review tabs and the first conversation response reveals the comment form. This keeps
 the controls from moving while the reader reaches for them. The shared [loading rule](../components/states.md#loading)
 releases each wait after four seconds even if a read is slow. Later refreshes leave the form
-in place. `git-features.spec.ts` delays both responses and checks that a draft survives a visit
-to **Files changed**.
+in place. A successful GitHub comment clears only the submitted draft. New text or a new verdict
+starts a separate draft even while the comment is sending. `git-features.spec.ts` delays both reads
+and the comment submission and checks that a draft survives a visit to **Files changed**.
 
 The repository's row needs 868px for all three columns. The file tree takes at least 208px,
 the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
@@ -997,8 +999,12 @@ A file keeps its name, saved state and **Save** beside the way back. The next ro
 shows the folder, **Review** for a draft and the file menu with **History**, **Blame**,
 **Copy path** and **Discard draft**. Review leaves Monaco mounted, so **Edit draft**
 returns to the same selection, scroll and undo stack. Ctrl+S or Cmd+S saves against
-the revision that was opened. A failed write keeps the draft, and discarding names
-the file before reading it again. A failed revision check offers **Try again**
+the revision that was opened. A pending save follows the file across previews.
+You can keep typing while it finishes. The next save uses the revision it returned.
+A failed write keeps the draft, and discarding names the file before reading it again.
+**Review current file** and opening the discard confirmation each cancel the previous read. Editing,
+closing the preview or signing out also cancels it. Only the draft that started the read
+can take the new revision or be cleared. A failed revision check offers **Try again**
 above the open draft. Drafts and their review state stay in memory.
 Back or Escape from an inspected revision returns to the line, graph or comparison
 that opened it. In the graph, focus returns to the chosen commit even if the graph
@@ -1023,14 +1029,23 @@ to Import or changing the content or staging choice requires a fresh check.
 The confirmation names the receiving checkout. A prepared export belongs to
 one source and revision and clears when either changes.
 
-**New pull request** compares the current branch to a fetched target. Where only
-the local copy of GitHub's default branch is available, that copy supplies the
-comparison. **Push and open** waits for a non-empty comparison of the selected
+**Yours is #…**, the **this branch** mark and **New pull request** use the
+same push destination (`githubPushSource`). For a matching branch name the
+panel checks the source repository against Git's effective push remote,
+including a personal fork override. A missing source leaves **New** available.
+The fork and its parent need separate remotes so that pushing cannot replace
+the parent tip used for comparison.
+
+**New pull request** compares the current branch to a fetched target. Each branch
+can use 255 bytes before the remote name is added. Within one repository, a local
+copy of GitHub's default branch can supply the comparison when no fetched copy
+is available. **Push and open** waits for a non-empty comparison of the selected
 refs at the listed commits. A changed branch, a missing target or a failed
 read keeps the draft and offers a recheck. For a fork, the source owner and
 the upstream repository appear together. The server checks the owner,
-push permission, push destination and the reviewed local commits again before
-publishing the branch. After a refusal, **Check branches again** refreshes the
+push permission, push destination, comparison repository and reviewed local commits
+again before publishing the branch. The verified repository remains the target
+through creation. After a refusal, **Check branches again** refreshes the
 comparison without repeating the push or throwing away the title and draft.
 
 GitLab and Gitea share the description, draft switch and footer. **Open request**
@@ -1042,6 +1057,9 @@ fork owner, and the trimmed title can use 255 bytes each. The description
 keeps its whitespace and can use 60,000 bytes.
 
 The shelf and checkout use one project picker for **Test this pull request**.
+The checkout's GitHub CLI default can differ from `origin`. The shelf carries
+the resolved repository with the list. Both views match the request's host,
+owner, repository and number against the project's list before enabling Build.
 Each choice names the project and production environment. The test dialog
 repeats both with the preview environment and full head commit. Cancelling
 returns to the selected project when there was a choice. Fork approval belongs
@@ -1051,11 +1069,14 @@ GitLab and Gitea use the same local tabs as a GitHub review to switch between
 one request's files and conversation. Each tab keeps its own page number. Switching between
 them or reloading the same revision keeps the selected file, review text and
 verdict. **Preview** shows an unpublished draft. A GitHub review stays pinned
-to the selected commit until an explicit reload. When the request closes while
-a review is being written, the verdict is blocked. The author can switch to
+to the selected repository, base branch and commit until an explicit reload.
+When the request closes while a review is being written, the verdict is
+blocked. The author can switch to
 **Comment** to post just the text. The confirmation for a merge
-names the account, source and destination, method and commit. On GitLab an
-approval carries no comment, so the draft stays with **Comment**. GitLab and
+names the account, source and destination, method and commit. A GitHub merge
+checks the confirmation against the latest poll. A missing request, a different
+repository or a changed base disables the confirmation even at the same commit.
+On GitLab an approval carries no comment, so the draft stays with **Comment**. GitLab and
 Gitea account setup clears the token when the provider or server changes.
 
 The remote address, branch and each sync action have separate 44px touch targets.
@@ -1375,7 +1396,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   brings up a floating bar at the foot of the text — *Unsaved changes*, **Discard**, **Save**, on the
   popover surface and shadow the settings save bar uses (`design-system.md` §2) — and it leaves once
   the file on disk matches again. Ctrl/⌘+S in the editor is the same Save. An edit made during
-  a write, including an undo, is compared with the version that landed. An unsaved edit stays
+  a write, including an undo, is compared with the version that landed. Every write checks the
+  revision read or returned by the last save. If a checkout changes or removes the file, the
+  editor keeps the draft and warns that the file changed on disk. An unsaved edit stays
   with its file across Git, the file diff and a hidden tools panel. Switching to Git still
   closes a clean file. Escape from the diff returns to the editor. Closing a dirty file asks
   before discarding and focuses Cancel. Enter applies only to the focused button inside that
@@ -1408,8 +1431,12 @@ split matters — the pane is reused by the compose runner and knows nothing abo
     appears past six branches.
   - **Pull requests** lists the open pull requests through gh (`/git/github/pulls`), each with its
     number, head branch, author, age, checks dot and draft tag, and **Check out**
-    (`/git/github/pulls/{n}/checkout`, i.e. `gh pr checkout`) to try it in this checkout; the one whose
-    branch is checked out says so instead. gh is asked only while the Git tab is on screen, which is
+    (`/git/github/pulls/{n}/checkout`, i.e. `gh pr checkout`) to try it in this checkout.
+    For a matching branch in the visible list, `lib/terminal/checkout-pull.ts` checks the effective
+    push repository with `githubPushSource` and `pullFromCheckout`. Status and the current branch
+    both abbreviate HEAD. The full commit from `/git/log?limit=1` must agree with both and match
+    the request's head exactly before the row says **checked out**.
+    gh is asked only while the Git tab is on screen, which is
     also what gives the chip its count. Without gh, or signed out, the view says so and links to the
     Git page, where signing in lives.
   Switching and checking out need `service.control`; a refusal is shown in git's own words. Staging,
@@ -1429,6 +1456,11 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   terminal** (two panes in a window, `terminal/split-glyph.tsx`, with a tooltip: the bar's `+`
   stays New window and New session), Terminal actions and fullscreen. Below 30rem of
   emulator width, Terminal actions carries both agent commands and their exact arguments.
+  Fullscreen hides the phone pane bar only while the terminal is visible. Opening Sessions,
+  Files or Git with a shortcut, or narrowing the screen with a tool selected, brings the bar
+  back so a tap can return to the shell and its fullscreen exit. The two pane shortcuts also
+  work while a button in the terminal header has focus after a tap. Session and window
+  shortcuts stay with the terminal.
   The window strip reserves room for a readable tab before the other controls wrap.
   Search, snippets and terminal behaviour buttons are absent from the terminal page; search remains
   available through its shortcut. The workspace and standalone panes use one `TerminalActionsMenu`
@@ -1610,7 +1642,8 @@ live overlay movement/cancellation, nested drops and menu placement with unchang
 `tests/browser/terminal-diff.spec.ts` checks the working folder link, menu keyboard focus and the
 standalone shell's shorter menu on touch screens in both orientations. It switches panes with
 a file draft, exercises Back with the editor visible and hidden, verifies Cancel and Discard,
-and delays a save until after an undo.
+and delays a save until after an undo. It also checks that only the matching fork and revision
+lose the **Check out** button, alongside `lib/terminal/checkout-pull.test.js`.
 `lib/terminal/layout.test.js` covers tab ownership, detachment, group docking, drop direction and size
 constraints alongside tree reconciliation, geometry and directional focus
 without a browser.

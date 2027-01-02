@@ -789,6 +789,8 @@ export type DbFleetEntry = DbConnection & {
   /** `unknown` only on a row that cannot be opened. */
   source: "docker" | "host" | "remote" | "file" | "unknown"
   container?: string
+  /** A recreated server can have the same container name. */
+  containerId?: string
   composeProject?: string
   /** The systemd unit of a server installed on the machine. */
   unit?: string

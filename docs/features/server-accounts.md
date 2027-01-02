@@ -19,7 +19,13 @@ The host itself and the people on it: packages, system users, roles, keys and th
   **Account defaults** from a full-screen list.
 - In **System users**, you can move between views of an account or group with edits in
   progress. If a link or **Search** would leave the page, **Keep editing** lets you stay.
-  This also works in **Account defaults**
+  This also works in **Account defaults** and when you open **Terminal** or **Files** from
+  an account.
+- When you rename a system user, **Save** first applies changes to password rules and limits
+  under the current username. The fields stay locked while the changes are saving. If either
+  change fails, the account keeps its name and your unsaved edits stay open for another try.
+- Limits belong to the **Account number**. Save a new number first, then review and edit
+  its limits. If you edit both together, **Save** waits until you undo one of those edits.
 - Address, certificate, allowlist and ports applied with automatic rollback
 - One-click self-update with signed release tags, digest-pinned prebuilt images, release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
 

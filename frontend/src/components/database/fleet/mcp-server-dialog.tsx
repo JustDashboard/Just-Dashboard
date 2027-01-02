@@ -212,6 +212,7 @@ function McpServerDialog({
           view.draft.ttl !== "90" ||
           Object.keys(view.draft.grants).length > 0 ||
           view.draft.deployments !== "")),
+    oneTimePending: busy && view.kind === "new",
     oneTime: view.kind === "made" ? "API key" : undefined,
     onClose: view.kind === "made" ? back : onClose,
   })

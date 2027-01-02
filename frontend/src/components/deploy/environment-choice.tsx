@@ -1,6 +1,8 @@
 "use client"
 
 import { Segments } from "@/components/segments"
+import { Notice } from "@/components/state"
+import { Button } from "@/components/ui/button"
 import type { ProjectEnvironmentKind } from "@/components/deploy/project-context"
 import { cn } from "@/lib/utils"
 
@@ -30,5 +32,29 @@ export function EnvironmentChoice({
       ]}
       className={cn("[&>button]:px-2.5 [&>button]:text-hint", className)}
     />
+  )
+}
+
+/** When the selected environment disappears, opening production is a separate choice. */
+export function StagingUnavailable({
+  onProduction,
+  onRefresh,
+}: {
+  onProduction?: () => void
+  onRefresh: () => void
+}) {
+  return (
+    <Notice title="This project has no staging environment" live="status">
+      <div className="mt-2 flex flex-wrap gap-2">
+        {onProduction && (
+          <Button size="sm" onClick={onProduction}>
+            Open production
+          </Button>
+        )}
+        <Button size="sm" variant="outline" onClick={onRefresh}>
+          Check again
+        </Button>
+      </div>
+    </Notice>
   )
 }

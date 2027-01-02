@@ -28,7 +28,7 @@ import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
 import { ArchivedTunnels } from "@/components/network/vpn/archive"
 import { usePeers } from "@/components/network/vpn/peers"
 import { WireGuardSetup } from "@/components/network/vpn/setup"
-import { Headscale, TailscaleBlock, TailscaleMissing } from "@/components/network/vpn/tailscale"
+import { Headscale, TailscaleBlock } from "@/components/network/vpn/tailscale"
 import { TunnelExit } from "@/components/network/vpn/tunnel-exit"
 import {
   IdentitySkeleton,
@@ -157,7 +157,7 @@ function NetworkVPNContent() {
   const failed = !data && Boolean(vpn.error)
 
   return (
-    <SaveBarProvider guard="page">
+    <SaveBarProvider guard="page" onReveal={() => show("tailscale")}>
       <Page rise>
         <PageContext eyebrow="Network" title="VPN" />
         <div className="flex min-w-0 flex-col gap-6">
@@ -219,14 +219,9 @@ function NetworkVPNContent() {
                   hidden={view !== "tailscale"}
                   className={PANEL}
                 >
-                  {opened.includes("tailscale") &&
-                    (data.tailscale.error ? (
-                      <Notice title="Tailscale could not be read">{data.tailscale.error}</Notice>
-                    ) : !data.tailscale.installed ? (
-                      <TailscaleMissing onInstalled={vpn.refresh} />
-                    ) : (
-                      <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
-                    ))}
+                  {opened.includes("tailscale") && (
+                    <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
+                  )}
                 </TabsContent>
 
                 {headscale && (

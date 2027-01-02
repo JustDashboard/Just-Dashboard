@@ -2045,7 +2045,9 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   page,
 }) => {
   await mockDocker(page)
-  const inventory = Array.from({ length: 80 }, (_, index) => ({
+  // Keep the target more than a viewport down with room below it. The entire
+  // inventory mounts three times, including once from a full reload.
+  const inventory = Array.from({ length: 42 }, (_, index) => ({
     ...containers[0],
     id: String(index + 1).padStart(16, "0"),
     name: `web-${String(index).padStart(2, "0")}`,
@@ -2053,11 +2055,11 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) =>
     socket.send(JSON.stringify({ type: "containers", data: inventory })),
   )
-  await page.route("**/api/v1/docker/containers/0000000000000051", (route) =>
-    json(route, { ...detail, id: "0000000000000051", name: "web-50" }),
+  await page.route("**/api/v1/docker/containers/0000000000000031", (route) =>
+    json(route, { ...detail, id: "0000000000000031", name: "web-30" }),
   )
   await page.goto("/docker/containers")
-  const row = page.getByRole("button", { name: "web-50", exact: true })
+  const row = page.getByRole("button", { name: "web-30", exact: true })
   await row.scrollIntoViewIfNeeded()
   await row.focus()
   // The list scrolls with the page, so the sheet's scroll is where the place is kept.
@@ -2065,7 +2067,7 @@ test("workspace: Back restores a long container list's scroll and focused row", 
   const before = await shell.evaluate((element) => element.scrollTop)
   expect(before).toBeGreaterThan(1000)
   await page.keyboard.press("Enter")
-  await expect(page).toHaveURL(/0000000000000051$/)
+  await expect(page).toHaveURL(/0000000000000031$/)
   await page.goBack()
   await expect(page).toHaveURL(/\/docker\/containers$/)
   // Back on the row's name, its place (ROW_NAME), not on the row around it.

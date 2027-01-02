@@ -284,7 +284,7 @@ test("open pull requests sit on the card and open the checkout on them", async (
       {
         path: "/srv/web",
         repository: "acme/web",
-        pulls: [pr(20, "Fix the header")],
+        pulls: [{ ...pr(20, "Fix the header"), url: "https://github.com/acme/web/pull/20" }],
         deployments: [{ projectId: 5, name: "web", environmentId: 10 }],
       },
     ],

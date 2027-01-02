@@ -57,12 +57,8 @@ import { RepoMark } from "@/components/git/languages"
 import { useCheckoutRemoval } from "@/components/git/remove-checkout"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import { guardGitDrafts } from "@/components/git/draft-guard"
-import {
-  PreviewPanel,
-  type GitPreview,
-  type GitFileDraft,
-  type PreviewContext,
-} from "@/components/git/preview-panel"
+import { updateFileDraft, type GitFileDraft } from "@/components/git/file-drafts"
+import { PreviewPanel, type GitPreview, type PreviewContext } from "@/components/git/preview-panel"
 import { RemotesDialog } from "@/components/git/remotes-dialog"
 import { WorktreesDialog } from "@/components/git/worktrees-dialog"
 import { PullBlockedDialog, pullBlocked } from "@/components/git/pull-blocked"
@@ -265,13 +261,8 @@ export function RepoWorkspace({
 
   const ctx: PreviewContext = {
     fileDrafts,
-    onFileDraft: (path, draft) =>
-      setFileDrafts((previous) => {
-        const next = { ...previous }
-        if (draft) next[path] = draft
-        else delete next[path]
-        return next
-      }),
+    onFileDraft: (path, update) =>
+      setFileDrafts((previous) => updateFileDraft(previous, path, update)),
     canAdmin: can("system.admin"),
     repoPath: repo.path,
     branch: branch || "HEAD",

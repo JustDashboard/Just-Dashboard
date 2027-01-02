@@ -236,6 +236,7 @@ export function NewAccount({
         level !== (conn.database ? "read" : "none")
       }
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Its password is shown once, after it is made."
       command="Create account"

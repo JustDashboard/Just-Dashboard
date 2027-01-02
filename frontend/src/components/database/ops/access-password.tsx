@@ -89,7 +89,12 @@ export function ChangePassword({
         {own && (
           <FormNote>
             The connection&rsquo;s address is under{" "}
-            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
+            <a
+              href={`${href("settings")}#connection`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={INLINE_LINK}
+            >
               Settings
             </a>
             .
@@ -110,6 +115,7 @@ export function ChangePassword({
       }}
       dirty={false}
       busy={busy}
+      oneTimePending={busy}
       refusal={refusal}
       note="Only the password changes. Whatever uses the old one stops signing in."
       command="Change password"

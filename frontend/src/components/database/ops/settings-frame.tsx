@@ -78,7 +78,7 @@ export function SettingsFrame({
         {/* The strip and the sections are both the pending wrapper's: the
             pages report to the strip through it. */}
         <SettingsColumn sectioned={false}>
-          <SettingsPending page={page} confirm={confirm}>
+          <SettingsPending page={page}>
             <FormSections>{children(confirm)}</FormSections>
           </SettingsPending>
         </SettingsColumn>

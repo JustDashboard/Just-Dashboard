@@ -10,10 +10,12 @@ import {
   machineState,
   offerChanges,
   offerRequest,
+  offersReadable,
   peerFindings,
   peerHref,
   peerSeen,
   peerTone,
+  reconcileOfferDraft,
   routeProblem,
   routesReading,
   tailnetState,
@@ -239,6 +241,26 @@ test("machines are narrowed by a chip and by a search over name, address and acc
   expect(filterMachines(machines, "all", "100.107").map((m) => m.hostName)).toEqual(["pixel"])
   expect(filterMachines(machines, "all", "ANA@").map((m) => m.hostName)).toEqual(["ana-macbook"])
   expect(filterMachines(machines, "online", "pixel")).toEqual([])
+})
+
+test("partial VPN reads cannot replace Tailscale offers or supply a save baseline", () => {
+  expect(offersReadable({ installed: true })).toBe(true)
+  expect(offersReadable({ installed: true, prefsReadable: true })).toBe(true)
+  expect(offersReadable({ installed: true, error: "status failed" })).toBe(false)
+  expect(offersReadable({ installed: true, prefsReadable: false })).toBe(false)
+  expect(offersReadable({ installed: false })).toBe(false)
+})
+
+test("new offers keep pending edits but cannot revive changes already made elsewhere", () => {
+  const first = { advertiseRoutes: ["10.1.0.0/24", "10.2.0.0/24"], advertisingExitNode: true }
+  const draft = { exitNode: false, withdraw: first.advertiseRoutes, route: " 10.3.0.0/24 " }
+  expect(reconcileOfferDraft(first, draft)).toBe(draft)
+  const next = { advertiseRoutes: ["10.1.0.0/24", "10.4.0.0/24"], advertisingExitNode: false }
+  const retained = reconcileOfferDraft(next, draft)
+  expect(retained.route).toBe(draft.route)
+  expect(offerChanges(next, retained)).toBe(2)
+  expect(offerRequest(next, retained)).toEqual({ advertiseRoutes: ["10.4.0.0/24", "10.3.0.0/24"] })
+  expect(offerRequest(first, retained)).toEqual({ advertiseRoutes: ["10.2.0.0/24", "10.3.0.0/24"] })
 })
 
 test("an offer draft counts its edits and becomes only what still differs", () => {

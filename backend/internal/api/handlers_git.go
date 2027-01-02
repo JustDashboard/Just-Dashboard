@@ -466,7 +466,7 @@ func (s *Server) handleGitClone(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 10*time.Minute)
 	defer cancel()
 	target, res, err := s.modules.git.CloneWithOptions(ctx, req.Parent, req.URL, req.Name, req.CloneOptions)
-	httpx.SetAudit(r, "git.clone", req.Parent, map[string]any{"ok": err == nil, "url": req.URL, "name": req.Name})
+	httpx.SetAudit(r, "git.clone", req.Parent, map[string]any{"ok": err == nil, "url": gitx.AuditRemote(req.URL), "name": req.Name})
 	if err != nil {
 		if res != nil {
 			return httpx.BadRequest("%s", res.Output)

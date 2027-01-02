@@ -246,7 +246,7 @@ export function PlanStep({
             <Button variant="ghost" disabled={starting || checking} onClick={onChangeSource}>
               Change source
             </Button>
-            {blockers.length > 0 && (
+            {(blockers.length > 0 || recheckRefusal || checking) && (
               <Button variant="outline" pending={checking} disabled={starting} onClick={onRecheck}>
                 Check again
               </Button>

@@ -172,6 +172,7 @@ export function SitePage() {
       setTab={setTab}
       view={view}
       guardRef={guardRef}
+      guarded={guarded}
     />
   )
 }
@@ -185,6 +186,7 @@ function SiteMain({
   setTab,
   view,
   guardRef,
+  guarded,
 }: {
   name: string
   admin: boolean
@@ -194,6 +196,7 @@ function SiteMain({
   setTab: (tab: string) => void
   view: ReturnType<typeof settingsView>
   guardRef: React.RefObject<LeaveGuard | null>
+  guarded: LeaveGuard
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -482,6 +485,7 @@ function SiteMain({
       <SiteRenameDialog
         vhost={renaming}
         onOpenChange={(open) => !open && setRenaming(null)}
+        beforeRename={guarded}
         onRename={changes.rename}
       />
       {/* Chosen by a press, not by focus: Settings ask before they are
@@ -597,7 +601,13 @@ function SiteMain({
                   }
                 />
               ) : (
-                <SiteSettings name={name} view={view} guardRef={guardRef} onSaved={refresh} />
+                <SiteSettings
+                  name={name}
+                  path={vhost.path}
+                  view={view}
+                  guardRef={guardRef}
+                  onSaved={refresh}
+                />
               ))}
           </TabsContent>
         )}

@@ -236,6 +236,12 @@ test.describe("the frame", () => {
       "aria-selected",
       "true",
     )
+    await page.goForward()
+    await expect(page).toHaveURL(/\?account=1&tab=commits$/)
+    await expect(views.getByRole("tab", { name: "Commits" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
   })
 
   test("a reload of the Overview's address after moving about opens the Overview", async ({
@@ -2461,7 +2467,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(detail.getByRole("heading", { name: "#37 Move to Go 1.26" })).toBeVisible()
   })
 
-  test("a request opened by its address is read with its checks and reviews, and merged with the sha shown", async ({
+  test("a request opened by its address is read with its checks and reviews, and merged with the target shown", async ({
     page,
   }) => {
     const mock = await mockGitHubRepo(page)
@@ -2498,6 +2504,8 @@ test.describe("Pull requests and Issues", () => {
     await expect(dialog).toBeHidden()
     expect(mock.calls.find((c) => c.path === "/pulls/42/merge")?.body).toEqual({
       method: "squash",
+      repository: "northwind/api",
+      base: "main",
       sha: HEAD_SHA,
     })
   })
@@ -3935,6 +3943,43 @@ test.describe("GitHub issue and pull headings on touch", () => {
       },
     )
   }
+})
+
+test("a settled pull retargeted at the same commit needs a new review after the server refuses it", async ({
+  page,
+}) => {
+  await mockGitHubRepo(page)
+  let base = "release"
+  const submissions: unknown[] = []
+  await page.route(/\/repos\/northwind\/api\/pulls\/42(\?|$)/, (route) => {
+    const pull = pullDetail(42)!
+    return json(route, { ...pull, base: { ...pull.base, ref: base }, mergeable: true })
+  })
+  await page.route("**/repos/northwind/api/pulls/42/merge", (route) => {
+    submissions.push(route.request().postDataJSON())
+    return apiError(route, 409, "pull_request_changed", "Review the new base.")
+  })
+  await page.goto(API + "&tab=pulls&pull=42")
+  const pane = page.locator("[data-slot=github-detail-pane]")
+  const open = pane.getByRole("button", { name: "Merge", exact: true })
+  await open.click()
+  const dialog = page.getByRole("dialog", { name: "Merge #42" })
+  await expect(dialog).toContainText("into release")
+  base = "main"
+  const confirm = dialog.getByRole("button", { name: "Merge", exact: true })
+  await confirm.click()
+  await expect(dialog).toContainText("This request changed")
+  await expect(confirm).toBeDisabled()
+  await expect(dialog).toContainText("into release")
+  await expect(dialog).toContainText(HEAD_SHA)
+  expect(submissions).toEqual([
+    { method: "squash", repository: "northwind/api", base: "release", sha: HEAD_SHA },
+  ])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(pane.locator("[data-slot=github-pull-facts]")).toContainText("into main")
+  await open.click()
+  await expect(dialog).toContainText("into main")
+  await expect(confirm).toBeEnabled()
 })
 
 test("a late push cannot silently retarget a merge on the first row", async ({ page }) => {

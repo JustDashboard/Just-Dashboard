@@ -187,8 +187,14 @@ admin-only shared-IPAM overlap check; five new host/LAN tools, IPv6 GRE with tun
 limits, VXLAN multicast and bridge membership. Backend permissions/ownership/path guards govern
 mutations; read-only users retain inventory; failed reads retain data with a dated retry warning.
 Routing distinguishes an inferred reply path from a kernel lookup by target, source and mark.
-Tailscale route drafts survive rejected writes and
-retry against current preferences. Docker attachment candidates distinguish failed reads from an
+Tailscale route drafts survive rejected writes and retry against current preferences.
+`TailscaleBlock` keeps the last readable offers and the form mounted when the VPN endpoint
+reports a Tailscale error or unreadable preferences. Save waits for a successful read.
+On recovery, edits apply to the latest offers. A withdrawal or exit-node change made elsewhere
+stops counting as an edit and cannot reappear on a later poll. The save bar reopens Tailscale
+to focus an invalid subnet, and a tunnel's **History** command checks the same page guard as
+its name. Covered by `tunnel-reading.test.js` and `network-vpn-page.spec.ts`.
+Docker attachment candidates distinguish failed reads from an
 empty list. The overview adds per-family ways out (NIC source apart from the unobserved provider
 identity, forwarding per family), live rates on the topology lines, tracked flow counts in
 **Paths in use**, the live ring's observation age, chart selections that drill into the devices that
@@ -303,9 +309,14 @@ there is no firewall. Gateway puts the chain policy and warnings before forwardi
 and counts, so the route to the evidence stays visible on a phone. **Policy evidence** repeats
 the full reading with separate admission warnings for each address family, even when the header
 has room for only the policy. Each row opens the evidence for that entry from its own state word.
-Both readings use a full screen on phones. Forward and NAT sheets share
-interface and address controls. Each describes its own original and proposed effect, with a
-fresh preview required after an edit. On a touch screen the NAT counters have their own press area below **Share a network**
+Both readings use a full screen on phones. Forward and NAT sheets share interface and address
+controls. Each shows the saved and proposed translation. An edit, even one that restores an
+earlier draft, immediately retires the preview. Save waits through the 400 ms delay and the
+request for a valid response with no refused impacts. Warnings remain visible and allow saving.
+Failed checks have a retry. Turning forwarding on checks the draft again and leaves the save
+to the operator. **Decide again** needs a successful preview of the unchanged forward.
+Readers can inspect entries without requesting administrator-only previews.
+On a touch screen the NAT counters have their own press area below **Share a network**
 when the header wraps. Drift puts comparisons before inspection history, with state filters, search and a
 **Comparison scope** picker with counts. A scope that empties on inspection stays selected until
 cleared. The boot unit opens **Activation**. The repair plan lists selectable resources and
@@ -338,7 +349,12 @@ including when the reader uses Back or Forward within the report.
   The other views summarise transport in the identity line. The view also shows
   failures and DNSSEC verdicts as two `ReadingLine`s, what answers on port 53 and each link's
   scope. Administrators can temporarily apply split DNS through the link's native profile
-  (`link-scopes.tsx`, `split-dns.ts`, unit-tested). Each configured DoT server's certificate is
+  (`link-scopes.tsx`, `split-dns.ts`, unit-tested). Apply and Discard use the last accepted
+  profile as their baseline, even if a poll withdraws editing. A new generation holds Apply
+  until **Use the latest profile** updates untouched fields and retains local edits.
+  Where both sides changed a field to different values, choose **Keep my draft** or
+  **Use current value** for each conflict. Unresolved differences survive further refreshes.
+  Each configured DoT server's certificate is
   checked separately (`tls-check.tsx`). `resolver-owner.tsx` explains who writes `/etc/resolv.conf`,
   whether the page's resolved drop-in reaches programs, where to change DNS and what evidence
   and conflicts led to the verdict.
@@ -352,8 +368,20 @@ including when the reader uses Back or Forward within the report.
   list on purpose, DNS over TLS, DNSSEC and the cache as `Segments`, up to eight verification names);
   Save shows the server's verification plan in the confirmation, and every check's result, or the
   failed check of a change that was put back, lands at the head of the column (`verification.tsx`).
-  It needs `system.admin` and `destructive`, as its routes do. The host records editor is the second
-  form: it previews overlaps before saving and checks local NSS resolution after.
+  It needs `system.admin` and `destructive`, as its routes do. If resolved stops, pending
+  removals still count against its last running values. If the `/etc/hosts` markers break,
+  Host records uses the managed rows from edit time. Both forms keep Discard and the leave
+  warning while read-only. Save waits for a writable reading. A `network_read_only` refusal
+  closes any open Apply confirmation and holds Save for the current resolver reading.
+  `host-records.tsx` accepts only the latest overlap preview for the exact submitted records
+  and file reading. Editing, discarding or losing write access invalidates pending previews.
+  If Save finds an overlap that changes the address a program gets, it shows the warning
+  and waits for another Save. After a successful write it checks local NSS resolution
+  if any managed records remain.
+  The save bar can return from another view to a resolver error. Opening an engine from
+  Services asks before leaving unsaved resolver or host edits, whether the reader presses
+  the engine's name, its endpoint or a detected server linked to it. After connecting a
+  new engine, **Keep editing** leaves the connection saved and the DNS draft in place.
 - **Services** (`/network/dns/services` redirects to `/network/dns?tab=services`).
   The ad-blocking cards hand a detected AdGuard Home, Pi-hole or Technitium to its
   native connection (the card opens it) or to a seeded connection form (Connect), over the connected
@@ -364,7 +392,8 @@ including when the reader uses Back or Forward within the report.
 
 Every block waits for the first read at the height it had on the last visit (`ghost.tsx`,
 `shapeOf`). Checked by `tests/browser/network-dns.spec.ts`, `network-dns-evidence.spec.ts` and
-`network-dns-services.spec.ts`.
+`network-dns-services.spec.ts`. The engine handoff and return to an invalid setting are
+covered by `network-dns-engine.spec.ts`.
 
 The DNS page's Services view mounts `components/network/dns/services.tsx` for administrators, including while
 the host resolver reading is unavailable. A compact service line leads with the DNS listener
@@ -383,8 +412,11 @@ native evidence basis and unknowns. Overview pairs **Last read** with the genera
 engine leaves client DNS transport **Unmeasured**.
 A retained native change's review is part of Changes
 (`?change=<id>`). Back returns to Services. The connection's form, the owned Docker setup's form and an owned setup's review
-stay sheets. Native credentials, owned setup and temporary split DNS use pinned actions and
-ask before discarding changes. A refused credential submission clears secrets before retry.
+stay sheets. Native credentials, owned setup and temporary split DNS use pinned actions.
+Their forms call `useDraftClose` with `guardNavigation`. Closing the sheet, following a link or
+choosing a page in Search asks before discarding edits. **Discard** releases the sheet and
+checks the destination against unsaved Settings underneath. A saved connection releases its
+guard before opening the engine. A refused credential submission clears secrets before retry.
 Apply requires a fresh matching owner/policy, unchanged reviewed intent and explicit confirmation;
 an attempted apply stays held across navigation/reload through account-scoped browser attempt IDs.
 Only explicit native `verified` state reports verification. Owned removal separately names the

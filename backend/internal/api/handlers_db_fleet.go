@@ -82,6 +82,7 @@ type fleetEntry struct {
 	// machine, a file, or somewhere else; unknown for a broken row.
 	Source         string `json:"source"`
 	Container      string `json:"container,omitempty"`
+	ContainerID    string `json:"containerId,omitempty"`
 	ComposeProject string `json:"composeProject,omitempty"`
 	// Unit is the systemd unit a native server runs under, where one does.
 	Unit     string `json:"unit,omitempty"`
@@ -215,6 +216,7 @@ func (s *Server) fillFleetEntry(ctx context.Context, view *dbHostView, e *fleetE
 	defer func() { e.InFlight = s.dbConns.inFlight(conn.ID, e.State) }()
 	if place.Container != nil {
 		e.Container, e.ComposeProject = place.Container.Name, place.Container.ComposeProject
+		e.ContainerID = place.Container.ID
 	}
 	if place.Unit != nil {
 		e.Unit = place.Unit.Name

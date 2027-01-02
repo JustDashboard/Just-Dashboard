@@ -11,6 +11,7 @@ import {
   RefreshClockwise,
 } from "@/components/icons"
 import { get, post, errorMessage } from "@/lib/api"
+import { pullTarget, repositoryLabel } from "@/lib/git-pull-target"
 import { usePoll } from "@/hooks/use-poll"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -138,6 +139,7 @@ const FILE_STATUS: Record<string, { letter: string; colour: string }> = {
 }
 
 type Verdict = "comment" | "APPROVE" | "REQUEST_CHANGES"
+const emptyReview: { body: string; verdict: Verdict } = { body: "", verdict: "comment" }
 
 /**
  * The conversation on a request and the files it changes, with the box to
@@ -160,18 +162,18 @@ export function PullReview({
 }: {
   pull: GitPullRequest
   ctx: PreviewContext
-  repoUrl?: string
+  repoUrl: string
   onChanged: () => void
 }) {
   const [tab, setTab] = useState<"conversation" | "files">("conversation")
   const [filePage, setFilePage] = useState(1)
   const [commentPage, setCommentPage] = useState(1)
   const [file, setFile] = useState<string | null>(null)
-  // Keep the reviewed revision stable while composing. Polling the summary
-  // must not silently retarget an approval to a newer push.
-  const [head, setHead] = useState(pull.headSha)
-  const [body, setBody] = useState("")
-  const [verdict, setVerdict] = useState<Verdict>("comment")
+  // A different base changes the diff even when nobody pushed a commit.
+  const [target, setTarget] = useState(() => pullTarget(pull))
+  const { base, headSha: head, repository } = target
+  const [draft, setDraft] = useState(emptyReview)
+  const { body, verdict } = draft
   const [writing, setWriting] = useState<"write" | "preview">("write")
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<Error>()
@@ -179,26 +181,26 @@ export function PullReview({
     (signal) =>
       get<{ files: PullFile[]; hasMore: boolean; limited: boolean }>(
         `/git/github/pulls/${pull.number}/files`,
-        { path: ctx.repoPath, head, page: filePage },
+        { path: ctx.repoPath, repository, base, head, page: filePage },
         signal,
       ),
     0,
-    [ctx.repoPath, pull.number, head, filePage],
+    [ctx.repoPath, repository, pull.number, base, head, filePage],
     { enabled: tab === "files" && !!head },
   )
   const conversation = usePoll(
     (signal) =>
       get<Conversation>(
         `/git/github/pulls/${pull.number}/conversation`,
-        { path: ctx.repoPath, page: commentPage },
+        { path: ctx.repoPath, repository, page: commentPage },
         signal,
       ),
     0,
-    [ctx.repoPath, pull.number, commentPage],
+    [ctx.repoPath, repository, pull.number, commentPage],
     { enabled: tab === "conversation" },
   )
   const selected = files.data?.files.find((f) => f.filename === file)
-  const changed = !!head && pull.headSha !== head
+  const changed = pull.headSha !== head || pull.base !== base || repoUrl !== repository
   const open = pull.state === "open"
   // A review with no words is the wrapper GitHub records around a batch of
   // inline comments; the comments themselves are their own entries.
@@ -207,8 +209,8 @@ export function PullReview({
   )
 
   const reload = () => {
-    setHead(pull.headSha)
-    if (pull.headSha !== head) {
+    setTarget(pullTarget(pull))
+    if (changed) {
       setFilePage(1)
       setFile(null)
     }
@@ -218,9 +220,9 @@ export function PullReview({
   }
 
   const posted = () => {
-    setBody("")
+    // Typing or choosing a verdict while the comment travels starts another draft.
+    setDraft((current) => (current === draft ? emptyReview : current))
     setWriting("write")
-    setVerdict("comment")
     setTab("conversation")
     conversation.refresh()
     onChanged()
@@ -236,13 +238,13 @@ export function PullReview({
       ctx.confirm({
         title:
           event === "APPROVE" ? `Approve #${pull.number}?` : `Request changes on #${pull.number}?`,
-        description: `Publish this review on GitHub for commit ${head?.slice(0, 7)}.`,
+        description: `Publish this review on ${repositoryLabel(repository)} for commit ${head?.slice(0, 7)} into ${base}.`,
         confirmLabel: "Publish review",
         action: async () => {
           try {
             await post(
               `/git/github/pulls/${pull.number}/review`,
-              { body, event, headSha: head },
+              { body, event, ...target },
               { query: { path: ctx.repoPath } },
             )
             posted()
@@ -258,7 +260,7 @@ export function PullReview({
     try {
       await post(
         `/git/github/pulls/${pull.number}/comment`,
-        { body: body.trim() },
+        { repository, body: body.trim() },
         { query: { path: ctx.repoPath } },
       )
       notify.success(`Commented on #${pull.number}`)
@@ -325,9 +327,8 @@ export function PullReview({
         }
       />
       {changed && (
-        <Notice tone="warning" title="New commits were pushed" className="m-3">
-          Reload and read them before approving or requesting changes — a review is pinned to the
-          commit it was read at.
+        <Notice tone="warning" title="The pull request changed" className="m-3">
+          Reload and review the new comparison before approving or requesting changes.
         </Notice>
       )}
 
@@ -518,7 +519,7 @@ export function PullReview({
                     <Textarea
                       aria-label="Comment"
                       value={body}
-                      onChange={(e) => setBody(e.target.value)}
+                      onChange={(e) => setDraft({ body: e.target.value, verdict })}
                       onKeyDown={(e) => {
                         if (
                           (e.metaKey || e.ctrlKey) &&
@@ -562,7 +563,7 @@ export function PullReview({
               <Segments<Verdict>
                 label="What to post"
                 value={verdict}
-                onChange={setVerdict}
+                onChange={(verdict) => setDraft({ body, verdict })}
                 options={[
                   { value: "comment", label: "Comment" },
                   { value: "APPROVE", label: "Approve", disabled: !open },

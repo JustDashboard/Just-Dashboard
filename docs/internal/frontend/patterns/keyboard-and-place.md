@@ -7,8 +7,8 @@ A page owns its keys and remembers its place.
 - **A list page's keys come from `Workspace`** (`components/workspace/`): arrows, Home and End and
   first letters move between rows, Enter opens, Ctrl/⌘+F goes to the page's search, F5 and
   Ctrl/⌘+R refresh its reads, `?` opens the help. Other page-wide keys go through `useShortcuts`.
-- **Whoever is typing owns the keyboard.** A field, an editor, a terminal, a dialog and a menu take
-  their keys first.
+- **Whoever is typing owns the keyboard.** A field, an editor, a terminal, a dialog, a menu and an
+  open listbox take their keys first.
 - **Single keys can be turned off**, in every help sheet.
 - **Back returns to where the reader was**: the row, the scroll, the search and the filters. A
   filter worth sharing is in the address; a view is `?tab=`, replaced, never pushed.
@@ -119,9 +119,16 @@ Each editor decides which destinations would drop its draft.
 `useRouteGuard` (`hooks/use-route-guard.ts`) checks ordinary links and, by default, asks
 when the path changes within the dashboard. A command that opens a page must call
 `holdNavigation` (`lib/link-guard.ts`) before changing the address, as Search and the
-database connection switcher do. If it returns true, the editor holds the destination.
-Pass the action as the third argument to resume a specific operation, such as replacing
-the current view in nginx Configuration.
+database connection switcher do. If it returns true, stop there. A page editor holds the
+destination. Pass the action as the third argument to resume a specific operation, such as
+replacing the current view in nginx Configuration.
+
+The topmost `guardOverlayLinks` handler runs before page guards. A draft sheet can receive a
+local path with its query and fragment. On **Discard**, release the sheet's guard and call
+`holdNavigation` again so the page underneath can protect its own edits. Commands without a
+page, custom callbacks and external links supply no destination. A dialog waiting for or showing
+a [one-time result](../components/overlays-confirm.md#protecting-one-time-results) always drops
+the attempt and keeps the value in the dialog.
 
 Back and Forward can ask the same question when the browser lets the page cancel a move
 within the current document through the Navigation API. A phone screen that owns Back

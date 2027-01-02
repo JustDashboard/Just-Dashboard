@@ -94,6 +94,9 @@ test("the keyboard and rotation keep the whole variable field and its commands r
 
 test("a field above the keyboard keeps its label, and what is wrong with it", async ({ page }) => {
   await mockNetwork(page, [], { overrides: gatewayOverrides })
+  await page.route("**/api/v1/network/gateway/preview", (route) =>
+    route.fulfill({ json: { valid: true, impacts: [], flows: [] } }),
+  )
   const wrong = "203.0.113.0/40 is not a network: the prefix is 0 to 32."
   await page.route("**/api/v1/network/gateway/forwards", (route) =>
     route.request().method() === "POST"

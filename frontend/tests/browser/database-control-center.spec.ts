@@ -1,7 +1,7 @@
 import { expectPressBoxes } from "./press-box"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
-import { hold } from "./database-fixture"
+import { hold, SHOP, summaryOf } from "./database-fixture"
 import { dockerInventory, dockerlessInventory, mockFleet, refusal } from "./database-fleet-fixture"
 import { risen } from "./risen"
 
@@ -329,7 +329,9 @@ test.describe("the control center", () => {
 
     // Stopped while deployments use it: Start is on the card.
     await card(page, "blog").getByRole("button", { name: "Start blog" }).click()
-    await expect.poll(() => server.bodies("POST /databases/2/power")).toEqual([{ action: "start" }])
+    await expect
+      .poll(() => server.bodies("POST /databases/2/power"))
+      .toEqual([{ action: "start", expectedTarget: { containerId: "b".repeat(64) } }])
 
     // A server found running that waits for a password is where found servers are.
     await expect(foundRow(page, "postgresql@17-main")).toBeVisible()
@@ -499,7 +501,26 @@ test.describe("the control center", () => {
     await expect(card(page, "blog").getByRole("button", { name: "Start blog" })).toHaveCount(0)
     started.release()
     await expect(page.getByText("blog started")).toBeVisible()
-    expect(server.bodies("POST /databases/2/power")).toEqual([{ action: "start" }])
+    expect(server.bodies("POST /databases/2/power")).toEqual([
+      { action: "start", expectedTarget: { containerId: "b".repeat(64) } },
+    ])
+  })
+
+  test("a replacement with the same container name cannot receive a fleet restart", async ({
+    page,
+  }) => {
+    const server = await mockFleet(page)
+    await page.goto("/databases")
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Restart" }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("Restarts shop-db")
+    server.answer("GET /databases/1", () => ({
+      body: summaryOf(SHOP, { container: { name: "shop-db", id: "d".repeat(64) } }),
+    }))
+    await dialog.getByRole("button", { name: "Restart" }).click()
+    await expect(page.getByText("Could not restart shop", { exact: true })).toBeVisible()
+    expect(server.bodies("POST /databases/1/power")).toEqual([])
   })
 
   test("stopping asks first, names the container and what depends on it", async ({ page }) => {
@@ -525,7 +546,9 @@ test.describe("the control center", () => {
     expect(server.sent).toEqual([])
     await dialog.getByRole("button", { name: "Stop" }).click()
     await expect(page.getByText("shop stopped")).toBeVisible()
-    expect(server.bodies("POST /databases/1/power")).toEqual([{ action: "stop" }])
+    expect(server.bodies("POST /databases/1/power")).toEqual([
+      { action: "stop", expectedTarget: { containerId: "a".repeat(64) } },
+    ])
 
     // A server somewhere else has no power here, and a file none at all.
     await card(page, "app").getByRole("button", { name: "Actions for app" }).click()

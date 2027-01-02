@@ -211,7 +211,7 @@ export default function TerminalPage() {
   const [short, setShort] = useState(false)
   // A landscape keyboard can leave only enough room for a single toolbar.
   const compact = landscape && !columns.single && short && !immersive && terminalShown
-  const paneBar = phone && !immersive && !compact
+  const paneBar = phone && (!immersive || !terminalShown) && !compact
   const focusPaneRef = useRef<(() => void) | null>(null)
   const navigationRef = useRef<Partial<Record<ShortcutAction, () => void>>>({})
   const params = useSearchParams()
@@ -699,12 +699,7 @@ export default function TerminalPage() {
   })
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      const inTerminal = Boolean(target?.closest(".xterm"))
-      const nothingFocused =
-        !target || target === document.body || target === document.documentElement
-      if (!inTerminal && !nothingFocused) return
-      const action = actionFor(event, "navigation", keymap())
+      const action = navigationAction(event)
       const handler = action ? navigationRef.current[action] : undefined
       if (
         !handler ||
@@ -1259,6 +1254,22 @@ function SplitMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function navigationAction(event: KeyboardEvent) {
+  const target = event.target
+  const free = !target || target === document.body || target === document.documentElement
+  if (free || (target instanceof Element && target.closest(".xterm")))
+    return actionFor(event, "navigation", keymap())
+  // A tap on Fullscreen can leave its button focused. Allow the two pane
+  // switches there without focusing the shell and opening a touch keyboard.
+  if (!(
+    target instanceof Element &&
+    target.closest("[data-slot=terminal-pane] > [data-slot=pane-header] button")
+  ))
+    return null
+  const action = actionFor(event, "navigation", keymap())
+  return action === "workspace.rail" || action === "workspace.tools" ? action : null
 }
 
 function WorkspaceToggle({

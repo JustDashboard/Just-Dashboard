@@ -56,7 +56,9 @@ view remain staged. Settings forms are centred in the available space.
 With unsaved edits, the SQL table editor, SQL and Redis accounts and each database
 Settings page ask before leaving through an ordinary link, dashboard Search or
 **Switch database**. [Back and Forward](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
-can ask where the browser supports it. The account owns the question across its views.
+can ask where the browser supports it. Commands such as **Open as query** go through
+`goto` in `shell/database-context.tsx` and ask before leaving the editor, including on
+tables without a primary key. The account owns the question across its views.
 Each Settings page uses `SaveBarProvider guard="page"` in `ops/settings-frame.tsx`.
 If the address selects another table or different rows, the editor keeps showing the
 rows with staged changes until the reader decides. *Keep editing* restores the selection.
@@ -186,7 +188,9 @@ is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.ts
 keeping the selected SQL or Redis filter (`?show=`). The SQL search stays in the browser tab.
 The SQL role list has its own failure notice and retry. Reading it again preserves staged grants.
 The account's identity line shows its mark, name, session state, tags and grants, with a new
-password as its command and the drop in the `⋯` menu. On a phone, roles scroll within
+password as its command and the drop in the `⋯` menu. When the connection uses that account,
+the Settings link opens in a new tab so the new password stays available to copy.
+On a phone, roles scroll within
 the line of facts by touch or keyboard. Its view is in `?tab=`. A SQL
 account has Grants (memberships and the privilege matrix, staged and reviewed as the server's
 statements), Sessions (Performance's sessions narrowed to it, each a link to its own page) and
@@ -222,10 +226,15 @@ it asks where the database is now (the source's address as fields or a pasted st
 tab and never drawn back), says what stands in the way of a replication before its command, and then
 follows the import by the state the server keeps — each table's copy, how far behind the target is,
 the cutover behind a statement that the writes have stopped, or a streamed copy's progress — with
-the earlier imports as `ChoiceRow`s beside it. The heading, step, command and open review share
+the earlier imports as `ChoiceRow`s beside it. After a failed source check the plan keeps
+**Check again** available and Start disabled even if switching to a one-time copy removes
+the replication blockers. A recheck keeps the mode selected when the answer arrives if the
+source still offers it. The heading, step, command and open review share
 the readiness check in `import/model.ts`. Cutover needs a fresh reading of a replicating import
-with every table ready, an enabled subscription applying changes and an active slot reporting
-zero bytes behind. The operator still confirms writes have stopped and the server rechecks.
+with every table ready, an enabled subscription applying changes and an active slot with a
+confirmed position. Only zero bytes behind reads as caught up (`settled`). Positive lag offers
+a final catch-up because other databases can advance the live WAL position. The operator
+confirms writes have stopped and the server waits up to 15 minutes for one fixed position.
 Backups' Copy dialog can send a copy to another saved connection of the same engine.
 
 Alerts opens on the rules
@@ -250,13 +259,40 @@ restart, each named as the way to where it is changed, with Restart for the role
 may interrupt the server; `ops/settings-pending.tsx`; unsaved edits join the strip while it is drawn
 and never make it arrive). Each parameter row separates running and configured values. Restart
 review names every waiting parameter, shows its configured value when available and leaves
-unsaved drafts out. Configured values stay out of the remembered list.
+unsaved drafts out. Configured values stay out of the remembered list. The value in a row
+and in review uses [PostgreSQL's octal and hexadecimal integer notation](https://www.postgresql.org/docs/current/config-setting.html)
+before converting a bare number to a size or duration. Save and Put back pause the poll for
+the reload, and the strip awaits a successful read from that revision. Saving an address
+clears the remembered list. A new list row and summary must match the address returned by the
+write before the strip reads that server's parameters, even after leaving Settings. If another
+edit supersedes the write, Settings shows the new address and offers **Use current address**
+only when both fresh reads agree. Accepting it clears this tab's hold and starts a new reading
+of the parameters. It sends no power command.
+The connection shell shares that address check with the actions menu. A change to the target
+closes a pending restart question. The menu, Settings, guided setup and fleet all use
+`home/restart.ts` to read the summary again at restart confirmation. Start, stop and restart
+send the original full container ID or service name as `expectedTarget`, including on a fleet
+card. The power handler compares the identity with its own placement.
+An extension change requires both a new catalogue and a new parameter list before restart.
+A failed read offers **Try again**. A change to what the dialog is reviewing closes it.
+If the summary or a parameter disappears, Settings keeps the edits, the navigation guard and
+**Discard**. A draft can resume only after the original server and the edited parameters are
+verified again. A save stops before its next write if that verification is lost. An extension
+dialog also retains the choice while preventing changes to another server. While the same
+PostgreSQL server is down, the preload wizard keeps its last step and any restart error on
+screen. A new catalogue and parameter list must arrive before the next command is available.
+A different target closes that wizard.
 
 General shows the saved endpoint or SQLite file as a copyable fact, the account, whether the
 server answers and the database it opens. Editing the host, port, account, password, database
 or whole string produces a separate preview. The sealed string is read only once a field
 changes, every option it carries is kept and Save dials the new string before writing it
-(`ops/settings-address.tsx`). This page also has labels and a single Protection switch.
+(`ops/settings-address.tsx`). The editor binds its draft and cached string to the public
+address returned by Save. Accepting a different address on General resets a clean editor
+without reading the sealed string until the next edit. A dirty editor keeps its fields and
+holds Test and Save until the original address returns or the reader discards the draft.
+A late read or dial cannot carry a save across that change. The labels beside the address
+keep their own edits. This page also has a single Protection switch.
 Protection applies to every dashboard role and allows dumps. Enforcing read-only access in
 the engine requires a read-only account.
 
@@ -624,9 +660,18 @@ editor without staging a change.
 RedisJSON **Text** keeps the twelve most recently edited paths per connection in tab
 memory (`redis/keys/json-editor.tsx`). The logical database, key bytes and path identify
 each draft. Back and opening the key again restore the most recent draft for that key.
-Reading another path leaves the first draft available. Revert or a successful save clears
-only that draft. A later edit survives an outstanding write. Reopening the key waits for
-that write to finish before reading its value. A reader without write access sees only the
+Reading another path leaves the first draft available. Each draft keeps the reading it
+started from (`redis/keys/json-drafts.ts`). If the value at that path changes, including
+after a write to a parent or child, the button and keyboard shortcut both wait for
+**Revert** or **Keep draft** under the current value. This compares readings in the editor
+and cannot detect a concurrent change after the last read. Revert or a successful save clears
+only that draft. A later edit continues from the value its own write saved. **Tree** and **Text**
+share one write at a time per key. A Tree edit belongs to the reading that opened it, since
+appending rewrites the array. Every write attempt retires the reading for both editors, even when
+the reply is lost. Both wait for a successful read of the same logical database, key and path.
+Unconfirmed Text edits survive. Tree shows the failed input under **Your change** and restores
+it only when reopening the same action on an unchanged reading. Reopening the key waits for
+the write to finish before reading its value. A reader without write access sees only the
 stored value. Reload, sign-out or an account switch drops the drafts. Draft text stays
 out of the address and Web Storage.
 

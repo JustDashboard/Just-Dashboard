@@ -54,7 +54,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { useProject } from "@/components/deploy/project-context"
 import {
   deploymentURL,
-  hostOf,
   isActiveRun,
   isRetryable,
   runDurationSeconds,
@@ -455,14 +454,6 @@ export function ProjectDeployments() {
     }
   }
 
-  const domains = useMemo(() => {
-    const observed = project.operations?.domains.domains.map((domain) => domain.hostname)
-    if (observed && observed.length > 0) return observed
-    const url = deploymentURL(deployment.endpoint)
-    const host = url && hostOf(url)
-    return host ? [host] : []
-  }, [project.operations, deployment.endpoint])
-
   const deployCurrent = async (run: DeploymentEngineRun) => {
     press(run, { verb: "deploy", word: "Starting…" })
     const request = deployWithCurrentSettings(run, deployment, driftOf(run))
@@ -769,7 +760,7 @@ export function ProjectDeployments() {
         liveRelease={project.liveRelease}
         releases={project.releases}
         runs={project.runs}
-        domains={domains}
+        domains={project.rollbackDomains}
         remote={deployment.sourceRemote}
         initialReleaseId={rollback.releaseId}
       />

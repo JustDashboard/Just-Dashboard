@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useFocusReturn } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import {
   DNS_SERVICE_BASE,
   dnsAttemptKey,
@@ -255,7 +256,10 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
           onCancel={close}
           onConnected={(view) => {
             refresh()
-            router.push(engineHref(view.connection.id))
+            const href = engineHref(view.connection.id)
+            // Connecting succeeded even if the reader stays to finish the resolver draft.
+            if (holdNavigation(href)) close()
+            else router.push(href)
           }}
         />
       ) : screen?.kind === "provision" ? (

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { CheckCircle, ChevronRight, Clock, CrossCircle, External, Slash } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { grouped, plural, relativeTime } from "@/lib/format"
+import { itemRepository, pullTarget, repositoryLabel } from "@/lib/git-pull-target"
 import type { GitHubCheckRun, GitPullRequest, GitResult } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
@@ -27,12 +28,6 @@ import { Hold, LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-
-/** The repository's page on GitHub, from a request's own address. */
-export function repoUrlOf(pullUrl: string | undefined): string | undefined {
-  const match = /^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/pull\/\d+/.exec(pullUrl ?? "")
-  return match?.[1]
-}
 
 /**
  * A pull request, laid out the way its forge lays one out, because that is
@@ -76,6 +71,7 @@ export function PullPreview({
   const [merging, setMerging] = useState<GitPullRequest>()
   const p = pull.data
   const q = { path: ctx.repoPath }
+  const repoUrl = p && p.number === number ? itemRepository(p) : undefined
   // Read against the head the detail reported, never a bare number: the
   // route wants the sha, and a listing's checks for an older head would be a
   // verdict on code that is no longer on the request.
@@ -83,17 +79,16 @@ export function PullPreview({
     (signal) =>
       get<GitHubCheckRun[]>(
         `/git/github/pulls/${number}/checks`,
-        { path: ctx.repoPath, head: p?.headSha },
+        { path: ctx.repoPath, repository: repoUrl, head: p?.headSha },
         signal,
       ),
     60_000,
-    [ctx.repoPath, number, p?.headSha],
-    { enabled: Boolean(p?.headSha) },
+    [ctx.repoPath, number, repoUrl, p?.headSha],
+    { enabled: Boolean(repoUrl && p?.headSha) },
   )
-  const repoUrl = repoUrlOf(p?.url)
   const state = p ? pullStateOf(p) : undefined
   const open = p?.state === "open"
-  const mergeBlocked = !p || p.draft || p.mergeable === "conflicting"
+  const mergeBlocked = !repoUrl || !p?.headSha || p.draft || p.mergeable === "conflicting"
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -158,7 +153,7 @@ export function PullPreview({
             <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
               {ctx.canControl && open && ctx.githubLogin && (
                 <span className="basis-full text-hint wrap-anywhere text-muted-foreground">
-                  Acting as @{ctx.githubLogin} on #{p.number} into{" "}
+                  Acting as @{ctx.githubLogin} on {repositoryLabel(repoUrl)} #{p.number} into{" "}
                   <span className="font-mono">{p.base}</span>
                 </span>
               )}
@@ -183,11 +178,11 @@ export function PullPreview({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!!ctx.busy}
+                  disabled={!!ctx.busy || !repoUrl || !p.headSha}
                   onClick={() =>
                     void ctx
                       .run(`Checked out ${p.head}`, () =>
-                        post<GitResult>(`/git/github/pulls/${number}/checkout`, undefined, {
+                        post<GitResult>(`/git/github/pulls/${number}/checkout`, pullTarget(p), {
                           query: q,
                         }).then(() => ({
                           command: "gh pr checkout",
@@ -229,14 +224,8 @@ export function PullPreview({
         {/* Checks can resolve to a single note or a list. Start the conversation
             read in parallel, but keep the tabs from moving under a press. */}
         {p && <Hold until={!checks.loading} />}
-        {p && (
-          <PullReview
-            key={p.number}
-            pull={p}
-            ctx={ctx}
-            repoUrl={repoUrl}
-            onChanged={pull.refresh}
-          />
+        {p && repoUrl && (
+          <PullReview key={p.url} pull={p} ctx={ctx} repoUrl={repoUrl} onChanged={pull.refresh} />
         )}
       </div>
       {merging && ctx.canControl && (
@@ -245,9 +234,8 @@ export function PullPreview({
           onOpenChange={(next) => !next && setMerging(undefined)}
           repoPath={ctx.repoPath}
           login={ctx.githubLogin}
-          repository={repoUrlOf(merging.url)?.split("/").slice(-2).join("/")}
           pull={merging}
-          headSha={merging.headSha}
+          current={pull.error ? undefined : p}
           onMerged={() => {
             pull.refresh()
             ctx.onChanged()

@@ -84,7 +84,9 @@ describe("the spine", () => {
       { lag: undefined },
       { lag: { ...ready.lag, exists: false } },
       { lag: { ...ready.lag, active: false } },
-      { lag: { ...ready.lag, bytes: 256 } },
+      { lag: { ...ready.lag, bytes: -1 } },
+      { lag: { ...ready.lag, bytes: null } },
+      { lag: { ...ready.lag, bytes: undefined } },
       { sourceError: "Source unavailable" },
     ])
       expect(at(changed)).toMatchObject(copy)
@@ -105,6 +107,34 @@ describe("the spine", () => {
         ready: false,
       })
   })
+
+  test("a healthy copy can start the final wait while the live WAL position moves", () => {
+    const live = {
+      import: record(),
+      subscription: subscription(["ready", "ready"]),
+      lag: { exists: true, active: true, bytes: 256 },
+    }
+    expect(replicationPath(live)).toMatchObject({
+      arriving: true,
+      settled: false,
+      lag: { words: "256 B behind" },
+    })
+    expect(canCutOver(live)).toBe(true)
+    const stage = importStage("replication", false, live)
+    expect(stage).toMatchObject({ step: 3, question: "Ready for the final catch-up?", ready: true })
+    expect(stage.note).toContain("Stop writes")
+    expect(stage.note).toContain("up to 15 minutes")
+    for (const read of ["loading", "failed"])
+      expect(importStage("replication", false, live, read).ready).toBe(false)
+    for (const patch of [
+      { subscription: subscription(["ready", "copying"]) },
+      { subscription: { ...live.subscription, enabled: false } },
+      { subscription: { ...live.subscription, applying: false } },
+      { lag: { ...live.lag, active: false } },
+      { sourceError: "Source unavailable" },
+    ])
+      expect(canCutOver({ ...live, ...patch })).toBe(false)
+  })
 })
 
 describe("words", () => {
@@ -118,6 +148,7 @@ describe("words", () => {
   test("how far behind the target is", () => {
     expect(lagWords(undefined)).toBe("—")
     expect(lagWords({ exists: false, active: false, bytes: 0 })).toBe("no slot")
+    expect(lagWords({ exists: true, active: true, bytes: -1 })).toBe("waiting for confirmation")
     expect(lagWords({ exists: true, active: true, bytes: 0 })).toBe("caught up")
     expect(lagWords({ exists: true, active: true, bytes: 3 * 1024 * 1024 })).toBe("3.0 MB behind")
   })

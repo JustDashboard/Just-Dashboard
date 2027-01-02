@@ -32,6 +32,13 @@ const fleets = [
     open: async (page: Page) => {
       await mockOverview(page)
       await page.goto("/")
+      // The host and the fleet arrive separately. Start checking the cards
+      // once the overview has a project the reader can open.
+      await page
+        .getByRole("list", { name: "Deployment projects" })
+        .getByRole("link")
+        .first()
+        .waitFor()
     },
     cards: "[data-slot=project-card]",
   },

@@ -19,6 +19,15 @@ The Settings shortcut carries its query to General, including a linked `?env=sta
 An explicit environment follows the address even when Back or a link changes only the
 query. The environment switch updates an existing `env` parameter in place, keeping
 other filters and the fragment. A plain project link keeps the tab's last choice.
+If staging is selected but missing from the environment list, the page withdraws the
+project commands and offers **Check again** or **Open production**.
+If a poll returns another project or environment, the page withdraws staging commands
+and offers **Try again**, even after an earlier success. Rollback shows only the current
+release's confirmed public routes. The project pages share their operations read, and a
+retained run asks on opening the dialog, once the summary identifies its environment.
+Changing the live release invalidates the previous answer. A pending, failed, incomplete
+or mismatched reading leaves **Domains not confirmed**. Only an explicit empty list for
+that live release confirms that it has no public domains.
 Below 16rem, project cards make space for the failure rate and the run stage on separate
 lines while keeping the cards the same height. In the narrow **In progress** list the
 timer sits at the end of the stage line, leaving Cancel beside the project. Below 16rem
@@ -98,7 +107,8 @@ Projects, in-progress runs and native state filters; project Overview, Assistant
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for
 production or — through the header's environment switch — staging, with Add staging, Promote,
 promotion-only and, on a pull request's row of the Overview, Promote to staging for its preview's
-image ([staging and promotion](../../deployments/staging-promotion.md)). Operations show observed
+image ([staging and promotion](../../deployments/staging-promotion.md)). Promotion names the release
+shown in the confirmation, so a newer preview needs its own review. Operations show observed
 runtime, domains, storage, backups and dependencies. Deploy/version/retry queue work directly;
 source detection and actual execution preflight/readiness checks remain. New-project planning, Git
 automation, credentials, shared variables and notifications retain their controls. Automatic
@@ -314,10 +324,12 @@ the row. Closing the comparison returns to the copy's actions. Closing **Domains
 
 Version deployment, promotion and rollback reviews name the project and target environment.
 The in-place restore dialog names the database and recovery point before opening Backups for
-the final confirmation. Domain page editors keep unsaved edits separately by response path
-while the editor remains mounted for the same project and environment. *Reset draft* asks
-before restoring the saved content for that response. The page saves the response choice and
-bypass settings together.
+the final confirmation. `ProjectProvider` keeps hosted response drafts in memory for the life
+of the project layout. Each path includes the project, environment ID and response name.
+Arrow keys still switch environments immediately. When Domains remounts, opening a response
+reads the saved page again and restores only that path's draft. *Reset draft* asks before
+restoring its saved content. The page saves the response choice and bypass settings together.
+`deploy-staging.spec.ts` checks keyboard switching and independent drafts for the same status code.
 
 The project identity line and Settings → General show read-only production Git monitoring status,
 including repository access failures. Branch deployments are automatic after the first deployment;
@@ -432,8 +444,10 @@ The reference name remains visible and the row opens Edit. Preview sheets keep r
 In Settings → Databases, each card groups the names that reach the database into one link back to
 Variables. Multiple names and keys up to 128 characters wrap below the address when needed.
 The stacked card keeps the link's 44px touch target clear of *Test connection*, including after
-scrolling at 320px.
-Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts`, `deploy-touch.spec.ts` and
+scrolling at 320px. The backup and volume selectors show the configured job ID and volume name
+while their lists load. The job card replaces the ID once the job is known.
+Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts`,
+`deploy-settings-b.spec.ts`, `deploy-touch.spec.ts` and
 `phone-overlays.spec.ts`.
 
 The Automatic deployment section on General carries the GitHub commit-status switch.
@@ -524,4 +538,6 @@ stands, why a project cannot have one at all, what each service of a Compose sta
 how a Compose preview's services stand, and how a preview's database branches read, where their data
 came from and what a preview of a fork gets — is decided in `lib/pull-requests.ts` so the Git page's
 card, the project Overview and the fleet card cannot disagree, and the verbs a deploy project offers a pull request are declared once in
-`deploy/pull-request-verbs.tsx`.
+`deploy/pull-request-verbs.tsx`. **Merge** uses the repository URL, base branch and full commit of
+the selected request. A changed target in the listing or a `pull_request_changed` refusal disables
+the open confirmation. After a refusal the Overview refreshes its list for the next review.

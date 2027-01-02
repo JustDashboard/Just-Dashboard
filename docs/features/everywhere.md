@@ -22,12 +22,18 @@ Use **View** above a page to switch views. In workspaces such as Logs and Git, s
 panes with the bottom bar. Save and Discard stay above the home indicator. Short questions
 and choices for a single field stay small so you can see what you're changing.
 
-If a value keeps a settings page from saving, the bar names the field. Press the name to go to
-it.
+If a value keeps a settings page from saving, press **Fix … before saving** on the bar
+to return to the field, even from another view of the account or DNS page.
 
 When a settings page asks about unsaved changes, **Keep editing** leaves the draft open.
+Ctrl+S and ⌘S leave your edits alone while a question, menu or list of choices is open.
 Back and Forward can pause for that question where your browser supports it. Save your
 work before refreshing or closing the tab. The browser may leave without a warning.
+
+When you create a key or password shown only once, Search and links in the same tab
+keep you on the page until you close the result. Back and Forward do the same where
+your browser supports it. Copy the value before closing. Choose your destination again
+when you're ready to leave.
 
 ## What you get
 

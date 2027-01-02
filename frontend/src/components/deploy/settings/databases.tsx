@@ -1266,6 +1266,9 @@ function BackupPolicy({
               disabled={!canAdmin || !jobs}
               id={`backup-job-${index}`}
               className="w-full"
+              displayValue={
+                !jobs && dependency.resourceId ? `Job #${dependency.resourceId}` : undefined
+              }
               placeholder={jobs ? "Choose a backup job" : "Loading…"}
             >
               {missing && (
@@ -1452,6 +1455,7 @@ function VolumeRow({
           disabled={!canAdmin || volumes.loading}
           id={`volume-${index}`}
           className="w-full"
+          displayValue={value || undefined}
           placeholder={volumes.loading ? "Loading…" : "Choose a volume"}
         >
           {value && !volume && <SelectItem value={value}>{value}</SelectItem>}

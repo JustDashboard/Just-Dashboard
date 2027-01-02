@@ -29,11 +29,29 @@ A control center for every database on the server, even the ones nothing has con
   a link, use **Search** or switch databases with unsaved account or **Settings** changes,
   choose **Keep editing** to stay or **Discard and go on** to leave. Back and Forward can
   ask the same question where your browser supports it.
-- In **Settings → Parameters**, administrators can review the running value and, where the engine supplies it safely, the value saved for restart. Unsaved edits stay separate.
+- In **Settings → Parameters**, administrators can review the running value and, where the engine supplies it safely, the value saved for restart. Unsaved edits stay separate. After **Save**, **Put back**, an address change or a change to the libraries loaded at startup, **Restart** waits for fresh readings from the saved server. Changing the address also holds **Restart** in the actions menu. If the server or the values change during review, open **Restart** again.
+- If someone changes the address again before your save is confirmed, **Settings** shows
+  the address now on file. Check the server and choose **Use current address** to make its
+  power actions available again. Starting, stopping or restarting it takes a separate action.
+  On **General**, changing just the password then keeps the new address and its options.
+  If you already have unsaved address edits for the previous server, they stay visible.
+  **Discard** clears the page’s unsaved changes so you can edit the new address.
+- **Start**, **Stop** and **Restart** check the server you selected. If a new container takes
+  its name, review the new server before trying again.
+- If the server stops answering while you edit parameters, your changes stay on the page.
+  Wait for the same server to answer again or choose **Discard**. An open extension dialog
+  also keeps your choice while it waits. During a PostgreSQL restart, the setup dialog
+  keeps the current step and any error visible until you can continue.
 - PostgreSQL major-version upgrades with a way back
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database
 - A new database answers on this server only. Publishing one says when what crosses the network is not encrypted, the string for another machine asks for TLS once the server speaks it, and new PostgreSQL servers log who connects. A published container port is not filtered by the host firewall: limit it to listed addresses instead
-- Import from another server, kept current by logical replication on PostgreSQL until you cut over. Wait for all tables to be ready and replication to catch up. Stop writes on the source before confirming cutover.
+- Import from another server, kept current by logical replication on PostgreSQL until you cut over.
+  If a source check fails, use **Check again** even if you switch to **Copy it once**. The check
+  keeps your latest choice when available. Once all tables are ready and replication is active,
+  you can cut over even if other databases on the same server keep the lag above zero.
+  Stop writes to the source database before confirming **Cut over**. The dashboard waits up to
+  15 minutes for the target to reach the position recorded at cutover. If the wait times out,
+  replication stays in place and you can try again.
 - Alerts when a database goes down, fills its disk, runs low on connections, lags or misses a backup. **Recent alerts** shows delivery failures and their errors.
 - The Databases page shows which databases have backup schedules and alerts. A card with a manual dump and no schedule shows both the dump age and **no schedule**. You can schedule nightly backups or turn on alerts for the remaining databases.
 
@@ -41,13 +59,14 @@ A control center for every database on the server, even the ones nothing has con
 
 - Table editor with staged, reviewed edits and a SQL editor with plans and stored programs (DELIMITER, GO and PL/SQL scripts)
 - If you leave a SQL table with staged edits or change which rows it shows, **Review them**
-  opens the changes. **Keep editing** returns to the same rows.
+  opens the changes. **Keep editing** returns to the same rows. **Open as query** asks
+  before leaving staged edits, even on a table without a primary key.
 - On a phone, **Run** and **Explain** open **Results**. Tap **Editor** to return to your statement, even after turning the phone sideways. Opening a saved query brings the editor back and keeps earlier results in their own tabs.
 - Select a plan step to read its estimates and any measured times. In the database log, **Open in Query** brings a statement into the editor as a draft, without running it.
 - On a touchscreen, use **⋯** beside a document field or Redis member for its available actions. In a JSON or MongoDB document you can copy a field's path or value from there. MongoDB stages field edits until you choose **Update**.
 - In MongoDB **Aggregations → Command**, open **Command reference** on a phone to search the available commands. **Back** keeps your draft. Choosing a command replaces the draft and returns you to the prompt without running it. With read-only access you can search the reference without a prompt.
 - In Redis **Console**, suggestions scroll above the prompt independently of the transcript. Use the arrow keys to choose a suggestion and **Tab** to complete it without running the command.
-- RedisJSON **Text** keeps up to 12 recent drafts per connection in this tab. Return to a key or read the same path to resume editing. **Revert** drops just that draft. Save before reloading the page or signing out.
+- RedisJSON **Text** keeps up to 12 recent drafts per connection in this tab. Return to a key or read the same path to resume editing. **Revert** drops just that draft. If the value changed, open **Current value in Redis** to compare it with your draft. **Keep draft** lets you continue editing. Saving replaces the value at that path. Both editors wait for a fresh reading after every save attempt, even if the reply was lost. **Tree** shows the last failed input under **Your change**. Reopening the same action on an unchanged value restores that input. Save before reloading the page or signing out.
 - Set up the optional assistant once with your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or a local model. Each connection has an **Assistant** page for questions about its data, performance, permissions and backups. In SQL Query, the same chat opens beside the editor or from **Assistant** on the phone's pane bar. A statement, result, error or plan goes with a question only when you attach it. A protected connection is never sent to the assistant.
 - In **Generate**, **Seed data** and **Search**, select another table before clearing the last one. **Every one** selects all tables again.
 - In **Schema**, use **Allow NULL** to permit missing values in a column. Open a row’s **⋯** menu to drop an index, key or policy. Review both tables and their columns before dropping a foreign key.

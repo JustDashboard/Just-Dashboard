@@ -16,7 +16,6 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { gitStyle, type GitTone } from "@/lib/git-status"
 import type {
-  FileContent,
   GitChangedFile,
   GitCommit,
   GitCommitDetail,
@@ -28,6 +27,7 @@ import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { GraphPanel } from "@/components/git/graph-panel"
 import { FilePreview } from "@/components/git/file-preview"
+import type { GitFileDraft, GitFileDrafts } from "@/components/git/file-drafts"
 import { DiffView } from "@/components/diff-view"
 import type { GitRun } from "@/components/git/run"
 import { PreviewHeader } from "@/components/git/preview-header"
@@ -77,11 +77,9 @@ export type GitPreview =
   | { kind: "workflow"; id: number }
 
 /** What every preview gets from the workspace. */
-export type GitFileDraft = { content: string; original: FileContent; reviewing?: boolean }
-
 export type PreviewContext = {
-  fileDrafts?: Record<string, GitFileDraft>
-  onFileDraft?: (path: string, draft?: GitFileDraft) => void
+  fileDrafts: GitFileDrafts
+  onFileDraft: (path: string, update: (current?: GitFileDraft) => GitFileDraft | undefined) => void
   repoPath: string
   branch: string
   canWrite: boolean

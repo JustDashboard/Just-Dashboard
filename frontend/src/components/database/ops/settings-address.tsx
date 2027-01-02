@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useId, useLayoutEffect, useReducer, useRef, useState } from "react"
 import { Router } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -25,6 +25,7 @@ import {
 } from "@/components/database/ops/settings-address-model"
 import { maskedDsn, readDsn } from "@/components/database/ops/settings-dsn"
 import { usePendingReport } from "@/components/database/ops/settings-pending"
+import { settingsAddress } from "@/components/database/ops/settings-pending-model"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
@@ -42,8 +43,13 @@ type Answer = { ok: boolean; words: string }
 export function AddressSection() {
   const { id } = useDatabase()
   const { can } = useAuth()
-  // The draft is one connection's: another database's page starts clean.
-  return can("system.admin") ? <AddressForm key={id} /> : <AddressReading />
+  // Only the address editor starts over. The labels beside it can have their own edits.
+  const [revision, reset] = useReducer((n: number) => n + 1, 0)
+  return can("system.admin") ? (
+    <AddressForm key={`${id}:${revision}`} reset={reset} />
+  ) : (
+    <AddressReading />
+  )
 }
 
 /** Dials the connection as it is saved, and says what answered. */
@@ -147,12 +153,15 @@ type Tested = { dsn: string; answer: DbTestResponse }
  * way round it, for a server that is not answering now. A save that is
  * refused leaves the fields as they were typed.
  */
-function AddressForm() {
-  const { id, conn, engine, status } = useDatabase()
+function AddressForm({ reset }: { reset: () => void }) {
+  const { id, conn, engine, status, addressSaved, awaitingAddress } = useDatabase()
   const { refresh } = useDatabases()
   const field = useId()
   const file = engine.can("fileBased")
   const saved = useSavedTest()
+  const [row, setRow] = useState(conn)
+  const address = settingsAddress(conn)
+  const changed = settingsAddress(row) !== address
   const [stored, setStored] = useState<string>()
   // The string the fields are laid over: the saved one, until the whole string is retyped.
   const [base, setBase] = useState<string>()
@@ -166,20 +175,34 @@ function AddressForm() {
   const [testing, setTesting] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [saving, setSaving] = useState(false)
+  const locked = saving || changed
   const [refusal, setRefusal] = useState<string>()
   const reading = useRef<Promise<string | undefined>>(undefined)
+  const revision = useRef(0)
+  useLayoutEffect(() => {
+    // Neither a late string nor a successful dial may authorize a write to a new address.
+    const next = revision.current + 1
+    return () => {
+      revision.current = next
+      reading.current = undefined
+    }
+  }, [address])
 
   /** The saved string, read once and only when a change needs it. */
   const ask = () => {
+    if (stored !== undefined) return Promise.resolve(stored)
     if (reading.current) return reading.current
-    if (conn.broken) return Promise.resolve(undefined)
+    if (conn.broken || changed) return Promise.resolve(undefined)
+    const started = revision.current
     reading.current = get<{ url: string }>(`/databases/${id}/url`, { target: "host" })
       .then((answer) => {
+        if (started !== revision.current) return undefined
         setStored(answer.url)
         setBase(answer.url)
         return answer.url
       })
       .catch((err) => {
+        if (started !== revision.current) return undefined
         // A string that cannot be read is replaced whole.
         setUnread(errorMessage(err))
         setShape("whole")
@@ -188,11 +211,17 @@ function AddressForm() {
     return reading.current
   }
 
-  const row = { host: conn.host, port: conn.port, user: conn.user, database: conn.database }
   const draft = addressDraft({ stored, base, shape, edits, whole, row })
   const { parts, dsn, dirty, changes } = draft
-  const passed = tested?.dsn === dsn && tested.answer.ok ? tested.answer : undefined
-  const failed = tested?.dsn === dsn && !tested.answer.ok ? tested.answer.error : undefined
+  // The list can still show the previous row just after Save. Once the new
+  // address is accepted, forget the entire clean editor, including its cached
+  // string. A draft stays with its original address until it is discarded.
+  useLayoutEffect(() => {
+    if (changed && !awaitingAddress && !dirty && !saving) reset()
+  }, [changed, awaitingAddress, dirty, saving, reset])
+  const result = !changed && tested?.dsn === dsn ? tested.answer : undefined
+  const passed = result?.ok ? result : undefined
+  const failed = !result?.ok ? result?.error : undefined
 
   const set = (patch: AddressEdits) => {
     setEdits((held) => ({ ...held, ...patch }))
@@ -220,12 +249,16 @@ function AddressForm() {
   }
 
   const test = async () => {
+    if (changed) return
     if (!dirty) return saved.test()
+    const started = revision.current
     setTesting(true)
     setRefusal(undefined)
     try {
       const string = await target()
-      if (string) setTested({ dsn: string, answer: await dial(string) })
+      if (!string || started !== revision.current) return
+      const answer = await dial(string)
+      if (started === revision.current) setTested({ dsn: string, answer })
     } finally {
       setTesting(false)
     }
@@ -233,18 +266,28 @@ function AddressForm() {
 
   const save = async (untested = false) => {
     if (!dirty) return true
+    if (locked) return false
+    const started = revision.current
     setSaving(true)
     setRefusal(undefined)
     try {
       const string = await target()
-      if (!string) return false
+      if (!string || started !== revision.current) return false
       if (!untested && !(tested?.dsn === string && tested.answer.ok)) {
         const answer = await dial(string)
+        if (started !== revision.current) return false
         setTested({ dsn: string, answer })
         if (!answer.ok) return false
       }
-      await put<DbConnection>(`/databases/${id}`, { dsn: string })
-      reading.current = Promise.resolve(string)
+      const updated = await put<DbConnection>(`/databases/${id}`, { dsn: string })
+      if (started !== revision.current) {
+        refresh()
+        status.refresh()
+        return false
+      }
+      addressSaved(updated)
+      reading.current = undefined
+      setRow(updated)
       setStored(string)
       setBase(string)
       setEdits({})
@@ -258,7 +301,7 @@ function AddressForm() {
       status.refresh()
       return true
     } catch (err) {
-      setRefusal(errorMessage(err))
+      if (started === revision.current) setRefusal(errorMessage(err))
       return false
     } finally {
       setSaving(false)
@@ -280,10 +323,12 @@ function AddressForm() {
     setRefusal(undefined)
     setUnfielded(false)
     if (next === "whole") {
+      const started = revision.current
       setSwitching(true)
       // The whole string is what the fields have made of it, every time.
       const string = await target()
       setSwitching(false)
+      if (started !== revision.current) return
       setWhole(string)
       setShape("whole")
       return
@@ -306,6 +351,7 @@ function AddressForm() {
 
   usePendingReport("address", {
     edits: dirty ? [{ name: "Address", state: "changed" }] : [],
+    ready: !saving,
   })
 
   return (
@@ -316,6 +362,7 @@ function AddressForm() {
       changes={changes}
       saving={saving}
       invalid={draft.empty}
+      held={changed ? "These edits belong to a different address" : undefined}
       canEdit
       applies="immediately"
       onDiscard={discard}
@@ -330,7 +377,7 @@ function AddressForm() {
             size="sm"
             variant="outline"
             pending={testing || saved.testing}
-            disabled={saving}
+            disabled={locked}
             onClick={() => void test()}
           >
             <Router />
@@ -390,7 +437,7 @@ function AddressForm() {
             scrollable
             label="How the address is edited"
             value={shape}
-            disabled={switching || saving}
+            disabled={switching || locked}
             onChange={(next) => void reshape(next)}
             options={[
               { value: "fields", label: "Fields" },
@@ -413,6 +460,7 @@ function AddressForm() {
           >
             <Input
               id={`${field}-whole`}
+              readOnly={locked}
               // A connection string is a password with an address round it.
               type="password"
               value={whole}
@@ -435,6 +483,7 @@ function AddressForm() {
           >
             <Input
               id={`${field}-database`}
+              readOnly={locked}
               value={value("database")}
               data-fault={draft.empty || undefined}
               onChange={(event) => set({ database: event.target.value })}
@@ -459,6 +508,7 @@ function AddressForm() {
                 <Field label="Host" htmlFor={`${field}-host`} className="sm:col-span-2">
                   <Input
                     id={`${field}-host`}
+                    readOnly={locked}
                     value={value("host")}
                     data-fault={draft.empty || undefined}
                     onChange={(event) => set({ host: event.target.value })}
@@ -470,6 +520,7 @@ function AddressForm() {
                 <Field label="Port" htmlFor={`${field}-port`}>
                   <Input
                     id={`${field}-port`}
+                    readOnly={locked}
                     value={value("port")}
                     onChange={(event) => set({ port: event.target.value.replace(/[^0-9]/g, "") })}
                     placeholder={engine.defaultPort}
@@ -484,6 +535,7 @@ function AddressForm() {
               <Field label="Account" htmlFor={`${field}-user`}>
                 <Input
                   id={`${field}-user`}
+                  readOnly={locked}
                   value={value("user")}
                   onChange={(event) => set({ user: event.target.value })}
                   className="font-mono"
@@ -498,6 +550,7 @@ function AddressForm() {
               >
                 <Input
                   id={`${field}-password`}
+                  readOnly={locked}
                   type="password"
                   value={edits.password ?? ""}
                   onChange={(event) => set({ password: event.target.value })}
@@ -511,6 +564,7 @@ function AddressForm() {
               <Field label={engine.databaseField} htmlFor={`${field}-database`}>
                 <Input
                   id={`${field}-database`}
+                  readOnly={locked}
                   value={value("database")}
                   onChange={(event) => set({ database: event.target.value })}
                   className="font-mono"

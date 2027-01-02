@@ -104,18 +104,22 @@ search also reserves room for a hit when its controls fill the available height.
 A focused menu or picker closes first. A pending footer command holds the form open. Otherwise
 the caller's close guard applies. The hook uses a native close watcher where available and
 handles a cancelable one-step Back within the same document where the Navigation API allows it.
-It adds no history entry and leaves Forward, longer jumps and navigation to another document
-alone. Keep Cancel, Close and Escape available independently.
+It adds no history entry. Ordinary layers leave Forward and longer jumps alone. Only a
+[one-time result](#protecting-one-time-results) takes those steps too. Leaving the document
+belongs to the browser. Keep Cancel, Close and Escape available independently.
 For a detail that replaces a list in place, `usePhonePaneBack` accepts its return action and
 gives back a ref for the visible Back control. Attach it to the pane itself if it stays mounted
 to retain a draft. A resize that restores both columns releases the step when the control
 disappears. A phone tap and a native Back request return to the same row and keep focus in
 the workspace. A URL change still belongs to the router. Use `usePhoneOverlay` for a dialog.
 
-The image step and log inspectors use the return control. In Terminal Files the visible editor
+The image step, stack deployment record and log inspectors use the return control.
+For stack history this works even when the reader picks Record before the records arrive.
+In Terminal Files the visible editor
 owns the step. Back first leaves the diff. Closing a changed file uses the existing discard
 question, and a pending write keeps the file open. The tests in `docker-image-page.spec.ts`,
-`logs-views.spec.ts` and `terminal-diff.spec.ts` exercise Back from a same-document visit.
+`stack-compose.spec.ts`, `logs-views.spec.ts` and `terminal-diff.spec.ts` exercise Back from a
+same-document visit.
 
 Page guards check `isOverlayBack(event)` before asking about a draft. This lets the top layer
 handle Back even if the page registered its listener first. Use `holdTraversal` to keep the
@@ -169,10 +173,17 @@ is that `dirty` for a form mounted when its dialog opens: true once a value diff
 opened with, so a form nobody touched closes at once and a value put back does not ask. Keep a
 submit handler from running while `asking`, since Return still reaches the form behind the question.
 Protection's four editors (limit, blocklist, exception, kept address) and an SSH key's two forms use
-it. **Cancel** closes without asking: it says what it does. For a one-time
-result, pass only its kind as `oneTime` and keep its value in the owning component. Database
-passwords, webhook signing secrets, generated SSH private keys and one-time API keys share this
-guard.
+it. **Cancel** closes without asking when the form offers it.
+
+For database passwords, webhook signing secrets, generated SSH private keys and API keys,
+set `oneTimePending` for the request that can issue the value. On success pass only its
+kind as `oneTime` and keep the value in the owning component. From submission until failure
+or explicit dismissal, `guardOverlayLinks` takes precedence over page guards. Links and
+Search commands stay on this page. The guard drops the attempted action, so closing the
+result can never run it. `watchPhoneBack` takes all cancelable same-document traversals
+on desktop and phone, including Forward. It still gives a nested screen the first step.
+`api-keys.spec.ts` checks both directions during a delayed creation and after the key arrives,
+then follows the original history after acknowledgement.
 
 Use the returned `footer` while it is present. It offers an explicit acknowledgement or,
 after a dismissal attempt, Go back and Close. A second Escape keeps the value. The text stays

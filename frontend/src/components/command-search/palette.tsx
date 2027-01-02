@@ -13,7 +13,7 @@ import {
 } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
-import { holdNavigation } from "@/lib/link-guard"
+import { holdForOverlay, holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
@@ -478,7 +478,8 @@ export default function Palette(props: PaletteProps) {
       })
     } else if (item.run) {
       close(false)
-      item.run()
+      // Sign out and page commands can leave without ever pushing a route.
+      if (!holdForOverlay()) item.run()
     }
   }
   const changeQuery = (value: string) => {

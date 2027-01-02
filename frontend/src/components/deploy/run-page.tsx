@@ -29,7 +29,6 @@ import type {
   DeploymentRunSettingsDrift,
   DeploymentRunSnapshot,
   DeploymentRunsPage,
-  DeploymentSummary,
 } from "@/lib/types"
 import type { ProjectDetail } from "@/components/deploy/project-context"
 import { Page, PageContext } from "@/components/page"
@@ -47,7 +46,6 @@ import { Button } from "@/components/ui/button"
 import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
 import {
   deploymentURL,
-  hostOf,
   isActiveRun,
   isCancellable,
   isRetryable,
@@ -79,6 +77,8 @@ import {
   runPlanIsStale,
 } from "@/components/deploy/failure-cause"
 import { RollbackDialog } from "@/components/deploy/rollback-dialog"
+import { matchingDeployment, rollbackDomains } from "@/components/deploy/rollback-domains"
+import { useDeploymentReading } from "@/components/deploy/use-deployment-reading"
 import { RestoreDataDialog, RunDataCopies } from "@/components/deploy/data-copies"
 
 /**
@@ -163,17 +163,9 @@ export function RunPage() {
   // The project is read separately, on its own poll, purely to answer "is
   // this run's release still the one live today" — the run itself never
   // changes once it exists, but the project's live release does.
-  const project = usePoll(
-    (signal) =>
-      get<ProjectDetail>(
-        `/deploy/${projectId}`,
-        stagingId ? { environment: stagingId } : undefined,
-        signal,
-      ),
-    5000,
-    [projectId, stagingId],
-    { enabled: validIds },
-  )
+  const project = useDeploymentReading<ProjectDetail>(`/deploy/${projectId}`, stagingId, 5000, {
+    enabled: validIds,
+  })
   // Worth asking once the run has a release to place — the one it made, the
   // one it is making, or the one it rolls back to:
   // resolving a release id to the number an operator recognises ("release
@@ -182,11 +174,17 @@ export function RunPage() {
   // A pull request's preview is an environment of its own, with its own live
   // release and address: read against production's, a preview that went live
   // said "Superseded" and offered nowhere to visit.
-  const forPreview = Boolean(
-    snapshot &&
-    project.data &&
-    snapshot.run.environmentId !== project.data.deployment.environmentId,
-  )
+  const deployment = project.data?.deployment
+  const runDeployment =
+    snapshot?.run.projectId === projectId
+      ? matchingDeployment(
+          project.data,
+          projectId,
+          snapshot.run.environmentId,
+          stagingId ? "staging" : "production",
+        )
+      : undefined
+  const forPreview = Boolean(snapshot && deployment && !runDeployment)
   const previews = usePoll(
     (signal) => get<DeploymentPreview[]>(`/deploy/${projectId}/previews`, undefined, signal),
     10000,
@@ -215,9 +213,8 @@ export function RunPage() {
         ),
     },
   )
-  // Rolling back from here reads what the Deployments page already holds:
-  // the runs that made each release, for their commits, and the domains that
-  // move — asked for only once the dialog is open.
+  // The project pages already hold the runs and current routes. Read them
+  // here only while reviewing a rollback, afresh on each open or cutover.
   const rollbackRuns = usePoll(
     (signal) =>
       get<DeploymentRunsPage>(
@@ -229,16 +226,14 @@ export function RunPage() {
     [projectId, snapshot?.run.environmentId],
     { enabled: validIds && rollbackOpen },
   )
-  const operations = usePoll(
-    (signal) =>
-      get<DeploymentOperations>(
-        `/deploy/${projectId}/operations`,
-        stagingId ? { environment: stagingId } : undefined,
-        signal,
-      ),
+  const operations = useDeploymentReading<DeploymentOperations>(
+    `/deploy/${projectId}/operations`,
+    runDeployment?.environmentId,
     0,
-    [projectId, stagingId],
-    { enabled: validIds && rollbackOpen },
+    {
+      enabled: validIds && rollbackOpen && !project.error && !!runDeployment?.liveReleaseId,
+      liveReleaseId: runDeployment?.liveReleaseId,
+    },
   )
   // Whether the settings have moved on since a run that can be retried: then
   // a retry replays what failed, and the page offers the current settings
@@ -321,7 +316,6 @@ export function RunPage() {
   // draft flow entirely, and its one `legacy_pipeline` step is how that run is
   // told apart from a release this engine planned.
   const legacy = attempts.some((step) => step.key === "legacy_pipeline")
-  const deployment = project.data?.deployment
   const preview = previews.data?.find((entry) => entry.environmentId === run.environmentId)
   const liveReleaseId = forPreview ? preview?.liveReleaseId : deployment?.liveReleaseId
   const url = forPreview ? previewURL(preview) : deploymentURL(deployment?.endpoint)
@@ -832,7 +826,10 @@ export function RunPage() {
         liveRelease={liveRelease}
         releases={releases.data ?? []}
         runs={rollbackRuns.data?.runs ?? [run]}
-        domains={rollbackDomains(operations.data, deployment)}
+        domains={rollbackDomains(
+          project.confirmed && runDeployment?.liveReleaseId,
+          operations.confirmed,
+        )}
         remote={deployment?.sourceRemote}
         initialReleaseId={release?.id}
       />
@@ -846,18 +843,6 @@ export function RunPage() {
       />
     </Page>
   )
-}
-
-/** The hostnames that move with the live release: what the proxy serves, else the endpoint's. */
-function rollbackDomains(
-  operations: DeploymentOperations | undefined,
-  deployment: DeploymentSummary | undefined,
-) {
-  const observed = operations?.domains.domains.map((domain) => domain.hostname) ?? []
-  if (observed.length > 0) return observed
-  const url = deploymentURL(deployment?.endpoint)
-  const host = url && hostOf(url)
-  return host ? [host] : []
 }
 
 function rollbackTarget(

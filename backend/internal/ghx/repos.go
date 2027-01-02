@@ -166,7 +166,7 @@ func (s *Service) ListBranches(ctx context.Context, dir, nameWithOwner string) (
 // rules for both halves are narrow enough to check exactly.
 func validRepoName(name string) bool {
 	owner, repo, ok := strings.Cut(name, "/")
-	if !ok || owner == "" || repo == "" || len(name) > 140 {
+	if !ok || owner == "" || strings.HasPrefix(owner, ".") || repo == "" || repo == "." || repo == ".." || len(name) > 140 {
 		return false
 	}
 	for _, part := range []string{owner, repo} {
@@ -177,9 +177,6 @@ func validRepoName(name string) bool {
 			default:
 				return false
 			}
-		}
-		if strings.HasPrefix(part, ".") || part == ".." {
-			return false
 		}
 	}
 	return true

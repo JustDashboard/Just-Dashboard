@@ -1,5 +1,6 @@
+import { itemRepository } from "@/lib/git-pull-target"
 import { forgeRepository } from "@/lib/git-repos"
-import type { GitBranch, GitComparison, GitHubRepo, GitRemote } from "@/lib/types"
+import type { GitBranch, GitComparison, GitHubRepo, GitPullRequest, GitRemote } from "@/lib/types"
 
 /** The name that goes to the provider and the local ref we can actually compare. */
 export type RequestBranch = { name: string; ref: string; sha?: string }
@@ -17,6 +18,37 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 /** ghx validates each branch separately before passing it to gh. */
 function githubRef(name: string) {
   return !name.startsWith("-") && !name.includes("..") && /^[a-zA-Z0-9._/@+-]{1,255}$/.test(name)
+}
+
+/** A personal push override can differ from both origin and the upstream.
+ * An explicit empty pushRemote means Git could not identify a destination. */
+export function githubPushSource(branches: GitBranch[], remotes: GitRemote[], branch: string) {
+  const current = branches.find((b) => b.current && !b.remote && b.name === branch)
+  if (!branch || !current) return
+  const destination = current.pushRemote ?? current.upstream?.split("/")[0] ?? "origin"
+  const remote = remotes.find((r) => r.name === destination)
+  const push = forgeRepository(remote?.pushUrl || remote?.fetchUrl)
+  if (!push) return
+  const fetch = forgeRepository(remote?.fetchUrl)
+  return {
+    host: push.host,
+    slug: push.slug,
+    split: !fetch || fetch.host !== push.host || !same(fetch.slug, push.slug),
+  }
+}
+
+export function pullFromCheckout(
+  pull: GitPullRequest,
+  branch: string,
+  source: ReturnType<typeof githubPushSource>,
+) {
+  if (!source || pull.head !== branch) return false
+  const target = forgeRepository(itemRepository(pull))
+  if (!target || source.host !== target.host) return false
+  // A deleted fork can have no head repository. Its branch name alone
+  // cannot identify the checkout, even when both branches are called main.
+  const slug = pull.headRepository || (!pull.fork && target.slug)
+  return !!slug && same(slug, source.slug)
 }
 
 export function githubRequestPlan(
@@ -40,14 +72,15 @@ export function githubRequestPlan(
 
   // A local branch, its tracking branch and a fork's branch can all be named
   // main. Only match refs from the repository gh identified as the target.
-  const destination = current.pushRemote ?? current.upstream?.split("/")[0] ?? "origin"
-  const remote = remotes.find((r) => r.name === destination)
-  const pushTo = forgeRepository(remote?.pushUrl || remote?.fetchUrl)
+  const pushTo = githubPushSource(branches, remotes, branch)
   const host = forgeRepository(repo.url)?.host
   if (!target || !host || !pushTo || pushTo.host !== host) {
     return refuse("Check the push remote and refresh before opening a pull request.")
   }
   const source = pushTo.slug
+  if (pushTo.split) {
+    return refuse("Use separate remotes for the fork and its parent before pushing.", source)
+  }
   const [owner, name] = source.split("/")
   const fork = !same(source, target)
   if (fork && (!login || !same(owner, login) || !same(name, target.split("/")[1] ?? ""))) {
@@ -76,12 +109,25 @@ export function githubRequestPlan(
   )
   const choices = new Map<string, RequestBranch>()
   for (const b of branches) {
-    if (b.gone || (b.remote && !targetRemotes.has(b.remoteName ?? ""))) continue
+    if (b.gone) continue
     // The provider names its default branch. Other branches need a
     // remote-tracking ref. Pushing the source cannot publish a local base.
     if (!b.remote && (fork || b.name !== repo.defaultBranch)) continue
     const name = b.remote ? b.local : b.name
-    if (!name || !githubRef(name) || !githubRef(b.name) || (!fork && name === branch)) continue
+    if (!name || !githubRef(name) || (!fork && name === branch)) continue
+    // A local default can track another repository's main. Check the
+    // remote separately so its prefix costs none of the branch's 255 bytes.
+    if (b.remote || b.upstream) {
+      const remote = b.remote ? b.remoteName : b.upstream?.split("/", 1)[0]
+      if (
+        !remote ||
+        !targetRemotes.has(remote) ||
+        !githubRef(remote) ||
+        remote.includes("/") ||
+        (b.remote ? b.name : b.upstream) !== `${remote}/${name}`
+      )
+        continue
+    }
     // Prefer the fetched tip, even when there is a local branch of that name.
     if (b.remote || !choices.has(name)) choices.set(name, { name, ref: b.name, sha: b.head })
   }

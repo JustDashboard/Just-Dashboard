@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { CheckCircle, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post, put } from "@/lib/api"
 import { createEditorDraftStore } from "@/lib/editor-drafts"
 import { plural } from "@/lib/format"
+import { eventNames, isComposingKey, OWNER_SELECTOR } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import type { ProxyValidation, VHost } from "@/lib/types"
 import { CodeEditor } from "@/components/code-editor"
@@ -316,19 +317,6 @@ function ConfigEditorBody({
     }
   }
 
-  // Only a visible review owns Ctrl+S. History can cover a mounted draft.
-  useEffect(() => {
-    if (!review || view !== "file" || !open) return
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        event.preventDefault()
-        if (!busy && !leaving) void save(review.reload)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  })
-
   const requestClose = (next: boolean) => {
     if (busy || (!loaded && dirty)) return
     if (next || !dirty) onOpenChange(next)
@@ -412,6 +400,8 @@ function ConfigEditorBody({
               reload={review.reload}
               shown={shown}
               diff={diff}
+              active={Boolean(reviewingFile)}
+              onSave={!busy && !leaving ? () => void save(review.reload) : undefined}
             />
           )}
           {/* Keep the editor mounted under the diff so Back to editing
@@ -630,16 +620,51 @@ function ConfigReview({
   reload,
   shown,
   diff,
+  active,
+  onSave,
 }: {
   name: string
   engine: string
   reload: boolean
   shown: Shown | null
   diff: string | null | undefined
+  active: boolean
+  onSave?: () => void
 }) {
+  const review = useRef<HTMLDivElement>(null)
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    // History can cover a review that is still mounted.
+    if (!active || event.defaultPrevented || isComposingKey(event)) return
+    if (!eventNames(event).includes("Mod+s")) return
+    if (
+      !(event.target instanceof Element) ||
+      event.target.closest(OWNER_SELECTOR) !== event.currentTarget
+    )
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) onSave?.()
+  })
+  useLayoutEffect(() => {
+    // Take focus from the hidden editor. Listen on this sheet, including
+    // its footer, so Search and other dialogs keep their own keys.
+    const node = review.current
+    const sheet = node?.closest<HTMLElement>('[role="dialog"]')
+    if (!node || !sheet) return
+    node.focus({ preventScroll: true })
+    const listener = (event: KeyboardEvent) => press(event)
+    sheet.addEventListener("keydown", listener, true)
+    return () => sheet.removeEventListener("keydown", listener, true)
+  }, [])
   const stat = diff ? diffStat(diff) : undefined
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div
+      ref={review}
+      role="group"
+      aria-label={`Review changes to ${name}`}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col gap-3 focus-ring-inset"
+    >
       <div className="shrink-0 space-y-1 text-hint wrap-anywhere">
         <p>
           <span className="font-mono">{name}</span>{" "}

@@ -1,9 +1,11 @@
 "use client"
 
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react"
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { watchPhoneBack } from "@/hooks/use-phone-overlay"
+import { useUnloadGuard } from "@/hooks/use-route-guard"
+import { guardOverlayLinks } from "@/lib/link-guard"
 
 export const DIALOG_ACTION =
   "h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal @max-md/overlay:w-full"
@@ -88,7 +90,8 @@ export function useMoved(...values: unknown[]) {
  */
 export function useDiscardGuard({
   dirty = false,
-  busy = false,
+  busy: working = false,
+  oneTimePending = false,
   oneTime,
   question = "Close and lose what you entered?",
   acknowledge = "I have saved it",
@@ -96,11 +99,14 @@ export function useDiscardGuard({
 }: {
   dirty?: boolean
   busy?: boolean
+  /** Only the request that may return a value the operator cannot retrieve again. */
+  oneTimePending?: boolean
   oneTime?: "password" | "private key" | "signing secret" | "API key"
   question?: string
   acknowledge?: string
   onClose: () => void
 }) {
+  const busy = working || oneTimePending
   const [asking, setAsking] = useState(false)
   if (asking && !dirty && !oneTime) setAsking(false)
   const keep = useRef<HTMLButtonElement>(null)
@@ -119,22 +125,20 @@ export function useDiscardGuard({
     else if (dirty || oneTime) setAsking(true)
     else onClose()
   }
-  // The phone overlay already owns Back on touch. Keep the same protection
-  // for a desktop history traversal and a reload while the only copy is here.
-  const onBack = useEffectEvent(() => dismiss(false))
-  useEffect(() => {
-    if (!oneTime) return
-    const unload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ""
-    }
-    window.addEventListener("beforeunload", unload)
-    const release = watchPhoneBack(() => onBack())
+  // Keep the same registration from submission through acknowledgement.
+  // Leaving mid-request would unmount the only recipient of the result.
+  const protectedResult = oneTimePending || Boolean(oneTime)
+  useUnloadGuard(protectedResult)
+  const onLeave = useEffectEvent(() => dismiss(false))
+  useLayoutEffect(() => {
+    if (!protectedResult) return
+    const links = guardOverlayLinks(() => onLeave())
+    const history = watchPhoneBack(() => onLeave(), "all-traversals")
     return () => {
-      window.removeEventListener("beforeunload", unload)
-      release()
+      links()
+      history()
     }
-  }, [oneTime])
+  }, [protectedResult])
 
   const footer = asking ? (
     // Keyed, so its buttons are never the form's own with new words on them.

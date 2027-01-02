@@ -585,6 +585,8 @@ A second Back closes the current navigation level. Picking a result closes both 
 when only the query changes. Before opening a result or starting a chat about the
 current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).
 If the reader stays with a draft, the destination never enters recent history.
+While a dialog awaits or shows a [one-time result](components/overlays-confirm.md#protecting-one-time-results),
+choosing a destination or command in Search returns to the dialog without running the action.
 On touch, scopes, results, Search all and Retry have 44px targets. Navigation keeps the
 shortcut available to assistive technology and hides its keycaps. Scope counts replace
 repeated group totals. The result count is still announced. Progress, incomplete results,

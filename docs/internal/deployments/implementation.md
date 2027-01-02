@@ -1975,11 +1975,17 @@ only renderer/executor/validation authority for their feature.
   the fleet, one gh read per repository under a 20 s budget. `POST …/preview/close` is destructive
   (session, no phrase; `202 {runId}`, `404 preview_not_found`; idempotent under
   `pull-request-close:<preview>[:a<n>]`; audited `deploy.preview.close`). `POST …/merge` (`service.control`,
-  session; `{method, deleteBranch, headSha?}` → `200 {merged, previewRunId, production {automatic,
+  session; `{repository, base, headSha, method, deleteBranch?}` → `200 {merged, previewRunId, production {automatic,
   awaitingFirstDeployment}}`; `409 github_login_required` without the dashboard's own login) and
   `POST …/comment` (`{body}`, on gh's stdin, `200 {ok}`) speak as the dashboard's own account and are
-  audited `github.pull.merge` and `github.pull.comment`; the merge reconciles the repository's previews
-  before answering. Storage: `deploy_preview_addresses` (`environment_id`, `kind`, `port`, `upstream_port`,
+  audited `github.pull.merge` and `github.pull.comment`. A merge requires the reviewed
+  `https://github.com/owner/name` URL, exact base branch, full head commit and a method of
+  `merge`, `squash` or `rebase`. Malformed targets return 400. The server checks the project's
+  current source, then reads the request afresh as the account that will merge it. Both commands
+  use the project's `--repo github.com/owner/name`. A changed target returns
+  `409 pull_request_changed` and clears the cached listing. GitHub enforces `--match-head-commit`
+  at merge time. A change of base after the final read can still race the merge. A successful
+  merge reconciles the repository's previews before answering. Storage: `deploy_preview_addresses` (`environment_id`, `kind`, `port`, `upstream_port`,
   `url`, `published`, `updated_at`, `UNIQUE(kind, port)`) and the added columns `deploy_preview_refs.origin`,
   `title`, `head_revision`, `variables_copied_revision` and `deploy_variable_revisions.copied_from_environment`,
   all in `store.addedColumns`. The activation step publishes the tailnet address after the route is

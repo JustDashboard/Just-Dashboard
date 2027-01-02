@@ -19,6 +19,8 @@ import {
   NO_OFFER_DRAFT,
   offerChanges,
   offerRequest,
+  offersReadable,
+  reconcileOfferDraft,
   routeProblem,
   routesReading,
   type OfferDraft,
@@ -53,9 +55,11 @@ const offersOf = (prefs: TailscaleView["prefs"]): Offers => ({
  */
 export function TailscaleOffers({
   tailscale,
+  stale,
   onChanged,
 }: {
   tailscale: TailscaleView
+  stale: boolean
   onChanged: () => void
 }) {
   const { can } = useAuth()
@@ -67,7 +71,10 @@ export function TailscaleOffers({
   // what it held then: without it the saved choice flipped back for a poll.
   const [applied, setApplied] = useState<{ from: string; offers: Offers }>()
   const read = offersOf(tailscale.prefs)
-  const prefs = applied && applied.from === JSON.stringify(read) ? applied.offers : read
+  if (applied && applied.from !== JSON.stringify(read)) setApplied(undefined)
+  const prefs = applied?.offers ?? read
+  const reconciled = reconcileOfferDraft(prefs, draft)
+  if (reconciled !== draft) setDraft(reconciled)
 
   const changes = offerChanges(prefs, draft)
   const problem = routeProblem(draft.route)
@@ -79,12 +86,13 @@ export function TailscaleOffers({
     tailscale.approval?.routes.find((r) => r.route === route)?.state
 
   const save = async () => {
+    if (stale || problem) return false
     setBusy(true)
     setError(undefined)
     const added = draft.route.trim()
     try {
       const latest = await get<{ tailscale: TailscaleView }>("/network/vpn")
-      if (latest.tailscale.prefsReadable === false) {
+      if (!offersReadable(latest.tailscale)) {
         throw new Error(
           "Tailscale preferences could not be read. Refresh them before offering a network.",
         )
@@ -129,6 +137,8 @@ export function TailscaleOffers({
       changes={changes}
       saving={busy}
       invalid={Boolean(problem)}
+      held={stale && !problem ? "Refresh VPN before saving" : undefined}
+      note={stale ? "Showing the last known offers. Refresh VPN before saving." : undefined}
       canEdit
       applies="immediately"
       onDiscard={() => {
@@ -143,7 +153,7 @@ export function TailscaleOffers({
               type="button"
               size="xs"
               variant="outline"
-              disabled={busy || changes === 0}
+              disabled={busy || stale || Boolean(problem) || changes === 0}
               onClick={() => void save()}
             >
               Retry offer
@@ -192,7 +202,7 @@ export function TailscaleOffers({
           <Segments
             label="Offer as an exit node"
             value={exit ? "on" : "off"}
-            disabled={busy || !tailscale.running}
+            disabled={busy || stale || !tailscale.running}
             onChange={(next) =>
               setDraft((held) => ({
                 ...held,
@@ -260,7 +270,7 @@ export function TailscaleOffers({
                       size={withdrawn ? "xs" : "icon-sm"}
                       variant="ghost"
                       className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                      disabled={busy}
+                      disabled={busy || stale}
                       label={`${withdrawn ? "Keep" : "Stop"} offering ${route}`}
                       onClick={() =>
                         setDraft((held) => ({
@@ -299,7 +309,7 @@ export function TailscaleOffers({
               size="icon"
               variant="outline"
               type="submit"
-              disabled={busy || !draft.route.trim() || Boolean(problem)}
+              disabled={busy || stale || !draft.route.trim() || Boolean(problem)}
               className="[&_svg:not([class*='size-'])]:size-4"
               label="Offer it"
             >

@@ -141,16 +141,31 @@ the directory stay closed. Administrators also have **Test config** and the view
 loads**, **Settings** (including Unknown hosts, one save bar and a reload switch), **Lint** and
 **History** under `?tab=`. When **Redirect** has no destination, the Unknown hosts preview
 and save bar both name the missing address. Saving is disabled until it is provided.
-A file's revisions and
-restore are the config editor's History view (`?view=history`, the old `?history=` link lands
-there). Review above a write names the file, validation status and reload effect. Returning
-to editing restores the editor and caret. Revision comparison names both endpoints above a
-locally scrollable diff. `ConfigDiff` signals when longer lines extend past its viewport.
+A file's revisions and restore are in the config editor's History view (`?view=history`, the
+old `?history=` link lands there). Review names the file, validation status and reload effect.
+`ConfigReview` focuses the review and listens for Ctrl+S or ⌘S on the active sheet, including
+its footer. The shortcut runs **Save only** or **Save and reload** as reviewed and ignores
+key repeats. History, Search and other dialogs keep their own keys. Returning to editing
+restores the editor and caret. Revision comparison names both endpoints above a locally
+scrollable diff. `ConfigDiff` signals when longer lines extend past its viewport.
 
 Configuration → Settings uses `SaveBarProvider guard="view"` (`settings-panel.tsx`).
 Changing the view replaces `?tab=` through [`holdNavigation`](../patterns/keyboard-and-place.md#drafts-and-navigation-failures)
 so the same question protects unsaved settings on a view change as on leaving the page.
-Keeping the edits leaves the address and the form in place.
+Keeping the edits leaves the address and the form in place. The save shortcut cannot
+submit the form while the question is open. The proxy layout also checks `holdNavigation`
+before the shortcuts `g s`, `g c` and `g p` open Sites, Certificates and Ports.
+
+While Settings is mounted, saving a raw file, restoring a revision or choosing **Read again**
+in the header or form refreshes the directives in place. Unknown hosts stays mounted.
+A successful read releases the hold on Save even if the directives are unchanged. Enter in
+a field still submits the bar's Save. A failed read keeps Save disabled and shows the error
+beside the last report. `settings-drafts.ts` drops reverted edits and those the server has
+already applied. Other drafts keep their text and get fresh previews. A changed value or
+source file for an edited directive holds Save for **Keep my draft** or **Use current value**.
+Moving a line within the same file only updates its location. A missing directive stays
+guarded until it returns or the reader discards the edits. Covered by `settings-drafts.test.js`
+and `proxy-config.spec.ts`. `proxy-engine-overview.spec.ts` checks the review shortcut.
 
 Tunnel (`/proxy/tunnel`) shows the full local target when known and explains that Cloudflare
 terminates HTTPS and forwards requests over an outbound tunnel. No inbound port opens.
@@ -217,9 +232,10 @@ Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file e
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
 parts that hold unsaved changes (`site-sections.ts`, unit-tested). Under 42rem the section picker
-shows the current section and the adjacent **File** link counts checks and warnings. The selected
-document survives a section change. Following **Edit field** from Checks adds a history entry
-so Back can return to that review. One save bar holds both commands (`site-settings.tsx`).
+shows the current section and the adjacent **File** link counts checks and warnings. **The file**
+shows the site's known path until the preview returns the path a save writes, so a late preview
+does not move the tabs below it. The selected document survives a section change.
+Following **Edit field** from Checks adds a history entry so Back can return to that review. One save bar holds both commands (`site-settings.tsx`).
 It moves into the form below 22rem of visible width or 30rem of visible height, including when
 the keyboard opens. Where it floats, the page and settings column
 [share the space](../components/forms.md) above the bar. The phone test checks that the last
@@ -229,25 +245,25 @@ as deployment routes. Only a site with TLS sends an HSTS policy. The form transl
 *Include subdomains* to the site’s own-name exception (`hstsOwnNameOnly`).
 The site form and deployment routes share the header editor. Below 16rem the name and value
 each get a full line, with Add below them. Saved pairs wrap beside their remove button.
-Leaving with unsaved changes through a link or dashboard Search
-asks first. `?site=<name>` lands on
+Links, dashboard Search and the header's TLS report and log file commands ask before
+leaving unsaved site or response edits. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
 another file, and lands on the site's page where there is no file. On Settings the identity line does not offer Edit, as its command or in its menu: the
 form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `proxy-site-builder.spec.ts`,
 `proxy-sites-list.spec.ts` and `proxy-sites-tools.spec.ts`.
 
 `PageEditor` in `page-editor.tsx` keeps hosted responses separate from the site form's save.
-A map owned by the active site settings or deployment environment holds each dirty response
+A map owned by the active site settings or deployment project holds each dirty response
 by its full API path in memory. Cancel, Escape and Close preserve that draft. Reopening reads
 the current response and flags changes since editing began. A confirmed **Reset draft** or a
-successful save clears just that response. The drafts last only while the owning form
-stays mounted. Moving between sections of the same site's Settings keeps them.
+successful save clears just that response. Moving between sections of the same site's
+Settings keeps its drafts until the form unmounts.
 
 On a proxy site, leaving Settings through a view, link, Search or supported history
 traversal asks before releasing the drafts, even when the site file is clean. A link
 inside the form to issue a certificate keeps the site fields and asks only about response
-edits. The browser may warn before a reload. In a deployment environment, save each
-response before leaving the form.
+edits. The browser may warn before a reload. The [deployment project](deploy.md) keeps
+separate drafts across environment switches. Save each response before leaving the project.
 
 HTML uses a sandboxed preview beside the editor where both fit and below it otherwise.
 Each revision opens in a fresh sandbox with no grants. Updating a live frame would add a
@@ -286,7 +302,10 @@ file fails, the retry reads it again. The HTTPS write requires matching content 
 of the saved file.
 In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for that draft's
 file and checks. Changing the draft, a blocking check or a failed read cancels the pending
-shortcut. Creation accepts the shortcut only on Review once the form is ready.
+shortcut. `useShortcuts` respects handled events and other keyboard owners. A dialog, menu
+or listbox taking focus cancels a queued save, and the form checks ownership again before
+writing. This includes the header's Raw config editor and **Reset draft** over a hosted
+response. Creation accepts the shortcut only on Review once the form is ready.
 
 Certificates, Configuration and the detail pages for a site, stream, certificate or port use
 [page views](../components/tabs-chips-segments.md#page-views). The identity spans the page above
@@ -333,7 +352,9 @@ is a destructive verb, so it stays behind `⋯` on the identity line and the but
 The list's switch, rename, delete and route removal live in `useSiteChanges` (`site-changes.tsx`),
 which the list and the site's page both call; the list passes its per-row busy word and reload
 tracking, and the page goes back to the list after a delete or a removal and to the new address
-after a rename. The page's menu offers Enable or Disable, Rename and Delete for the same sites the
+after a rename. **Rename and reload** calls the site's leave guard before submitting the
+rename. **Keep editing** leaves the typed name and the site's drafts intact. The page's
+menu offers Enable or Disable, Rename and Delete for the same sites the
 list does. `?site=<name>` for a route with no file on the host is replaced by the route's page.
 
 Every page of the section opens on an identity line laid out as a project's header (0.8.7): the

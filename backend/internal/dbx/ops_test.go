@@ -1050,6 +1050,38 @@ func TestStatementShapeDropsLiteralsAndNothingElse(t *testing.T) {
 	}
 }
 
+func TestSQLServerOnlyStartupChangesWaitForRestart(t *testing.T) {
+	// SQL Server can report a different running value for a dynamic option
+	// even at its default. Exercise the catalogue reader with both kinds.
+	db, _ := openTestDB(t)
+	opsMustExec(t, db,
+		`ATTACH DATABASE ':memory:' AS sys`,
+		`CREATE TABLE sys.configurations (
+			name, value_in_use, value, minimum, maximum, description, is_dynamic, is_advanced
+		)`,
+		`INSERT INTO sys.configurations VALUES
+			('max server memory (MB)', 2147483647, 0, 0, 2147483647, '', 1, 1),
+			('remote access', 1, 1, 0, 1, '', 0, 0),
+			('user connections', 100, 200, 0, 32767, '', 0, 1)`)
+	list, err := (mssqlDialect{}).AllSettings(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("got %d settings, want 3", len(list))
+	}
+	for _, s := range list {
+		pending := s.Name == "user connections"
+		want := ""
+		if pending {
+			want = "200"
+		}
+		if s.PendingRestart != pending || s.PendingValue != want || s.RestartValue(DriverMSSQL) != want {
+			t.Errorf("unexpected restart reading for %s: %+v", s.Name, s)
+		}
+	}
+}
+
 func TestRestartValueUsesOnlyValidatedStartupSettings(t *testing.T) {
 	base := Setting{
 		Name: "shared_buffers", Type: "integer", Context: "postmaster", Source: "configuration file",

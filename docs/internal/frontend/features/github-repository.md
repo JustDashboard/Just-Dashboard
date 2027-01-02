@@ -119,9 +119,12 @@ pins its number before a refresh can remove the row. **Invite** names the owner,
 and access being granted, including Write for personal repositories.
 
 **Merge** shows the account, repository, branches and full commit. It offers only the methods
-in `mergeMethods` and submits the head `sha` shown when the dialog opened. A fresh read that
-changes the head or base, or rules out the chosen method, holds Merge until the request has
-been reviewed again. A server refusal remains in the dialog. **Run** has a branch select and
+in `mergeMethods` and submits the `repository`, `base` and head `sha` from the request the dialog
+opened on. `repositoryMergeTarget` checks the base repository against the page and validates the
+branch and commit. A fresh read that changes the target or rules out the method disables Merge.
+If the server reports `pull_request_changed` after polling stops, the dialog keeps the reviewed
+target, disables confirmation and refreshes the detail for a new review. Other refusals remain
+in the dialog. **Run** has a branch select and
 the inputs by type: a switch for a boolean (its default read in any case, `True` as `true`), a select
 for a choice, a box for the rest, required ones marked and holding **Run** until filled (unless the
 file gives a default), and a number (in decimal, as the backend's `ParseFloat` reads one) and a
@@ -225,7 +228,8 @@ visibility, a Just Hub session's delete, the people of an archived repository) a
   reading dashboard account, one without `destructive`, a person's own repository (no roles, the
   owner kept), your own role change asking first, a held reason opened by a press, a list GitHub cut
   short, the two headings aligned, and a phone;
-  Pull requests and Issues as a list beside one read, the merge sending the sha shown, an address to a
+  Pull requests and Issues as a list beside one read, the merge sending the repository, base and
+  sha shown, a change of base at the same commit after polling stops, an address to a
   closed request, the state and label in the address, labels in a request's facts and its body's
   links in the same tab, a number GitHub does not have, a merge GitHub has not worked out asked again,
   issues by state and label, an act on the first row keeping it, the labels read again with the page

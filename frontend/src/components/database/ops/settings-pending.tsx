@@ -1,11 +1,21 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { RotateClockwise } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
 import { PendingStrip, type PendingItem } from "@/components/settings/pending-strip"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -23,17 +33,26 @@ import {
   type PendingWord,
 } from "@/components/database/ops/settings-pending-model"
 import {
-  configuredReading,
+  restartReading,
   type DbSettings,
 } from "@/components/database/ops/settings-parameters-model"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { useDatabases } from "@/components/database/shell/databases-context"
 import { settingsPageHref, type SettingsPageKey } from "@/components/database/shell/settings-pages"
 
 type Reports = Record<string, PendingReport>
 
 const PendingContext = createContext<{
   report: (key: string, report: PendingReport | undefined) => void
+  target: string | undefined
+  ready: boolean
 } | null>(null)
+
+export function useRestartReview() {
+  const context = useContext(PendingContext)
+  if (!context) throw new Error("Restart review needs the database settings page.")
+  return context
+}
 
 /** What a report says, without the function it carries: two that say the same are one. */
 const said = (report: PendingReport) =>
@@ -42,6 +61,7 @@ const said = (report: PendingReport) =>
     report.edits ?? [],
     report.covers ?? [],
     report.ready ?? true,
+    report.revision ?? 0,
   ])
 
 /**
@@ -54,17 +74,18 @@ export function usePendingReport(key: string, report: PendingReport) {
   const context = useContext(PendingContext)
   const send = context?.report
   const latest = useRef(report)
-  useEffect(() => {
+  // An old restart must stop accepting a press before the new rows are painted.
+  useLayoutEffect(() => {
     latest.current = report
   })
   const signature = said(report)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!send) return
     send(key, { ...latest.current, refresh: () => latest.current.refresh?.() })
     // The signature is the report's whole content: a report that says the
     // same thing again is not sent again.
   }, [send, key, signature])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!send) return
     return () => send(key, undefined)
   }, [send, key])
@@ -100,16 +121,26 @@ export function usePendingReport(key: string, report: PendingReport) {
  */
 export function SettingsPending({
   page,
-  confirm,
   children,
 }: {
   page: SettingsPageKey
-  confirm: (request: ConfirmRequest) => void
   children: React.ReactNode
 }) {
-  const { id, conn, engine, summary, status, href } = useDatabase()
+  const {
+    id,
+    conn,
+    engine,
+    summary,
+    status,
+    href,
+    powerTarget: target,
+    awaitingAddress,
+    reviewAddress,
+  } = useDatabase()
+  const { refresh } = useDatabases()
   const { can } = useAuth()
   const power = usePower()
+  const [reviewed, setReviewed] = useState<string>()
   const [reports, setReports] = useState<Reports>({})
   const report = useCallback((key: string, next: PendingReport | undefined) => {
     setReports((held) => {
@@ -122,7 +153,6 @@ export function SettingsPending({
       return { ...held, [key]: next }
     })
   }, [])
-  const value = useMemo(() => ({ report }), [report])
 
   // A SQL engine marks the parameters it has stored and not yet read. A
   // key–value server sets its configuration at once, a document database
@@ -132,6 +162,7 @@ export function SettingsPending({
     engine.kind === "sql" &&
     engine.can("settings") &&
     !engine.can("fileBased") &&
+    summary?.ok !== false &&
     !isDown(status.state)
   const admin = can("system.admin")
   const list = usePoll(
@@ -142,9 +173,9 @@ export function SettingsPending({
         { all: 1 },
         signal,
       ),
-    0,
-    [id, admin],
-    { enabled: asks },
+    reviewed ? 120_000 : 0,
+    [id, admin, target, reports.extensions?.revision ?? 0],
+    { enabled: asks && Boolean(target) },
   )
   const parameters = settingsPageHref(href("settings"), { path: "parameters" })
   const stored: PendingWord[] = useMemo(
@@ -157,7 +188,7 @@ export function SettingsPending({
               name: setting.name,
               mono: true,
               state: "restart",
-              configured: configuredReading(setting, admin),
+              ...restartReading(setting, admin),
               href: `${parameters}?q=${encodeURIComponent(setting.name)}`,
             })),
     [page, list.data, parameters, admin],
@@ -192,8 +223,16 @@ export function SettingsPending({
   const found = pendingItems(stored, Object.values(reports))
   // Until this page's own reads have answered, what the last page knew stands.
   const settled =
-    (!asks || list.data !== undefined || list.error !== undefined) &&
+    Boolean(target && summary?.ok) &&
+    !isDown(status.state) &&
+    (page !== "parameters" || reports.parameters?.ready === true) &&
+    (page !== "extensions" || engine.kind !== "sql" || reports.extensions?.ready === true) &&
+    (!asks || (list.data?.supported && !list.error)) &&
     Object.values(reports).every((one) => one.ready !== false)
+  const value = useMemo(
+    () => ({ report, target, ready: Boolean(settled) }),
+    [report, target, settled],
+  )
   const waiting = settled ? found.waiting : (rememberedWaiting(id) ?? found.waiting)
   const { edits } = found
   const names = waiting.map((item) => `${item.name}:${item.state}`).join(",")
@@ -203,10 +242,30 @@ export function SettingsPending({
   }, [id, settled, names])
   const drawn = waiting.length > 0
   const mayRestart = power.can.restart && Boolean(summary)
-  const restart = () => {
-    if (!summary || !settled) return
+  // The dialog belongs to this reading. A changed value, a failed read or
+  // a different server closes it and requires a new review.
+  const reading =
+    drawn && settled && mayRestart && !flight && summary
+      ? JSON.stringify([
+          id,
+          target,
+          admin,
+          engine.label,
+          summary.name,
+          summary.versionNumber,
+          summary.container?.id,
+          summary.container?.name,
+          summary.unit?.name,
+          summary.consumers,
+          waiting,
+          edits.length > 0,
+        ])
+      : undefined
+  if (reviewed && reviewed !== reading) setReviewed(undefined)
+  const restart = (): ConfirmRequest | null => {
+    if (!summary || !reviewed || reviewed !== reading) return null
     const review = powerConfirmation("restart", engine, summary)
-    confirm({
+    return {
       ...review,
       description: (
         <>
@@ -232,12 +291,52 @@ export function SettingsPending({
         void power.run("restart").then(reread)
         return "reported"
       },
-    })
+    }
   }
   const items: PendingItem[] = [...edits.map((item) => ({ ...item, current: true })), ...waiting]
 
   return (
     <PendingContext.Provider value={value}>
+      {reviewAddress ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 text-body text-muted-foreground"
+        >
+          <span className="min-w-0 wrap-anywhere">
+            The saved address changed again.{" "}
+            <span className="font-mono">
+              {[
+                conn.port ? `${conn.host}:${conn.port}` : conn.host,
+                conn.database,
+                conn.user,
+                summary?.container?.name ?? summary?.unit?.name,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </span>
+          <Button size="xs" variant="outline" onClick={reviewAddress}>
+            Use current address
+          </Button>
+        </div>
+      ) : (
+        !target &&
+        (awaitingAddress || asks || page === "parameters" || page === "extensions") && (
+          <div role="status" className="flex items-center gap-2 text-body text-muted-foreground">
+            Waiting for the server details at the saved address.
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                refresh()
+                status.refresh()
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        )
+      )}
       {drawn && (
         <div
           data-slot="settings-pending"
@@ -270,8 +369,8 @@ export function SettingsPending({
             <Button
               size="sm"
               variant="outline"
-              disabled={Boolean(flight) || !settled}
-              onClick={restart}
+              disabled={!reading}
+              onClick={() => setReviewed(reading)}
             >
               <RotateClockwise />
               Restart
@@ -279,7 +378,11 @@ export function SettingsPending({
           )}
         </div>
       )}
+      {asks && list.error && (
+        <Stale form="strip" error={list.error} subject="the parameters" onRetry={list.refresh} />
+      )}
       {children}
+      <ConfirmDialog request={restart()} onOpenChange={(open) => !open && setReviewed(undefined)} />
     </PendingContext.Provider>
   )
 }

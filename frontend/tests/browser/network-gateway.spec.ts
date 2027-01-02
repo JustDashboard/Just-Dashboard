@@ -16,8 +16,12 @@ import { stillFrame } from "./risen"
  * answers, which is the part a Go test cannot see.
  */
 
+const clearPreview = { valid: true, impacts: [], flows: [] }
+
 const open = async (page: Page, path: string, mutations: Mutation[] = [], data = overrides) => {
   await mockNetwork(page, mutations, { overrides: data })
+  if (path === "/network/gateway")
+    await answer(page, "/network/gateway/preview", clearPreview, mutations)
   await page.goto(path)
 }
 
@@ -143,6 +147,123 @@ test("a forward made by hand sends exactly what the form says", async ({ page })
   })
 })
 
+for (const editor of [
+  {
+    kind: "forward",
+    open: "Edit :25565 → 10.0.1.9:25565",
+    save: "Save forward",
+    field: "Target address",
+    changed: "10.0.1.20",
+    path: "/network/gateway/forwards/2",
+  },
+  {
+    kind: "nat",
+    open: "Edit 10.20.0.0/24 → ens3",
+    save: "Save entry",
+    field: "Network",
+    changed: "10.30.0.0/24",
+    path: "/network/gateway/nat/1",
+  },
+]) {
+  test(`${editor.kind} saves only the current, successfully previewed draft`, async ({ page }) => {
+    const mutations: Mutation[] = []
+    await page.clock.install()
+    await mockNetwork(page, mutations, {
+      overrides,
+      session: { ...admin, capabilities: ["read", "system.admin"] },
+    })
+    await page.goto("/network/gateway")
+    const previews: Record<string, unknown>[] = []
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/api/v1/network/gateway/preview", async (route) => {
+      previews.push(route.request().postDataJSON())
+      switch (previews.length) {
+        case 2:
+          await held
+          return json(route, clearPreview)
+        case 3:
+          return json(
+            route,
+            { error: { code: "unavailable", message: "Preview unavailable" } },
+            503,
+          )
+        case 4:
+          return json(route, { ...clearPreview, valid: false, error: "Invalid address" })
+        case 5:
+          return json(route, {
+            ...clearPreview,
+            impacts: [{ severity: "refused", kind: "collision", message: "Already in use" }],
+          })
+        default:
+          return json(route, {
+            ...clearPreview,
+            impacts: [{ severity: "warning", kind: "listener", message: "A listener would move" }],
+          })
+      }
+    })
+    await page.getByRole("button", { name: editor.open }).click()
+    const sheet = page.getByRole("dialog")
+    const save = sheet.getByRole("button", { name: editor.save })
+    const field = sheet.getByLabel(editor.field, { exact: true })
+    const original = await field.inputValue()
+    const blocked = async () => {
+      await expect(save).toBeDisabled()
+      // Exercise the form handler independently of the disabled submit button.
+      await sheet.locator("form").evaluate((form) => (form as HTMLFormElement).requestSubmit())
+    }
+    await expect(save).toBeEnabled()
+    await expect(sheet.getByRole("button", { name: "Remove" })).toHaveCount(0)
+    await page.clock.pauseAt(new Date(Date.now() + 2_000))
+    await field.fill(editor.changed)
+    await blocked()
+    expect(previews).toHaveLength(1)
+    await expect(sheet.getByText("A listener would move")).toHaveCount(0)
+    await page.clock.resume()
+    await expect.poll(() => previews.length).toBe(2)
+    await blocked()
+    // Restoring the original while the second preview is in flight must not revive the first.
+    await field.fill(original)
+    await blocked()
+    release()
+    await expect(sheet.getByText(/Preview unavailable/)).toBeVisible()
+    await blocked()
+    await sheet.getByRole("button", { name: "Try again" }).click()
+    await expect(sheet.getByText(/Invalid address/)).toBeVisible()
+    await blocked()
+    await field.fill(editor.changed)
+    await expect(sheet.getByText("Already in use")).toBeVisible()
+    await blocked()
+    await sheet.getByRole("button", { name: "Check again" }).click()
+    await expect(sheet.getByText("A listener would move")).toBeVisible()
+    if (editor.kind === "forward")
+      await expect(sheet.getByRole("button", { name: "Decide again" })).toBeDisabled()
+    expect(mutations).toEqual([])
+    await save.click()
+    await expect(sheet).toBeHidden()
+    expect(mutations).toEqual([
+      { method: "PUT", path: editor.path, body: previews[5][editor.kind] },
+    ])
+  })
+
+  test(`a reader can inspect a ${editor.kind} without asking for an administrator's preview`, async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations, { overrides, session: { ...admin, capabilities: ["read"] } })
+    await page.goto("/network/gateway")
+    await page.getByRole("button", { name: editor.open }).click()
+    const sheet = page.getByRole("dialog")
+    await expect(sheet.getByLabel(editor.field, { exact: true })).toBeDisabled()
+    for (const name of [editor.save, "Remove", "Decide again", "Check the target"])
+      await expect(sheet.getByRole("button", { name })).toHaveCount(0)
+    await expect(sheet.getByRole("link", { name: "Run one from External checks" })).toHaveCount(0)
+    await page.clock.fastForward(1_000)
+    expect(mutations).toEqual([])
+  })
+}
+
 test("switching a forward off asks first and sends the whole forward with enabled false", async ({
   page,
 }) => {
@@ -170,12 +291,10 @@ test("switching a forward off asks first and sends the whole forward with enable
   })
 })
 
-test("forwarding being off is fixed in the form, and the form sends itself again", async ({
-  page,
-}) => {
+test("turning forwarding on after a refused save asks for a fresh review", async ({ page }) => {
   const mutations: Mutation[] = []
   await open(page, "/network/gateway", mutations)
-  // The first save is refused; once forwarding is on the same save goes through.
+  // Forwarding can switch off between a successful preview and the save.
   let refused = false
   await page.route("**/api/v1/network/gateway/forwards", async (route) => {
     if (route.request().method() !== "POST") return route.fallback()
@@ -203,10 +322,15 @@ test("forwarding being off is fixed in the form, and the form sends itself again
   await sheet.getByLabel("Name").fill("Grafana")
   await sheet.getByLabel("Public port").fill("3000")
   await sheet.getByLabel("Target address").fill("10.0.4.12")
-  await sheet.getByRole("button", { name: "Forward port" }).click()
+  const save = sheet.getByRole("button", { name: "Forward port" })
+  await save.click()
+  await expect(save).toBeDisabled()
+  await answer(page, "/network/gateway/preview", forwardPreview, mutations)
   await sheet.getByRole("button", { name: "Turn on IPv4 forwarding" }).click()
-  // The editor's preview reads while the refused form stays open; it changes nothing.
   const changes = () => mutations.filter((m) => m.path !== "/network/gateway/preview")
+  await expect(sheet.getByText(/caddy listens on/)).toBeVisible()
+  expect(changes()).toHaveLength(2)
+  await save.click()
   await expect.poll(() => changes().length).toBe(3)
   expect(changes().map((m) => `${m.method} ${m.path}`)).toEqual([
     "POST /network/gateway/forwards",
@@ -215,6 +339,48 @@ test("forwarding being off is fixed in the form, and the form sends itself again
   ])
   expect(changes()[2].body).toEqual(changes()[0].body)
   await expect(sheet).toBeHidden()
+})
+
+test("a NAT preview offers the forwarding fix without saving an earlier draft", async ({
+  page,
+}) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/gateway", mutations)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let turningOn = false
+  await page.route("**/api/v1/network/forwarding/ipv4/on", async (route) => {
+    turningOn = true
+    await held
+    return json(route, {})
+  })
+  await answer(page, "/network/gateway/preview", {
+    ...clearPreview,
+    impacts: [{ severity: "refused", kind: "forwarding", message: "IPv4 forwarding is off." }],
+  })
+  await page.getByRole("button", { name: "Edit 10.20.0.0/24 → ens3" }).click()
+  const sheet = page.getByRole("dialog")
+  const save = sheet.getByRole("button", { name: "Save entry" })
+  await sheet.getByRole("button", { name: "Turn on IPv4 forwarding" }).click()
+  await expect.poll(() => turningOn).toBe(true)
+  await expect(save).toBeDisabled()
+  await answer(page, "/network/gateway/preview", clearPreview, mutations)
+  await sheet.getByLabel("Network", { exact: true }).fill("10.31.0.0/24")
+  release()
+  await expect(save).toBeEnabled()
+  expect(mutations.at(-1)?.body).toMatchObject({
+    kind: "nat",
+    id: 1,
+    nat: { source: "10.31.0.0/24" },
+  })
+  expect(mutations.every((m) => m.path === "/network/gateway/preview")).toBe(true)
+  await save.click()
+  await expect(sheet).toBeHidden()
+  expect(mutations.at(-1)).toMatchObject({
+    method: "PUT",
+    path: "/network/gateway/nat/1",
+    body: { source: "10.31.0.0/24" },
+  })
 })
 
 test("a firewall that will not let the gateway write says why and turns the commands off", async ({
@@ -243,6 +409,11 @@ test("a firewall that will not let the gateway write says why and turns the comm
   await expect(page.getByText("ct mark 0x4a000000/0xff000000 accept")).toBeVisible()
   await expect(page.getByRole("button", { name: "Forward a port" })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Share a network" })).toBeDisabled()
+  await page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
+  const sheet = page.getByRole("dialog")
+  await expect(sheet.getByRole("button", { name: "Save forward" })).toBeDisabled()
+  await expect(sheet.getByRole("button", { name: "Remove" })).toBeDisabled()
+  await expect(sheet.getByText(/Checking what saving would do/)).toHaveCount(0)
 })
 
 test.describe("NAT on touch", () => {
@@ -697,6 +868,7 @@ test.describe("installed, measured and previewed", () => {
   test("the editor checks the target, shows external evidence and re-decides", async ({ page }) => {
     const mutations: Mutation[] = []
     await mockNetwork(page, mutations, { overrides })
+    await answer(page, "/network/gateway/preview", clearPreview, mutations)
     await answer(
       page,
       "/network/gateway/verify",

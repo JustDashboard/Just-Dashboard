@@ -21,6 +21,9 @@ export type ParameterEdit = { value: string } | { reset: true }
 
 export type ParameterEdits = Record<string, ParameterEdit>
 
+/** A saved connection can point at a different server without changing its id. */
+export type ParameterDraft = { target: string; edits: ParameterEdits }
+
 /**
  * What a parameter's control shows before it is touched: the engine's own
  * word for a yes/no, nothing for a secret (it is never sent back), and the
@@ -67,6 +70,7 @@ export function parameterReport(
       mono: true,
       state: "restart",
       configured: one.configured,
+      configuredRaw: one.configuredRaw,
     })),
     edits: changes.map((change) => ({
       name: change.parameter.name,
@@ -100,6 +104,35 @@ export function parameterChanges(
   return changes
 }
 
+/**
+ * Losing the reading must not lose the edits. Only the server they came from
+ * can tell us that a draft now matches, or supply rows for a save.
+ */
+export function reviewParameterDraft(
+  draft: ParameterDraft | undefined,
+  target: string | undefined,
+  parameters: readonly Parameter[],
+  kept: Record<string, string>,
+  writable: boolean,
+): { draft?: ParameterDraft; changes: ParameterChange[]; held?: string } {
+  if (!draft) return { changes: [] }
+  const hold = (held: string) => ({ draft, changes: [], held })
+  if (!target) return hold("Waiting for the original server")
+  if (target !== draft.target) return hold("These edits belong to a different server")
+  if (!writable) return hold("The parameters cannot be changed right now")
+
+  const names = Object.keys(draft.edits)
+  const rows = parameters.filter(
+    (row) => row.editable && !row.redacted && Object.hasOwn(draft.edits, row.name),
+  )
+  if (rows.length !== names.length) return hold("An edited parameter is no longer available")
+  const changes = parameterChanges(rows, draft.edits, kept)
+  if (changes.length === 0) return { changes }
+  if (changes.length === names.length) return { draft, changes }
+  const edits = Object.fromEntries(changes.map(({ parameter, edit }) => [parameter.name, edit]))
+  return { draft: { target, edits }, changes }
+}
+
 /** What `PUT /databases/{id}/settings` is sent for one row. */
 export function settingBody(
   change: Pick<ParameterChange, "parameter" | "edit">,
@@ -127,7 +160,11 @@ export function configBody(
  * whatever it has to say.
  */
 export function valueFacts(parameter: Parameter, shown: string): string {
-  const readable = readableValue({ value: shown.trim(), unit: parameter.unit })
+  const readable = readableValue({
+    value: shown.trim(),
+    unit: parameter.unit,
+    type: parameter.type,
+  })
   const differs =
     parameter.default !== undefined && !parameter.secret && shown.trim() !== parameter.default
   return [

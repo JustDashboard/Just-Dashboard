@@ -255,10 +255,9 @@ export function NATSheet({
   const [translated, setTranslated] = useState(entry?.translated ?? "")
   const [destinations, setDestinations] = useState(entry?.destinations?.join(", ") ?? "")
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>()
 
   const mapped = mode === "one-to-one" || mode === "nptv6"
-  const body = (): NATRequest => ({
+  const body: NATRequest = {
     name: name.trim(),
     source: source.trim(),
     interface: device,
@@ -266,29 +265,32 @@ export function NATSheet({
     mode,
     translated: mapped ? translated.trim() : "",
     destinations: mapped ? [] : splitList(destinations),
-  })
+  }
   const ready =
     name.trim() &&
     source.trim() &&
     device &&
     (mode === "snat" ? toAddress.trim() : mapped ? translated.trim() : true)
-  const { preview, pending } = useGatewayPreview(
-    ready ? { kind: "nat", id: entry?.id ?? 0, nat: body() } : undefined,
-    Boolean(ready && writable),
+  const review = useGatewayPreview(
+    ready && writable ? { kind: "nat", id: entry?.id ?? 0, nat: body } : undefined,
   )
+  const error = review.saveError
+  const family = forwardingFamily(error, review.preview)
+  const canSave = review.canSave && !family
   const submit = async () => {
+    if (!canSave || busy) return
     setBusy(true)
-    setError(undefined)
+    review.setSaveError(undefined)
     try {
-      if (entry) await put(`/network/gateway/nat/${entry.id}`, body())
-      else await post("/network/gateway/nat", body())
+      if (entry) await put(`/network/gateway/nat/${entry.id}`, body)
+      else await post("/network/gateway/nat", body)
       notify.success(entry ? "NAT entry saved" : "NAT entry made", {
         description: "It is made again at every boot.",
       })
       onOpenChange(false)
       onSaved()
     } catch (err) {
-      setError(err)
+      review.setSaveError(err)
     } finally {
       setBusy(false)
     }
@@ -313,7 +315,6 @@ export function NATSheet({
     })
   }
 
-  const family = forwardingFamily(error)
   const message = error instanceof Error ? error.message : undefined
   const refused = (field: string) =>
     error instanceof ApiError && error.field === field ? error.message : undefined
@@ -327,7 +328,8 @@ export function NATSheet({
         verb={entry ? "Save entry" : "Share network"}
         entry={entry}
         remove={remove}
-        disabled={!ready || !writable}
+        writable={writable}
+        canSave={canSave}
         busy={busy}
         onClose={() => onOpenChange(false)}
         onSubmit={submit}
@@ -425,17 +427,17 @@ export function NATSheet({
         {ready && (
           <GatewayEffect
             current={entry && translationEffect(natRequest(entry))}
-            draft={translationEffect(body())}
+            draft={translationEffect(body)}
           />
         )}
-        <ImpactList preview={preview} pending={pending} />
+        <ImpactList {...review} />
 
-        {family && message ? (
+        {family ? (
           <ForwardingOff
             family={family}
             message={message}
             disabled={busy}
-            onTurnedOn={() => void submit()}
+            onTurnedOn={review.retry}
           />
         ) : (
           message &&

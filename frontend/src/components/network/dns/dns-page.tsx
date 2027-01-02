@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useLocationHash } from "@/hooks/use-location-hash"
 import { useRouter, useSearchParams } from "next/navigation"
 import { get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import type { DNSTLSReport, DNSView, HostRecords } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
@@ -173,7 +174,11 @@ export function DNSPage() {
   }
   const requestService = (request: DNSServiceAsk) => {
     // A connection that exists is a page of its own.
-    if (request.kind === "connection") return router.push(engineHref(request.id))
+    if (request.kind === "connection") {
+      const href = engineHref(request.id)
+      if (!holdNavigation(href)) router.push(href)
+      return
+    }
     setServiceRequest({ ...request, nonce: (serviceRequest?.nonce ?? 0) + 1 })
     show("services")
   }
@@ -272,7 +277,14 @@ export function DNSPage() {
 
           <TabsContent value="settings" forceMount hidden={view !== "settings"} className={panel}>
             {opened.includes("settings") &&
-              (unread ?? <SettingsView view={data} hosts={hosts} onChanged={dns.refresh} />)}
+              (unread ?? (
+                <SettingsView
+                  view={data}
+                  hosts={hosts}
+                  onChanged={dns.refresh}
+                  onReveal={() => show("settings")}
+                />
+              ))}
           </TabsContent>
 
           <TabsContent value="services" forceMount hidden={view !== "services"} className={panel}>

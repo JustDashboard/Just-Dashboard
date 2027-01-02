@@ -577,7 +577,7 @@ type SlotLag struct {
 	Exists bool `json:"exists"`
 	Active bool `json:"active"`
 	// Bytes is the WAL the source has written that the target has not yet
-	// confirmed. Zero is caught up to this moment.
+	// confirmed. Zero is caught up, -1 means no position confirmed yet.
 	Bytes int64 `json:"bytes"`
 }
 
@@ -588,18 +588,34 @@ func ReadSlotLag(ctx context.Context, sourceDSN, slot string) (SlotLag, error) {
 		return SlotLag{}, err
 	}
 	defer db.Close()
-	return readSlotLag(ctx, db, slot)
+	return readSlotLag(ctx, db, slot, nil)
 }
 
-func readSlotLag(ctx context.Context, db *sql.DB, slot string) (SlotLag, error) {
-	var lag SlotLag
+// Only the live reading uses the moving end of WAL. Cutover supplies the same
+// mark on every read, even while other databases on the source keep writing.
+func readSlotLag(ctx context.Context, db *sql.DB, slot string, mark *string) (SlotLag, error) {
+	var active bool
+	var diff sql.NullInt64
 	err := db.QueryRowContext(ctx, `
-		SELECT true, active, COALESCE(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn), 0)::bigint
-		FROM pg_replication_slots WHERE slot_name = $1 AND slot_type = 'logical'`, slot).Scan(&lag.Exists, &lag.Active, &lag.Bytes)
+		SELECT active, pg_wal_lsn_diff(COALESCE($2::text::pg_lsn, pg_current_wal_lsn()), confirmed_flush_lsn)::bigint
+		FROM pg_replication_slots WHERE slot_name = $1 AND slot_type = 'logical'`, slot, mark).Scan(&active, &diff)
 	if err == sql.ErrNoRows {
 		return SlotLag{}, nil
 	}
-	return lag, err
+	if err != nil {
+		return SlotLag{}, err
+	}
+	return slotLagFromDiff(active, diff), nil
+}
+
+// PostgreSQL's GREATEST(NULL, 0) returns zero. Clamp only a known difference
+// so that a slot with no confirmed_flush_lsn cannot finish a cutover.
+func slotLagFromDiff(active bool, diff sql.NullInt64) SlotLag {
+	lag := SlotLag{Exists: true, Active: active, Bytes: -1}
+	if diff.Valid {
+		lag.Bytes = max(diff.Int64, 0)
+	}
+	return lag
 }
 
 // CatchUpTimeout is how long a cutover waits for the target to reach the
@@ -619,36 +635,39 @@ func WaitCaughtUp(ctx context.Context, sourceDSN, slot string, report func(remai
 	if err := db.QueryRowContext(ctx, `SELECT pg_current_wal_lsn()::text`).Scan(&mark); err != nil {
 		return err
 	}
+	return waitForSlot(ctx, slot, func(ctx context.Context) (SlotLag, error) {
+		return readSlotLag(ctx, db, slot, &mark)
+	}, report)
+}
+
+func waitForSlot(ctx context.Context, slot string, read func(context.Context) (SlotLag, error), report func(int64)) error {
 	ctx, cancel := context.WithTimeout(ctx, CatchUpTimeout)
 	defer cancel()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		var behind sql.NullInt64
-		err := db.QueryRowContext(ctx, `
-			SELECT GREATEST(pg_wal_lsn_diff($2::text::pg_lsn, confirmed_flush_lsn), 0)::bigint
-			FROM pg_replication_slots WHERE slot_name = $1 AND slot_type = 'logical'`, slot, mark).Scan(&behind)
-		if err == sql.ErrNoRows {
-			return fmt.Errorf("the source has no replication slot called %s; the subscription is gone or never started", slot)
-		}
+		lag, err := read(ctx)
 		if err != nil {
 			return err
 		}
-		// A slot that has confirmed nothing yet is as far behind as it can be.
-		remaining := int64(1)
-		if behind.Valid {
-			remaining = behind.Int64
+		if !lag.Exists {
+			return fmt.Errorf("the source has no replication slot called %s; the subscription is gone or never started", slot)
 		}
-		if report != nil {
-			report(remaining)
-		}
-		if remaining == 0 {
-			return nil
+		if lag.Active && lag.Bytes >= 0 {
+			if report != nil {
+				report(lag.Bytes)
+			}
+			if lag.Bytes == 0 {
+				return nil
+			}
 		}
 		select {
 		case <-ctx.Done():
 			if ctx.Err() == context.DeadlineExceeded {
-				return fmt.Errorf("the target was still %d bytes behind after %s; nothing was changed", remaining, CatchUpTimeout)
+				if !lag.Active || lag.Bytes < 0 {
+					return fmt.Errorf("the target did not confirm its position through an active slot after %s; nothing was changed", CatchUpTimeout)
+				}
+				return fmt.Errorf("the target was still %d bytes behind after %s; nothing was changed", lag.Bytes, CatchUpTimeout)
 			}
 			return ctx.Err()
 		case <-ticker.C:

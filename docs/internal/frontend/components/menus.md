@@ -77,6 +77,8 @@ use [`Segments`](tabs-chips-segments.md). A command belongs in a verb menu.
   `Field group`, name each control. `align` (`start` by default, or `end`) and
   `contentClassName` apply to the menu. A section selector can take `phoneTitle` so
   it stays open as a full screen through rotation. Leave it out for field choices.
+  On that screen Tab and Shift+Tab move between Back and the selected option. With no
+  enabled selection, they return to the first enabled option without choosing it.
 
 ## The verb
 

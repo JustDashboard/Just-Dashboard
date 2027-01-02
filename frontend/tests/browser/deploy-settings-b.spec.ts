@@ -8,6 +8,7 @@ import {
   json,
   mockProject,
   now,
+  pasteResponsePage,
   project,
   run,
   saveBar,
@@ -660,11 +661,10 @@ test.describe("Maintenance and error pages", () => {
     const lines = editor.locator(".monaco-editor .view-lines")
     await expect(lines).toContainText("Shipped", { timeout: 20_000 })
     await lines.click()
-    await page.keyboard.press("ControlOrMeta+a")
-    await page.keyboard.insertText("<h1>Gateway-draft</h1>")
+    await pasteResponsePage(page, "<h1>Gateway-draft</h1>")
     await expect(editor.getByTitle("Preview of 502 Bad gateway")).toHaveAttribute(
       "srcdoc",
-      /Gateway-draft/,
+      "<h1>Gateway-draft</h1>",
     )
     await editor.getByRole("button", { name: "Cancel" }).click()
     await pages.getByRole("button", { name: "Edit Maintenance page" }).click()
@@ -1156,6 +1156,33 @@ test.describe("Databases & backups", () => {
     await page.goto("/deploy/7/settings/databases")
     const evidence = page.getByRole("list", { name: "Latest backup gate evidence" })
     await expect(evidence.getByTitle(detail, { exact: true })).toHaveText(detail)
+  })
+
+  test("saved backup and volume choices stay visible while the lists load", async ({ page }) => {
+    await mockProject(page, { showcase: true })
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await page.route(
+      ({ pathname }) => ["/api/v1/backups/", "/api/v1/docker/volumes/"].includes(pathname),
+      async (route) => {
+        await held
+        await route.fallback()
+      },
+    )
+    await page.goto("/deploy/7/settings/databases")
+    const job = page.getByRole("combobox", { name: "Backup job", exact: true })
+    const volume = page.getByRole("combobox", { name: "Volume", exact: true })
+    try {
+      await expect(job).toBeDisabled()
+      await expect(job).toHaveText("Job #4")
+      await expect(volume).toBeDisabled()
+      await expect(volume).toHaveText("api-data")
+    } finally {
+      release()
+    }
+    await expect(page.getByRole("link", { name: "Open the backup job api-nightly" })).toBeVisible()
+    await expect(volume).toBeEnabled()
+    await expect(volume).toHaveText("api-data")
   })
 
   test("a volume dependency can be added and saved", async ({ page }) => {

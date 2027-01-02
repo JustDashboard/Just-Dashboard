@@ -644,26 +644,24 @@ test("saving a kept address's note leaves the end it already has", async ({ page
   })
 })
 
-test("what was typed in any of the four editors is asked about before it is lost", async ({
-  page,
-}) => {
-  const mutations: Mutation[] = []
-  await open(page, "/network/protection", { mutations })
-  const dialog = page.getByRole("dialog")
-  const question = dialog.getByText("Close and lose what you entered?")
-  const editors = [
-    { show: () => page.getByRole("button", { name: "New blocklist" }).click(), field: "Name" },
-    { show: () => page.getByRole("button", { name: "New limit" }).click(), field: "Ports" },
-    { show: () => page.getByRole("button", { name: "New exception" }).click(), field: "Why" },
-    {
-      show: async () => {
-        await page.getByRole("button", { name: "198.51.100.23 actions" }).click()
-        await page.getByRole("menuitem", { name: "Edit why and until when" }).click()
-      },
-      field: "Why",
-    },
-  ]
-  for (const { show, field } of editors) {
+for (const [editor, field] of [
+  ["New blocklist", "Name"],
+  ["New limit", "Ports"],
+  ["New exception", "Why"],
+  ["Edit why and until when", "Why"],
+] as const) {
+  test(`${editor} asks before losing what was typed`, async ({ page }) => {
+    const mutations: Mutation[] = []
+    await open(page, "/network/protection", { mutations })
+    const dialog = page.getByRole("dialog")
+    const question = dialog.getByText("Close and lose what you entered?")
+    const show = async () => {
+      if (editor !== "Edit why and until when")
+        return page.getByRole("button", { name: editor }).click()
+      await page.getByRole("button", { name: "198.51.100.23 actions" }).click()
+      await page.getByRole("menuitem", { name: editor }).click()
+    }
+
     // Nothing typed, nothing to lose: it closes at once.
     await show()
     await expect(dialog).toBeVisible()
@@ -683,9 +681,9 @@ test("what was typed in any of the four editors is asked about before it is lost
     await page.keyboard.press("Escape")
     await dialog.getByRole("button", { name: "Discard" }).click()
     await expect(dialog).toHaveCount(0)
-  }
-  expect(mutations).toEqual([])
-})
+    expect(mutations).toEqual([])
+  })
+}
 
 test("a reader is shown no control it cannot use", async ({ page }) => {
   const mutations: Mutation[] = []
