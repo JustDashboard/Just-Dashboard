@@ -19,6 +19,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { nameHue } from "@/components/database/home/kinds"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { read } from "@/components/database/home/read"
 import {
   accountKey,
@@ -46,6 +47,7 @@ import type {
 } from "@/components/database/ops/access-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { SqlReview } from "@/components/database/kit/sql-review"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type ObjectLevel = Exclude<DbPrivilegeLevel["level"], "role">
 
@@ -83,13 +85,16 @@ type Entry = {
 // A 36px chip needs 8px between wrapped lines for its 44px touch target.
 // The invisible ALL spacer takes the same width as the buttons below it.
 const CHIP_HEIGHT = "h-6 pointer-coarse:h-9"
-const PRIVILEGE_CHIP = cn(
-  CHIP_HEIGHT,
-  "px-2.5 font-mono text-micro max-sm:h-9 sm:px-2 pointer-coarse:min-w-11",
+const PRIVILEGE_CHIP = cn(CHIP_HEIGHT, "px-2 font-id text-micro max-sm:h-9 pointer-coarse:min-w-11")
+// On a phone the words of a level share the row's width: ALL and four of them
+// stand on one line of a 390px phone, and a level of eight is two full lines.
+const PRIVILEGE_SHARE = "max-sm:grow max-sm:justify-center max-sm:px-1.5"
+const PRIVILEGE_ROW = cn(
+  COMPACT_ROW,
+  "flex flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3",
 )
-const PRIVILEGE_ROW = "flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3"
 const PRIVILEGE_SET =
-  "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-2 sm:gap-x-1 sm:pointer-fine:gap-y-1"
+  "flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1.5 pointer-coarse:gap-y-2 sm:pointer-fine:gap-y-1"
 
 /**
  * What one account holds, object by object, and the way to change it.
@@ -384,7 +389,7 @@ export function GrantsMatrix({
             </span>
           }
         />
-        <PanelBody className="space-y-3 pt-3">
+        <PanelBody className="space-y-3">
           <ServerGrants privileges={server} superuser={detail.superuser} />
           <GrantLevelPicker
             counts={counts}
@@ -402,7 +407,7 @@ export function GrantsMatrix({
                 <FilterChip
                   key={name}
                   selected={name === currentScope}
-                  className="font-mono"
+                  className="font-id"
                   onClick={() => {
                     setScope(name)
                     setTable("")
@@ -416,14 +421,14 @@ export function GrantsMatrix({
           {scoped && currentScope && (
             <FormNote className="wrap-anywhere">
               {byDatabase ? "Database" : "Schema"}{" "}
-              <span className="font-mono text-foreground">{currentScope}</span>
+              <span className="font-id text-foreground">{currentScope}</span>
             </FormNote>
           )}
           {!byDatabase && level.level !== "database" && (
             <FormNote>
-              {LEVEL_WORD[level.level].tab} of <span className="font-mono">{conn.database}</span>,
-              the database this connection is on. Another database&rsquo;s are granted from a
-              connection to it.
+              {LEVEL_WORD[level.level].tab} of <span className="font-id">{conn.database}</span>, the
+              database this connection is on. Another database&rsquo;s are granted from a connection
+              to it.
             </FormNote>
           )}
           {level.level === "column" && tables.length > 0 && (
@@ -435,10 +440,10 @@ export function GrantsMatrix({
                 value={chosenTable}
                 onValueChange={setTable}
                 aria-labelledby={`${tablePickerId}-label`}
-                className="w-56 max-w-full font-mono text-xs"
+                className="w-56 max-w-full font-id"
               >
                 {tables.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                  <SelectItem key={name} value={name} className="font-id">
                     {name}
                   </SelectItem>
                 ))}
@@ -449,13 +454,13 @@ export function GrantsMatrix({
             <FormNote className="wrap-anywhere">
               {chosenTable && (
                 <>
-                  Table <span className="font-mono text-foreground">{chosenTable}</span>.{" "}
+                  Table <span className="font-id text-foreground">{chosenTable}</span>.{" "}
                 </>
               )}
               {inherited.length > 0 && (
                 <>
-                  Inherited from the table:{" "}
-                  <span className="font-mono">{inherited.join(", ")}</span>.{" "}
+                  Inherited from the table: <span className="font-id">{inherited.join(", ")}</span>
+                  .{" "}
                 </>
               )}
               A privilege on the whole table covers every column of it. What is pressed here is held
@@ -524,8 +529,8 @@ export function GrantsMatrix({
           {later.length > 0 && (
             <FormNote>
               On {LEVEL_WORD[level.level].tab.toLowerCase()} created later in{" "}
-              <span className="font-mono">{currentScope}</span> it gets{" "}
-              <span className="font-mono">{later.join(", ")}</span>.
+              <span className="font-id">{currentScope}</span> it gets{" "}
+              <span className="font-id">{later.join(", ")}</span>.
             </FormNote>
           )}
           {detail.grantsTruncated && (
@@ -652,7 +657,7 @@ function GrantMemberships({
           </>
         }
       />
-      <PanelBody className="space-y-2 pt-3">
+      <PanelBody className="space-y-2">
         <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
           {inRoles.length === 0 ? (
             <span className="text-body text-muted-foreground">No other role.</span>
@@ -665,7 +670,7 @@ function GrantMemberships({
                   <FilterChip
                     key={role}
                     selected={now}
-                    className={cn("font-mono", was && !now && "line-through")}
+                    className={cn("font-id", was && !now && "line-through")}
                     style={
                       now !== was ? { color: `var(--git-${now ? "added" : "deleted"})` } : undefined
                     }
@@ -688,7 +693,7 @@ function GrantMemberships({
         </div>
         {detail.members.length > 0 && (
           <FormNote>
-            Its own members: <span className="font-mono">{detail.members.join(", ")}</span>
+            Its own members: <span className="font-id">{detail.members.join(", ")}</span>
           </FormNote>
         )}
       </PanelBody>
@@ -733,7 +738,6 @@ function GrantLevelPicker({
           mode="buttons"
           size="sm"
           label="Grants by level"
-          className="flex min-w-0 gap-4 overflow-x-auto border-b border-hairline"
           value={current}
           onValueChange={onChange}
           views={levels.map((level) => ({
@@ -784,9 +788,17 @@ function GrantRows({
   const domain = levelPrivileges(level)
   // A level with one privilege has no "all" to press beside it.
   const hasAll = domain.length > 1 && level.privileges.some((one) => one.toUpperCase() === "ALL")
+  const chip = cn(PRIVILEGE_CHIP, domain.length > 1 && PRIVILEGE_SHARE)
+  const listed = editable
+    ? objects
+    : objects.filter(({ cell }) => {
+        const held = holds(cell)
+        return held.privileges.length > 0 || held.other.length > 0
+      })
+  if (listed.length === 0) return null
 
   return (
-    <ul className="divide-y divide-hairline" aria-label={LEVEL_WORD[level.level].tab}>
+    <CompactList aria-label={LEVEL_WORD[level.level].tab}>
       {editable && level.allObjects && objects.length > 1 && (
         <li data-slot="whole-scope" className={PRIVILEGE_ROW}>
           <span className={cn(rowName, "font-medium")}>
@@ -796,18 +808,22 @@ function GrantRows({
             {currentScope && (
               <>
                 {" "}
-                in <span className="font-mono wrap-anywhere">{currentScope}</span>
+                in <MonoValue value={currentScope} />
               </>
             )}{" "}
             ({objects.length})
           </span>
           <span className={PRIVILEGE_SET}>
             {/* The rows under it open with ALL: this one keeps that
-                      column empty, so a privilege stands over itself. */}
+                column empty, so a privilege stands over itself. A phone's
+                rows are filled lines, where the column would be a hole. */}
             {hasAll && (
               <span
                 aria-hidden
-                className={cn("invisible inline-flex shrink-0 border", PRIVILEGE_CHIP)}
+                className={cn(
+                  "invisible inline-flex shrink-0 border max-sm:hidden",
+                  PRIVILEGE_CHIP,
+                )}
               >
                 ALL
               </span>
@@ -822,7 +838,7 @@ function GrantRows({
                 <FilterChip
                   key={privilege}
                   selected={everywhere}
-                  className={PRIVILEGE_CHIP}
+                  className={chip}
                   aria-label={`${privilege} on every ${unlisted ? "listed " : ""}${LEVEL_WORD[level.level].one} in ${currentScope}`}
                   onClick={() => pressEvery(privilege)}
                 >
@@ -833,15 +849,14 @@ function GrantRows({
           </span>
         </li>
       )}
-      {objects.map(({ key: name, label, aria, cell }) => {
+      {listed.map(({ key: name, label, aria, cell }) => {
         const held = holds(cell)
         const want = wanted[cellKey(cell)]?.privileges
         const now = want ?? held.privileges
-        if (!editable && held.privileges.length === 0 && held.other.length === 0) return null
         const full = domain.every((one) => now.includes(one))
         return (
           <li key={name} data-object={name} className={PRIVILEGE_ROW}>
-            <span className={cn(rowName, "font-mono wrap-anywhere")} title={label}>
+            <span className={cn(rowName, "font-id wrap-anywhere")} title={label}>
               {label}
             </span>
             <span className={PRIVILEGE_SET}>
@@ -850,7 +865,7 @@ function GrantRows({
                   {hasAll && (
                     <FilterChip
                       selected={full}
-                      className={PRIVILEGE_CHIP}
+                      className={chip}
                       aria-label={`ALL on ${aria}`}
                       onClick={() => pressAll(cell)}
                     >
@@ -867,11 +882,7 @@ function GrantRows({
                         selected={is}
                         disabled={owned}
                         aria-label={`${privilege} on ${aria}`}
-                        className={cn(
-                          PRIVILEGE_CHIP,
-                          was && !is && "line-through",
-                          owned && "opacity-60",
-                        )}
+                        className={cn(chip, was && !is && "line-through", owned && "opacity-60")}
                         style={
                           was !== is
                             ? { color: `var(--git-${is ? "added" : "deleted"})` }
@@ -902,7 +913,7 @@ function GrantRows({
           </li>
         )
       })}
-    </ul>
+    </CompactList>
   )
 }
 
@@ -944,14 +955,11 @@ export function ServerGrants({
 
 type Previewed = { planned: Planned; statements: string[]; notes: string[]; error?: string }
 
-/** What a request is about, over its statements: the act in the label's small caps, the name as written. */
+/** What a request is about, over its statements: the act, then the name as written. */
 function PlannedLabel({ planned }: { planned: Planned }) {
   return (
     <>
-      {planned.act}{" "}
-      <span className="font-mono tracking-normal wrap-anywhere text-foreground normal-case">
-        {planned.on}
-      </span>
+      {planned.act} <MonoValue value={planned.on} className="text-foreground" />
     </>
   )
 }
@@ -1080,10 +1088,10 @@ function GrantsReview({
       failure={failure}
       note={
         <>
-          <span className="font-mono">{accountKey(role)}</span> ·{" "}
+          <span className="font-id">{accountKey(role)}</span> ·{" "}
           {planned.length === 1 && (
             <>
-              <span className="font-mono">{planned[0].on}</span> ·{" "}
+              <span className="font-id">{planned[0].on}</span> ·{" "}
             </>
           )}
           {plural(planned.length, "request")}

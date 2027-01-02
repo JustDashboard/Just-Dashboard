@@ -31,14 +31,14 @@ export function AccountCard({
         </span>
       }
       title={
-        <span className={cn("font-mono", user.disabled && "text-muted-foreground")}>
+        <span className={cn("font-id", user.disabled && "text-muted-foreground")}>
           {user.username}
         </span>
       }
       description={
         user.uid >= 0 && (
           <>
-            <span className="numeric font-mono">uid {user.uid}</span>
+            <span className="numeric font-id">uid {user.uid}</span>
             {user.comment && user.comment !== user.username && ` · ${user.comment}`}
           </>
         )

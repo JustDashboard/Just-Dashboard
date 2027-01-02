@@ -45,6 +45,7 @@ import { Input } from "@/components/ui/input"
 import { Field, FieldRow, FormSection } from "@/components/form"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** A jail's own page. */
 export const jailHref = (name: string) => `/security/intrusion/jails/${encodeURIComponent(name)}`
@@ -106,6 +107,20 @@ export function useJailRelease(onChanged: () => void) {
 /** Watches, Failing and Total as columns of their own only where the table has the width. */
 const OWN_COLUMN = "hidden @4xl/jails:table-cell"
 const SECOND_LINE = "@4xl/jails:hidden"
+/** On a phone the policy goes under the name: as a column it cut the jail's name to a letter. */
+const POLICY_COLUMN = "hidden @lg/jails:table-cell"
+const POLICY_LINE = "@lg/jails:hidden"
+/**
+ * At large text a phone has no room for the count and the menu beside the name:
+ * the jail takes the row's width, and they stand under it, the count with its
+ * column's word.
+ */
+const LARGE_TABLE =
+  "@max-3xs/jails:block @max-3xs/jails:[&_tbody]:block @max-3xs/jails:[&_thead]:sr-only"
+const LARGE_ROW =
+  "@max-3xs/jails:grid @max-3xs/jails:grid-cols-main-end @max-3xs/jails:items-center @max-3xs/jails:px-5 @max-3xs/jails:py-2.5 @max-3xs/jails:[&>td]:p-0"
+const LARGE_JAIL =
+  "@max-3xs/jails:col-span-full @max-3xs/jails:max-w-full @max-3xs/jails:[&_.truncate]:wrap-anywhere @max-3xs/jails:[&_.truncate]:whitespace-normal"
 
 /**
  * The jails, as a table read down its columns (D7): the jail, what it reads
@@ -140,15 +155,17 @@ export function JailsTable({
       ) : (
         <div className="@container/jails min-w-0">
           <Panel framed>
-            <Table aria-label="Jails">
+            <Table aria-label="Jails" className={LARGE_TABLE}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-5">Jail</TableHead>
                   <TableHead className={OWN_COLUMN}>Watches</TableHead>
                   <TableHead className={cn("text-right", OWN_COLUMN)}>Failing</TableHead>
-                  <TableHead className="text-right">Banned</TableHead>
+                  <TableHead className={cn("text-right", !canManage && "@max-lg/jails:pr-5")}>
+                    Banned
+                  </TableHead>
                   <TableHead className={cn("text-right", OWN_COLUMN)}>Total</TableHead>
-                  <TableHead className={cn(!canManage && "pr-5")}>Policy</TableHead>
+                  <TableHead className={cn(POLICY_COLUMN, !canManage && "pr-5")}>Policy</TableHead>
                   {canManage && (
                     <TableHead className="pr-5">
                       <span className="sr-only">Actions</span>
@@ -209,7 +226,7 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
   const watches = (
     <span
       className={cn(
-        "block truncate font-mono text-hint",
+        "block truncate font-id text-hint",
         blind || jail.error ? "text-warning" : "text-muted-foreground",
       )}
       title={watch.text}
@@ -224,21 +241,32 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
     </span>
   )
   return (
-    <TableRow data-slot="jail-row" data-jail={jail.name}>
-      <TableCell className="w-[40%] max-w-0 py-2.5 pl-5 @4xl/jails:w-[22%]">
-        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden">
+    <TableRow data-slot="jail-row" data-jail={jail.name} className={LARGE_ROW}>
+      <TableCell
+        className={cn(
+          "w-full max-w-0 py-2.5 pl-5 @lg/jails:w-[40%] @4xl/jails:w-[22%]",
+          LARGE_JAIL,
+        )}
+      >
+        <span className="flex h-[1lh] min-w-0 items-center gap-2.5 overflow-hidden @max-3xs/jails:h-auto">
           <JailMark
             name={jail.name}
-            className="size-5 rounded-sm [&_img]:size-3.5 [&>svg]:size-3"
+            className="size-5 rounded-check [&_img]:size-3.5 [&>svg]:size-3"
           />
           <Link
             href={jailHref(jail.name)}
-            className="truncate rounded-sm font-mono font-medium focus-ring hover:underline"
+            className="truncate rounded-sm font-id font-medium focus-ring hover:underline"
           >
             {jail.name}
           </Link>
         </span>
         <span className={SECOND_LINE}>{watches}</span>
+        <span
+          className={cn("block truncate text-hint text-muted-foreground", POLICY_LINE)}
+          title={policy}
+        >
+          {policy ?? "—"}
+        </span>
       </TableCell>
       <TableCell className={cn("max-w-0 py-2.5 @4xl/jails:w-[30%]", OWN_COLUMN)}>
         {watches}
@@ -250,7 +278,8 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       </TableCell>
       <TableCell
         className={cn(
-          "numeric py-2.5 text-right",
+          "numeric py-2.5 text-right @max-3xs/jails:text-left @max-3xs/jails:after:content-['_banned']",
+          !verbs && "@max-lg/jails:pr-5",
           jail.currentlyBanned > 0 ? "text-warning" : "text-muted-foreground",
         )}
       >
@@ -261,7 +290,13 @@ function JailRow({ jail, verbs }: { jail: Fail2banJail; verbs?: Verb[] }) {
       >
         {jail.totalBanned.toLocaleString()}
       </TableCell>
-      <TableCell className={cn("w-full max-w-0 py-2.5 text-muted-foreground", !verbs && "pr-5")}>
+      <TableCell
+        className={cn(
+          "w-full max-w-0 py-2.5 text-muted-foreground",
+          POLICY_COLUMN,
+          !verbs && "pr-5",
+        )}
+      >
         <span className="block truncate" title={policy}>
           {policy ?? "—"}
         </span>
@@ -296,7 +331,7 @@ function valueWords(key: string, raw: string): string {
 // When a definition has its own line, put the explanation beneath
 // the live value so it cannot squeeze the value out.
 const JAIL_DETAILS =
-  "@max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
+  "px-5 py-2 @max-3xs/details:[&>dd]:flex-col @max-3xs/details:[&>dd]:items-start @max-3xs/details:[&>dd]:gap-1 @max-3xs/details:[&>dd>span:first-child]:whitespace-normal"
 
 /**
  * A jail's policy as definitions: the rule in a sentence, then each number
@@ -311,32 +346,39 @@ export function JailPolicyList({ policy }: { policy: PollState<JailPolicy> }) {
     return <EmptyNote>{data?.error ?? "The policy could not be read."}</EmptyNote>
   if (!data) return null
   return (
-    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-      <Detail label="Rule">{data.rule}</Detail>
-      {data.values.map((value) => (
-        <Detail
-          key={value.key}
-          label={VALUE_NAMES[value.key] ?? value.key}
-          after={
-            value.dropIn ? (
-              <span
-                className={cn("text-hint", value.drift ? "text-warning" : "text-muted-foreground")}
-              >
-                {value.drift
-                  ? `a restart loads ${valueWords(value.key, value.dropIn)}`
-                  : "kept in the drop-in"}
-              </span>
-            ) : undefined
-          }
-        >
-          <span className="numeric">{valueWords(value.key, value.running)}</span>
+    <Panel framed>
+      <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
+        <Detail label="Rule">{data.rule}</Detail>
+        {data.values.map((value) => (
+          <Detail
+            key={value.key}
+            label={VALUE_NAMES[value.key] ?? value.key}
+            after={
+              value.dropIn ? (
+                <span
+                  className={cn(
+                    "text-hint",
+                    value.drift ? "text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {value.drift
+                    ? `a restart loads ${valueWords(value.key, value.dropIn)}`
+                    : "kept in the drop-in"}
+                </span>
+              ) : undefined
+            }
+          >
+            <span className="numeric">{valueWords(value.key, value.running)}</span>
+          </Detail>
+        ))}
+        <Detail label="Never banned" mono>
+          {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
+          {data.ignoreSelf && (
+            <span className="font-sans text-muted-foreground"> and this host</span>
+          )}
         </Detail>
-      ))}
-      <Detail label="Never banned" mono>
-        {data.ignoreIp.length > 0 ? data.ignoreIp.join(", ") : "nothing"}
-        {data.ignoreSelf && <span className="font-sans text-muted-foreground"> and this host</span>}
-      </Detail>
-    </DetailList>
+      </DetailList>
+    </Panel>
   )
 }
 
@@ -350,46 +392,53 @@ export function JailActionsList({ policy }: { policy: PollState<JailPolicy> }) {
   if (loading && !data) return <LoadingRows rows={3} hold />
   if (!data || !Array.isArray(data.actions)) return null
   return (
-    <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
-      <Detail label="Reads" mono>
-        {data.watches.kind === "files"
-          ? (data.watches.files ?? []).join(", ")
-          : data.watches.kind === "journal"
-            ? `journal ${data.watches.match ?? ""}`
-            : "nothing"}
-      </Detail>
-      {data.actions.map((action) => (
-        <Detail
-          key={action.name}
-          // The label column is the Policy list's, so the two line up where
-          // they stand one above the other (below `2xl`); an action's name
-          // longer than it wraps (iptables-multiport at its hyphen) rather
-          // than losing the part that tells actions apart.
-          label={<span className="block font-mono break-words">{action.name}</span>}
-          after={<span className="text-hint text-muted-foreground">{action.words}</span>}
-        >
-          <Status
-            verdict={action.enforces ? "ok" : "warning"}
-            label={action.enforces ? action.kind : "blocks nothing"}
-          />
+    <Panel framed>
+      <DetailList ruled stackOnNarrow labelWidth="fixed" className={JAIL_DETAILS} size="body">
+        <Detail label="Reads" mono className="wrap-anywhere">
+          {data.watches.kind === "files"
+            ? (data.watches.files ?? []).join(", ")
+            : data.watches.kind === "journal"
+              ? `journal ${data.watches.match ?? ""}`
+              : "nothing"}
         </Detail>
-      ))}
-      {data.coverage && (
-        <Detail label="sshd ports">
-          <span className="flex flex-wrap gap-2">
-            {data.coverage.listening.map((port) => (
-              <Tag
-                key={port}
-                mono
-                tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
-              >
-                {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
-              </Tag>
-            ))}
-          </span>
-        </Detail>
-      )}
-    </DetailList>
+        {data.actions.map((action) => (
+          <Detail
+            key={action.name}
+            // The label column is the Policy list's, so the two line up where
+            // they stand one above the other (below `2xl`); an action's name
+            // longer than it wraps (iptables-multiport at its hyphen) rather
+            // than losing the part that tells actions apart.
+            label={<MonoValue value={action.name} className="block" />}
+          >
+            {/* The verdict is never cut: where the words do not fit beside it
+              they take a line of their own under it. */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+              <Status
+                className="flex"
+                verdict={action.enforces ? "ok" : "warning"}
+                label={action.enforces ? action.kind : "blocks nothing"}
+              />
+              <span className="min-w-0 text-hint text-muted-foreground">{action.words}</span>
+            </span>
+          </Detail>
+        ))}
+        {data.coverage && (
+          <Detail label="sshd ports">
+            <span className="flex flex-wrap gap-2">
+              {data.coverage.listening.map((port) => (
+                <Tag
+                  key={port}
+                  mono
+                  tone={data.coverage!.uncovered.includes(port) ? "danger" : undefined}
+                >
+                  {port} {data.coverage!.uncovered.includes(port) ? "not covered" : "covered"}
+                </Tag>
+              ))}
+            </span>
+          </Detail>
+        )}
+      </DetailList>
+    </Panel>
   )
 }
 
@@ -499,7 +548,6 @@ export function JailTuning({
       description="This many failures inside this window earns a ban of this length."
       footer={
         <>
-          <span className="flex-1" />
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
@@ -514,14 +562,14 @@ export function JailTuning({
       ) : !data ? (
         <LoadingRows rows={4} hold />
       ) : (
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-7">
           <div className="flex items-center gap-3">
             <ProductLogo
               id={jailProduct(jail)}
               fallback={jail === "sshd" ? SecureConnection : Slash}
             />
             <div className="min-w-0 wrap-anywhere">
-              <span className="text-title font-medium">{jail}</span>
+              <span className="text-title font-semibold">{jail}</span>
               <p className="text-hint text-muted-foreground">fail2ban jail</p>
             </div>
           </div>
@@ -605,7 +653,7 @@ export function JailTuning({
                 onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}
                 placeholder="203.0.113.9 or 10.0.0.0/8"
                 aria-label="Address or range to never ban"
-                className="font-mono text-xs"
+                className="font-id text-xs"
               />
               <Button
                 size="sm"
@@ -620,8 +668,8 @@ export function JailTuning({
 
           <Notice title="Applied now, and kept">
             The change goes to the running fail2ban at once and is written to a drop-in under{" "}
-            <code className="font-mono">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so
-            it survives a restart and the distribution&rsquo;s own jail.conf is left alone.
+            <code className="font-id">/etc/fail2ban/jail.d</code>, which fail2ban reads last — so it
+            survives a restart and the distribution&rsquo;s own jail.conf is left alone.
           </Notice>
         </div>
       )}

@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test"
+import { frameFoot, tabBar } from "./phone-frame"
 import { expectPressBox } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { deploymentRequests, json, mockProject, user } from "./deploy-fixture"
+import { navigationButton } from "./navigation-button"
 
 /**
  * A project's Logs as a workbench (27 Nov 2026): no project header over it,
@@ -419,7 +421,7 @@ test.describe("touch request controls", () => {
       { width: 568, height: 320 },
     ]) {
       await page.setViewportSize(viewport)
-      if (viewport.width === 568) await expect(stop).toHaveCSS("height", "44px")
+      if (viewport.width === 568) await expectPressBox(stop)
       await expect(pane.getByText(/of 1,284 shown/)).toHaveCount(1)
       await expectPressBox(page.getByRole("button", { name: "Colour", exact: true }))
       await expectPressBox(page.getByRole("button", { name: "Copy", exact: true }))
@@ -439,7 +441,7 @@ test.describe("touch request controls", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
     }
     await page.setViewportSize(PHONE)
-    await expect(stop).toHaveCSS("height", "56px")
+    await expectPressBox(stop)
     await expect(row).toBeInViewport()
   })
 })
@@ -575,10 +577,11 @@ test.describe("on a phone", () => {
     const frame = (await page.locator('[data-slot="logs-workbench"]').boundingBox())!
     expect(Math.round(frame.x)).toBe(0)
     expect(Math.round(frame.width)).toBe(PHONE.width)
-    expect(Math.round(frame.y + frame.height)).toBe(PHONE.height)
-    const barBox = (await bar.boundingBox())!
-    expect(Math.round(barBox.y + barBox.height)).toBe(PHONE.height)
-    await expect.poll(() => occupied(page)).toBe(Math.round(barBox.height))
+    expect(Math.round(frame.y + frame.height)).toBe(await frameFoot(page))
+    // The page's own bar takes nothing of the foot: the product's tabs do.
+    const tabs = (await tabBar(page).boundingBox())!
+    expect((await bar.boundingBox())!.y).toBeLessThan(PHONE.height / 4)
+    await expect.poll(() => occupied(page)).toBe(PHONE.height - Math.round(tabs.y))
     expect(
       await page.evaluate(() => {
         const frame = document.querySelector('[data-slot="page"]')!
@@ -646,7 +649,7 @@ for (const viewport of [DESK, PHONE]) {
       ).toHaveAttribute(phone ? "aria-current" : "aria-selected", phone ? "page" : "true")
     }
     await selected("Insights")
-    if (phone) await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    if (phone) await navigationButton(page).click()
     const sidebar = page.getByRole("navigation", { name: "Sidebar" })
     await sidebar.locator('a[href="/deploy/7/logs"]').click()
     await expect(page).toHaveURL(/\/deploy\/7\/logs$/)

@@ -1,5 +1,11 @@
 import type { Capability } from "@/lib/types"
-import { ACCOUNT_SECTION, NAV, navMatches, type NavEntry } from "@/components/shell/nav"
+import {
+  ACCOUNT_SECTION,
+  LIST_LANDINGS,
+  NAV,
+  navMatches,
+  type NavEntry,
+} from "@/components/shell/nav"
 
 /*
  * Where a missing address would have been: the page of the navigation whose
@@ -17,9 +23,11 @@ export type NearestPage = {
 /**
  * The deepest page the account may open whose address the path starts with.
  * A section's landing page shares the section's address, so the section's own
- * name wins over "Browse" or "Live". Nothing for an address under no page,
- * and nothing for one the account's role does not reach: offering a page that
- * answers with a refusal is a second dead end.
+ * name wins over "Overview" or "Browse", which alone say nothing of where the
+ * link leads. A landing page that is a list has a name of its own, the one it
+ * is headed with: `/deploy` is offered as Projects. Nothing for an address
+ * under no page, and nothing for one the account's role does not reach:
+ * offering a page that answers with a refusal is a second dead end.
  */
 export function nearestPage(
   pathname: string,
@@ -33,7 +41,8 @@ export function nearestPage(
         entry.href !== undefined &&
         entry.href !== "/" &&
         navMatches(entry.href, pathname) &&
-        entry.href.length > (best?.href.length ?? 0)
+        (entry.href.length > (best?.href.length ?? 0) ||
+          (entry.href === best?.href && LIST_LANDINGS.has(entry.href)))
       )
         best = { title: entry.title, href: entry.href, icon: entry.icon }
       if (entry.children) walk(entry.children)

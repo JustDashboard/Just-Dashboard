@@ -1,3 +1,5 @@
+import { navigationButton } from "./navigation-button"
+import { tabBar } from "./phone-frame"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold, mockDatabases, SHOP, summaryOf, type DatabaseMock } from "./database-fixture"
@@ -6,6 +8,7 @@ import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { tallShot } from "./database-settings-shots"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * A database's Access, Backups and Settings pages, and the verbs its menu
@@ -800,7 +803,11 @@ for (const width of [1280, 390]) {
       .evaluateAll((rows) =>
         rows.map((row) => {
           const box = row.getBoundingClientRect()
-          return { top: box.top, height: box.height }
+          // A table's row is one fixed height with its hairline in it. A card's
+          // stands under it, and the last card of the group does not have one.
+          const line =
+            row.tagName === "TR" ? 0 : parseFloat(getComputedStyle(row).borderBottomWidth)
+          return { top: box.top, height: box.height - line }
         }),
       )
     expect(boxes).toHaveLength(4)
@@ -1723,7 +1730,7 @@ test.describe("leaving a database form on a phone", () => {
     await page.evaluate(() => history.back())
     await expect(page).not.toHaveURL(/#connection$/)
     await expect(notes).toHaveValue("keep this connection note")
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
     await expect(leaving(page)).toContainText("Connection labels")
     await expect(leaving(page)).not.toHaveAttribute("data-phone-screen")
@@ -1731,7 +1738,7 @@ test.describe("leaving a database form on a phone", () => {
     await leaving(page).getByRole("button", { name: "Keep editing" }).tap()
     await expect(notes).toHaveValue("keep this connection note")
     await expect(page.locator('[data-phone-screen="navigation"]')).toHaveCount(0)
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.locator("a[href='/databases/1/settings/network']:visible").first().tap()
     await leaving(page).getByRole("button", { name: "Discard and go on" }).tap()
     await expect.poll(() => where(page)).toBe("/databases/1/settings/network")
@@ -4054,31 +4061,34 @@ test.describe("staged grants on a phone", () => {
   }) => {
     const server = await mockOperate(page)
     await visit(page, "/databases/1/access/reporting")
-    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
-    const bar = pending(page)
-    await expect(bar).toContainText("1 change not applied")
     const occupied = () =>
       page.evaluate(() =>
         Number.parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue("--bottom-occupied"),
         ),
       )
+    // The product's tabs are under it on every page.
+    const tabs = page.viewportSize()!.height - (await tabBar(page).boundingBox())!.y
+    await expect.poll(occupied).toBe(tabs)
+    await matrix(page).getByRole("button", { name: "UPDATE on orders" }).tap()
+    const bar = pending(page)
+    await expect(bar).toContainText("1 change not applied")
     const review = bar.getByRole("button", { name: "Review…" })
     const discard = bar.getByRole("button", { name: "Discard" })
     await expect(review).toBeInViewport({ ratio: 1 })
     await expect(discard).toBeInViewport({ ratio: 1 })
-    await expect.poll(occupied).toBeCloseTo((await bar.boundingBox())!.height + 16, 0)
+    await expect.poll(occupied).toBeCloseTo((await bar.boundingBox())!.height + 16 + tabs, 0)
     expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 
     await choosePageView(page, /^Sessions/)
     await expect(bar).toBeHidden()
-    await expect.poll(occupied).toBe(0)
+    await expect.poll(occupied).toBe(tabs)
     await choosePageView(page, /^Grants/)
     await expect(bar).toContainText("1 change not applied")
-    await expect.poll(occupied).toBeGreaterThan(0)
+    await expect.poll(occupied).toBeGreaterThan(tabs)
     await discard.tap()
     await expect(bar).toHaveCount(0)
-    await expect.poll(occupied).toBe(0)
+    await expect.poll(occupied).toBe(tabs)
     expect(server.sent).toEqual([])
   })
 })
@@ -4200,8 +4210,10 @@ test("memberships list the roles an account is in, and another is added from a m
   const review = page.getByRole("dialog", { name: "Change what reporting holds" })
   await expect(review).toContainText('GRANT "app" TO "reporting"')
   await expect(review).toContainText('REVOKE "readers" FROM "reporting"')
-  // A role's name is drawn as it is written, beside the label's small capitals.
-  await expect(review.locator("p.eyebrow span.normal-case")).toHaveText(["readers", "app"])
+  // Each statement is headed by the role it is about, its name drawn as it is written.
+  const heads = review.locator("p.eyebrow")
+  await expect(heads).toHaveText([/readers$/, /app$/])
+  for (const head of await heads.all()) await expect(head).toHaveCSS("text-transform", "none")
   await review.getByRole("button", { name: "Apply" }).click()
   await expect(review).toHaveCount(0)
   expect(server.sent.filter((one) => one.query === "").map((one) => one.body)).toEqual([
@@ -4863,24 +4875,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -4923,7 +4917,7 @@ function offCentreText(page: Page) {
 async function keepsTheRules(page: Page, what: string, overlay = false) {
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",

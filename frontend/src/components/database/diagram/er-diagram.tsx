@@ -227,13 +227,12 @@ export function ErDiagram() {
       ref={root}
       data-slot="diagram"
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 flex-col bg-background [&:fullscreen]:p-3",
-        screen.immersive && "fixed inset-0 z-immersive p-3",
+        "flex min-h-0 min-w-0 flex-1 flex-col bg-background",
+        screen.immersive && "fixed inset-0 z-immersive pt-safe px-safe",
       )}
     >
-      {/* Framed: a canvas is a working region with its own scroll (§2), under
-          the head every workbench of a database has. The head stays in full
-          screen so the database menu is always available. */}
+      {/* The head stays in full screen so the database menu is always
+          available. */}
       <WorkbenchFrame section="diagram">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {ready ? (
@@ -281,7 +280,6 @@ export function ErDiagram() {
               ) : (
                 <div className="flex min-h-0 flex-1 items-center justify-center p-6">
                   <EmptyState
-                    className="border-0"
                     mark={<EngineMark engine={engine} />}
                     title={`No tables in ${schema || `this ${engine.nouns.container}`}`}
                     action={
@@ -325,13 +323,13 @@ function CanvasSkeleton() {
     <div
       role="status"
       aria-label="Reading the schema"
-      className="relative min-h-0 flex-1 overflow-hidden"
+      className="relative min-h-0 flex-1 overflow-hidden bg-background"
     >
       {tables.map((table, index) => (
         <div
           key={index}
           aria-hidden
-          className="absolute w-52 space-y-2 rounded-lg border border-hairline p-2.5"
+          className="absolute w-52 space-y-2 rounded-xl bg-card p-2.5"
           style={{ left: table.left, top: table.top }}
         >
           <Skeleton className="h-3.5 w-24" />
@@ -654,7 +652,7 @@ function Canvas({
       confirmLabel: "Forget layout",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{graph.schema || conn.name}</span>,
+        name: <span className="font-id">{graph.schema || conn.name}</span>,
         facts: (
           <>
             <FormFact label="Placed">{Object.keys(doc.positions).length}</FormFact>
@@ -938,6 +936,7 @@ function Canvas({
         <SearchInput
           ref={searchRef}
           dense
+          className="sm:h-7"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -953,7 +952,7 @@ function Canvas({
           }}
           placeholder="Find a table or column"
           aria-label="Find a table or column"
-          containerClassName="w-52 sm:w-52 pointer-coarse:min-w-36"
+          containerClassName="w-52 max-sm:flex-1 sm:w-52 pointer-coarse:min-w-36"
           trailing={
             query ? (
               <Button
@@ -1013,7 +1012,7 @@ function Canvas({
                   <DropdownMenuItem
                     key={table.id}
                     onSelect={() => show([table.id])}
-                    className="font-mono text-xs"
+                    className="font-id"
                   >
                     {nameOf(table)}
                   </DropdownMenuItem>
@@ -1095,10 +1094,8 @@ function Canvas({
       <div
         className={cn(
           "grid min-h-0 flex-1",
-          // Beside the canvas where there is room for both; below that the
-          // inspector is a pane of its own and the bar at the foot moves
-          // between the two, where it used to take the lower half of a
-          // canvas that had none to spare.
+          // Beside the canvas where there is room for both; below that it is a
+          // pane of its own: half a phone is too little canvas.
           wide && inspector ? "grid-cols-[minmax(0,1fr)_18rem]" : "grid-cols-1",
         )}
       >
@@ -1107,7 +1104,7 @@ function Canvas({
           onKeyDownCapture={onArrow}
           inert={!wide && inspector}
           className={cn(
-            "relative min-h-0 min-w-0",
+            "relative min-h-0 min-w-0 bg-background",
             !wide && "col-start-1 row-start-1",
             !wide && inspector && COVERED,
           )}
@@ -1305,7 +1302,7 @@ function Canvas({
               menuButton(menuFor.current)?.focus()
             }}
           >
-            <DropdownMenuLabel className="truncate font-mono text-xs phone-screen:hidden">
+            <DropdownMenuLabel className="truncate font-id phone-screen:hidden">
               {nameOf(menu.table)}
             </DropdownMenuLabel>
             <DropdownMenuItem

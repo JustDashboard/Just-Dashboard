@@ -121,7 +121,7 @@ export function ListField({
               placeholder={placeholder}
               autoComplete="off"
               spellCheck={false}
-              className={cn(mono && "font-mono text-xs")}
+              className={cn(mono && "font-id text-xs")}
             />
             <Button
               type="button"

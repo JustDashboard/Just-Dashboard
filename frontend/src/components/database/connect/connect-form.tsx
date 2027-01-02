@@ -221,7 +221,7 @@ export function ConnectExisting({
       <Panel
         id={`${id}-catalogue`}
         tabIndex={-1}
-        className="min-w-0 scroll-mt-4 max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"
+        className="min-w-0 scroll-mt-4 focus-ring max-xl:[overflow-anchor:none] xl:min-h-0 xl:only:col-span-full"
       >
         <PanelHeader title="Engines" />
         <PanelBody className="flex min-h-0 flex-1 flex-col gap-3">
@@ -234,7 +234,7 @@ export function ConnectExisting({
               The list of engines this dashboard opens did not load. Reload the page to ask again.
             </Notice>
           ) : (
-            <div className="-mx-3 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+            <div className="-mx-3 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:scroll-fade-foot">
               <ChoiceGrid
                 columns="fill"
                 className="max-sm:grid-cols-1"
@@ -268,7 +268,9 @@ export function ConnectExisting({
           aria-label={`${info.label} connection`}
           aria-busy={saving}
           tabIndex={-1}
-          className="order-first min-w-0 scroll-mt-4 xl:order-last xl:max-h-full xl:min-h-0 xl:self-start"
+          // Under a finger it is only read from here: a ring round a form as
+          // tall as the screen pointed at nothing.
+          className="order-first min-w-0 scroll-mt-4 focus-ring-inset xl:order-last xl:max-h-full xl:min-h-0 xl:self-start pointer-coarse:outline-none"
         >
           <FlowPanelHeader
             title={
@@ -318,7 +320,7 @@ export function ConnectExisting({
                   value={fields.database}
                   onChange={(event) => set({ database: event.target.value })}
                   placeholder={databaseFileExample(places.data?.roots)}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -358,7 +360,7 @@ export function ConnectExisting({
                     setRefusal(undefined)
                   }}
                   placeholder={engine.dsnExample}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -368,7 +370,7 @@ export function ConnectExisting({
             )}
 
             {dsn && !fileBased && (
-              <FormNote className="font-mono wrap-anywhere" data-slot="connection-preview">
+              <FormNote className="font-id wrap-anywhere" data-slot="connection-preview">
                 {shape === "url" ? maskPasted(dsn) : maskedDsn(driver, fields)}
               </FormNote>
             )}
@@ -432,13 +434,16 @@ export function ConnectExisting({
               <>
                 <Button
                   variant="ghost"
-                  className="h-11 xl:hidden"
+                  // A phone's row holds the two commands, side by side, and
+                  // the way back to the engines stands under them.
+                  className="h-11 max-sm:order-last max-sm:w-full xl:hidden"
                   onClick={() => reveal(`${id}-catalogue`)}
                 >
                   Another engine
                 </Button>
                 <Button
                   variant="outline"
+                  className="max-sm:flex-1"
                   disabled={!dsn || saving}
                   pending={testing}
                   onClick={() => void test()}
@@ -449,7 +454,12 @@ export function ConnectExisting({
               </>
             }
           >
-            <Button disabled={!ready || testing} pending={saving} onClick={() => void save()}>
+            <Button
+              className="max-sm:flex-1"
+              disabled={!ready || testing}
+              pending={saving}
+              onClick={() => void save()}
+            >
               <Linked />
               Connect
             </Button>

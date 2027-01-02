@@ -7,10 +7,12 @@ import {
   resultReading,
   type DiagnosticResult,
 } from "@/lib/network/diagnostics"
+import { Disclosure } from "@/components/form"
 import { Well } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { ProbeEvidence } from "./probe-evidence"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * One probe's answer, rendered the same on every card: verdict, target,
@@ -39,10 +41,10 @@ export function ToolResult({
     </Well>
   )
   return (
-    <div className="space-y-4 border-t border-hairline pt-2.5">
+    <div className="space-y-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Status tone={reading.tone} label={reading.label} />
-        <span className="min-w-0 font-mono text-xs wrap-anywhere">{result.target}</span>
+        <MonoValue value={result.target} className="min-w-0 text-xs" />
         <span className="numeric text-hint text-muted-foreground">{result.duration}</span>
       </div>
       {structured && <ProbeEvidence result={result} />}
@@ -53,7 +55,7 @@ export function ToolResult({
             {result.records.map((record, index) => {
               const key = observedSSHKeys({ records: [record] })[0]
               return (
-                <li key={index} className="space-y-0.5 py-2 font-mono text-hint wrap-anywhere">
+                <li key={index} className="space-y-0.5 py-2 font-id text-hint wrap-anywhere">
                   {key ? (
                     <>
                       <span className="block text-muted-foreground">{key.type}</span>
@@ -80,10 +82,9 @@ export function ToolResult({
         )
       )}
       {structured ? (
-        <details className="text-body">
-          <summary className="cursor-pointer focus-ring">Tool output</summary>
-          <div className="mt-2">{raw}</div>
-        </details>
+        <Disclosure quiet summary="Tool output">
+          {raw}
+        </Disclosure>
       ) : (
         raw
       )}

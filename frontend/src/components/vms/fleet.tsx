@@ -8,9 +8,10 @@ import { Fact } from "@/components/fact-line"
 import { Layers } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { MissingThing } from "@/components/missing-thing"
-import { Page, PageContext, PageState } from "@/components/page"
+import { Page, PageContext } from "@/components/page"
 import { Stale } from "@/components/stale"
-import { Notice } from "@/components/state"
+import { ErrorState, Notice } from "@/components/state"
+import { Status } from "@/components/status-dot"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
@@ -93,8 +94,26 @@ export function FleetPage({ scope }: { scope?: string }) {
     else return false
     return true
   }
+  const identity = {
+    label: scope ? `About ${title}` : "About virtual machines",
+    title: <span className="truncate">{title}</span>,
+    fallback: Layers,
+    mark: providerLogo(scope ?? ""),
+    oneLine: true,
+  }
+  // The page keeps its name and its place when nothing could be read.
   if (inventory.error && !data)
-    return <PageState title={title} back={back} error={inventory.error} onRetry={refresh} />
+    return (
+      <Page>
+        <PageContext title={title} back={back} />
+        <IdentityHeader {...identity} state={<Status tone="warning" label="Not read" />} />
+        <ErrorState
+          error={inventory.error}
+          what={scope ? title : "the virtual machines"}
+          onRetry={refresh}
+        />
+      </Page>
+    )
   if (scope && data && !provider) {
     return (
       <Page rise>
@@ -124,12 +143,8 @@ export function FleetPage({ scope }: { scope?: string }) {
       <Page rise>
         <PageContext title={title} back={back} actions={scope && <WorkspaceHelp />} />
         <IdentityHeader
-          label={scope ? `About ${title}` : "About virtual machines"}
-          title={<span className="truncate">{title}</span>}
+          {...identity}
           loading={!data}
-          fallback={Layers}
-          mark={providerLogo(scope ?? "")}
-          oneLine
           state={scope ? provider ? <ProviderState provider={provider} /> : true : undefined}
           command={
             !data

@@ -34,11 +34,7 @@ export function ContainerMark({
 }) {
   return (
     <span className="relative flex shrink-0">
-      <ProductLogo
-        id={containerProduct(detail)}
-        fallback={Box}
-        className={size === "lg" ? "size-12 rounded-xl [&_img]:size-7" : undefined}
-      />
+      <ProductLogo id={containerProduct(detail)} fallback={Box} size={size} />
       <StatusDot tone={verdict.tone} live={verdict.live} corner="lg" />
     </span>
   )
@@ -82,7 +78,7 @@ export function ContainerIdentity({
   return (
     <IdentityHeader
       // The views strip under it draws the rule, so the line draws none of its own.
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={<ContainerMark detail={detail} verdict={verdict} />}
       title={detail.name}
       facts={
@@ -92,7 +88,7 @@ export function ContainerIdentity({
           )}
           {!ownImage && (
             <Fact>
-              <span className="inline-flex min-w-0 items-baseline font-mono" title={detail.image}>
+              <span className="inline-flex min-w-0 items-baseline font-id" title={detail.image}>
                 <span className="truncate">{image.name}</span>
                 {/* A tag is short; a CI's `sha-…` one is cut at a length a
                     line of facts can hold rather than pushing the rest off. */}

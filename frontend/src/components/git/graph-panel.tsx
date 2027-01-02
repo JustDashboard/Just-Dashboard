@@ -228,21 +228,21 @@ export function GraphPanel({
         onClose={onClose}
       />
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
         <SearchInput
           dense
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           aria-label="Search graph commits"
           placeholder="Search messages…"
-          containerClassName="min-w-0 flex-1 sm:w-auto"
+          containerClassName="min-w-0 flex-1 max-sm:basis-full sm:w-auto"
         />
         <Select
           value={ref}
           onValueChange={setRef}
           size="sm"
           aria-label="Graph branch"
-          className="max-w-48"
+          className="max-w-full sm:max-w-48"
         >
           <SelectItem value="all">All branches and tags</SelectItem>
           {branches.data?.map((branch) => (
@@ -324,7 +324,7 @@ export function GraphPanel({
         </div>
       )}
       {rows.length > 0 && (
-        <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-3 py-2">
+        <div className="flex shrink-0 items-center gap-2 px-3 py-2">
           <span className="numeric min-w-0 flex-1 truncate text-hint text-muted-foreground">
             {status}
           </span>
@@ -553,7 +553,7 @@ const GraphRow = memo(function GraphRow({
       <span className="hidden w-28 shrink-0 truncate text-right text-hint text-muted-foreground @xl:block">
         {commit.author}
       </span>
-      <span className="w-16 shrink-0 text-right font-mono text-hint text-muted-foreground">
+      <span className="w-16 shrink-0 text-right font-id text-hint text-muted-foreground">
         {commit.short}
       </span>
       <span

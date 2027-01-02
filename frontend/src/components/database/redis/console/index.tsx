@@ -136,7 +136,7 @@ export function RedisConsole() {
           onValueChange={(next) => select({ view: next === "console" ? null : next })}
           className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
         >
-          <PaneHeader className="min-h-10 gap-1 py-0 pl-1.5 pointer-coarse:min-h-11">
+          <PaneHeader className="min-h-10 gap-1 py-0 pl-1.5 has-[[data-slot=page-view-picker]]:pl-3 max-sm:px-3 pointer-coarse:min-h-11">
             {!lone && (
               <ViewTabList
                 label="Console views"
@@ -175,7 +175,7 @@ export function RedisConsole() {
               ) : (
                 <EmptyState
                   mark={<EngineMark engine={engine} />}
-                  className="min-h-0 flex-1 border-0"
+                  className="min-h-0 flex-1"
                   title="Your role cannot run commands"
                   description="Running a command, even one that only reads, needs the service control capability. The command reference is still here to read."
                 />

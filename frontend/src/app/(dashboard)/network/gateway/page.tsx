@@ -269,8 +269,8 @@ export default function NetworkGatewayPage() {
           <Panel>
             <PanelHeader
               title="NAT"
-              // The counter help reaches 14px above its line and Share reaches 6px below.
-              className="pointer-coarse:gap-y-5"
+              // The counter help reaches 14px above its line and under it, Share 6px.
+              className="pointer-coarse:mb-1 pointer-coarse:gap-y-5"
               actions={
                 admin && (
                   <Button
@@ -377,7 +377,12 @@ function Carried({
         <>
           <span className="truncate">
             {count} · {compactCount(packets ?? 0)} packets · {bytes(carried ?? 0)} since load
-            {since && ` · ${compactCount(all)} since ${calendarDate(since)}`}
+            {since && (
+              <span className="max-sm:hidden">
+                {" "}
+                · {compactCount(all)} since {calendarDate(since)}
+              </span>
+            )}
           </span>
           {view?.counters && view.loaded && (
             <Explain label="About these counters">
@@ -385,7 +390,8 @@ function Carried({
               {view.counters.observedAt
                 ? `, last recorded ${relativeTime(view.counters.observedAt)}`
                 : ", not yet recorded"}
-              . Totals carry across reloads. {view.counters.gap}
+              . {since && `${compactCount(all)} packets since ${calendarDate(since)}. `}
+              Totals carry across reloads. {view.counters.gap}
             </Explain>
           )}
         </>

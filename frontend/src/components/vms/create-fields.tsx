@@ -112,7 +112,7 @@ function InstallerChoices({
               key={media.id}
               workspaceItem={{ id: media.id, name: media.name }}
               wrapTitle
-              title={<span className="font-mono">{media.name}</span>}
+              title={<span className="font-id">{media.name}</span>}
               verb={
                 media.display === "vnc"
                   ? `Boot ${media.name} with a graphical display`
@@ -179,7 +179,7 @@ export function CloneChoices({
                 <ChoiceRow
                   key={machine.id}
                   workspaceItem={{ id: machine.id, name: machine.name }}
-                  title={<span className="font-mono">{machine.name}</span>}
+                  title={<span className="font-id">{machine.name}</span>}
                   verb={`Clone ${machine.name}`}
                   description={[
                     machine.id,
@@ -229,7 +229,7 @@ export function ImageSource({ provider, draft, patch, errors }: Fields) {
   return (
     <Field label="Image alias" hint={hint} error={errors?.source}>
       <Input
-        className="font-mono"
+        className="font-id"
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="none"
@@ -280,7 +280,7 @@ export function VMSettings({
           required
           name="name"
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
           autoCapitalize="none"
           spellCheck={false}
           value={draft.name}

@@ -9,6 +9,7 @@ import { TextLink } from "@/components/inline-link"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
@@ -137,7 +138,7 @@ export function ConnectionForm() {
     return (
       <>
         <SettingSection id="connection" title="Name and labels" state={what}>
-          <DetailList className="gap-y-2.5">
+          <DetailList className={SETTING_FACTS}>
             <Detail label="Name">{conn.name}</Detail>
             <Detail label="Environment">
               {conn.environment ? (

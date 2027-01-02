@@ -115,7 +115,7 @@ export function CaptureCreate({
       footer={
         <>
           {request && (
-            <FormNote className="mr-auto min-w-0 flex-1 basis-52 wrap-anywhere">
+            <FormNote className="mr-auto min-w-0 flex-1 basis-52 wrap-anywhere max-sm:basis-full">
               Original bytes · {request.packets} packets · {request.seconds} s · {request.maxBytes}{" "}
               B total · {request.snapshotLength} B per packet
             </FormNote>
@@ -216,7 +216,7 @@ export function CaptureCreate({
               value={draft.source ?? ""}
               onChange={(event) => change("source", event.target.value)}
               disabled={busy}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Destination address" htmlFor="capture-destination" hint="Optional literal.">
@@ -225,7 +225,7 @@ export function CaptureCreate({
               value={draft.destination ?? ""}
               onChange={(event) => change("destination", event.target.value)}
               disabled={busy}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Port" htmlFor="capture-port" hint="Optional TCP or UDP.">

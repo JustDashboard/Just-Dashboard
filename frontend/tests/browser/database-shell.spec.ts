@@ -346,7 +346,7 @@ test("empty query logs say which window is empty once and keep the server log's 
   }
 })
 
-test("on a phone a server's log is the screen's width, its views on a bar at the foot", async ({
+test("on a phone a server's log is the screen's width, under a bar of its views", async ({
   page,
 }) => {
   const journal = "journal:postgresql@17-main.service"
@@ -381,8 +381,9 @@ test("on a phone a server's log is the screen's width, its views on a bar at the
     "Queries",
     "Runs",
   ])
-  const foot = (await bar.boundingBox())!
-  expect([foot.x, foot.width, Math.round(foot.y + foot.height)]).toEqual([0, 390, 844])
+  const over = (await bar.boundingBox())!
+  expect([over.x, over.width]).toEqual([0, 390])
+  expect(over.y).toBeLessThan(844 / 4)
   // The strip's own views give way to the bar, and the pane draws no frame.
   await expect(page.getByRole("navigation", { name: "Log mode" })).toBeHidden()
   await bar.getByRole("button", { name: "History" }).click()
@@ -721,6 +722,9 @@ const UNDER_THE_HEADER = [
   "/databases/1/no-such-page",
 ]
 
+/** The pages with a blue command of their own: the header's steps back to grey, so one is blue. */
+const OWN_COMMAND = ["/databases/1/assistant", "/databases/1/search", "/databases/1/generate"]
+
 const LABELLED = { rows: { 1: { environment: "production", readOnly: true } } }
 
 for (const [width, height] of [
@@ -747,7 +751,7 @@ for (const [width, height] of [
       await expect(open).toHaveAttribute("href", "/databases/1/data")
       await expect(open).toHaveAttribute(
         "data-variant",
-        path === "/databases/1/assistant" || path === "/databases/1/search" ? "outline" : "default",
+        OWN_COMMAND.includes(path) ? "outline" : "default",
       )
       await expect(line(page).getByRole("button", { name: "Connect" })).toBeVisible()
       await expect(line(page).getByRole("button", { name: "Actions for shop" })).toBeVisible()
@@ -758,7 +762,13 @@ for (const [width, height] of [
       await risen(page)
       const box = (await line(page).boundingBox())!
       first ??= box
-      expect(box, `${path} at ${width}`).toEqual(first)
+      // A phone gives the assistant the whole screen (`shell/phone-tabs.ts`), so
+      // the shell's way back stands over the line, as tall as it is.
+      const back =
+        width < 768 && path === "/databases/1/assistant"
+          ? (await page.getByRole("banner").boundingBox())!.height
+          : 0
+      expect({ ...box, y: box.y - back }, `${path} at ${width}`).toEqual(first)
       // Nothing of it is wider than the window.
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
@@ -923,7 +933,7 @@ test("the pages held to the window under the header end at its foot", async ({ p
       ).toBeLessThanOrEqual(1)
       // Its frame's edges are the header's: the page's own gutters, not a
       // workbench's. Below `lg` Logs is the screen's width, as a project's
-      // Logs is, with its views on a bar at the foot.
+      // Logs is, under a bar of its views.
       const gutter = await surface.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))
       const lead = await header(page).evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))
       expect(gutter, `${path} at ${width}`).toBe(path.endsWith("/logs") && width < 1024 ? 0 : lead)
@@ -970,10 +980,13 @@ test("on a narrow line the commands stand under the facts, on a phone beside the
       const state = line(page).locator("[data-slot=identity-state]")
       await expect(state).toContainText("production")
       await expect(state).toContainText("protected")
-      await expect(line(page).getByText("PostgreSQL 16.4")).toBeVisible()
-      const row = (await line(page).locator("[data-slot=fact-line]").boundingBox())!
-      expect(facts.x).toBeGreaterThanOrEqual(row.x)
-      expect(facts.x + facts.width).toBeLessThanOrEqual(row.x + row.width)
+      // The three words of the state leave no room for the version, which is
+      // left off whole rather than cut.
+      await expect(line(page).getByText("PostgreSQL 16.4")).toBeHidden()
+      const row = (await line(page).locator("[data-slot=identity-facts]").boundingBox())!
+      const said = (await state.boundingBox())!
+      expect(said.x).toBeGreaterThanOrEqual(row.x)
+      expect(said.x + said.width).toBeLessThanOrEqual(row.x + row.width)
       const middle = (box: { y: number; height: number }) => box.y + box.height / 2
       expect(
         Math.abs(middle(open) - middle(named)),
@@ -982,7 +995,7 @@ test("on a narrow line the commands stand under the facts, on a phone beside the
       expect(
         open.y + open.height,
         `the command is above the facts at ${width}`,
-      ).toBeLessThanOrEqual(facts.y + 1)
+      ).toBeLessThanOrEqual(row.y + 1)
     }
     expect(await stripOverlaps(page)).toEqual([])
   }

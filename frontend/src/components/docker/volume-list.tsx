@@ -19,8 +19,11 @@ import {
   ROW,
   ROW_PRESS,
   RUN_BLEED,
-  RUN_FACTS,
+  OWNED_FACTS,
+  NAME_REACH,
+  OWNER_PRESS,
   RUN_ROW,
+  rowGround,
 } from "@/components/docker/owned-row"
 import { ProjectDot, pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
@@ -91,9 +94,9 @@ export type VolumeGroup = { share: OwnerShare; rows: VolumeDetail[] }
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_10rem_6rem_4.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_10.5rem_7rem_6.5rem_4.5rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_clamp(10rem,16%,11.5rem)_6rem_4.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1.15fr)_minmax(0,1fr)_11.5rem_7rem_6.5rem_4.5rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10rem_6rem_4.5rem] 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10.5rem_7rem_6.5rem_4.5rem]",
+    "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_clamp(10rem,16%,11.5rem)_6rem_4.5rem] 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_11.5rem_7rem_6.5rem_4.5rem]",
 }
 
 /** The mark's box, so every name starts on one edge. */
@@ -101,7 +104,7 @@ const MARK = "flex w-8 shrink-0 items-center"
 
 const CARD = cn(RUN_ROW, "@max-3xs/owned-list:[&_.truncate]:whitespace-normal")
 // Reserve the same space for backup coverage before it arrives.
-const FACTS = cn(RUN_FACTS, "@max-3xs/owned-list:min-h-14 pointer-coarse:mt-2")
+const FACTS = cn(OWNED_FACTS, "@max-3xs/owned-list:min-h-14")
 const PRESS = cn(ROW_PRESS, "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11")
 
 export function VolumeList({
@@ -290,12 +293,9 @@ function Heading({
 
 type RowProps = VolumeListProps & { volume: VolumeDetail; arrived: boolean }
 
-/** The row's ground: chosen, marked by Reclaim, or washed under the pointer. */
-function rowGround(chosen: boolean, marked: boolean) {
-  if (chosen) return "bg-accent"
-  if (marked) return "bg-wash-warning"
-  return "hover:bg-row-hover has-aria-expanded:bg-row-hover"
-}
+/** A volume Reclaim would take is marked until it is chosen. */
+const volumeGround = (chosen: boolean, marked: boolean) =>
+  marked && !chosen ? "bg-wash-warning" : rowGround(chosen)
 
 function WideRow({
   volume,
@@ -322,7 +322,7 @@ function WideRow({
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        rowGround(chosen, marked),
+        volumeGround(chosen, marked),
         arrived && "animate-rise",
       )}
     >
@@ -394,7 +394,7 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       className={cn(
         "group transition-colors",
         CARD,
-        rowGround(false, marked),
+        volumeGround(false, marked),
         arrived && "animate-rise",
       )}
       onClick={(event) => pressInventoryRow(event, rest.onOpen)}
@@ -453,13 +453,13 @@ function Identity({
   if (anonymous) facts.push(<span key="anon">anonymous</span>)
   if (volume.driver !== "local") {
     facts.push(
-      <span key="driver" className="font-mono">
+      <span key="driver" className="font-id">
         {volume.driver}
       </span>,
     )
   } else if (volume.mountType) {
     facts.push(
-      <span key="mount" className="font-mono">
+      <span key="mount" className="font-id">
         {volume.mountType} mount
       </span>,
     )
@@ -483,9 +483,10 @@ function Identity({
             {...ROW_NAME}
             title={volume.name}
             className={cn(
-              "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
+              "max-w-full min-w-0 truncate rounded-sm font-id text-body font-medium focus-ring hover:underline",
               PRESS,
-              "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! pointer-coarse:leading-11",
+              NAME_REACH,
+              "leading-6 @max-3xs/owned-list:content-center @max-3xs/owned-list:leading-5! not-in-data-[compact-inventory]:pointer-coarse:leading-11",
               anonymous && "text-muted-foreground",
             )}
           >
@@ -540,8 +541,8 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
       }}
       className={cn(
         "inline-flex max-w-[60%] min-w-0 shrink items-center gap-1 rounded-sm focus-ring hover:text-foreground",
-        PRESS,
-        "@max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
+        OWNER_PRESS,
+        "@max-3xs/owned-list:h-auto! @max-3xs/owned-list:min-h-11 @max-3xs/owned-list:max-w-full @max-3xs/owned-list:text-left",
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >
@@ -596,7 +597,7 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
             <span className="truncate">{u.name}</span>
           </Link>
           <span
-            className="min-w-0 truncate font-mono text-hint text-muted-foreground"
+            className="min-w-0 truncate font-id text-hint text-muted-foreground"
             title={u.destination}
           >
             {u.destination}
@@ -649,7 +650,7 @@ function StandingWord({ volume, strong }: { volume: VolumeDetail; strong?: boole
         className="size-1.5 shrink-0 rounded-full"
         style={{ background: STANDING_COLOR[s] }}
       />
-      {word}
+      <span className="first-letter:uppercase">{word}</span>
     </span>
   )
 }
@@ -703,7 +704,7 @@ function Size({ volume }: { volume: VolumeDetail }) {
   if (reading.bytes === undefined) {
     return <span className="text-hint text-muted-foreground">{reading.word}</span>
   }
-  return <span className="font-mono text-body">{bytes(reading.bytes)}</span>
+  return <span className="font-id text-body">{bytes(reading.bytes)}</span>
 }
 
 /**

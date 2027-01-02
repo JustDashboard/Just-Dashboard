@@ -54,7 +54,7 @@ colour lives in the artwork rather than in a token, which is the same argument a
 `public/logos/` (the page's `img-src` is its own origin, and §8's locked-down networks cannot reach a
 CDN), picked in the variant drawn for a dark ground, with their licences in `public/logos/NOTICE`. The
 one file whose own colour failed that ground, MySQL's navy dolphin, was lifted to the L 0.72 rung the
-`--language-*` tokens sit on. The tile is not an icon plate — it carries no tint of this product's and
+`--language-*` tokens sit on. The tile is the one quiet square every logo stands on. It carries no tint of this product's and
 sits beside a card's words rather than in front of a header's title — and the source strip still
 stays muted, because four *kinds* are not four products. A repository row on the Git tab carries its
 owner's picture on the same reasoning: the face is the account, which a glyph could only guess at.
@@ -330,10 +330,10 @@ of commits where mine and the bot's are two hues is scanned, one where they are 
 — drawn as the account face without a picture (`InitialsMark`): the initial on a wash of the `LANES`
 hue the name is given in the rail and as a run's actor, hashed without its case, so one person is one
 colour in a commit line, a run row and a forge's face alike. A square rather than a circle, because a
-filled 16px round mark with a character in it is the pill §4 deleted. The one forge face that is
+filled 16px round mark with a character in it reads as a count. The one forge face that is
 round is the account the dashboard is signed in as (`ForgeFace account`, in the workspace strip's
-account control and beside the comment box), because that face is an account and §4 draws every
-account round, with `data-slot="user-avatar"` so the pill check knows it.
+account control and beside the comment box), because every account is drawn round. It carries
+`data-slot="user-avatar"`, so the check for coloured pills knows it.
 
 **A pull request's state is its forge's glyph in its forge's colour.** A list of requests whose
 state was a word in the same grey as everything else is read; GitHub prints the state as the mark in

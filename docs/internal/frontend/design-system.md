@@ -1,8 +1,8 @@
 # The design system
 
-This page is an index. Until 0.9.0 it held every rule in one 4,852-line file; the rules now live in
-the pages below, and the section numbers stay as their ids. More than 600 comments in `frontend/src`
-cite a section as `§n` (`§14`, `§15 pass 2`, `§16's table`): find the number here and follow it.
+This page is an index. The rules live in the pages below, and the section numbers are their ids. More
+than 600 comments in `frontend/src` cite a section as `§n` (`§14`, `§15 pass 2`, `§16's table`): find the
+number here and follow it.
 
 Start from [`README.md`](README.md) to build a page, and from [`standard.md`](standard.md) for what
 every page is held to. `eslint-rules/design-system.mjs` and `tests/browser/design-system.spec.ts`
@@ -15,15 +15,15 @@ Dark only, three inks, colours named once in `globals.css`.
 
 ## 2. Nothing lifts
 
-Grounds, borders and hairlines instead of shadows; the frame (the rail on the window's ground, the
-page a sheet on it); a control face's one lit top pixel; which blocks are framed (tables, panes, wells);
-the database workbench's one head; press feedback.
-[`foundations/surfaces.md`](foundations/surfaces.md#2-nothing-lifts).
+Two layers: opaque content on one window, and glass for what floats. Which surface may be glass, its
+budget, its solid fallback, the browsers' rules, groups and lines, and why nothing in the page has a
+shadow. [`foundations/surfaces.md`](foundations/surfaces.md), and its rule on lifting,
+[*Nothing lifts*](foundations/surfaces.md#2-nothing-lifts).
 
 ## 3. One blue, three jobs
 
-The brand blue's three roles, the status hues, selection as `bg-accent`, the tone tokens, hover's
-three answers. [`foundations/colour.md`](foundations/colour.md#3-one-blue-three-jobs).
+Blue is the command, where you are, and focus. Status, fills and tints, the edges of controls, charts.
+[`foundations/colour.md`](foundations/colour.md#3-one-blue-three-jobs).
 
 ## 4. One vocabulary per idea
 
@@ -51,22 +51,23 @@ What goes inside a task surface (fields, settings columns, the save bar, sheets,
 
 ## 8. Type
 
-The face, the ladder, the weights, menus and selects, a field at 16px on a phone, view strips, a
-form's four ranks, table heads, one centre line, `cn` and the custom classes.
+The faces, the scale on a desk and on a phone, what is code and what is a name, a field at 16px, a
+form's four ranks, table heads, one centre line, `cn` and the custom names.
 [`foundations/type.md`](foundations/type.md#8-type).
 
 ## 9. Radius
 
+One radius per level, capsules, concentric corners.
 [`foundations/surfaces.md`](foundations/surfaces.md#9-radius).
 
 ## 10. Charts
 
-`components/metrics/`, chart panels and their summary line, and *The bar reading*.
+`components/metrics/`, chart panels and their summary line.
 [`components/readings.md`](components/readings.md#10-charts).
 
 ## 11. Motion says one of four things
 
-Live, arrived, indeterminate and level crossed; *Motion that arrived with a library*.
+It came from there, it is live, it is working, your press landed. Reduced motion and the pause.
 [`foundations/motion.md`](foundations/motion.md#11-motion-says-one-of-four-things).
 
 ## 12. A table is a layout, not a contract
@@ -133,5 +134,5 @@ press sizes, and the checks that hold them (lint, the shell and field specs, the
 | [`patterns/`](patterns/README.md) | Rules that span components: identity line, identity and facts first, readings in words, sections, the page holds still, rows never grow, settings, confirmations, live data, registers, data flow, keyboard and place, accessibility |
 | [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, full-width detail, settings, flow, workbench |
 | [`decisions/`](decisions/README.md) | Why each page looks as it does: the dated stories, by section |
-| [`shell.md`](shell.md) | The shell: routing, the rail, sign-in, the hub link, command search, the editor |
+| [`shell.md`](shell.md) | The shell: routing, the sidebar, the phone's tab bar, sign-in, the hub link, command search, the editor |
 | [`features/`](features/README.md) | Every route area, its files and its specs |

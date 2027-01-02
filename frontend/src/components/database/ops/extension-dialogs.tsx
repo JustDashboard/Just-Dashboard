@@ -50,6 +50,7 @@ import { TaskDialog } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState } from "@/components/state"
 import { agree } from "@/components/database/kit/figures"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The three things done to one extension, each in the dialog its kind takes:
@@ -114,12 +115,6 @@ const CATEGORY_GLYPHS: Partial<Record<string, React.ComponentType<{ className?: 
   Security: Shield,
   "Time series": LineChart,
   Vectors: Topology,
-}
-
-/** A category's glyph on its own, beside its heading. */
-export function CategoryGlyph({ category, className }: { category?: string; className?: string }) {
-  const Glyph = CATEGORY_GLYPHS[category ?? ""] ?? Puzzle
-  return <Glyph className={className} />
 }
 
 /** The extension drawn as itself: its project's mark, or what kind of thing it is. */
@@ -233,19 +228,15 @@ export function EnableExtension({ extension, held, onClose, onDone }: DialogProp
                   value={version || SERVER_CHOICE}
                   onValueChange={(next) => setVersion(next === SERVER_CHOICE ? "" : next)}
                   id={`${ids}-version`}
-                  className="w-full font-mono text-xs"
+                  className="w-full font-id"
                 >
-                  <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
+                  <SelectItem value={SERVER_CHOICE} className="font-id">
                     {data.availableVersion} (default)
                   </SelectItem>
                   {data.versions
                     .filter((one) => one.version !== data.availableVersion)
                     .map((one) => (
-                      <SelectItem
-                        key={one.version}
-                        value={one.version}
-                        className="font-mono text-xs"
-                      >
+                      <SelectItem key={one.version} value={one.version} className="font-id">
                         {one.version}
                       </SelectItem>
                     ))}
@@ -264,15 +255,15 @@ export function EnableExtension({ extension, held, onClose, onDone }: DialogProp
               }
             >
               {fixed ? (
-                <p className="flex h-8 items-center font-mono text-xs">{fixed}</p>
+                <p className="flex h-8 items-center font-id text-body">{fixed}</p>
               ) : (
                 <Select
                   value={schema || SERVER_CHOICE}
                   onValueChange={(next) => setSchema(next === SERVER_CHOICE ? "" : next)}
                   id={`${ids}-schema`}
-                  className="w-full font-mono text-xs"
+                  className="w-full font-id"
                 >
-                  <SelectItem value={SERVER_CHOICE} className="font-mono text-xs">
+                  <SelectItem value={SERVER_CHOICE} className="font-id">
                     {data.defaultSchema
                       ? `${data.defaultSchema} (default)`
                       : "The search path's first"}
@@ -280,7 +271,7 @@ export function EnableExtension({ extension, held, onClose, onDone }: DialogProp
                   {data.schemas
                     .filter((one) => one !== data.defaultSchema)
                     .map((one) => (
-                      <SelectItem key={one} value={one} className="font-mono text-xs">
+                      <SelectItem key={one} value={one} className="font-id">
                         {one}
                       </SelectItem>
                     ))}
@@ -382,10 +373,10 @@ export function UpdateExtension({ extension, held, onClose, onDone }: DialogProp
               value={target}
               onValueChange={setPicked}
               id={`${ids}-target`}
-              className="w-full font-mono text-xs"
+              className="w-full font-id"
             >
               {updates.map((one) => (
-                <SelectItem key={one} value={one} className="font-mono text-xs">
+                <SelectItem key={one} value={one} className="font-id">
                   {one === data.availableVersion ? `${one} (default)` : one}
                 </SelectItem>
               ))}
@@ -441,7 +432,7 @@ export function DisableExtension({ extension, held, onClose, onDone }: DialogPro
       description={`Drop ${extension.name} from ${conn.database || conn.name}, with what depends on it`}
       subject={{
         mark: <ExtensionMark extension={extension} />,
-        name: <span className="font-mono">{extension.name}</span>,
+        name: <span className="font-id">{extension.name}</span>,
         facts: <ExtensionFacts extension={extension} />,
       }}
       dirty={Boolean(cascadeFor)}
@@ -473,13 +464,8 @@ export function DisableExtension({ extension, held, onClose, onDone }: DialogPro
                 className="max-h-52 divide-y divide-hairline overflow-y-auto"
               >
                 {data.dependents.map((dependent) => (
-                  <li
-                    key={dependent.object}
-                    className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5"
-                  >
-                    <span className="min-w-0 font-mono text-xs wrap-anywhere">
-                      {dependent.object}
-                    </span>
+                  <li key={dependent.object} className="grid min-w-0 gap-y-0.5 py-1.5">
+                    <MonoValue value={dependent.object} className="min-w-0 text-body" />
                     {dependent.via && (
                       <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
                         uses {dependent.via}

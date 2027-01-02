@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal"
 import { PaneHeader } from "@/components/panel"
 import { RowActions } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -169,7 +170,7 @@ export function RepoBranchesPane({
           <AbilityButton
             ability="push"
             disabledReason={empty}
-            size="xs"
+            size="sm"
             variant="outline"
             onClick={() => setCreating(true)}
           >
@@ -243,9 +244,9 @@ function BranchRow({
       data-branch={branch.name}
       data-current={here || undefined}
       className={cn(
-        "group flex min-w-0 items-center gap-1.5 rounded-md pr-1 transition-colors",
+        "group flex min-w-0 items-center gap-1.5 rounded-lg pr-1 transition-colors",
         BRANCH_ROW,
-        here ? "bg-accent" : "hover:bg-row-hover",
+        here ? rowChosen : "hover:bg-row-hover",
       )}
     >
       <button
@@ -253,14 +254,14 @@ function BranchRow({
         aria-current={here || undefined}
         onClick={onPick}
         className={cn(
-          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2.5 text-left focus-ring-inset",
+          "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2.5 text-left focus-ring-inset",
           here ? "text-foreground" : "text-muted-foreground hover:text-foreground",
         )}
       >
-        <span className="min-w-0 truncate font-mono text-body" title={branch.name}>
+        <span className="min-w-0 truncate font-id text-body" title={branch.name}>
           {branch.name}
         </span>
-        {branch.default && <Tag className="shrink-0 text-brand">default</Tag>}
+        {branch.default && <Tag>default</Tag>}
         <span className="ml-auto hidden shrink-0 font-mono text-micro text-faint @md:inline">
           {branch.sha.slice(0, 7)}
         </span>
@@ -334,7 +335,7 @@ function ProtectionBody({ branch }: { branch: string }) {
     : []
   return (
     <div className="space-y-3 text-body" data-slot="github-protection">
-      <p className="truncate font-mono font-medium">{data.branch}</p>
+      <p className="truncate font-id font-medium">{data.branch}</p>
       <section className="space-y-1">
         <h3 className="text-hint font-medium text-muted-foreground">Protection</h3>
         {!data.protectionReadable ? (
@@ -439,7 +440,7 @@ function NewBranch({
         <Field label="Name" htmlFor="branch-name" error={error ?? refused}>
           <Input
             id="branch-name"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             value={name}
@@ -451,14 +452,9 @@ function NewBranch({
           />
         </Field>
         <Field label="From" htmlFor="branch-from">
-          <Select
-            value={from}
-            onValueChange={setFrom}
-            id="branch-from"
-            className="w-full font-mono"
-          >
+          <Select value={from} onValueChange={setFrom} id="branch-from" className="w-full font-id">
             {names.map((branch) => (
-              <SelectItem key={branch} value={branch} className="font-mono">
+              <SelectItem key={branch} value={branch} className="font-id">
                 {branch}
               </SelectItem>
             ))}

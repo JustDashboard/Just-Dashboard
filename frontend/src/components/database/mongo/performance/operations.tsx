@@ -87,7 +87,7 @@ export function OperationsView({
       title: "Stop operation",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{title(operation)}</span>,
+        name: <span className="font-id">{title(operation)}</span>,
         facts: (
           <>
             <FormFact label="Operation" mono>
@@ -159,7 +159,7 @@ export function OperationsView({
                     className={cn(arrived.has(key) && "animate-rise")}
                   >
                     <TableCell className="max-w-96">
-                      <p className="truncate font-mono font-medium">{title(operation)}</p>
+                      <p className="truncate font-id font-medium">{title(operation)}</p>
                       {operation.command && (
                         <p
                           className="truncate font-mono text-hint text-muted-foreground"
@@ -201,7 +201,7 @@ export function OperationsView({
                               {who}
                             </p>
                           ) : null}
-                          <p className="truncate font-mono text-hint text-muted-foreground">
+                          <p className="truncate font-id text-hint text-muted-foreground">
                             {operation.client || (who ? "" : "the server itself")}
                           </p>
                         </span>

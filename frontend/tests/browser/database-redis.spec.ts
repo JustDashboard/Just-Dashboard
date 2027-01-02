@@ -1,3 +1,5 @@
+import { expectPane } from "./phone-frame"
+import { navigationButton } from "./navigation-button"
 import { replaceEditorDocument } from "./monaco-document"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectTextFits } from "./text-fit"
@@ -6,6 +8,7 @@ import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectOnlyPane, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * Redis — and Valkey, KeyDB, Dragonfly: the key browser, the console and the
@@ -951,8 +954,8 @@ test.describe("keys", () => {
     await page.goto(KEYS)
     // "List" is a type of key too: the arrangement is the one in its own group.
     await rail(page)
-      .getByRole("group", { name: "Arrangement" })
-      .getByRole("button", { name: "List" })
+      .getByRole("radiogroup", { name: "Arrangement" })
+      .getByRole("radio", { name: "List" })
       .click()
 
     const cursors = () => redis.asked("/keys").map((call) => call.query.get("cursor"))
@@ -2385,7 +2388,7 @@ test.describe("performance", () => {
         .locator("td:first-child > span:first-child")
         .evaluateAll((cells) => cells.map((cell) => cell.textContent))
     await expect.poll(names).toEqual(["SET", "GET", "KEYS"])
-    await page.getByRole("button", { name: "Time per call" }).click()
+    await page.getByRole("radio", { name: "Time per call" }).click()
     await expect.poll(names).toEqual(["KEYS", "SET", "GET"])
 
     await choosePageView(page, "Persistence & replication")
@@ -2443,24 +2446,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2505,7 +2490,7 @@ async function expectTheRules(page: Page, where: string) {
   await page.waitForLoadState("networkidle")
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${where}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${where}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${where}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${where}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",
@@ -2677,8 +2662,7 @@ test("on a phone the keys and the open key are two panes, and what the database 
   await page.goto(KEYS)
   await expect(rail(page)).toBeVisible()
   await expect(paneBar(page).getByRole("button")).toHaveText(["Keys", "Keyspace"])
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  await expectPane(paneBar(page), rail(page))
 
   // With no key open the other pane is the keyspace: a phone could not reach it before.
   await showPane(page, "Keyspace")
@@ -2738,8 +2722,8 @@ test.describe("touch key list", () => {
     await mockRedis(page, { keys })
     await page.goto(KEYS)
     await rail(page)
-      .getByRole("group", { name: "Arrangement" })
-      .getByRole("button", { name: "List" })
+      .getByRole("radiogroup", { name: "Arrangement" })
+      .getByRole("radio", { name: "List" })
       .tap()
     const list = rail(page).getByRole("group", { name: "Keys", exact: true })
     const scroller = list.locator(":scope > div").first()
@@ -3191,7 +3175,9 @@ test.describe("touch Redis members", () => {
       const table = pane(page).getByRole("table")
       await expect(table).toHaveAttribute("data-shape", width === 390 ? "stacked" : "columns")
       const actions = table.getByRole("button", { name: "Actions for plan" })
-      await actions.tap({ position: { x: 2, y: 41 } })
+      // The button is a circle: its reach towards the expiry ends on its curve,
+      // not in the corner of its box.
+      await actions.tap({ position: { x: 7, y: 37 } })
       const menu = page.getByRole("menu")
       await expect(menu.getByRole("menuitem")).toHaveText(
         limited ? ["Copy", "Edit"] : ["Copy", "Edit", "Remove"],
@@ -3332,13 +3318,13 @@ test.describe("compact Redis readings", () => {
     // The Redis view picker replaces its address. Enter Performance via
     // the sidebar to leave a real same-document entry under the detail.
     await page.goto(KEYS)
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).tap()
+    await navigationButton(page).tap()
     await page.getByRole("link", { name: /^Performance/ }).tap()
     await expect(page).toHaveURL(/\/databases\/4\/performance/)
     await choosePageView(page, "Commands")
     const rows = page.getByRole("list", { name: "Command rankings" }).getByRole("listitem")
     await expect(rows.first()).toContainText("Failed 0")
-    await page.getByRole("button", { name: "Time per call" }).click()
+    await page.getByRole("radio", { name: "Time per call" }).click()
     await expect(rows.first()).toContainText("SLOWLOG GET")
     await expect(rows.first()).toContainText("Time per call 50 µs")
     await expect(rows.first()).toContainText("Failed —")
@@ -3349,10 +3335,7 @@ test.describe("compact Redis readings", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(get).toBeFocused()
     await expect(rows.first()).toContainText("SLOWLOG GET")
-    await expect(page.getByRole("button", { name: "Time per call" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    )
+    await expect(page.getByRole("radio", { name: "Time per call" })).toBeChecked()
   })
 
   test("each numbered database keeps its key count, expiry details and Data link", async ({
@@ -3602,8 +3585,8 @@ test.describe("narrow Redis controls", () => {
     await showPane(page, "Keys")
     for (const mode of ["List", "Tree"]) {
       await rail(page)
-        .getByRole("group", { name: "Arrangement" })
-        .getByRole("button", { name: mode })
+        .getByRole("radiogroup", { name: "Arrangement" })
+        .getByRole("radio", { name: mode })
         .tap()
       const row = rail(page).getByRole("button", { name: `Open ${name}`, exact: true })
       await expect(row).toHaveAttribute("aria-current", "true")
@@ -3675,7 +3658,8 @@ test.describe("console controls on touch", () => {
     await expectPressBoxes(log.getByRole("button"))
     const size = log.getByRole("button", { name: "DBSIZE" })
     const { width, height } = (await size.boundingBox())!
-    await size.tap({ position: { x: width / 2, y: height - 1 } })
+    // Its last row of pixels: a tap is placed from inside the button's 1px border.
+    await size.tap({ position: { x: width / 2, y: height - 2 } })
     await expect(prompt).toHaveValue("DBSIZE")
     expect(redis.asked("/redis/command")).toHaveLength(0)
     for (let i = 0; i < 9; i++) {

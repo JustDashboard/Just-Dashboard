@@ -21,9 +21,13 @@ import {
   ROW,
   ROW_PRESS,
   RUN_BLEED,
-  RUN_FACTS,
+  OWNED_FACTS,
+  NAME_REACH,
+  OWNER_PRESS,
+  OWNER_REACH,
   RUN_NAME,
   RUN_ROW,
+  rowGround,
   MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
@@ -150,7 +154,7 @@ export function ContainerList({
       >
         {loading ? (
           <NarrowInventoryGhosts slot="container-ghosts" widths={GHOSTS.slice(0, 5)} detail="w-40">
-            <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+            <span className={cn(OWNED_FACTS, "space-y-1.5")}>
               <GhostLine height="h-5" width="w-28" />
               <GhostLine height="h-4" width="w-44" />
               <GhostLine height="h-5" width="w-20" />
@@ -328,9 +332,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        // Hover is a wash, chosen a fill; the wash stays while the row's ⋯
-        // menu is open, so the row the menu acts on is still marked.
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -405,7 +407,8 @@ function NarrowRow({
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         RUN_ROW,
         arrived && "animate-rise",
       )}
@@ -413,7 +416,7 @@ function NarrowRow({
     >
       <Identity container={container} {...rest} />
       <VerbMenu verbs={verbs} label={`More actions for ${container.name}`} />
-      <div data-slot="container-facts" className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+      <div data-slot="container-facts" className={cn(OWNED_FACTS, "space-y-1.5")}>
         <State
           container={container}
           busy={rest.pending[container.id]}
@@ -459,7 +462,7 @@ function NarrowRow({
 /**
  * The container as what it is (its project's mark, or its image's product),
  * its name, and under them who it belongs to: a deployment by its project's
- * name and the release it runs, a compose project in its lane hue, each a
+ * name and the release it runs, a compose project after its dot, each a
  * press from being the only one listed, then the image where the image says
  * something.
  */
@@ -491,7 +494,7 @@ function Identity({
         name={
           <RowLink
             {...ROW_NAME}
-            className={cn(ROW_PRESS, RUN_NAME)}
+            className={cn(ROW_PRESS, NAME_REACH, RUN_NAME)}
             title={container.name}
             onClick={() => onOpen(container.id)}
           >
@@ -514,7 +517,8 @@ function Identity({
               className={cn(
                 // Where the image gives way (below), its room is the owner's.
                 "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
-                ROW_PRESS,
+                OWNER_PRESS,
+                OWNER_REACH,
                 owner.kind === "deployment" && "text-foreground",
               )}
             >
@@ -536,7 +540,7 @@ function Identity({
         {image && (
           <span
             className={cn(
-              "min-w-0 truncate font-mono",
+              "min-w-0 truncate font-id",
               // Who it belongs to is what the row is scanned for; where
               // there is no room for both, the image is a press away.
               owner.kind !== "standalone" && "@max-xs:hidden",
@@ -807,7 +811,7 @@ function CpuCell({ container, stat }: { container: Container; stat?: ContainerSt
     >
       <span
         className={cn(
-          "numeric h-5 font-mono text-body leading-5 text-foreground",
+          "numeric h-5 font-id text-body leading-5 text-foreground",
           cpuInk(share, used === "idle"),
         )}
       >
@@ -846,7 +850,7 @@ function MemoryCell({ container, stat }: { container: Container; stat?: Containe
           : `No limit${stat.memHostPercent ? ` · ${percent(stat.memHostPercent)} of the host` : ""}`
       }
     >
-      <span className={cn("numeric h-5 font-mono text-body leading-5", near && "text-warning")}>
+      <span className={cn("numeric h-5 font-id text-body leading-5", near && "text-warning")}>
         {bytes(stat.memUsage)}
       </span>
       <span

@@ -55,7 +55,7 @@ export function EntryDetail({ entry }: { entry: AuditEntry }) {
         </div>
         <EntryResult entry={entry} className="max-w-full shrink-0" />
       </div>
-      <DetailList stackOnNarrow className="border-t border-hairline pt-3">
+      <DetailList stackOnNarrow>
         <Detail label="Who" className="wrap-anywhere">
           {actorName(entry)}
           {entry.role && <span className="text-muted-foreground"> · {entry.role}</span>}
@@ -72,13 +72,13 @@ export function EntryDetail({ entry }: { entry: AuditEntry }) {
           </Detail>
         )}
         {entry.path && (
-          <Detail label="Request" className="font-mono break-all">
+          <Detail label="Request" mono className="wrap-anywhere">
             <MethodWord method={entry.method} />{" "}
             <RequestPath path={entry.path} className="whitespace-normal" />
           </Detail>
         )}
         {entry.target && (
-          <Detail label="Target" className="font-mono break-all">
+          <Detail label="Target" mono>
             {entry.target}
           </Detail>
         )}

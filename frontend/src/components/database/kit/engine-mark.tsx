@@ -22,14 +22,7 @@ export function EngineMark({
   size?: "sm" | "md" | "lg"
   className?: string
 }) {
-  return (
-    <ProductLogo
-      id={engine.logo}
-      size={size === "sm" ? "sm" : "md"}
-      fallback={Database}
-      className={cn(size === "lg" && "size-12 rounded-xl [&_img]:size-7", className)}
-    />
-  )
+  return <ProductLogo id={engine.logo} size={size} fallback={Database} className={className} />
 }
 
 /**

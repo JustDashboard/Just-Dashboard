@@ -27,7 +27,7 @@ import { mockStacks } from "./stacks-fixture"
 import { DOCKER_CONTAINERS, dockerStats, mockDockerHost } from "./docker-fixture"
 import { mockSections } from "./deploy-section-fixture"
 import { mockGitHubPage } from "./github-fixture"
-import { framesAlongTheSheet } from "./sheet-frame"
+import { boxesAlongTheWindow } from "./window-frame"
 import { busyMap, mockServerMap } from "./server-map-fixture"
 import { mockFleet } from "./database-fleet-fixture"
 import { mockContextFiles } from "./files-context-fixture"
@@ -38,6 +38,9 @@ import {
   OFFICE,
   overview as remoteDesktopOverview,
 } from "./remote-desktop-fixture"
+import { colouredPills } from "./coloured-pills"
+import { expectReadable, inkContrast } from "./ink-contrast"
+import { expectGlassBudget, liveGlass } from "./live-glass"
 
 /**
  * The design system's rules, checked in a browser rather than in a document.
@@ -299,25 +302,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      // A status dot is a filled circle with no text in it, and is the point.
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /**
  * Text a centred row sets off its own centre line. A bare span, link or cell in
  * a flex row is a block that keeps the line box it inherits — the page's 16px
@@ -408,7 +392,7 @@ test("hover, selection and focus are three different marks on a row", async ({ p
     tr.id = "ds-probe-row"
     tr.setAttribute("data-slot", "table-row")
     tr.className =
-      "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-accent cursor-pointer focus-ring-inset"
+      "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-transparent cursor-pointer focus-ring-inset"
     tr.tabIndex = 0
     tr.innerHTML = "<td>row</td>"
     body.append(tr)
@@ -468,13 +452,14 @@ test("hover, selection and focus are three different marks on a row", async ({ p
       const body = document.createElement("tbody")
       const tr = document.createElement("tr")
       tr.className =
-        "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-accent"
+        "border-b border-hairline transition-colors hover:bg-row-hover data-[state=selected]:bg-transparent data-[state=selected]:*:before:bg-chosen"
       for (const [k, v] of Object.entries(attrs)) tr.setAttribute(k, v)
       tr.innerHTML = "<td>row</td>"
       body.append(tr)
       table.append(body)
       document.body.append(table)
-      const bg = getComputedStyle(tr).backgroundColor
+      // The chosen fill is drawn behind each cell, so that it can be rounded.
+      const bg = getComputedStyle(tr.cells[0], "::before").backgroundColor
       table.remove()
       return bg
     }
@@ -683,7 +668,7 @@ for (const [label, viewport] of [
 
       expect(await unnamedControls(page), `unlabelled icon-only controls on ${path}`).toEqual([])
       expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
-      expect(await filledPills(page), `fully rounded filled chips on ${path}`).toEqual([])
+      expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
       const seen = await registers(page)
       expectOneRegister(path, seen)
       expect(seen.registers, `${path} is a page that reports`).not.toContain("flow")
@@ -713,7 +698,7 @@ for (const [label, viewport] of [
 
       expect(await unnamedControls(page), `unlabelled icon-only controls on ${path}`).toEqual([])
       expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
-      expect(await filledPills(page), `fully rounded filled chips on ${path}`).toEqual([])
+      expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
       const seen = await registers(page)
       expectOneRegister(path, seen)
       // Adding a database and bringing one over from another server are the
@@ -740,7 +725,7 @@ for (const [label, viewport] of [
     await page.waitForLoadState("networkidle")
     expect(await unnamedControls(page), "unlabelled controls in the switcher").toEqual([])
     expect(await offCentreText(page), "text off its centre line in the switcher").toEqual([])
-    expect(await filledPills(page), "a filled chip in the switcher").toEqual([])
+    expect(await colouredPills(page), "a coloured pill in the switcher").toEqual([])
     await page.keyboard.press("Escape")
 
     await page.getByRole("button", { name: "Connect" }).click()
@@ -748,7 +733,7 @@ for (const [label, viewport] of [
     await page.waitForLoadState("networkidle")
     expect(await unnamedControls(page), "unlabelled controls in Connect").toEqual([])
     expect(await offCentreText(page), "text off its centre line in Connect").toEqual([])
-    expect(await filledPills(page), "a filled chip in Connect").toEqual([])
+    expect(await colouredPills(page), "a coloured pill in Connect").toEqual([])
   })
 }
 
@@ -776,7 +761,7 @@ for (const [label, viewport] of [
       expect(seen.registers).toEqual(["flow"])
       expect(await unnamedControls(page)).toEqual([])
       expect(await offCentreText(page)).toEqual([])
-      expect(await filledPills(page)).toEqual([])
+      expect(await colouredPills(page)).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         viewport.width,
       )
@@ -801,7 +786,7 @@ for (const [label, viewport] of [
       const what = `/backups/new at ${step}${label}`
       expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
       expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-      expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+      expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
       const seen = await registers(page)
       expectOneRegister(what, seen)
       expect(seen.registers, `${what} is a flow page`).toEqual(["flow"])
@@ -886,18 +871,45 @@ test("a centred row sets every item's text on its centre line, with a project", 
   }
 })
 
+test("the pill check finds a coloured badge beside a name and leaves what is pressed", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <style>
+      .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font: 12px/16px sans-serif }
+      .far { transform: scale(0.25) }
+    </style>
+    <span id="wash" class="pill" style="background:oklch(0.7 0.15 150 / 0.15)">Healthy</span>
+    <div id="face" class="pill" style="background:linear-gradient(#1573e5,#0a5fcf)">New</div>
+    <a href="#row"><span id="row" class="pill" style="background:#ff4245">Failed</span></a>
+    <div id="far" class="pill far" style="background:#30d158">Running</div>
+    <span id="neutral" class="pill" style="background:rgb(255 255 255 / 0.1)">Running</span>
+    <span id="square" class="pill" style="border-radius:6px;background:#30d158">Running</span>
+    <span id="dot" class="pill" style="background:#30d158"></span>
+    <button id="command" class="pill" style="background:#1573e5">Deploy</button>
+    <div id="track" class="pill" style="background:#123a63"><button>One</button></div>
+    <div id="card" class="pill far" style="height:90px;border-radius:20px;background:#30d158">api</div>
+    <p>api-<mark id="match" style="font-size:12px;border-radius:8px;background:#ffd60a">pro</mark>duction</p>
+  `)
+  expect((await colouredPills(page)).map((pill) => pill.match(/id="(\w+)"/)![1])).toEqual([
+    "wash",
+    "face",
+    "row",
+    "far",
+  ])
+})
+
 /**
- * Rule 2: there is no pill. The one status indicator is a dot and a word, and a
- * fixed property is a squared hairline `Tag`. A fully rounded filled chip is the
- * shape this product reserves for nothing at all.
+ * A capsule is what a person presses. The one status indicator is a dot and a
+ * word, and a fixed property is a squared `Tag`: neither is a coloured pill.
  */
-test("no page renders a filled pill", async ({ page }) => {
+test("no page renders a coloured pill", async ({ page }) => {
   await mockShell(page)
   await page.goto("/audit")
   await page.waitForLoadState("networkidle")
 
-  const pills = await filledPills(page)
-  expect(pills, "fully rounded filled chips").toEqual([])
+  const pills = await colouredPills(page)
+  expect(pills, "coloured pills").toEqual([])
 })
 
 /**
@@ -906,13 +918,13 @@ test("no page renders a filled pill", async ({ page }) => {
  * checked with the rows that would carry one.
  */
 for (const path of PROJECT_SURFACES) {
-  test(`${path} renders no filled pill`, async ({ page }) => {
+  test(`${path} renders no coloured pill`, async ({ page }) => {
     await mockProject(page, { showcase: true })
     await page.goto(path)
     await page.waitForLoadState("networkidle")
 
-    const pills = await filledPills(page)
-    expect(pills, `fully rounded filled chips on ${path}`).toEqual([])
+    const pills = await colouredPills(page)
+    expect(pills, `coloured pills on ${path}`).toEqual([])
   })
 }
 
@@ -923,13 +935,13 @@ for (const path of PROJECT_SURFACES) {
  * showcase's App, accounts and channels in them.
  */
 for (const path of ["/deploy/credentials", "/deploy/notifications"]) {
-  test(`${path} renders no filled pill`, async ({ page }) => {
+  test(`${path} renders no coloured pill`, async ({ page }) => {
     await mockProject(page, { showcase: true })
     await page.goto(path)
     await page.waitForLoadState("networkidle")
 
-    const pills = await filledPills(page)
-    expect(pills, `fully rounded filled chips on ${path}`).toEqual([])
+    const pills = await colouredPills(page)
+    expect(pills, `coloured pills on ${path}`).toEqual([])
   })
 }
 
@@ -953,6 +965,20 @@ test("reduced motion is honoured globally", async ({ page }) => {
     return bad
   })
   expect(moving, "animations still running under prefers-reduced-motion").toEqual([])
+
+  // Even a very short transition makes the browser animate an inherited
+  // change of text size on every descendant. A delay can hold the old size.
+  const sizes = await page.evaluate(() => {
+    const probe = document.createElement("span")
+    probe.style.cssText = "font-size: 16px; transition: font-size 200ms 1s"
+    document.body.append(probe)
+    const before = getComputedStyle(probe).fontSize
+    probe.style.fontSize = "24px"
+    const after = getComputedStyle(probe).fontSize
+    probe.remove()
+    return [before, after]
+  })
+  expect(sizes).toEqual(["16px", "24px"])
 })
 
 /**
@@ -1037,6 +1063,9 @@ test("every page declares one register, and only a flow page has a foreground", 
     await page.waitForLoadState("networkidle")
     await expect(page.locator("[data-slot=page]").first()).toBeVisible({ timeout: 15_000 })
     expectOneRegister(path, await registers(page))
+    expect(await misranked(page), `a heading as large as the one it is under on ${path}`).toEqual(
+      [],
+    )
   }
 })
 
@@ -1056,6 +1085,9 @@ test("the deployment pages are reading pages with no foreground", async ({ page 
     const seen = await registers(page)
     expectOneRegister(path, seen)
     expect(seen.registers, `${path} is not a reading page`).not.toContain("flow")
+    expect(await misranked(page), `a heading as large as the one it is under on ${path}`).toEqual(
+      [],
+    )
   }
 })
 
@@ -1087,6 +1119,37 @@ const headings = (page: Page) =>
       .filter((node) => !node.closest("[hidden], [aria-hidden=true], [role=dialog]"))
       .map((node) => ({ level: Number(node.tagName[1]), text: node.textContent?.trim() ?? "" })),
   )
+
+/**
+ * The drawn headings that are as large as the heading they stand under. The
+ * eye reads a page's order from size first, so a block inside a section is a
+ * step under the section's own title (`foundations/type.md`). Only a heading
+ * already at the size of the text under it may match the one above, which is
+ * how the last ranks of a rendered document are told apart by weight and ink.
+ */
+const misranked = (page: Page) =>
+  page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement)
+    const body = parseFloat(root.getPropertyValue("--text-body")) * parseFloat(root.fontSize)
+    const above: { level: number; size: number; text: string }[] = []
+    const bad: string[] = []
+    for (const node of document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+      if (node.closest("[hidden], [aria-hidden=true], [role=dialog]")) continue
+      const box = node.getBoundingClientRect()
+      // A page's name can be the identity line's, with its h1 kept for a screen reader.
+      if (box.width < 2 || box.height < 2) continue
+      const text = node.textContent?.trim() ?? ""
+      const level = Number(node.tagName[1])
+      const size = parseFloat(getComputedStyle(node).fontSize)
+      while (above.length && above[above.length - 1].level >= level) above.pop()
+      const parent = above[above.length - 1]
+      if (parent && (size > parent.size || (size === parent.size && size > body))) {
+        bad.push(`"${text}" ${size}px under "${parent.text}" ${parent.size}px`)
+      }
+      above.push({ level, size, text })
+    }
+    return bad
+  })
 
 for (const [path, name] of [
   ["/files", "Files"],
@@ -1133,55 +1196,42 @@ test("the wordmark's version stands inside a landmark", async ({ page }) => {
   await expect(banner.getByRole("button", { name: "Search" })).toBeVisible()
 })
 
-/**
- * Installs `window.jdContrast(element)`: the WCAG contrast ratio of an
- * element's text against what is drawn behind it, as the screen has it.
- *
- * Measured, not computed from the tokens: every ancestor's background is
- * painted onto one pixel of a canvas, outermost first, then the element's own
- * colour at the opacity it and its ancestors give it, and the two pixels are
- * read back as the 8-bit sRGB the browser resolved them to.
- */
-async function installContrast(page: Page) {
-  await page.evaluate(() => {
-    const canvas = document.createElement("canvas")
-    canvas.width = canvas.height = 1
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!
-    const paint = (colour: string, alpha = 1) => {
-      ctx.globalAlpha = alpha
-      ctx.fillStyle = colour
-      ctx.fillRect(0, 0, 1, 1)
-    }
-    const luminance = () => {
-      const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].map((v) => {
-        const c = v / 255
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-      })
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    Reflect.set(window, "jdContrast", (element: Element) => {
-      const chain: Element[] = []
-      for (let node: Element | null = element; node; node = node.parentElement) chain.unshift(node)
-      ctx.clearRect(0, 0, 1, 1)
-      let opacity = 1
-      for (const node of chain) {
-        const style = getComputedStyle(node)
-        paint(style.backgroundColor)
-        opacity *= Number(style.opacity)
+test("the contrast helper reads a flat ground, glass, and a face that slides under its label", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <style>
+      body { margin: 0; background: #fff; color: #f5f5f7; font: 16px/24px sans-serif }
+      .bar { position: relative; isolation: isolate; width: 300px; padding: 20px }
+      .bar::before {
+        content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(34 34 40 / 0.5);
+        backdrop-filter: blur(20px) brightness(0.5);
       }
-      const ground = luminance()
-      paint(getComputedStyle(element).color, opacity)
-      const ink = luminance()
-      return (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)
-    })
-  })
-}
+      .track { position: relative; width: 200px; background: #202024 }
+      .face { position: absolute; inset: 0; background: #f5f5f7; pointer-events: none }
+      .track b { position: relative; color: #111113 }
+    </style>
+    <p style="margin:0;background:#18181b;color:#a1a1a9">flat</p>
+    <div class="bar">glass</div>
+    <div class="track"><i class="face"></i><b>slides</b></div>
+    <p style="background:#18181b"><button disabled style="background:#18181b">spent</button></p>
+    <p style="height:0;overflow:hidden">clipped</p>
+  `)
+  const read = await inkContrast(page.locator("body"))
+  expect(read.map((words) => words.text)).toEqual(["flat", "glass", "slides"])
+  const [flat, glass, slides] = read
+  expect(flat).toMatchObject({ ratio: 6.9, ink: "#a1a1a9", ground: ["#18181b"] })
+  // Half of white, half let through, and half the tint: 255 / 4 + 34 / 2 is 81.
+  expect(glass.ground).toEqual(["#515154"])
+  expect(glass.ratio).toBeCloseTo(7.26, 1)
+  expect(slides.ground).toEqual(["#f5f5f7"])
+  expect(slides.ratio).toBeGreaterThan(15)
+})
 
 test("faded secondary text keeps 4.5:1 on every ground text is set on", async ({ page }) => {
   await mockShell(page)
   await page.goto("/account")
   await expect(page.locator('[data-slot="page"]')).toBeVisible()
-  await installContrast(page)
 
   // The faint ink, and the faded spellings of the muted ink that resolve to
   // it: /60 measured 3.4:1 and /40 2.1:1 before they had a floor.
@@ -1193,37 +1243,43 @@ test("faded secondary text keeps 4.5:1 on every ground text is set on", async ({
     "text-muted-foreground/45",
     "text-muted-foreground/40",
   ]
-  // The selection ground too: a selected row's faint figures sit on --accent,
-  // which 0.9.0 darkened so they keep 4.5:1 there.
-  const grounds = ["--background", "--card", "--popover", "--muted", "--surface-header", "--accent"]
-  const measured = await page.evaluate(
+  // A selected row's faint figures sit on --accent, and a placeholder on --field.
+  const grounds = [
+    "--background",
+    "--card",
+    "--popover",
+    "--muted",
+    "--surface-sunken",
+    "--field",
+    "--accent",
+  ]
+  await page.evaluate(
     ({ inks, grounds }) => {
-      const contrast = Reflect.get(window, "jdContrast") as (element: Element) => number
-      const out: { ink: string; ground: string; ratio: number }[] = []
-      for (const ground of grounds) {
-        const plate = document.createElement("div")
-        plate.style.background = `var(${ground})`
-        document.body.append(plate)
-        for (const ink of inks) {
-          const word = document.createElement("span")
-          word.className = `text-micro ${ink}`
-          word.textContent = "12 rows"
-          plate.append(word)
-          out.push({ ink, ground, ratio: Math.round(contrast(word) * 100) / 100 })
-        }
-        plate.remove()
-      }
-      return out
+      const plates = document.createElement("div")
+      plates.id = "jd-plates"
+      plates.className = "fixed inset-x-0 top-0 z-overlay"
+      plates.innerHTML = grounds
+        .map(
+          (ground) =>
+            `<p style="background:var(${ground})">${inks
+              .map((ink) => `<span class="text-micro ${ink}">${ink} ${ground}</span>`)
+              .join(" ")}</p>`,
+        )
+        .join("")
+      document.body.append(plates)
     },
     { inks, grounds },
   )
+  const plates = page.locator("#jd-plates")
+  const measured = await inkContrast(plates)
   expect(measured).toHaveLength(inks.length * grounds.length)
-  expect(measured.filter((m) => m.ratio < 4.5)).toEqual([])
-  // The token is the floor, not a second muted: on the page it is the faint
-  // ink's 5.3:1, well under the muted ink's 7.6:1.
-  const onPage = measured.find((m) => m.ink === "text-faint" && m.ground === "--background")!
-  expect(onPage.ratio).toBeGreaterThan(5)
-  expect(onPage.ratio).toBeLessThan(6)
+  expect(measured.filter((words) => words.ratio < 4.5)).toEqual([])
+  await plates.evaluate((element) => element.remove())
+  // The token is the floor, not a second muted: on the window it is the faint
+  // ink's 6.4:1, under the muted ink's 7.7:1.
+  const onPage = measured.find((words) => words.text === "text-faint --background")!
+  expect(onPage.ratio).toBeGreaterThan(6)
+  expect(onPage.ratio).toBeLessThan(7)
 
   // A glyph keeps its fade, and a colour asked for on hover still wins.
   const kept = await page.evaluate(() => {
@@ -1296,19 +1352,32 @@ test("a row's verb at rest and a tab's count are still text: 4.5:1", async ({ pa
   const verb = page.getByText("Sign out", { exact: true }).first()
   await expect(verb).toBeVisible()
   await risen(page)
-  await installContrast(page)
-  // At rest, with the pointer nowhere near the row: the red verb drawn at 55%
-  // measured 2.3:1.
+  const colour = (words: Locator) => words.evaluate((node) => getComputedStyle(node).color)
+  // At rest, with the pointer nowhere near the row: red words on a grey button
+  // are not dimmed with the row, which would leave faint words on a filled face.
   await page.mouse.move(0, 0)
-  const contrast = (target: typeof verb) =>
-    target.evaluate((node) =>
-      (Reflect.get(window, "jdContrast") as (element: Element) => number)(node),
-    )
-  expect(await contrast(verb)).toBeGreaterThanOrEqual(4.5)
-  // On the row it is the verb's own colour again.
-  const resting = await verb.evaluate((node) => getComputedStyle(node).color)
+  await expectReadable(verb, "a row's red verb at rest")
+  const red = await colour(verb)
   await verb.hover()
-  await expect.poll(() => verb.evaluate((node) => getComputedStyle(node).color)).not.toBe(resting)
+  await page.waitForTimeout(300)
+  expect(await colour(verb)).toBe(red)
+
+  // A verb with no face of its own is faint until the pointer is on its row,
+  // and faint is still text: drawn at 55%, a red one measured 2.3:1.
+  await page.evaluate(() => {
+    const row = document.createElement("div")
+    row.className = "group"
+    row.innerHTML =
+      '<span class="row-dim"><button id="jd-verb-probe" data-variant="ghost" class="text-foreground">Edit</button></span>'
+    document.querySelector('[data-slot="page"]')!.append(row)
+  })
+  const quiet = page.locator("#jd-verb-probe")
+  await quiet.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  await expectReadable(quiet, "a row's verb at rest")
+  const resting = await colour(quiet)
+  await quiet.hover()
+  await expect.poll(() => colour(quiet)).not.toBe(resting)
 
   // The count in an unselected chip: 60% of the muted ink was 3.4:1 at 10px.
   await page.evaluate(() => {
@@ -1318,7 +1387,162 @@ test("a row's verb at rest and a tab's count are still text: 4.5:1", async ({ pa
       '<span id="jd-count-probe" class="numeric text-micro tabular-nums opacity-80">13</span>'
     document.querySelector('[data-slot="page"]')!.append(chip)
   })
-  expect(await contrast(page.locator("#jd-count-probe"))).toBeGreaterThanOrEqual(4.5)
+  const count = page.locator("#jd-count-probe")
+  await count.scrollIntoViewIfNeeded()
+  await expectReadable(count, "the count in a chip that is not chosen")
+})
+
+/**
+ * What a reader may have under something that floats. A blur only averages, so
+ * plain white is the worst ground for light text, and black shows whether the
+ * glass still has a colour of its own.
+ */
+const UNDER = {
+  "a white picture": "#fff",
+  "a bright chart":
+    "repeating-linear-gradient(90deg, #ffd60a 0 24px, #fff 24px 40px, #30d158 40px 64px, #ff375f 64px 88px, #0a84ff 88px 112px)",
+  "a black page": "#000",
+}
+
+/** Covers the page, under everything that floats over it. */
+const layUnder = (page: Page, ground: string) =>
+  page.evaluate(async (ground) => {
+    const plate = document.getElementById("jd-under") ?? document.createElement("div")
+    plate.id = "jd-under"
+    plate.style.cssText = `position: fixed; inset: 0; z-index: 39; background: ${ground}`
+    document.querySelector("[data-slot=sidebar-inset]")!.append(plate)
+    await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+  }, ground)
+
+/** The four things that float, each as a person meets it. */
+const FLOATING: {
+  name: string
+  path: string
+  width: number
+  /** It lies over the page for a moment, so it is one more than the page has at rest. */
+  open: boolean
+  show: (page: Page) => Promise<Locator>
+}[] = [
+  {
+    name: "a menu",
+    path: "/deploy/7",
+    width: 1440,
+    open: true,
+    show: async (page) => {
+      await page.getByRole("button", { name: "More actions" }).first().click()
+      return page.getByRole("menu")
+    },
+  },
+  {
+    name: "a dialog",
+    path: "/deploy/7/settings/domains",
+    width: 1440,
+    open: true,
+    show: async (page) => {
+      await page.getByRole("button", { name: "Add domain" }).first().click()
+      return page.getByRole("dialog")
+    },
+  },
+  {
+    name: "the save bar",
+    path: "/deploy/7/settings/general",
+    width: 1440,
+    open: false,
+    show: async (page) => {
+      await page.getByRole("textbox", { name: "Project name", exact: true }).fill("shop-front")
+      return page.getByRole("region", { name: "Save changes" })
+    },
+  },
+  {
+    name: "a phone's tab bar",
+    path: "/deploy/7",
+    width: 390,
+    open: false,
+    // The one bar with the app's sections in it, named by them.
+    show: async (page) =>
+      page.getByRole("navigation").filter({ has: page.getByText("More", { exact: true }) }),
+  },
+]
+
+for (const { name, path, width, open, show } of FLOATING) {
+  test.describe(name, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width < 640 })
+    // A picture and a reading per ground: half a minute on a busy machine.
+    test.describe.configure({ timeout: 90_000 })
+
+    const shown = async (page: Page) => {
+      await mockProject(page, { showcase: true })
+      await page.goto(path)
+      await page.waitForLoadState("networkidle")
+      const surface = await show(page)
+      await expect(surface).toBeVisible()
+      await page.mouse.move(0, 0)
+      await stillFrame(page)
+      return surface
+    }
+
+    test("is glass, within the budget, and its words read over anything", async ({ page }) => {
+      const surface = await shown(page)
+      for (const [under, ground] of Object.entries(UNDER)) {
+        await layUnder(page, ground)
+        await expectReadable(surface, `${name} over ${under}`)
+      }
+      await expectGlassBudget(page, name, { open })
+      expect(await liveGlass(surface), `${name} is not glass`).not.toEqual([])
+    })
+
+    test("is solid, with an edge, for a reader who asks for it", async ({ page }) => {
+      const surface = await shown(page)
+      await layUnder(page, UNDER["a white picture"])
+      const cdp = await page.context().newCDPSession(page)
+      const asks: Record<string, (on: boolean) => Promise<unknown>> = {
+        "reduced transparency": (on) =>
+          cdp.send("Emulation.setEmulatedMedia", {
+            features: on ? [{ name: "prefers-reduced-transparency", value: "reduce" }] : [],
+          }),
+        "the dashboard's own switch": (on) =>
+          page.evaluate(
+            (glass) => document.documentElement.setAttribute("data-glass", glass),
+            on ? "solid" : "",
+          ),
+        "increased contrast": (on) =>
+          page.emulateMedia({ contrast: on ? "more" : "no-preference" }),
+        "forced colours": (on) => page.emulateMedia({ forcedColors: on ? "active" : "none" }),
+      }
+      for (const [asked, ask] of Object.entries(asks)) {
+        await ask(true)
+        await stillFrame(page)
+        expect(await liveGlass(page), `still see-through under ${asked}`).toEqual([])
+        await expectReadable(surface, `${name} under ${asked}`)
+        // A line round it, drawn as a border or as an inset shadow.
+        const edge = await surface.evaluate((element) =>
+          [undefined, "::before"].some((part) => {
+            const style = getComputedStyle(element, part)
+            const border =
+              style.borderTopStyle !== "none" &&
+              parseFloat(style.borderTopWidth) > 0 &&
+              !/^rgba\(.*, 0\)$|^transparent$/.test(style.borderTopColor)
+            return border || style.boxShadow.includes("inset")
+          }),
+        )
+        expect(edge, `${name} has no edge under ${asked}`).toBe(true)
+        await ask(false)
+      }
+    })
+  })
+}
+
+test("no page at rest blurs more than a phone's tab bar and its search button", async ({
+  page,
+}) => {
+  test.setTimeout(SURFACES.length * 10_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockShell(page)
+  for (const path of SURFACES) {
+    await page.goto(path)
+    await page.waitForLoadState("networkidle")
+    await expectGlassBudget(page, path)
+  }
 })
 
 /**
@@ -1804,7 +2028,8 @@ for (const [path, mock] of FULL_WIDTH_DETAILS) {
         sheet.clientWidth -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
-        el.getBoundingClientRect().width
+        // Its scrollbar stands in the page's gutter, not in the reading's width.
+        el.clientWidth
       )
     })
     expect(Math.abs(unused)).toBeLessThanOrEqual(1)
@@ -2048,24 +2273,16 @@ test("/docker/containers's toolbar and first row hold still at 820px, as the lis
 })
 
 /**
- * The sheet is the frame (0.9.1). From `md` up the shell lays every page on a
- * sheet with its own edge and corners, so nothing inside it draws a frame
- * along that edge: a workbench runs to the sheet's edges with its panes
- * divided by hairlines, and a pane on a reading page keeps the page's gutter
- * at its sides and its foot (`sheet-frame.ts` says what is measured).
+ * A page held to the window is one surface: its ground runs to the window's
+ * edges and hairlines part its panes, so no box stands along an edge
+ * (`window-frame.ts` says what is measured). A pane of a reading page keeps
+ * the page's gutter.
  *
- * When the sheet arrived, the workbenches kept the rounded frame each had
- * drawn from `lg`, 12px in from the window, and every one of them became a
- * frame in a frame: the maps, the terminal, Files and its editor and trash,
- * Git, a board, the network tools, a database's Data, Query, Schema and
- * Diagram on every engine, and a database's Logs 12px over the sheet's foot.
- *
- * Each page held to the window is opened with a fixture that draws it
- * loaded, since an empty one may draw no workbench at all, and is measured
- * only once an element that page draws when its reads have landed is on
- * screen: no bone and nothing busy is also true of an error state, and of a
- * page whose editor is still loading. A page that joins them (`Page fill`,
- * `fill="workspace"`, or a section's workbench) joins this list with that
+ * Each page is opened with a fixture that draws it loaded, since an empty one
+ * may draw no workbench at all, and is measured only once an element it draws
+ * when its reads have landed is on screen: no bone and nothing busy is also
+ * true of an error, and of a page whose editor is still loading. A new page
+ * held to the window (`Page fill="workspace"`) joins the list with that
  * element.
  */
 async function mockBoard(page: Page) {
@@ -2568,7 +2785,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
 ]
 
 for (const [path, mock, ready] of HELD_TO_THE_WINDOW) {
-  test(`nothing on ${path} draws a frame inside the sheet`, async ({ page }) => {
+  test(`nothing on ${path} draws a frame along the window's edge`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)
     await page.goto(path)
@@ -2590,6 +2807,6 @@ for (const [path, mock, ready] of HELD_TO_THE_WINDOW) {
       .toBe(0)
     await page.waitForLoadState("networkidle", { timeout: 2_500 }).catch(() => undefined)
     await risen(page)
-    expect(await framesAlongTheSheet(page), `frames along the sheet's edge on ${path}`).toEqual([])
+    expect(await boxesAlongTheWindow(page), path).toEqual([])
   })
 }

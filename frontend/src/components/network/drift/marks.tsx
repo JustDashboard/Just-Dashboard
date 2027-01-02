@@ -3,6 +3,7 @@
 import { LogoGlyph } from "@/components/logo"
 import { ProductLogo } from "@/components/product-logo"
 import { FileText } from "@/components/icons"
+import { Tile } from "@/components/tile"
 import type { DriftRow, DriftStatus } from "@/lib/network/drift"
 import { cn } from "@/lib/utils"
 
@@ -35,7 +36,7 @@ export function ShortDigest({
   return (
     <span
       title={value}
-      className={cn("font-mono text-hint", differs ? "text-warning" : "text-foreground", className)}
+      className={cn("font-id", differs ? "text-warning" : "text-foreground", className)}
     >
       {value.length > 12 ? value.slice(0, 7) : value}
     </span>
@@ -50,15 +51,9 @@ export function ShortDigest({
 export function DriftMark({ row, className }: { row: DriftRow; className?: string }) {
   if (["spec", "journal", "recovery-helper"].includes(row.kind))
     return (
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-lg border border-rule-brand bg-wash-brand text-brand",
-          className,
-        )}
-      >
-        <LogoGlyph small className="h-4" />
-      </span>
+      <Tile aria-hidden="true" size="sm" className={cn("text-brand", className)}>
+        <LogoGlyph small className="h-4 w-auto" />
+      </Tile>
     )
   return <ProductLogo id={row.product} size="sm" fallback={FileText} className={className} />
 }

@@ -20,6 +20,7 @@ export function ProxyHandoffs() {
         verb="Open reverse proxy sites"
         logo={<ProductLogos ids={["caddy", "nginx"]} />}
         title="Reverse proxy"
+        className="min-h-14 items-center"
       />
       <ChoiceCard
         index={1}
@@ -27,6 +28,7 @@ export function ProxyHandoffs() {
         verb="Open TCP and UDP streams"
         logo={<ProductLogos ids={["nginx"]} />}
         title="TCP and UDP streams"
+        className="min-h-14 items-center"
       />
       <ChoiceCard
         index={2}
@@ -34,6 +36,7 @@ export function ProxyHandoffs() {
         verb="Open certificates"
         logo={<ProductLogos ids={["lets-encrypt"]} />}
         title="Certificates"
+        className="min-h-14 items-center"
       />
     </ChoiceGrid>
   )

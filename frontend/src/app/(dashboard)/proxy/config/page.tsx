@@ -215,7 +215,7 @@ function ConfigurationPage() {
             }
             more={
               <Button asChild size="sm" variant="outline">
-                <Link href="/deploy">Deployments</Link>
+                <Link href="/deploy">Projects</Link>
               </Button>
             }
           >
@@ -245,7 +245,7 @@ function ConfigurationPage() {
             title="Deployments configure the Caddy ingress"
             step={
               <Button asChild size="sm" variant="outline">
-                <Link href="/deploy">Deployments</Link>
+                <Link href="/deploy">Projects</Link>
               </Button>
             }
           >
@@ -398,10 +398,9 @@ function ConfigIdentity({
 
   return (
     <IdentityHeader
-      className="border-b-0 pb-0"
       mark="nginx"
       fallback={FileText}
-      title={<span className="font-mono">{tree?.root ?? root ?? "nginx configuration"}</span>}
+      title={<span className="font-id">{tree?.root ?? root ?? "nginx configuration"}</span>}
       facts={
         error ? (
           <span className="font-medium text-warning" title={errorMessage(error)}>

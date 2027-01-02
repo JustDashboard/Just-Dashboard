@@ -189,7 +189,7 @@ function PackageName({
         href={packageHref(name)}
         prefetch={false}
         {...ROW_NAME}
-        className="max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline"
+        className="max-w-full min-w-0 truncate rounded-sm font-id text-body font-medium focus-ring hover:underline"
       >
         {name}
       </Link>
@@ -237,7 +237,7 @@ function PackageTable({
             <TableCell>
               <PackageName name={p.name} section={p.section} summary={p.summary} />
             </TableCell>
-            <TableCell className="truncate font-mono text-muted-foreground" title={p.version}>
+            <TableCell className="truncate font-id text-muted-foreground" title={p.version}>
               {p.version}
             </TableCell>
             {/* The pending version beside the installed one, its changed part
@@ -301,11 +301,8 @@ function PackageCards({ packages }: { packages: InstalledPackage[] }) {
               </span>
             }
             title={
-              <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span
-                  className="min-w-0 font-mono wrap-anywhere whitespace-normal"
-                  title={p.summary}
-                >
+              <span className="flex min-h-lh min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="min-w-0 wrap-anywhere whitespace-normal" title={p.summary}>
                   {p.name}
                 </span>
                 {besideVersion ? null : p.security || p.essential ? (

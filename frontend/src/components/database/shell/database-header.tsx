@@ -72,10 +72,10 @@ export function DatabaseHeader({
       // narrow line they stand under the facts.
       foot
       logo={
-        <span className="relative flex shrink-0 rounded-lg">
+        <span className="relative flex shrink-0">
           <EngineMark engine={engine} className="@max-3xs/identity:size-[40px]" />
           {change && (
-            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-lg">
+            <span aria-hidden className="pointer-events-none absolute -inset-px rounded-tile-md">
               <BorderBeam size={24} duration={3} />
             </span>
           )}
@@ -85,7 +85,8 @@ export function DatabaseHeader({
       title={
         <ConnectionSwitcher
           inset
-          className="text-title font-semibold tracking-tight @max-3xs/identity:gap-[6px] @max-3xs/identity:[&_svg]:size-[16px]"
+          title
+          className="@max-3xs/identity:gap-[6px] @max-3xs/identity:[&_svg]:size-[16px]"
         />
       }
       state={

@@ -2,8 +2,9 @@
 
 import Link from "next/link"
 import { Bone } from "@/components/bone"
-import { Panel, PanelHeader } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
+import { RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -60,51 +61,52 @@ export function OverviewProtection({
     // Table or cards by the panel's own width, not the window's: at 820px with
     // the sidebar open the column is 500px, and a five-column table there cut
     // its last column off.
-    <Panel framed data-section="overview-protection" className="@container/protection">
-      <PanelHeader title="Protection" />
-      <div className="hidden @3xl/protection:block">
-        <Table aria-label="Protection">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Layer</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead>Through</TableHead>
-              <TableHead>Now</TableHead>
-              <TableHead className="pr-5">Open to</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {layers.map((layer) => (
-              <TableRow key={layer.id} data-layer={layer.id} data-state={layer.state.kind}>
-                <TableCell className="py-2.5 pl-5 whitespace-nowrap pointer-coarse:py-3">
-                  <LayerName layer={layer} />
-                </TableCell>
-                <TableCell className="py-2.5 whitespace-nowrap">
-                  <LayerStatus layer={layer} onRetry={retry} />
-                </TableCell>
-                <FactCells state={layer.state} />
+    <div data-section="overview-protection" className="@container/protection min-w-0">
+      <Section title="Protection" grouped>
+        <div className="hidden @3xl/protection:block">
+          <Table aria-label="Protection">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Layer</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead>Through</TableHead>
+                <TableHead>Now</TableHead>
+                <TableHead className="pr-5">Open to</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <ul aria-label="Protection" className="flex flex-col @3xl/protection:hidden">
-        {layers.map((layer) => (
-          <li
-            key={layer.id}
-            data-layer={layer.id}
-            data-state={layer.state.kind}
-            className="flex min-w-0 flex-col gap-1.5 border-b border-hairline px-5 py-3 last:border-b-0"
-          >
-            <span className="flex min-w-0 items-center justify-between gap-3 @max-3xs/protection:flex-wrap @max-3xs/protection:gap-y-1 @max-3xs/protection:[&_[data-slot=status]]:whitespace-normal">
-              <LayerName layer={layer} />
-              <LayerStatus layer={layer} onRetry={retry} />
-            </span>
-            <CardFacts layer={layer} />
-          </li>
-        ))}
-      </ul>
-    </Panel>
+            </TableHeader>
+            <TableBody>
+              {layers.map((layer) => (
+                <TableRow key={layer.id} data-layer={layer.id} data-state={layer.state.kind}>
+                  <TableCell className="py-2.5 pl-5 whitespace-nowrap pointer-coarse:py-3">
+                    <LayerName layer={layer} />
+                  </TableCell>
+                  <TableCell className="py-2.5 whitespace-nowrap">
+                    <LayerStatus layer={layer} onRetry={retry} />
+                  </TableCell>
+                  <FactCells state={layer.state} />
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <RowList aria-label="Protection" className="@3xl/protection:hidden">
+          {layers.map((layer) => (
+            <li
+              key={layer.id}
+              data-layer={layer.id}
+              data-state={layer.state.kind}
+              className="flex min-w-0 flex-col gap-1.5 px-5 py-3"
+            >
+              <span className="flex min-w-0 items-center justify-between gap-3 @max-3xs/protection:flex-wrap @max-3xs/protection:gap-y-1 @max-3xs/protection:[&_[data-slot=status]]:whitespace-normal">
+                <LayerName layer={layer} />
+                <LayerStatus layer={layer} onRetry={retry} />
+              </span>
+              <CardFacts layer={layer} />
+            </li>
+          ))}
+        </RowList>
+      </Section>
+    </div>
   )
 }
 
@@ -260,8 +262,8 @@ function CardFacts({ layer }: { layer: Layer }) {
 }
 
 /**
- * A run of facts in one cell: names, ports and addresses in mono, a port in
- * the port hue, a fact that asks for something in its tone, a product's mark
+ * A run of facts in one cell: names, ports and addresses in mono, a port after
+ * its colon, a fact that asks for something in its tone, a product's mark
  * before its name. In a table cell it is one line cut at the cell's end, the
  * whole of it in the title; on a card it wraps.
  */
@@ -298,17 +300,14 @@ function FactWords({ fact }: { fact: LayerFact }) {
     <span
       className={cn(
         "inline-flex min-w-0 shrink-0 items-center gap-1 @max-3xs/protection:max-w-full @max-3xs/protection:wrap-anywhere",
-        fact.mono && "numeric font-mono",
+        fact.mono && "numeric font-id",
         fact.tone === "danger" && "text-destructive",
         fact.tone === "warning" && "text-warning",
       )}
     >
       {product && hasProductLogo(product) && <ProductGlyph id={product} />}
       {fact.port ? (
-        <span>
-          <span className="text-muted-foreground">:</span>
-          <span className="text-tag-pink">{fact.text}</span>
-        </span>
+        <span className="text-foreground">:{fact.text}</span>
       ) : (
         <span className={cn(fact.mono && !fact.tone && "text-foreground")}>{fact.text}</span>
       )}

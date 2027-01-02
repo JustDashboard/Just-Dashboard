@@ -96,7 +96,7 @@ export function PackageNeighbours({
       id: `needs:${dep.name}`,
       icon: <PackageGlyph name={dep.name} section={row?.section} />,
       eyebrow: row ? row.version : inventoryRead ? "not installed" : "",
-      title: <span className="font-mono">{dep.name}</span>,
+      title: <span className="font-id">{dep.name}</span>,
       href: hrefFor(dep.name),
       label: `Open ${dep.name}`,
     }
@@ -147,7 +147,7 @@ export function PackageNeighbours({
         eyebrow: services.length === 1 ? "Service" : "Services",
         title:
           services.length === 1 ? (
-            <span className="font-mono">{services[0]}</span>
+            <span className="font-id">{services[0]}</span>
           ) : (
             plural(services.length, "service")
           ),
@@ -155,7 +155,7 @@ export function PackageNeighbours({
           services.length === 1 ? (
             "a unit systemd runs"
           ) : (
-            <span className="font-mono">{services.slice(0, 2).join(", ")}</span>
+            <span className="font-id">{services.slice(0, 2).join(", ")}</span>
           ),
         // One unit is a place to go; several are a list, which Files holds.
         ...(services.length === 1
@@ -177,16 +177,12 @@ export function PackageNeighbours({
         eyebrow: "Configuration",
         title:
           config.length === 1 ? (
-            <span className="font-mono">{config[0]}</span>
+            <span className="font-id">{config[0]}</span>
           ) : (
             plural(config.length, "file")
           ),
         hint:
-          config.length === 1 ? (
-            "the file it reads"
-          ) : (
-            <span className="font-mono">{config[0]}</span>
-          ),
+          config.length === 1 ? "the file it reads" : <span className="font-id">{config[0]}</span>,
         open: () => onTab("files"),
         label: `Show its ${plural(config.length, "configuration file")}`,
       })
@@ -196,7 +192,7 @@ export function PackageNeighbours({
         icon: <BookOpen aria-hidden />,
         eyebrow: "Manual",
         title: (
-          <span className="font-mono">
+          <span className="font-id">
             man {usage.manualFor ?? usage.manPages?.[0]?.name ?? detail.name}
           </span>
         ),
@@ -217,18 +213,20 @@ export function PackageNeighbours({
         : "Nothing to run: a library other packages are built on"
 
   return (
-    <Neighbours
-      title="Where it sits"
-      loading={detail ? undefined : { rows: 3 }}
-      // Four rows of two lines on their hairlines: the most either list holds.
-      listClassName="lg:min-h-[15.4375rem]"
-      left={{
-        title: "Needs",
-        nodes: start,
-        empty: "Nothing else: it depends on no other package",
-      }}
-      right={{ title: "Gives this server", nodes: gives, empty: nothing }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it sits"
+        loading={detail ? undefined : { rows: 3 }}
+        // Four rows of two lines on their hairlines: the most either list holds.
+        listClassName="lg:min-h-[15.4375rem]"
+        left={{
+          title: "Needs",
+          nodes: start,
+          empty: "Nothing else: it depends on no other package",
+        }}
+        right={{ title: "Gives this server", nodes: gives, empty: nothing }}
+      />
+    </Panel>
   )
 }
 
@@ -290,13 +288,13 @@ export function PackageOverview({
                 {detail.section && <Detail label="Section">{detail.section}</Detail>}
                 {detail.arch && (
                   <Detail label="Architecture">
-                    <span className="font-mono">{detail.arch}</span>
+                    <span className="font-id">{detail.arch}</span>
                   </Detail>
                 )}
                 {detail.license && <Detail label="Licence">{detail.license}</Detail>}
                 {detail.maintainer && (
                   <Detail label="Maintainer">
-                    <span className="break-all">{detail.maintainer}</span>
+                    <span className="wrap-anywhere">{detail.maintainer}</span>
                   </Detail>
                 )}
                 {detail.homepage && (
@@ -329,7 +327,7 @@ function CommandChip({ command }: { command: string }) {
       variant="outline"
       aria-label={`Copy ${command}`}
       onClick={() => void copyText(command, `Copied ${command}`)}
-      className="group max-w-full min-w-0 gap-1.5 font-mono has-[>svg]:px-2"
+      className="group max-w-full min-w-0 gap-1.5 font-id has-[>svg]:px-2"
     >
       <Terminal className="size-3 text-muted-foreground" />
       <span className="min-w-0 truncate">
@@ -372,7 +370,7 @@ function NotInstalled({ what, onInstall }: { what: string; onInstall?: () => voi
       reason="not-installed"
       step={
         onInstall && (
-          <Button size="sm" onClick={onInstall}>
+          <Button size="sm" variant="outline" onClick={onInstall}>
             <Download className="size-4" />
             Install
           </Button>
@@ -450,8 +448,8 @@ export function PackageFiles({
                   leading={
                     <ProductLogo id={unitProduct(service)} size="sm" fallback={SettingsGear} />
                   }
-                  title={<span className="font-mono">{service}</span>}
-                  description={<span className="font-mono">{start}</span>}
+                  title={<span className="font-id">{service}</span>}
+                  description={<span className="font-id">{start}</span>}
                   verb={`Open ${service}`}
                   href={`/processes/services/${encodeURIComponent(service)}`}
                   actions={
@@ -491,7 +489,7 @@ function FileRows({ files }: { files: string[] }) {
       {files.map((file) => (
         <ChoiceRow
           key={file}
-          title={<span className="font-mono">{file}</span>}
+          title={<span className="font-id">{file}</span>}
           verb={`Open ${file}`}
           href={`/files?path=${encodeURIComponent(file)}`}
         />
@@ -543,8 +541,8 @@ export function PackageManual({
               of spaces, and wrapping them folds the description under the flag
               it belongs to. It scrolls sideways inside the well instead, which
               is the rule every wide block in this product follows. */}
-          <Well className="overflow-auto p-3 max-xl:max-h-[32rem]">
-            <pre className="font-mono text-hint leading-relaxed whitespace-pre">{usage.manual}</pre>
+          <Well className="max-xl:max-h-[32rem]">
+            <pre className="text-hint whitespace-pre">{usage.manual}</pre>
           </Well>
           {usage.truncated && (
             <p className="text-hint text-muted-foreground">
@@ -602,9 +600,9 @@ export function PackageDepends({
             key={dep.name}
             workspaceItem={{ id: dep.name, name: dep.name }}
             leading={<PackageMark name={dep.name} section={row?.section} />}
-            title={<span className="font-mono">{dep.name}</span>}
+            title={<span className="font-id">{dep.name}</span>}
             description={
-              <span className="font-mono">
+              <span className="font-id">
                 {row ? row.version : inventoryRead ? "not installed" : " "}
               </span>
             }
@@ -613,7 +611,7 @@ export function PackageDepends({
             trailing={
               dep.wants && (
                 <span
-                  className="max-w-28 truncate font-mono text-hint text-muted-foreground sm:max-w-64"
+                  className="max-w-28 truncate font-id text-hint text-muted-foreground sm:max-w-64"
                   title={dep.wants}
                 >
                   {dep.wants}

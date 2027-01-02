@@ -41,18 +41,26 @@ test("the project header is one compact row that keeps its readings apart across
     return json(route, { runs: [completed], running: false })
   })
 
-  for (const width of [390, 768, 1280, 1720]) {
+  for (const width of [390, 430, 768, 1280, 1720]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/deploy/7")
     const identity = page.getByRole("region", { name: "About api-production" })
     await expect(identity.getByText("acme/api", { exact: true })).toBeVisible()
-    await expect(identity.getByText("Release #2", { exact: true })).toBeVisible()
     await expect(identity.getByText("Ready", { exact: true })).toBeVisible()
+    // At 390px the release wraps past the phone's single line of facts. It stays
+    // in the Overview, and a wider phone has room for it in the header too.
+    const release = identity.getByText("Release #2", { exact: true })
+    await expect(release).toHaveCount(1)
+    if (width === 390) {
+      await expect(release).toBeHidden()
+      const wiring = page.getByRole("list", { name: "How the project is wired" })
+      await expect(wiring.getByText("Release #2", { exact: true })).toBeVisible()
+    } else await expect(release).toBeVisible()
     await expect(identity.getByText("No priority issues found", { exact: true })).toHaveCount(0)
     await expect(identity.locator('a[href="#attention"]')).toHaveCount(0)
     // Auto-deploy on is the expected answer: a phone's one line of facts leaves it to the desktop.
     const automatic = identity.getByRole("link", { name: "Automatic deployment settings" })
-    if (width === 390) await expect(automatic).toHaveCount(0)
+    if (width < 640) await expect(automatic).toHaveCount(0)
     else
       await expect(automatic).toHaveAttribute(
         "href",
@@ -151,6 +159,16 @@ test("on a phone the project header is one row over one line of facts, and holds
         name: button.getAttribute("aria-label") ?? button.textContent?.trim(),
       })),
       facts: box(line.lastElementChild),
+      factLine: parseFloat(getComputedStyle(line.lastElementChild!).lineHeight),
+      // What the line shows: a fact that would wrap is inert and hidden.
+      shown: Array.from(line.lastElementChild!.children)
+        .filter(
+          (fact) =>
+            fact.getClientRects().length > 0 &&
+            !fact.closest("[inert]") &&
+            getComputedStyle(fact).visibility !== "hidden",
+        )
+        .map(box),
     }
   })
   const centre = (part: { top: number; bottom: number }) => (part.top + part.bottom) / 2
@@ -167,9 +185,13 @@ test("on a phone the project header is one row over one line of facts, and holds
   expect(parts.cut).toBe(false)
   // The tile is a step smaller on a phone.
   expect(parts.tile.bottom - parts.tile.top).toBeLessThanOrEqual(32.5)
-  // One line of facts, under the row.
+  // One line of facts, under the row: 18px, a phone's line of 13px type.
   expect(parts.facts.top).toBeGreaterThanOrEqual(parts.tile.bottom)
-  expect(parts.facts.bottom - parts.facts.top).toBeLessThanOrEqual(16.5)
+  expect(parts.factLine).toBe(18)
+  expect(Math.abs(parts.facts.bottom - parts.facts.top - parts.factLine)).toBeLessThanOrEqual(0.5)
+  expect(parts.shown.length).toBeGreaterThanOrEqual(3)
+  for (const fact of parts.shown)
+    expect(Math.abs(centre(fact) - centre(parts.facts))).toBeLessThanOrEqual(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )

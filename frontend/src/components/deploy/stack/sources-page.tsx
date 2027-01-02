@@ -189,7 +189,7 @@ export function StackSourcesPage() {
             </Explain>
           }
         />
-        <PanelBody className="space-y-3 pt-3">
+        <PanelBody className="space-y-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SearchInput
               value={query}
@@ -248,7 +248,12 @@ function CatalogueList({
             href={definitionHref(base, row.definition, filter)}
             leading={<ProductLogo size="sm" fallback={Rss} />}
             title={row.name}
-            description={row.description || definitionLine(row)}
+            // What a source holds is why one is chosen: a phone says all of it.
+            description={
+              <span className="max-sm:whitespace-normal">
+                {row.description || definitionLine(row)}
+              </span>
+            }
             trailing={
               <span className="flex items-center gap-2 max-sm:hidden">
                 {row.needsInput && <Tag>Asks for your account</Tag>}
@@ -347,7 +352,7 @@ function CurrentSources({
   return (
     <Panel data-slot="stack-sources">
       <PanelHeader title="Media sources" count={sources.data ? list.length : undefined} />
-      <PanelBody className="pt-3">
+      <PanelBody>
         {sources.loading && !sources.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : sources.error && !sources.data ? (

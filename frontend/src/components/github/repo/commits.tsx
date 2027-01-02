@@ -146,7 +146,7 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
   return (
     <>
       <PaneHeader className={COMMITS_HEAD}>
-        <h2 className="min-w-0 flex-1 truncate font-mono text-body font-semibold" title={branch}>
+        <h2 className="min-w-0 flex-1 truncate font-id text-body font-semibold" title={branch}>
           {branch}
         </h2>
         <VerbMenu
@@ -173,7 +173,7 @@ function CommitsPane({ branch, onDefault }: { branch: string; onDefault: () => v
             data-slot="github-no-branch"
             action={{ label: `Show ${repo.defaultBranch}`, onClick: onDefault }}
           >
-            No branch <span className="font-mono">{branch}</span>.
+            No branch <span className="font-id">{branch}</span>.
           </EmptyNote>
         ) : pages.error && pages.items.length === 0 ? (
           <ErrorState error={pages.error} onRetry={pages.reload} retryable className="m-3" />

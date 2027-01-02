@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { CONTAINER_ID, json, mockCommandSearch, searchSites, user } from "./command-search-fixture"
 import { mockDatabases } from "./database-fixture"
+import { navigationButton } from "./navigation-button"
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" })
 const input = (page: Page) => palette(page).getByRole("combobox", { name: "Search dashboard" })
@@ -15,7 +16,7 @@ const scope = (page: Page, name: string) =>
 async function open(page: Page, key = "Control+k") {
   const trigger =
     page.viewportSize()!.width < 1280
-      ? page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+      ? navigationButton(page)
       : page.locator('[data-slot="sidebar-header"]').getByRole("button", { name: /Search/ })
   await trigger.focus()
   await page.keyboard.press(key)
@@ -363,8 +364,7 @@ test.describe("search on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
   const drawer = (page: Page) => page.getByRole("dialog", { name: "Sidebar", exact: true })
-  const toggle = (page: Page) =>
-    page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+  const toggle = (page: Page) => navigationButton(page)
   const search = { name: "Search", exact: true }
 
   // A tap on a button does not focus it in every browser.
@@ -417,13 +417,13 @@ test.describe("search on a phone", () => {
   }) => {
     await mockCommandSearch(page)
     await page.goto("/network/tools")
-    const strip = page.getByRole("button", search)
+    const outside = page.getByRole("button", search)
     const inside = drawer(page).getByRole("button", search)
     const cancel = palette(page).getByRole("button", { name: "Cancel", exact: true })
-    await tapWithoutFocus(strip)
+    await tapWithoutFocus(outside)
     await expect(input(page)).toBeFocused()
     await cancel.tap()
-    await expect(strip).toBeFocused()
+    await expect(outside).toBeFocused()
 
     await toggle(page).tap()
     await tapWithoutFocus(inside)
@@ -478,7 +478,7 @@ test("mobile results and controls fit inside the viewport", async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 844 })
   await mockCommandSearch(page)
   await page.goto("/account")
-  // A phone has no shortcut, so the strip across the top carries the way in.
+  // A phone has no shortcut, so the tab bar carries the way in.
   await page.getByRole("button", { name: "Search", exact: true }).click()
   await expect(input(page)).toBeFocused()
   await input(page).fill("shop")

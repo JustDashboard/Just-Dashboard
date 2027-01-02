@@ -40,8 +40,9 @@ A page never assembles a raw dialog. The anatomy is in
    what serves traffic, removing, deleting, dropping and revoking do.
 2. **The server decides.** A confirmation guards against a slip. It is never the enforcement
    point: the server checks the capability, and the phrase where there is one, again.
-3. **The destructive verb is not the brand's face.** It is behind the `⋯` on the identity line, in
-   the destructive ink, and the confirmation's button is the destructive variant
+3. **A destructive verb is never blue.** It is behind the `⋯` on the identity line in red. Where it stands
+   in a row or on the page it is the `danger` variant, red words on grey. The confirmation's button is the
+   red `destructive` variant, the only one with a red fill, at the trailing end after Cancel
    ([`identity-line.md`](identity-line.md)).
 4. **It interrupts, and says so.** It is an alert dialog: a press outside is not an answer. Cancel,
    the cross and Escape are. It opens on Cancel (or on the phrase's field), so Enter never

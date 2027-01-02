@@ -59,7 +59,7 @@ export function FlowPolicySheet({
             <Input
               id="flow-interval"
               inputMode="numeric"
-              className="font-mono"
+              className="font-id"
               value={interval}
               onChange={(event) => setInterval(event.target.value)}
             />
@@ -68,7 +68,7 @@ export function FlowPolicySheet({
             <Input
               id="flow-days"
               inputMode="numeric"
-              className="font-mono"
+              className="font-id"
               value={days}
               onChange={(event) => setDays(event.target.value)}
             />

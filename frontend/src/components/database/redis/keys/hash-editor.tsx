@@ -180,7 +180,7 @@ export function HashEditor(context: KeyEditorProps) {
       title: "Remove field",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{bytesLabel(row.field ?? "")}</span>,
+        name: <span className="font-id">{bytesLabel(row.field ?? "")}</span>,
         facts: (
           <>
             <FormFact label="Of" mono>
@@ -358,7 +358,7 @@ export function HashEditor(context: KeyEditorProps) {
               value={draft.field}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
               readOnly={dialog.busy}
               onChange={(event) => {
                 setApproval(null)

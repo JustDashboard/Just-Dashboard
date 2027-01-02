@@ -6,6 +6,7 @@ import { Stopwatch } from "@/components/icons"
 import { duration, shortDigest, plural, relativeTime, timestamp } from "@/lib/format"
 import { promotionOrigin } from "@/lib/pull-requests"
 import { cn } from "@/lib/utils"
+import { TILE } from "@/components/tile"
 import type {
   DeploymentEngineRun,
   DeploymentPromotion,
@@ -122,9 +123,12 @@ export function RunHeader({
   // A run that has not reached a slot, or never did, has only been queued:
   // "took" would name its queue time as a build's.
   const unclaimed = claimed === undefined
+  const waited =
+    !unclaimed && !Number.isNaN(queued) ? Math.max(0, (claimed - queued) / 1000) : undefined
   const slot =
-    !unclaimed && !Number.isNaN(queued)
-      ? `queued ${duration(Math.max(0, (claimed - queued) / 1000))} · ${run.slotClass} slot`
+    waited !== undefined
+      ? // A run that got its slot at once has nothing to say about it.
+        waited >= 1 && `queued ${duration(waited)} · ${run.slotClass} slot`
       : active
         ? `waiting for a ${run.slotClass} build slot`
         : "never reached a build slot"
@@ -142,14 +146,14 @@ export function RunHeader({
         deployment ? (
           <ProjectMark deployment={deployment} product={product} />
         ) : (
-          <span aria-hidden className="size-10 rounded-lg border border-hairline" />
+          <span aria-hidden className={cn(TILE.md, "bg-fill")} />
         )
       }
       title={
         <span
           className={cn(
             wrapTitle ? "block min-w-0 wrap-anywhere whitespace-normal" : "truncate",
-            titleIsLiteral && "font-mono text-body",
+            titleIsLiteral && "font-id text-body",
           )}
         >
           {title}
@@ -194,7 +198,7 @@ export function RunHeader({
                   <ShortSha sha={shortRevision(revision)} />
                 </Fact>
               )
-            : kind && revision && <Fact mono>{shortDigest(revision)}</Fact>}
+            : kind && revision && <Fact code>{shortDigest(revision)}</Fact>}
           {commit?.author && (
             <Fact>
               <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -219,7 +223,7 @@ export function RunHeader({
               {timestamp(run.requestedAt)}
             </time>
           </Fact>
-          <Fact className="numeric">{slot}</Fact>
+          {slot && <Fact className="numeric">{slot}</Fact>}
           {rollsBackTo !== undefined && (
             <Fact className="numeric">rolls back to release #{rollsBackTo}</Fact>
           )}

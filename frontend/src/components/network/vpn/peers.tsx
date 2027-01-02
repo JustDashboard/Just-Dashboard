@@ -136,8 +136,8 @@ export function AddPeer({
       ) : (
         <div className="flex flex-col gap-5">
           <FormNote className="wrap-anywhere">
-            Tunnel <span className="font-mono text-foreground">{tunnel.name}</span>
-            {networks && <span className="font-mono"> · {networks}</span>}
+            Tunnel <span className="font-id text-foreground">{tunnel.name}</span>
+            {networks && <span className="font-id"> · {networks}</span>}
           </FormNote>
           <Field
             label="Name"
@@ -187,7 +187,7 @@ export function AddPeer({
                   value={remote}
                   placeholder="192.168.1.0/24"
                   onChange={(event) => setRemote(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field
@@ -200,7 +200,7 @@ export function AddPeer({
                   value={endpoint}
                   placeholder="office.example.net:51820"
                   onChange={(event) => setEndpoint(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>
@@ -219,7 +219,7 @@ export function AddPeer({
               value={share}
               placeholder={localNetworks[0] ?? "10.0.4.0/24"}
               onChange={(event) => setShare(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           {error && (

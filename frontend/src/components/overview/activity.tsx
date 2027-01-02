@@ -1,8 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
-import { Archive, ArrowRight, CloudUpload, Servers } from "@/components/icons"
+import { Archive, CloudUpload, Servers } from "@/components/icons"
 import { ActionMark, ActionName, auditSection } from "@/components/audit/marks"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo } from "@/components/product-logo"
@@ -31,31 +30,32 @@ export function ActivityPanel({ events }: { events: MetricEvent[] }) {
     <Panel>
       <PanelHeader
         title="Recent activity"
+        // The processes panel's control height, so the rows of the two start on one line.
         actions={
-          // Keep the processes panel's control height so their hairlines meet.
-          <div className="flex h-8 items-center gap-3 text-hint">
-            <span className="text-muted-foreground">Last 24 hours</span>
-            {can("system.admin") && (
-              <Link
-                href="/audit"
-                className="flex items-center gap-1 rounded-md font-medium text-muted-foreground focus-ring transition-colors hover:text-foreground"
-              >
-                Audit log <ArrowRight aria-hidden className="size-3" />
-              </Link>
-            )}
-          </div>
+          <span className="flex h-8 items-center text-hint text-muted-foreground">
+            Last 24 hours
+          </span>
         }
+        link={can("system.admin") ? { href: "/audit", label: "Audit log" } : undefined}
       />
       <PanelBody
         flush
         className={
-          newestFirst.length === 0 ? "py-4" : "-mx-3 max-h-[23.5rem] overflow-y-auto px-3 py-1"
+          newestFirst.length === 0
+            ? "py-4"
+            : "-mx-3 px-3 py-1 sm:max-h-[23.5rem] sm:overflow-y-auto"
         }
       >
         {newestFirst.length === 0 ? (
           <p className="text-body text-muted-foreground">Nothing in the last 24 hours.</p>
         ) : (
-          <RowList reflow aria-label="Recent server activity" className="animate-rise">
+          // The page is the only thing that scrolls on a phone, so the day is
+          // cut to its newest events there; the audit log has the rest.
+          <RowList
+            reflow
+            aria-label="Recent server activity"
+            className="animate-rise max-sm:[&>li:nth-child(n+9)]:hidden"
+          >
             {newestFirst.map((event, i) => (
               <ActivityRow key={`${event.ts}-${i}`} event={event} />
             ))}
@@ -84,9 +84,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
             <ProjectMarkOf
               projectId={event.projectId}
               size="sm"
-              fallback={
-                <ProductLogo size="sm" fallback={source.glyph} className="[&_svg]:text-inherit" />
-              }
+              fallback={<ProductLogo size="sm" fallback={source.glyph} className="text-inherit" />}
             />
           )}
         </span>
@@ -97,7 +95,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
             <>
               {action.label ?? <ActionName action={action.action} />}
               {action.target && (
-                <span className="ml-2 font-mono font-normal text-muted-foreground">
+                <span className="ml-2 font-id font-normal text-muted-foreground">
                   {action.target}
                 </span>
               )}
@@ -109,7 +107,7 @@ function ActivityRow({ event }: { event: MetricEvent }) {
       }
       subtitle={
         <span title={event.detail}>
-          <span style={{ color: hue }}>{label}</span>
+          {label}
           {" · "}
           {relativeTime(event.ts)}
           {event.detail && ` · ${event.detail}`}

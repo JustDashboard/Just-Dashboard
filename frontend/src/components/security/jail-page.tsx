@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/table"
 import { Tabs } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { BanDialog } from "@/components/security/ban-dialog"
 import { covers } from "@/components/security/blocks"
@@ -61,7 +62,6 @@ import { YOUR_ADDRESS } from "@/components/security/logins-reading"
 import { useAddressLineVerbs, useHostLog } from "@/components/security/log-section"
 import { useSecurity } from "@/components/security/security-context"
 import {
-  HEAD_LINE,
   LogPaneWaiting,
   ReadingView,
   ViewBody,
@@ -94,7 +94,7 @@ type View = (typeof VIEWS)[number]
  */
 export function JailPage() {
   return (
-    <Page fill="workspace" rise>
+    <Page fill="workspace" under rise>
       <Suspense>
         <JailBody />
       </Suspense>
@@ -200,10 +200,9 @@ function JailBody() {
             <IdentityHeader
               label={`About ${name}`}
               slot="jail-identity"
-              className={HEAD_LINE}
               loading={!jail}
-              logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
-              title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+              logo={<JailMark name={name} />}
+              title={name}
               state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
               facts={
                 jail && watch ? (
@@ -215,10 +214,18 @@ function JailBody() {
                       <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
                     )}
                   </>
-                ) : undefined
+                ) : (
+                  <TextShimmer>{`Reading ${name}…`}</TextShimmer>
+                )
               }
               command={jail ? line.command : admin ? true : undefined}
-              menu={jail ? line.menu : admin ? false : undefined}
+              menu={
+                jail ? (
+                  line.menu
+                ) : admin ? (
+                  <Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />
+                ) : undefined
+              }
             />
           )}
         </DetailHead>

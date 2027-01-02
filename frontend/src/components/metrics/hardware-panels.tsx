@@ -84,6 +84,7 @@ export function PerCorePanel({ cores, color }: { cores: number[]; color: string 
     <Panel>
       <PanelHeader
         title="Cores"
+        level={3}
         actions={
           // The utilisation chart's control height, so the two hairlines meet.
           <span className="numeric flex h-8 items-center text-hint text-muted-foreground">
@@ -131,7 +132,7 @@ export function PerCorePanel({ cores, color }: { cores: number[]; color: string 
                   />
                 </span>
                 {labelled && (
-                  <span className="font-mono text-micro text-muted-foreground">{index}</span>
+                  <span className="font-id text-micro text-muted-foreground">{index}</span>
                 )}
               </li>
             )
@@ -157,6 +158,7 @@ export function SensorsPanel({ sensors }: { sensors: SensorReading[] }) {
     <Panel>
       <PanelHeader
         title="Temperatures"
+        level={3}
         actions={
           <span className="numeric text-hint text-muted-foreground">
             {sensors.length} sensor{sensors.length === 1 ? "" : "s"}
@@ -174,10 +176,10 @@ export function SensorsPanel({ sensors }: { sensors: SensorReading[] }) {
             const product = sensorProduct(s.name)
             return (
               <li key={s.name} className="min-w-0 space-y-1.5">
-                <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <div className="flex min-w-0 items-center justify-between gap-3">
                   <span className="flex min-w-0 items-center gap-1.5 text-hint">
                     {product && <ProductGlyph id={product} />}
-                    <span className="truncate font-mono text-muted-foreground" title={s.name}>
+                    <span className="truncate font-id text-muted-foreground" title={s.name}>
                       {s.name}
                     </span>
                   </span>
@@ -339,6 +341,7 @@ export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
     <Panel>
       <PanelHeader
         title="Filesystems"
+        level={3}
         actions={
           <span className="numeric text-hint text-muted-foreground">{snapshot.mounts.length}</span>
         }
@@ -384,7 +387,7 @@ export function MountsPanel({ snapshot }: { snapshot: Snapshot }) {
                     <Well plain className="space-y-1 p-2">
                       {breakdown[mount.mountpoint].map((entry) => (
                         <div key={entry.path} className="flex justify-between gap-2 text-hint">
-                          <span className="truncate font-mono">{entry.name}</span>
+                          <span className="truncate font-id">{entry.name}</span>
                           <span
                             className="numeric shrink-0 text-muted-foreground"
                             title={
@@ -442,6 +445,7 @@ export function InterfacesPanel({
     <Panel>
       <PanelHeader
         title="Interfaces"
+        level={3}
         actions={
           <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <span className="numeric text-hint text-muted-foreground">
@@ -498,8 +502,8 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
         fallback={KIND_GLYPH[iface.kind] ?? NetworkDevice}
       />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex min-w-0 items-baseline justify-between gap-3 @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
-          <span className="flex min-w-0 items-center gap-2 @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
+        <div className="flex min-w-0 items-baseline justify-between gap-3 @max-sm/iface:flex-col @max-sm/iface:gap-1">
+          <span className="flex max-w-full min-w-0 items-center gap-2 @max-3xs/iface:flex-wrap">
             <span
               role="img"
               aria-label={iface.isUp ? "up" : "down"}
@@ -508,7 +512,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
                 iface.isUp ? "bg-success" : "bg-muted-foreground",
               )}
             />
-            <span className="truncate font-mono text-body font-medium">{iface.interface}</span>
+            <span className="truncate font-id text-body font-medium">{iface.interface}</span>
             <Tag>{iface.kind}</Tag>
           </span>
           <span className="numeric flex shrink-0 gap-x-3 text-hint text-muted-foreground @max-3xs/iface:max-w-full @max-3xs/iface:flex-wrap">
@@ -523,7 +527,7 @@ function Interface({ iface, colors }: { iface: NetStats; colors: { in: string; o
           </span>
         </div>
         <div className="numeric flex min-w-0 justify-between gap-3 text-hint text-muted-foreground @max-3xs/iface:flex-col @max-3xs/iface:gap-1">
-          <span className="truncate font-mono" title={iface.addrs.join(", ")}>
+          <span className="truncate font-id" title={iface.addrs.join(", ")}>
             {iface.addrs.join(", ") || "no address"}
           </span>
           {/* Drops beside errors: a link that is up, error-free and dropping

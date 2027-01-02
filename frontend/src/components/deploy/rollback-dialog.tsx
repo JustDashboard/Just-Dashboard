@@ -22,6 +22,7 @@ import { RunActorMark } from "@/components/deploy/run-marks"
 import { ReleaseRevision } from "@/components/deploy/release-revision"
 import { runCommit, runTitle, runTriggerLine } from "@/components/deploy/vocabulary"
 import { DATA_COPY_HOURS, NOT_POINTED } from "@/components/deploy/data-rollback-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Roll back the live release to a retained one.
@@ -200,7 +201,7 @@ export function RollbackDialog({
                     selected={candidate.id === selected}
                     onClick={() => setSelected(candidate.id)}
                     className="min-h-0"
-                    logo={run && <RunActorMark run={run} remote={remote} />}
+                    logo={<RunActorMark run={run} remote={remote} />}
                     title={
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="numeric shrink-0">Release #{candidate.number}</span>
@@ -267,9 +268,7 @@ export function RollbackDialog({
                   {domains.map((hostname) => (
                     <li key={hostname} className="flex min-w-0 items-center gap-2">
                       <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="font-mono text-xs wrap-anywhere text-foreground">
-                        {hostname}
-                      </span>
+                      <MonoValue value={hostname} className="text-body text-foreground" />
                     </li>
                   ))}
                 </ul>
@@ -336,7 +335,7 @@ function ReleaseLine({
   const commit = runCommit(run)
   return (
     <div className="flex min-w-0 items-center gap-3">
-      {run && <RunActorMark run={run} remote={remote} />}
+      <RunActorMark run={run} remote={remote} />
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="flex min-w-0 items-baseline gap-2 text-body font-medium">
           <span className="numeric shrink-0">Release #{release.number}</span>

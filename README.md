@@ -177,4 +177,5 @@ Vultr provides cloud credits for release testing. You host Just Dashboard on you
 
 [AGPL-3.0](LICENSE). Run it, change it and distribute it, but if you run a modified version as a network service,
 publish your changes. The product logos bundled in `frontend/public/logos/` are their owners' trademarks and keep
-their own licences, listed in that directory's `NOTICE`.
+their own licences, listed in that directory's `NOTICE`. The bundled fonts, Inter and Geist Mono, are under the SIL
+Open Font License, and its text is beside them in `frontend/src/app/fonts/`.

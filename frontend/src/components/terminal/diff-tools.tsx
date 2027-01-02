@@ -126,7 +126,7 @@ export function DiffTools({
         )
       ) : (
         <>
-          <div className="flex min-h-9 shrink-0 items-center gap-3 border-b border-hairline px-3 pointer-coarse:py-2">
+          <div className="flex min-h-9 shrink-0 items-center gap-3 px-3 pointer-coarse:py-2">
             <span className="numeric text-xs text-foreground">{plural(files.length, "file")}</span>
             <span className="numeric text-xs font-medium text-success">+{totals.additions}</span>
             <span className="numeric text-xs font-medium text-destructive">
@@ -218,13 +218,13 @@ function FileSection({
         />
         <span
           className={cn(
-            "w-3 shrink-0 font-mono text-xs font-semibold",
+            "w-3 shrink-0 font-id text-xs font-semibold",
             LETTER[letter] ?? "text-muted-foreground",
           )}
         >
           {letter}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+        <span className="min-w-0 flex-1 truncate font-id text-xs">
           <span className="text-muted-foreground">{dir}</span>
           <span className={cn("text-foreground", letter === "D" && "line-through")}>{name}</span>
         </span>
@@ -236,7 +236,9 @@ function FileSection({
         )}
       </button>
       {open && (
-        <div className="min-w-0 border-t border-hairline bg-surface-sunken">
+        // Its own stack, so a diff's pinned line numbers pass under the row that is
+        // pinned above them.
+        <div className="isolate min-w-0 bg-surface-sunken">
           {loading ? (
             <LoadingRows className="p-3" rows={3} />
           ) : !staged && !unstaged ? (

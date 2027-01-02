@@ -4,13 +4,17 @@ import Link from "next/link"
 import { plural } from "@/lib/format"
 import { Eye, EyeOff } from "@/components/icons"
 import { DETAIL_SCROLL } from "@/components/detail-frame"
+import { PAGE_FOOT } from "@/components/page"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { DetailList } from "@/components/detail-list"
+import { Panel, Well } from "@/components/panel"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { CODE, CodeLines } from "@/components/code"
+import { cn } from "@/lib/utils"
 import { yamlPieces } from "@/components/docker/container-settings"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Scroll container for a Docker resource's Configuration view: keeps the
@@ -20,8 +24,41 @@ import { yamlPieces } from "@/components/docker/container-settings"
 export const CONFIGURATION_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:0px]`
 
 /** Centred D8 reading column inside a Docker resource's Configuration view. */
-export const CONFIGURATION_COLUMN =
-  "settings-column flex flex-col gap-8 px-(--focus-inset) pt-0 pb-16"
+export const CONFIGURATION_COLUMN = `settings-column flex flex-col gap-8 px-(--focus-inset) ${PAGE_FOOT}`
+
+/** What a section of the column says, as one group under its head. */
+export function ConfigurationGroup({ className, ...props }: React.ComponentProps<typeof Panel>) {
+  return <Panel framed className={cn("px-5 py-2", className)} {...props} />
+}
+
+/**
+ * A group's facts, the labels in one column so that every section's values
+ * start on the same line. A value with a copy button beside it wraps: this is
+ * where a long one is read whole. `long` is for hashes and paths: on a phone
+ * each stands under its label at the group's whole width, where the column
+ * beside the labels would break one over six lines.
+ */
+export function ConfigurationFacts({
+  long,
+  ...props
+}: Omit<React.ComponentProps<typeof DetailList>, "className"> & { long?: boolean }) {
+  return (
+    <DetailList
+      ruled
+      stackOnNarrow
+      size="body"
+      className={cn(
+        "grid-cols-[minmax(0,9rem)_minmax(0,1fr)] max-sm:grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] pointer-coarse:*:py-3 [&>dd>.truncate]:whitespace-normal",
+        long &&
+          "max-sm:*:col-span-full max-sm:[&>dd]:border-t-0 max-sm:[&>dd]:pt-0 max-sm:[&>dt]:pb-1",
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Lines of a file as a group of their own: the ground is the group's and the numbers start at its inset. */
+export const CODE_GROUP = "rounded-group bg-card"
 
 /**
  * Toggles masked credentials on a configuration section or inspect document.
@@ -103,14 +140,12 @@ export function ComposeExcerptSection({
       count={
         <span className="flex min-w-0 items-center gap-2">
           {external && <Tag>external</Tag>}
-          <span className="min-w-0 font-mono wrap-anywhere" title={path}>
-            {range}
-          </span>
+          <MonoValue title={path} value={range} className="min-w-0" />
         </span>
       }
       actions={actions}
     >
-      <Well aria-label={ariaLabel} className="max-h-[28rem] p-0 py-3 pr-3">
+      <Well aria-label={ariaLabel} className={cn(CODE_GROUP, "max-h-[28rem] py-4 pr-5 pl-2")}>
         <YamlLines lines={lines} start={start} className="[&_[data-slot=code-gutter]]:pl-3" />
       </Well>
     </Section>
@@ -179,7 +214,7 @@ export function LabelsButton({
         align="end"
         className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
       >
-        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
+        <ul aria-label="Labels" className="flex flex-col gap-1 font-id text-xs leading-relaxed">
           {labels.map(([name, value]) => (
             <li key={name} className="wrap-anywhere">
               <span className={CODE.key}>{name}</span>

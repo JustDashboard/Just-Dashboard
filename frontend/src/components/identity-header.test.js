@@ -23,7 +23,7 @@ describe("IdentityHeader", () => {
     expect(html).toContain("w-24")
     expect(html).toContain("w-64")
     // The tile and the command: skeletons the size of what lands.
-    expect(html).toContain("size-10 shrink-0 rounded-lg")
+    expect(html).toContain("shrink-0 size-10 rounded-tile-md")
     expect(html).toContain("h-(--control-compact) w-28")
   })
 
@@ -33,9 +33,9 @@ describe("IdentityHeader", () => {
     expect(html.match(/align-bottom/g)).toHaveLength(1)
   })
 
-  test("the name is the identity rung: 18px on its 24px line, weight 600", () => {
+  test("the name is in the page size and bold", () => {
     const html = draw({ title: "api", facts: "x", state: "ok" })
-    expect(html).toContain("text-lg/6 font-semibold")
+    expect(html).toContain("text-page font-bold")
     expect(html).not.toContain("text-title")
   })
 
@@ -52,7 +52,7 @@ describe("IdentityHeader", () => {
     // A command with an icon is drawn as the icon alone; its words stay its name.
     expect(html).toContain("max-sm:[&amp;_[data-size]:has(:is(svg,img))]:[font-size:0]")
     // Hide whole facts without clipping vertical presses on those still shown.
-    expect(html).toContain("max-sm:h-4 max-sm:overflow-x-clip")
+    expect(html).toContain("max-sm:h-lh max-sm:overflow-x-clip")
     expect(html).toContain("[&amp;_[inert]]:invisible")
     // The command's tooltip box is no box from `sm`, so the wide line is laid out as before.
     expect(html).toContain("sm:contents")
@@ -64,14 +64,14 @@ describe("IdentityHeader", () => {
     expect(empty).not.toContain("max-sm:min-h-(--control-compact)")
     expect(empty).not.toContain("max-sm:mt-1")
     // Reserve the same space as the loaded icon even when the root text doubles.
-    expect(empty).toContain("max-sm:min-h-[32px]")
+    expect(empty).toContain("max-sm:min-h-[34px]")
     expect(none).not.toContain("max-sm:mt-1")
     const footed = draw({ title: "api", facts: "x", state: "ok", menu: false, foot: true })
     // The foot's own row is a wide screen's beside a rail, never a phone's.
     expect(footed).toContain("sm:@max-2xl:order-last!")
     expect(footed).not.toMatch(/(^|[\s"])@max-2xl:order-last!/)
     const loading = draw({ loading: true, state: true, command: true })
-    expect(loading).toContain("h-(--control-compact) w-28 rounded-md max-sm:size-[32px]")
+    expect(loading).toContain("h-(--control-compact) w-28 rounded-full max-sm:size-[32px]")
   })
 
   test("facts written as facts are drawn as a FactLine", () => {
@@ -90,8 +90,8 @@ describe("IdentityHeader", () => {
   test("section symbols are larger than the small mark on a row and remain decorative", () => {
     const full = draw({ title: "API keys", fallback: ApiKey })
     const compact = draw({ title: "Traffic", fallback: Traffic, state: true })
-    expect(full).toContain("[&amp;&gt;svg]:size-8")
-    expect(compact).toContain("[&amp;&gt;svg]:size-7")
+    expect(full).toContain("[&amp;&gt;svg]:size-6.5")
+    expect(compact).toContain("[&amp;&gt;svg]:size-5.5")
     const ssh = draw({ title: "sshd", fallback: SecureConnection })
     expect(ssh).toContain('data-icon="secure-connection"')
     for (const html of [full, compact, ssh]) {

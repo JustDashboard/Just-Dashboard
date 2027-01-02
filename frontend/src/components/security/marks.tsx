@@ -93,7 +93,7 @@ export function Address({
   // ends in an ellipsis rather than over the cell beside it. Held to its
   // parent's width either way: in a line that is cut itself, an inline box
   // wider than the line was hidden whole behind the line's ellipsis.
-  const value = children ?? <span className="truncate font-mono">{ip}</span>
+  const value = children ?? <span className="truncate font-id">{ip}</span>
   if (!isAddress(ip)) {
     return (
       <span className={cn("inline-flex max-w-full min-w-0 items-center", className)} title={title}>

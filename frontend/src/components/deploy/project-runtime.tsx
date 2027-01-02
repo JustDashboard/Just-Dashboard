@@ -57,7 +57,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Segments } from "@/components/segments"
 import {
-  ContainerIdentity,
+  ContainerId,
   CpuReading,
   MemoryReading,
   stateWord,
@@ -92,6 +92,8 @@ import {
   ROUTE_LABEL,
   ROUTE_TONE,
   humanize,
+  MENU_ROW,
+  rowVerbs,
 } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 
@@ -464,7 +466,7 @@ export function ProjectRuntime() {
                   {reached.map((service, index) => (
                     <Fragment key={service.containerId}>
                       {index > 0 && ", "}
-                      <span className="font-mono text-foreground">
+                      <span className="font-id text-foreground">
                         {service.name || service.containerId.slice(0, 12)}
                       </span>
                     </Fragment>
@@ -748,8 +750,9 @@ function verbOf({ key, label, icon, run, progressive, danger }: ContainerVerb): 
  * its figure, in a fixed measure so a column of cards reads down like a table.
  * The measures stay while a new container's readings are on their way, so its
  * release and state do not stand a column to the right of everyone else's.
- * The id joins the line at `2xl`. Under `xl` the facts are one line under the
- * name and the readings the next, and the state stays beside the name.
+ * The id joins the line at `2xl`. Under `xl` the state leads the facts on the
+ * line under the name and the readings are the next, so the name keeps the
+ * row's whole width.
  *
  * An image that is only a digest is left out of the line, since it names
  * nothing, and "no health check" is the container page's to say. One or two published
@@ -914,28 +917,62 @@ function ServiceCard({
   // keeps the common card to a single band; more go under it.
   const portsInline = wide && ports.length > 0 && ports.length <= 2
   const identity = container ? (
-    // A bare digest names nothing, so it is left out rather than truncated.
-    // At large type the image and the Compose service both lose their
-    // endings. Put each on its own line and drop the separator between them.
-    <span className="contents @max-3xs/choice:[&_.truncate]:wrap-anywhere @max-3xs/choice:[&_.truncate]:whitespace-normal @max-3xs/choice:[&>span]:flex-col @max-3xs/choice:[&>span]:items-start @max-3xs/choice:[&>span]:gap-0.5 @max-3xs/choice:[&>span>span[aria-hidden]]:hidden">
-      <ContainerIdentity
-        container={container}
-        id={widest}
-        image={!isImageDigest(container.image)}
-      />
-    </span>
-  ) : (
-    <span className="flex min-w-0 items-center gap-1.5">
-      {service.stack && (
+    // The page is the stack's own, so its name is not said again on each row:
+    // the service alone leaves the image its whole reference. A narrow card
+    // gives each a line and needs no separator between them.
+    <span
+      className={cn(
+        "flex min-w-0 gap-x-1.5",
+        wide ? "items-center" : "flex-col items-start gap-y-0.5",
+      )}
+    >
+      {/* A bare digest names nothing, so it is left out rather than truncated. */}
+      {!isImageDigest(container.image) && (
         <>
-          <Layers className="size-3 shrink-0" />
-          <span className="truncate">
-            {service.stack}/{service.service}
+          <span
+            className={cn("min-w-0 font-id", wide ? "truncate" : "wrap-anywhere whitespace-normal")}
+          >
+            {container.image}
           </span>
-          <span aria-hidden>·</span>
+          {wide && container.composeService && <span aria-hidden>·</span>}
         </>
       )}
-      <span className="shrink-0 font-mono">{service.containerId.slice(0, 12)}</span>
+      {container.composeService && (
+        <span
+          title={`${container.composeStack}/${container.composeService}`}
+          className="flex shrink-0 items-center gap-1"
+        >
+          <Layers aria-hidden className="size-3 shrink-0" />
+          {container.composeService}
+        </span>
+      )}
+      {widest && (
+        <>
+          <span aria-hidden>·</span>
+          <ContainerId container={container} />
+        </>
+      )}
+    </span>
+  ) : (
+    <span
+      className={cn(
+        "flex min-w-0 gap-x-1.5",
+        wide ? "items-center" : "flex-col items-start gap-y-0.5",
+      )}
+    >
+      {service.stack && (
+        <>
+          <span
+            title={`${service.stack}/${service.service}`}
+            className={cn("flex min-w-0 items-center gap-1", wide && "shrink-0")}
+          >
+            <Layers aria-hidden className="size-3 shrink-0" />
+            {service.service}
+          </span>
+          {wide && <span aria-hidden>·</span>}
+        </>
+      )}
+      <span className="shrink-0 font-id">{service.containerId.slice(0, 12)}</span>
     </span>
   )
   const cpu = container && <CpuReading compact stat={stat} container={container} />
@@ -951,7 +988,7 @@ function ServiceCard({
       href={`/docker/containers/${service.containerId}`}
       busy={Boolean(run)}
       index={index}
-      className={showsCopy ? "py-2" : undefined}
+      className={cn(MENU_ROW, showsCopy && "py-2")}
       leading={<ProductLogo id={product} size="sm" />}
       title={
         showsCopy ? (
@@ -979,22 +1016,22 @@ function ServiceCard({
           // One baseline across the four, so the words and figures of different
           // sizes sit on the same line instead of the same centre.
           <span className="flex items-baseline gap-2">
-            <span className="w-28 min-w-0">
+            <span className="w-32 min-w-0 @5xl/choice:w-40">
               <ReleaseCell service={service} release={release} />
             </span>
             <span className="flex w-44 min-w-0 items-baseline gap-2">
               {state}
-              <span className="min-w-0 truncate text-hint text-muted-foreground">{detail}</span>
+              <span title={detail} className="min-w-0 truncate text-hint text-muted-foreground">
+                {detail}
+              </span>
               {runLink}
             </span>
             <span className="w-24">{cpu}</span>
-            <span className="w-40">{memory}</span>
+            <span className="w-48">{memory}</span>
           </span>
-        ) : (
-          state
-        )
+        ) : undefined
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${name}`} />}
+      actions={<VerbActions dim verbs={rowVerbs(verbs, wide)} menuLabel={`Actions for ${name}`} />}
     >
       {below && (
         <>
@@ -1003,6 +1040,7 @@ function ServiceCard({
             // each, so a narrow card never breaks between CPU and memory.
             <div className="flex min-w-0 flex-col gap-1.5 sm:pl-11">
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground">
+                {state}
                 <ReleaseCell service={service} release={release} />
                 {detail && <span className="min-w-0 truncate">{detail}</span>}
                 {runLink}
@@ -1028,9 +1066,9 @@ function ServiceCard({
 
 /**
  * The release a container belongs to: the word for whether it serves
- * traffic, and beside it the number the shell's facts row uses — with, for a
- * container that does not serve, why it is still here. A release the list has
- * not brought yet has no number to say, rather than its id in place of one.
+ * traffic or, for a container that does not, why it is still here — and beside
+ * it the number the shell's facts row uses. A release the list has not brought
+ * yet has no number to say, rather than its id in place of one.
  */
 function ReleaseCell({
   service,
@@ -1039,21 +1077,20 @@ function ReleaseCell({
   service: DeploymentRuntimeService
   release?: DeploymentRelease
 }) {
-  const why =
-    service.liveRelease || !release
-      ? undefined
-      : release.state === "candidate"
-        ? "candidate"
-        : release.state === "retained"
-          ? "kept for rollback"
-          : undefined
+  const label = service.liveRelease
+    ? "Live"
+    : release?.state === "candidate"
+      ? "Candidate"
+      : release?.state === "retained"
+        ? "Kept for rollback"
+        : "Other release"
   // Being the live release is a state, drawn as a run row and the rollback
   // dialog draw it, not a tag beside one.
   const tag = (
     <Status
       className="items-baseline"
       tone={service.liveRelease ? "running" : "stopped"}
-      label={service.liveRelease ? "Live" : "Other release"}
+      label={label}
     />
   )
   // A replicated release's containers are one release; the card says which.
@@ -1061,9 +1098,11 @@ function ReleaseCell({
     service.replica && service.replicas
       ? `replica ${service.replica} of ${service.replicas}`
       : undefined
-  const facts = [release && `#${release.number}`, replica, why].filter(Boolean).join(" · ")
+  const facts = [release && `#${release.number}`, replica].filter(Boolean).join(" · ")
   const line = facts && (
-    <span className="numeric truncate text-hint text-muted-foreground">{facts}</span>
+    <span title={facts} className="numeric truncate text-hint text-muted-foreground">
+      {facts}
+    </span>
   )
   return (
     <span className="inline-flex max-w-full min-w-0 items-baseline gap-1.5">
@@ -1073,12 +1112,17 @@ function ReleaseCell({
   )
 }
 
-/** What the release engine knows of a container's health, when Docker's listing is not at hand. */
+/**
+ * What the release engine knows of a container's health, when Docker's listing
+ * is not at hand. A running one says how long it has been up before its health,
+ * in the words the rows with a listing use.
+ */
 function serviceHealth(service: DeploymentRuntimeService) {
   const health = service.health === "unavailable" ? "health not observed" : service.health
-  return [health, service.startedAt && `started ${relativeTime(service.startedAt)}`]
-    .filter(Boolean)
-    .join(" · ")
+  if (!service.startedAt) return health
+  if (service.state !== "running") return `${health} · started ${relativeTime(service.startedAt)}`
+  const up = (Date.now() - Date.parse(service.startedAt)) / 1000
+  return [up > 0 && duration(up), health].filter(Boolean).join(" · ")
 }
 
 /**
@@ -1151,6 +1195,7 @@ function DomainCard({
   return (
     <ChoiceRow
       verb={domain.hostname}
+      className={MENU_ROW}
       href={domain.deepLink}
       disabled={!domain.deepLink}
       // The certificate's issuer, as Settings → Domains leads the same name:
@@ -1162,13 +1207,13 @@ function DomainCard({
           fallback={domain.https ? LockClosed : LockOpen}
         />
       }
-      title={<span className="font-mono">{domain.hostname}</span>}
+      title={<span className="font-id">{domain.hostname}</span>}
       description={
         <>
           {elsewhere && (
             <>
               {foreign ? "answered by " : "served by "}
-              <span className="font-mono">{domain.servedBy}</span>
+              <span className="font-id">{domain.servedBy}</span>
               {" · "}
             </>
           )}
@@ -1185,13 +1230,19 @@ function DomainCard({
         wide && (
           <>
             <span className="flex w-24">{route}</span>
-            <span className="flex w-56 min-w-0">
+            <span className="flex w-64 min-w-0">
               <CertificateReading domain={domain} issuer={false} />
             </span>
           </>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${domain.hostname}`} />}
+      actions={
+        <VerbActions
+          dim
+          verbs={rowVerbs(verbs, wide)}
+          menuLabel={`Actions for ${domain.hostname}`}
+        />
+      }
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 sm:pl-11">
@@ -1213,12 +1264,12 @@ function DomainCard({
  * folder on this server as the file manager draws it (§14). A mount that is
  * missing is not a place to go, so it keeps its card and loses its edge.
  *
- * One line: where it is mounted, who owns it, and — when it is not where it
- * should be — why, under the name; its state and then its size at the edge,
- * the size in a fixed measure so down a list the sizes are one column and the
- * states end on one edge. The reason was a second line of its own, which made
- * the one card with something to say twice the height of the rest. A phone
- * has no room for the size beside the name, so it joins the line under it.
+ * One line under the name: where it is mounted and who owns it, with a second
+ * for the reason when it is not where it should be; its state and then its
+ * size at the edge, the size in a fixed measure so down a list the sizes are
+ * one column and the states end on one edge. A phone has no room for either
+ * beside the name, so the state, the size and the reason are a line under the
+ * facts, as a dependency's are.
  */
 function MountCard({
   mount,
@@ -1236,52 +1287,58 @@ function MountCard({
 }) {
   const status = MOUNT_STATUS[mount.status]
   const stored = size ? bytes(size) : undefined
+  const reason = mount.detail && (
+    <span className={cn(mount.status === "missing" && "text-destructive")}>{mount.detail}</span>
+  )
   return (
     <ChoiceRow
       verb={mount.source}
       href={mount.deepLink}
       disabled={!mount.deepLink || mount.status === "missing"}
       leading={<MountMark source={mount.source} product={product} />}
-      title={
-        mount.kind === "bind" ? <span className="font-mono">{mount.source}</span> : mount.source
-      }
+      title={mount.kind === "bind" ? <span className="font-id">{mount.source}</span> : mount.source}
       description={
-        <>
-          mounted at <span className="font-mono">{mount.target}</span>
+        <span className={cn((!wide || mount.detail) && "wrap-anywhere whitespace-normal")}>
+          mounted at <span className="font-id">{mount.target}</span>
           {keeper && (
             <>
               {" in "}
-              <span className="font-mono">{keeper}</span>
+              <span className="font-id">{keeper}</span>
             </>
           )}
-          {mount.readOnly && " · read-only"}
-          {" · "}
-          <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>
-          {!wide && stored && <span className="numeric">{` · ${stored}`}</span>}
-          {/* Last, because it is the longest: the mount point and the owner
-              are what tell two cards apart, and the state at the edge has
-              already said that something is wrong. */}
-          {mount.detail && (
+          {mount.readOnly && (
             <>
               {" · "}
-              <span className={cn(mount.status === "missing" && "text-destructive")}>
-                {mount.detail}
-              </span>
+              <span className="whitespace-nowrap">read-only</span>
             </>
           )}
-        </>
+          {" · "}
+          <Tag>{OWNERSHIP_WORD[mount.ownership]}</Tag>
+          {/* Last and on a line of its own: the mount point and the owner are
+              what tell two cards apart, and a sentence that starts at the end
+              of their line breaks after its first word. */}
+          {wide && reason && <span className="block">{reason}</span>}
+        </span>
       }
       trailing={
-        <>
-          <Status tone={status.tone} label={status.label} />
-          {wide && (
+        wide && (
+          <>
+            <Status tone={status.tone} label={status.label} />
             <span className="numeric flex w-16 justify-end text-hint text-muted-foreground">
               {stored}
             </span>
-          )}
-        </>
+          </>
+        )
       }
-    />
+    >
+      {!wide && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground sm:pl-11">
+          <Status tone={status.tone} label={status.label} />
+          {stored && <span className="numeric">{stored}</span>}
+          {reason}
+        </div>
+      )}
+    </ChoiceRow>
   )
 }
 
@@ -1437,7 +1494,7 @@ function DependencyCard({
     : (link || (database && connection)) && (link?.detail ?? item.detail)
   const facts = link ? (
     <>
-      {engine} · <span className="font-mono">{link.hostname}</span>
+      {engine} · <span className="font-id">{link.hostname}</span>
       {link.database && ` · database ${link.database}`}
     </>
   ) : database && connection ? (
@@ -1464,7 +1521,7 @@ function DependencyCard({
             {facts} · {note}
           </>
         ) : (
-          facts
+          <span className={cn(!wide && "wrap-anywhere whitespace-normal")}>{facts}</span>
         )
       }
       trailing={wide && state}

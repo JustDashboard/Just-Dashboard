@@ -47,7 +47,7 @@ export function CakeFields<F extends SQMDraft["flowMode"] | UploadDraft["flowMod
           value={draft[key]}
           disabled={disabled}
           onChange={(event) => onChange({ [key]: event.target.value })}
-          className="font-mono"
+          className="font-id"
         />
       </Field>
     )

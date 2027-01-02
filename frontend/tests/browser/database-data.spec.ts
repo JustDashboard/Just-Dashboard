@@ -1,3 +1,4 @@
+import { frameFoot } from "./phone-frame"
 import { expectPhoneScreen } from "./phone-screen"
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
@@ -13,6 +14,7 @@ import {
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
 import { expectTextFits } from "./text-fit"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The SQL table editor (`/databases/<id>/data`): a rail of what holds rows,
@@ -1980,24 +1982,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2040,7 +2024,7 @@ function offCentreText(page: Page) {
 async function keepsTheRules(page: Page, what: string) {
   expect(await unnamedControls(page), `unlabelled icon-only controls: ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line: ${what}`).toEqual([])
-  expect(await filledPills(page), `a filled pill on the page: ${what}`).toEqual([])
+  expect(await colouredPills(page), `a coloured pill on the page: ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",
@@ -2343,7 +2327,7 @@ test("what a schema and a table amount to is one line of words, not a strip of f
   )
 })
 
-test("on a phone the table editor is one pane with a bar at its foot, and a row is a card", async ({
+test("on a phone the table editor is one pane under a bar, and a row is a card", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -2351,26 +2335,33 @@ test("on a phone the table editor is one pane with a bar at its foot, and a row 
   await page.goto(ITEMS)
   await expect(card(page, 0)).toContainText("Item 1")
 
-  // One pane, the height the head leaves, and the bar at the very foot.
+  // One pane, the height the head and the bar leave.
   await expect(paneBar(page).getByRole("button")).toHaveText(["Tables", "Rows", "Details"])
   await expect(paneBar(page).getByRole("button", { name: "Rows" })).toHaveAttribute(
     "aria-current",
     "page",
   )
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  const editor = (await page.locator("[data-slot=table-editor]").boundingBox())!
+  expect(Math.round(editor.y + editor.height)).toBe(await frameFoot(page))
+  const over = (await paneBar(page).boundingBox())!
+  const first = (await card(page, 0).boundingBox())!
+  expect(first.y).toBeGreaterThanOrEqual(over.y + over.height)
   await expect(grid(page)).toHaveCount(0)
   // Firefox reports text width for inline spans with no client box. Only
-  // a box can scroll or push content out of the editor.
+  // a box can scroll or push content out of the editor. A tab strip's track
+  // reaches 2px past its first and last tab on purpose, so its strip reads
+  // 2px wider than itself.
   const sideways = await page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll("[data-slot=table-editor] *")].some(
-      (el) =>
-        el.clientWidth > 0 &&
-        el.scrollWidth > el.clientWidth + 1 &&
-        getComputedStyle(el).overflowX !== "hidden",
-    ),
+    [document.documentElement, ...document.querySelectorAll("[data-slot=table-editor] *")]
+      .filter(
+        (el) =>
+          el.clientWidth > 0 &&
+          el.scrollWidth > el.clientWidth + 2 &&
+          getComputedStyle(el).overflowX !== "hidden",
+      )
+      .map((el) => `${el.scrollWidth} in ${el.clientWidth}: ${el.outerHTML.slice(0, 200)}`),
   )
-  expect(sideways, "something scrolls sideways").toBe(false)
+  expect(sideways, "something scrolls sideways").toEqual([])
 
   // A card is one height whatever its row holds (a NULL, an empty string),
   // and the next one starts where it ends.
@@ -3044,7 +3035,7 @@ test.describe("short touch Data", () => {
       const next = page.getByRole("button", { name: "Next page" })
       await expectPressBox(next)
       if (width === 844) {
-        // Both columns fit. There is no pane bar to provide the safe inset.
+        // Both columns fit, and no pane switcher stands over them.
         await page.addStyleTag({ content: ":root { --safe-bottom: 21px }" })
         await toFoot()
         await expect
@@ -3059,7 +3050,7 @@ test.describe("short touch Data", () => {
     })
   }
 
-  test("the row cards and pager can scroll clear of the pane bar on a narrow screen", async ({
+  test("the row cards and pager can scroll clear of the tab bar on a narrow screen", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 320 })

@@ -145,8 +145,8 @@ for (const width of [1440, 1280, 390]) {
     for (const [name, href] of [
       ["The whole server", "/assistant"],
       ["Ask from any page", "/assistant"],
-      ["Deployments", "/deploy"],
-      ["New deployments", "/deploy/new"],
+      ["Projects", "/deploy"],
+      ["New project", "/deploy/new"],
       ["Databases", "/databases"],
       ["SQL editor", "/databases"],
       ["Commands on the host", "/terminal"],
@@ -161,7 +161,8 @@ for (const width of [1440, 1280, 390]) {
     const placeHeights = await places.evaluateAll((all) =>
       all.map((row) => row.getBoundingClientRect().height),
     )
-    expect(new Set(placeHeights)).toEqual(new Set([58]))
+    // In a phone's group a sentence longer than the row takes a second line rather than a cut.
+    expect(new Set(placeHeights)).toEqual(new Set(width === 390 ? [58, 74] : [58]))
     const clipped = await places.evaluateAll((items) =>
       items
         .filter((item) =>
@@ -256,16 +257,37 @@ test("enlarged text keeps the provider and model readable on a narrow screen", a
   await expect(page.getByRole("dialog")).toBeVisible()
 })
 
-test("off, the model section says so and its one command sets it up", async ({ page }) => {
+test("off, the page's name line says so and its one command sets it up", async ({ page }) => {
   await mockSettings(page, { configured: false, models: [], presets: PRESETS, profiles: [] })
   await page.goto("/assistant?view=settings")
-  const model = page.locator("#assistant-model")
-  await expect(model.getByText("The assistant is off", { exact: true })).toBeVisible()
+  const line = page.getByRole("region", { name: "About the assistant" })
+  await expect(line.getByText("Assistant", { exact: true })).toBeVisible()
+  await expect(line.getByText("off", { exact: true })).toBeVisible()
+  // The line says all that the Model section had to say.
+  await expect(sections(page).locator("h2")).toHaveText([
+    "Providers",
+    "Default mode",
+    "Where it works",
+  ])
   await expect(page.getByText("5 to choose from")).toBeVisible()
   const providers = page.getByRole("list", { name: "Providers" })
   await expect(providers.getByText("Set up", { exact: true })).toHaveCount(0)
   await expect(providers.getByRole("button")).toHaveCount(PRESETS.length)
   await expect(page.getByText(/even what outlasts the chat/)).toBeVisible()
+  await line.getByRole("button", { name: "Set up the assistant" }).click()
+  await expect(page.getByRole("dialog", { name: "Set up the assistant" })).toBeVisible()
+})
+
+test("off on a phone, the head has the name and the model section the command", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockSettings(page, { configured: false, models: [], presets: PRESETS, profiles: [] })
+  await page.goto("/assistant?view=settings")
+  await expect(page.locator("[data-slot=phone-head]")).toContainText("Assistant")
+  await expect(page.getByRole("region", { name: "About the assistant" })).toHaveCount(0)
+  const model = page.locator("#assistant-model")
+  await expect(model.getByText("The assistant is off", { exact: true })).toBeVisible()
   await model.getByRole("button", { name: "Set up the assistant" }).click()
   await expect(page.getByRole("dialog", { name: "Set up the assistant" })).toBeVisible()
 })

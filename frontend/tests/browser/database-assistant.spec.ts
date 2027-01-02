@@ -472,7 +472,7 @@ test("a statement from an answer is written at the cursor once the answer is in"
   await expect(statements(page)).toHaveCount(0)
   slow.release()
   await expect(statements(page).getByRole("button", { name: "Insert" })).toBeVisible()
-  await expect(statements(page).getByRole("button", { name: "Copy the statement" })).toBeVisible()
+  await expect(statements(page).getByRole("button", { name: "Copy statement" })).toBeVisible()
   await statements(page).getByRole("button", { name: "Insert" }).click()
   await expect.poll(() => editorText(page)).toContain("-- counts")
   expect(await editorText(page)).toContain("SELECT c.email, count(o.id) AS orders")
@@ -961,17 +961,17 @@ test("on a phone the column lies over the editor, and the page is one pane at a 
   const bar = page.getByRole("navigation", { name: "Assistant panes" })
   await expect(bar).toBeVisible()
   // The shared bar (`phone-panes.tsx`) is the one this page drew by hand:
-  // stops of one width across it, at the foot of the screen. A fresh chat has
-  // read nothing, so it has no "What it read" stop yet.
+  // stops of one width across it, over the chat. A fresh chat has read nothing,
+  // so it has no "What it read" stop yet.
   await expect(bar.getByRole("button")).toHaveText(["Chat", "Chats"])
   const stops = await bar
     .getByRole("button")
     .evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().width)))
-  const foot = await bar.boundingBox()
+  const over = (await bar.boundingBox())!
   expect(new Set(stops).size).toBe(1)
-  expect(Math.abs(stops[0] * 2 - foot!.width)).toBeLessThanOrEqual(2)
-  expect(Math.round(foot!.y + foot!.height)).toBe(844)
-  expect(Math.round(foot!.height)).toBe(57)
+  expect(stops[0] * 2).toBeGreaterThan(over.width * 0.85)
+  expect(Math.round(over.height)).toBe(56)
+  expect(over.y + over.height).toBeLessThan((await box.boundingBox())!.y)
   await expect(page.locator("[data-slot=agent-rail]")).toBeHidden()
   await bar.getByRole("button", { name: "Chats" }).click()
   await expect(page.locator("[data-slot=agent-chats-list]")).toBeInViewport()

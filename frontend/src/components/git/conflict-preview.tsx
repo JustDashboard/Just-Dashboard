@@ -13,6 +13,7 @@ import { LoadingRows } from "@/components/loading"
 import { TabsContent } from "@/components/ui/tabs"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function ConflictPreview({
   file,
@@ -89,7 +90,7 @@ function ConflictEditor({
       confirmLabel: choice === "delete" ? "Delete and resolve" : "Use this version",
       description: (
         <p>
-          The file <span className="font-mono wrap-anywhere">{conflict.file}</span> is{" "}
+          The file <MonoValue value={conflict.file} /> is{" "}
           {choice === "delete" ? "deleted" : "replaced with the selected version"} and marked
           resolved. Uncommitted edits to this file are discarded.
         </p>
@@ -111,7 +112,7 @@ function ConflictEditor({
       <ViewTabs
         label="Conflict versions"
         size="sm"
-        className="px-2"
+        className="px-2.5"
         value={side}
         onValueChange={setSide}
         views={[
@@ -136,11 +137,11 @@ function ConflictEditor({
               {version.object.slice(0, 7)}
             </p>
           )}
-          <div className="max-h-48 min-h-16 shrink-0 overflow-auto border-b border-hairline">
+          <div className="max-h-48 min-h-16 shrink-0 overflow-auto">
             {!version.present ? (
               <p className="p-3 text-hint text-muted-foreground">This version has no file.</p>
             ) : version.mode === "160000" ? (
-              <p className="p-3 font-mono text-hint">
+              <p className="p-3 font-id text-hint">
                 Submodule commit {version.object}. Choosing it records this commit in the parent
                 repository; update the submodule checkout afterward.
               </p>
@@ -156,8 +157,8 @@ function ConflictEditor({
           </div>
         </TabsContent>
       </ViewTabs>
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-hairline px-3 py-2">
-        <span className="eyebrow min-w-0 flex-1">Result</span>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-2">
+        <span className="eyebrow min-w-0 flex-1 max-sm:basis-full">Result</span>
         {canEdit && result !== conflict.result && (
           <Button
             size="xs"
@@ -168,9 +169,8 @@ function ConflictEditor({
                 title: "Discard conflict result",
                 description: (
                   <p>
-                    Restore the original conflict text for{" "}
-                    <span className="font-mono break-all">{conflict.file}</span>. This leaves the
-                    file on disk unchanged.
+                    Restore the original conflict text for <MonoValue value={conflict.file} />. This
+                    leaves the file on disk unchanged.
                   </p>
                 ),
                 confirmLabel: "Discard",
@@ -220,15 +220,9 @@ function ConflictEditor({
           />
         </div>
       )}
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-hairline px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 px-3 py-2">
         {ctx.canDestruct && (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="text-destructive"
-            disabled={!!ctx.busy}
-            onClick={() => choose("delete")}
-          >
+          <Button size="xs" variant="danger" disabled={!!ctx.busy} onClick={() => choose("delete")}>
             Delete file
           </Button>
         )}

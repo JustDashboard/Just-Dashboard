@@ -307,6 +307,9 @@ test("an administrator makes a deploy key for chosen deployments and is shown ho
   await dialog.getByRole("radio", { name: /^Deploy key/ }).click()
   // The role cards give way to what the key reaches, and what it never does.
   await expect(dialog.getByRole("radio", { name: /^Administrator/ })).toHaveCount(0)
+  // Both kinds stay on screen, so the reader can still go back to the other one.
+  await expect(dialog.getByRole("radio", { name: /^API key/ })).toBeVisible()
+  await expect(dialog.getByRole("radio", { name: /^Deploy key/ })).toBeChecked()
   await expect(dialog.getByRole("region", { name: /It can.t/ })).toContainText("never a value")
   await expect(dialog.getByRole("region", { name: /It can.t/ })).toContainText("credentials")
   await expect(dialog).toContainText("change only in the dashboard")
@@ -764,7 +767,8 @@ for (const width of [1280, 390, 320]) {
     const symbol = line.locator('[data-icon="api-key"]')
     await expect(symbol).toBeVisible()
     const box = (await symbol.boundingBox())!
-    expect(box.width).toBeGreaterThanOrEqual(width < 640 ? 21 : 26)
+    // The glyph takes 55% of its tile: 40px at a desk, 32px on a phone.
+    expect(box.width).toBeCloseTo(width < 640 ? 17.6 : 22, 0)
     expect(box.height).toBeCloseTo(box.width)
     await expect(line).toContainText("1 expiring")
     const inUse = page.locator("#keys [data-slot=panel-header]")

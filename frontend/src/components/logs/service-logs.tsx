@@ -21,6 +21,7 @@ import {
 } from "@/components/logs/lens-readings"
 import { LogWorkspace } from "@/components/logs/log-workspace"
 import { askOf, emptiedFile, withAsk, type LogAsk } from "@/components/logs/logs-model"
+import { PICKER_PAD, paneHeadInset } from "@/components/logs/pane-head"
 import { SourceFacts } from "@/components/logs/source-facts"
 import { Pane } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
@@ -304,7 +305,10 @@ function SourcePicker({
       size="sm"
       aria-label={label ?? "Log source"}
       aria-description={given?.label}
-      className="h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
+      className={cn(
+        "h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent font-medium shadow-none max-sm:h-8",
+        PICKER_PAD,
+      )}
       /* Drawn here rather than copied from the item, so the item's
               count of errors stays in the list and out of the trigger. */
       placeholder="Choose a source"
@@ -330,6 +334,27 @@ function SourcePicker({
         </SelectItem>
       ))}
     </Select>
+  )
+}
+
+/**
+ * What stands at the end of the pane's strip: the caller's commands, then
+ * Export. A view with no lines to export keeps Export's place, so the strip's
+ * segments stay under the pointer that moves from one to the next.
+ */
+function PaneActions({
+  commands,
+  children,
+}: {
+  commands?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <>
+      {commands}
+      {children ||
+        (!commands && <span aria-hidden className="size-8 shrink-0 pointer-coarse:size-10" />)}
+    </>
   )
 }
 
@@ -684,7 +709,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
     return (
       <div className={column}>
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center border-b border-hairline px-2">
+          <div className={cn("flex min-h-10 shrink-0 items-center", paneHeadInset(true))}>
             {picker}
           </div>
           <div className="flex flex-1 items-center justify-center p-6">
@@ -706,7 +731,12 @@ export function ServiceLogs(props: ServiceLogsProps) {
     return (
       <div className={column}>
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2">
+          <div
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-2",
+              paneHeadInset(Boolean(picker)),
+            )}
+          >
             {!picker && product && <ProductGlyph id={product} />}
             {name}
           </div>
@@ -763,7 +793,12 @@ export function ServiceLogs(props: ServiceLogsProps) {
       )}
       {!ready ? (
         <Pane flush={props.flush} className={paneClass}>
-          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline px-2">
+          <div
+            className={cn(
+              "flex min-h-10 shrink-0 items-center gap-2",
+              paneHeadInset(Boolean(picker)),
+            )}
+          >
             {name}
           </div>
           <LoadingRows rows={6} className="p-3" />
@@ -779,9 +814,8 @@ export function ServiceLogs(props: ServiceLogsProps) {
           facts={facts}
           windowLabel={onWindow ? props.window?.label : undefined}
           actions={
-            (props.actions || exportable) && (
-              <>
-                {props.actions}
+            (props.actions || !sheet) && (
+              <PaneActions commands={props.actions}>
                 {exportable && (
                   <ExportDialog
                     sourceId={sourceId}
@@ -792,7 +826,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
                     compact
                   />
                 )}
-              </>
+              </PaneActions>
             )
           }
           source={{ ...source, rotated: source.rotated ?? false }}

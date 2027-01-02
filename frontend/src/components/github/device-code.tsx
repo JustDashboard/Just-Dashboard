@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { GitHubMark } from "@/components/icons"
 import { CopyButton } from "@/components/copy"
 import { Spinner } from "@/components/loading"
+import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import type { GitHubDeviceStart } from "@/lib/github-types"
 
@@ -44,14 +45,11 @@ export function DeviceCode({ start, onRetry }: { start: GitHubDeviceStart; onRet
 
   return (
     <div className="space-y-3">
-      <div className="flex min-h-20 items-center justify-center rounded-lg border border-hairline bg-surface-sunken">
-        <code
-          data-slot="device-code"
-          className="font-mono text-2xl tracking-[0.2em] text-foreground select-all"
-        >
+      <Well className="flex min-h-20 items-center justify-center">
+        <code data-slot="device-code" className="text-page text-foreground select-all">
           {start.userCode}
         </code>
-      </div>
+      </Well>
       <div className="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
         <CopyButton text={start.userCode} label="Copy code" size="sm" />
         <Button size="sm" asChild>
@@ -68,7 +66,7 @@ export function DeviceCode({ start, onRetry }: { start: GitHubDeviceStart; onRet
         </span>
         <span className="ml-auto">
           Expires in{" "}
-          <span role="timer" className="numeric font-mono">
+          <span role="timer" className="numeric font-id">
             {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
           </span>
         </span>

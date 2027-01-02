@@ -12,7 +12,7 @@ import type {
   SessionResult,
 } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
-import { Field } from "@/components/form"
+import { Disclosure, Field } from "@/components/form"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -64,7 +64,7 @@ export function ListStanding({
           {list.error}
         </p>
       )}
-      <p className="text-hint leading-relaxed text-muted-foreground">
+      <p className="text-hint text-muted-foreground">
         {listFacts(list, presets, relativeTime).join(" · ")}
       </p>
       <p className="numeric text-hint text-muted-foreground">
@@ -99,12 +99,11 @@ function Enforcement({ list }: { list: ProtectionBlocklist }) {
       </p>
       {list.cache.error && <p role="alert">{list.cache.error}</p>}
       {list.runtime?.error && <p role="alert">{list.runtime.error}</p>}
-      <details>
-        <summary className="cursor-pointer focus-ring">Policy generations</summary>
-        <p className="break-all">Cache: {list.cache.generation || "unavailable"}</p>
-        <p className="break-all">Render: {list.renderedGeneration || "unavailable"}</p>
-        <p className="break-all">Kernel: {list.runtime?.generation || "unavailable"}</p>
-      </details>
+      <Disclosure quiet summary="Policy generations">
+        <p className="wrap-anywhere">Cache: {list.cache.generation || "unavailable"}</p>
+        <p className="wrap-anywhere">Render: {list.renderedGeneration || "unavailable"}</p>
+        <p className="wrap-anywhere">Kernel: {list.runtime?.generation || "unavailable"}</p>
+      </Disclosure>
     </div>
   )
 }
@@ -197,12 +196,11 @@ export function Geography({
 /** Where each URL of a fetched list came from, and what it held. */
 export function Provenance({ sources }: { sources: NonNullable<ProtectionBlocklist["sources"]> }) {
   return (
-    <details className="text-hint text-muted-foreground">
-      <summary className="cursor-pointer focus-ring">Where it came from</summary>
-      <ul className="mt-1.5 space-y-1">
+    <Disclosure quiet summary="Where it came from">
+      <ul className="space-y-1 text-hint text-muted-foreground">
         {sources.map((s) => (
-          <li key={s.url} className="min-w-0 break-all">
-            <span className="font-mono text-foreground">{s.url}</span>
+          <li key={s.url} className="min-w-0 wrap-anywhere">
+            <span className="font-id text-foreground">{s.url}</span>
             {" — "}
             {s.status === "absent"
               ? "no zone published for this family"
@@ -213,7 +211,7 @@ export function Provenance({ sources }: { sources: NonNullable<ProtectionBlockli
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   )
 }
 
@@ -270,7 +268,7 @@ export function SessionRevoke({ list }: { list: ProtectionBlocklist }) {
       },
     })
   return (
-    <section aria-label="Open sessions" className="min-w-0 space-y-2 border-t border-hairline pt-4">
+    <section aria-label="Open sessions" className="min-w-0 space-y-2 pt-2">
       <p className="text-body font-medium">Sessions already open</p>
       <p className="text-hint text-muted-foreground">
         The list refuses new connections only; what is open carries on until it closes. End the
@@ -286,7 +284,7 @@ export function SessionRevoke({ list }: { list: ProtectionBlocklist }) {
               setNetwork(event.target.value)
               setPreview(undefined)
             }}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
           />
         </Field>

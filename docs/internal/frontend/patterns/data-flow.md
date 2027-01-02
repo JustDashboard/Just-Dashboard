@@ -524,7 +524,7 @@ are dated evidence, not proof of current attachment ownership.
   notice's links all go to that page, which is where the release notes are read; there is no second
   rendering of them in a sheet. Installing goes through `useUpdateDialog`, not the shared
   `ConfirmDialog`: that one is for acts that are awkward to undo and its command is always destructive
-  red, where an update is something taken, so its command is the brand face. The dialog includes
+  red, where an update is something taken, so its command is the ordinary blue one. The dialog includes
   the restart and manual steps for all releases on offer. Version owns the install command while
   it is open. Other pages keep it on the notice.
 - `hooks/use-self-config.tsx` is the same shape for the dashboard's own settings, with one problem the

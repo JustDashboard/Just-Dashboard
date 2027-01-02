@@ -64,9 +64,9 @@ import { archiveRequest, purgeRequest, useProjectVerbs } from "@/components/depl
  * what it runs, in the order a deployment's life takes them: stop it, archive
  * it (or bring it back), remove what it made on the server, forget it.
  *
- * One frame, in the danger rule, around all of them: it is the page's only
- * block, and everything inside it changes what the deployment is, so the
- * edge says "careful" once instead of four red cards saying it four times.
+ * One group around all of them: it is the page's only block, and everything
+ * inside it changes what the deployment is, so its red title says "careful"
+ * once instead of four red cards saying it four times.
  * Each act is one row — its name, what it costs in a sentence, what exactly
  * it touches as data, and its one button beside them — so the button is
  * never a thousand pixels from the sentence that explains it. An act the
@@ -155,7 +155,7 @@ function ArchivedActions({ configuration }: { configuration: DeploymentEnvironme
     )
   return (
     <div role="group" aria-labelledby="archive-required">
-      <p id="archive-required" className="px-5 pt-4 text-body font-medium">
+      <p id="archive-required" className="pt-4 pb-2 text-body font-medium">
         Archive the deployment first
       </p>
       <div className="divide-y divide-hairline">
@@ -231,7 +231,7 @@ function Reach({
     <p className="text-hint leading-relaxed text-muted-foreground">
       {/* The gap FormFact puts between its label and value, beside them in one row. */}
       <span className="mr-1">{label}</span>{" "}
-      <span className={cn("text-foreground", mono && "font-mono break-words")}>{children}</span>
+      <span className={cn("text-foreground", mono && "font-id break-words")}>{children}</span>
     </p>
   )
 }
@@ -318,7 +318,7 @@ function StopStartRow({
             )}
           </FormFacts>
           {hosts.length > 0 && (
-            <Reach label={stopped ? "Waiting to start" : "Stop answering"} mono>
+            <Reach label={stopped ? "Waiting to start" : "Stops answering"} mono>
               {/* A line breaks between hosts, never inside one — unless one
                   host is wider than the line itself. */}
               {hosts.map((host, index) => (
@@ -402,8 +402,7 @@ function RemoveStagingRow({
       }
       action={
         <Button
-          variant="outline"
-          className="text-destructive"
+          variant="danger"
           disabled={held}
           onClick={() =>
             confirm({
@@ -558,7 +557,7 @@ function ArchiveRow({ configuration }: { configuration: DeploymentEnvironmentCon
       action={
         // The dialog keeps the facts it opened with, so it waits for all of them.
         <Button
-          variant="destructive"
+          variant="danger"
           disabled={reading}
           onClick={() =>
             confirm(
@@ -705,7 +704,7 @@ function RemovalRow() {
       description: (
         <>
           <p>Only this exact managed {humanize(target.kind).toLowerCase()} is removed.</p>
-          <Well className="break-all">{target.resourceId}</Well>
+          <Well className="wrap-anywhere">{target.resourceId}</Well>
           {target.data && (
             <FormNote tone="danger">It holds persistent data, which goes with it.</FormNote>
           )}
@@ -765,7 +764,7 @@ function RemovalRow() {
     >
       <div className="mt-3 space-y-3">
         {plan.error && !plan.data ? (
-          <ErrorState error={plan.error} onRetry={plan.refresh} />
+          <ErrorState what="the managed resources" error={plan.error} onRetry={plan.refresh} />
         ) : plan.loading && !plan.data ? (
           <LoadingRows rows={2} />
         ) : targets.length === 0 ? (
@@ -785,7 +784,7 @@ function RemovalRow() {
                       className="-mx-2 px-2"
                       leading={<TargetMark target={target} />}
                       title={
-                        <span className={cn(literal(target) && "font-mono")}>
+                        <span className={cn(literal(target) && "font-id")}>
                           {target.displayName}
                         </span>
                       }
@@ -814,11 +813,7 @@ function RemovalRow() {
                               </IconAction>
                             )}
                             {plan.data?.archived && (
-                              <Button
-                                size="xs"
-                                variant="destructive"
-                                onClick={() => remove(target)}
-                              >
+                              <Button size="xs" variant="danger" onClick={() => remove(target)}>
                                 <Trash /> Remove
                               </Button>
                             )}
@@ -884,7 +879,7 @@ function PurgeRow({ configuration }: { configuration: DeploymentEnvironmentConfi
       facts={facts}
       action={
         <Button
-          variant="destructive"
+          variant="danger"
           onClick={() =>
             confirm(
               purgeRequest(

@@ -88,7 +88,7 @@ export function SubnetTool() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && input.trim() && run()}
             placeholder="192.168.1.20/24 or 2001:db8::1/64"
-            className="h-8 min-w-0 flex-1 font-mono text-xs"
+            className="h-8 min-w-0 flex-1 font-id text-xs"
           />
           <Button size="sm" onClick={run} disabled={busy || !input.trim()} pending={busy}>
             <Play />
@@ -110,34 +110,34 @@ export function SubnetTool() {
         {info && (
           <DetailList>
             <Detail label="Network">
-              <span className="font-mono">{info.cidr}</span>
+              <span className="font-id">{info.cidr}</span>
             </Detail>
             <Detail label="Netmask">
-              <span className="font-mono">{info.mask}</span>
+              <span className="font-id">{info.mask}</span>
             </Detail>
             <Detail label="Wildcard">
-              <span className="font-mono">{info.wildcard}</span>
+              <span className="font-id">{info.wildcard}</span>
             </Detail>
             <Detail label="Network address">
-              <span className="font-mono">{info.network}</span>
+              <span className="font-id">{info.network}</span>
             </Detail>
             <Detail label="Broadcast">
-              <span className="font-mono">{info.broadcast}</span>
+              <span className="font-id">{info.broadcast}</span>
             </Detail>
             <Detail label="Address range">
-              <span className="font-mono">
+              <span className="font-id">
                 {info.first} → {info.last}
               </span>
             </Detail>
             <Detail label="Hosts">
-              <span className="font-mono">{info.hosts}</span>
+              <span className="font-id">{info.hosts}</span>
             </Detail>
             <Detail label="Scope">{info.note}</Detail>
           </DetailList>
         )}
 
         {info && (
-          <section aria-label="Overlap" className="space-y-3 border-t border-hairline pt-4">
+          <section aria-label="Overlap" className="space-y-3 pt-3">
             <h3 className="eyebrow">Overlap</h3>
             <Field
               label="Compare with another prefix"
@@ -149,7 +149,7 @@ export function SubnetTool() {
                 value={other}
                 onChange={(event) => setOther(event.target.value)}
                 placeholder="10.0.0.0/8"
-                className="font-mono"
+                className="font-id"
                 aria-invalid={Boolean(relation.problem)}
               />
             </Field>
@@ -178,11 +178,11 @@ export function SubnetTool() {
                 {preview && reading && (
                   <div className="space-y-1.5 text-body" aria-label="IPAM overlap">
                     <p className="font-medium">
-                      {reading.label}: <span className="font-mono">{preview.prefix}</span>
+                      {reading.label}: <span className="font-id">{preview.prefix}</span>
                     </p>
                     <p className="text-muted-foreground">{reading.detail}</p>
                     {preview.conflicts.map((conflict, index) => (
-                      <p key={index} className="font-mono text-hint break-all">
+                      <p key={index} className="font-id text-hint wrap-anywhere">
                         {conflict.prefix} · {conflict.owner} · {conflict.resource} ·{" "}
                         {conflict.basis}
                       </p>

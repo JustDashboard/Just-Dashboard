@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectPane, tabBar } from "./phone-frame"
 import { json, user } from "./host-fixture"
+import { expectGlassBudget } from "./live-glass"
+import { heldResponse } from "./progress-recording"
 import {
   BRIDGE,
   computers,
@@ -15,6 +18,7 @@ import {
 } from "./remote-desktop-fixture"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
+import { navigationButton } from "./navigation-button"
 
 /** The computers' rows, in the list under the picture. */
 const computerRows = (page: Page) =>
@@ -785,6 +789,7 @@ for (const path of [`/remote-desktop/${MAC}?mode=control`, "/remote-desktop/new"
   test(`a terminal-only account at ${path.split("?")[0]} is told so and asks nothing`, async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     await mockRemoteDesktop(page)
     await page.route("**/api/v1/auth/session", (route) =>
       json(route, {
@@ -807,8 +812,33 @@ for (const path of [`/remote-desktop/${MAC}?mode=control`, "/remote-desktop/new"
     await expect(page.locator("[data-slot=error-state]")).toHaveCount(0)
     await page.waitForLoadState("networkidle")
     expect(asked).toEqual([])
+    await tabBar(page).getByRole("link", { name: "Overview" }).click()
+    await expect(page).toHaveURL(/\/$/)
   })
 }
+
+test("a phone can leave a session while the computers load and after the first read fails", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockRemoteDesktop(page)
+  const message = "Computer inventory unavailable"
+  const read = await heldResponse(
+    page,
+    "/remote-desktop/",
+    { error: { code: "unavailable", message } },
+    503,
+    "GET",
+  )
+  await page.goto("/remote-desktop/4")
+  await expect.poll(read.calls).toBeGreaterThan(0)
+  const exit = tabBar(page).getByRole("link", { name: "Overview" })
+  await expect(exit).toBeInViewport()
+  read.release()
+  await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible()
+  await exit.click()
+  await expect(page).toHaveURL(/\/$/)
+})
 
 for (const width of [640, 820]) {
   test(`a remote desktop card keeps the account warning visible at ${width}px`, async ({
@@ -819,7 +849,7 @@ for (const width of [640, 820]) {
     const rows = computers().map((row) => (row.id === MAC ? { ...row, host } : row))
     await mockRemoteDesktop(page, { overview: overview({ computers: rows }) })
     await page.goto("/remote-desktop")
-    await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
+    await expect(navigationButton(page)).toBeVisible()
     const mac = computerRows(page).filter({ hasText: "studio-mac" })
     const line = mac.locator("[data-slot=computer-ways]")
     await expect(line).toBeVisible()
@@ -1341,9 +1371,9 @@ test("a stream takes the whole content area in the computer's own shape, its pad
       .evaluate((canvas) => {
         const rect = canvas.getBoundingClientRect()
         const padding = (rect.width - rect.height * 1.6) / 2
-        // The sheet's inset leaves the frame a width that is not a whole
-        // number of pixels, so an edge can sit a fraction to either side:
-        // `+ 0` reads a rounded -0 as the 0 it is.
+        // The frame's width need not be a whole number of pixels, so an edge
+        // can sit a fraction to either side: `+ 0` reads a rounded -0 as the
+        // 0 it is.
         const whole = (value: number) => Math.round(value) + 0
         return {
           shape: Math.round((rect.width / rect.height) * 100) / 100,
@@ -1376,7 +1406,7 @@ test("a stream takes the whole content area in the computer's own shape, its pad
 test.describe("switching computers by touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
 
-  test("the dock moves into the landscape strip and keeps every control reachable", async ({
+  test("the dock folds to one control in landscape and keeps every session reachable", async ({
     page,
   }) => {
     await mockRemoteDesktop(page, { stream: streamView(PAIRED) })
@@ -1395,8 +1425,10 @@ test.describe("switching computers by touch", () => {
     const dock = page.getByRole("complementary", { name: "Remote sessions" })
     await expect(dock.getByRole("link")).toHaveCount(2)
     await page.setViewportSize({ width: 568, height: 320 })
-    const sessions = page.getByRole("banner").getByRole("button", { name: "Remote sessions" })
+    const sessions = page.getByRole("button", { name: "Remote sessions" })
     await expectPressBox(sessions)
+    await expect(tabBar(page)).toBeInViewport()
+    await expectGlassBudget(page, "the folded sessions above the phone tabs")
     await sessions.tap()
     await expect(dock.getByRole("link")).toHaveCount(2)
     for (const name of ["studio-mac", "office-pc"]) {
@@ -1488,20 +1520,23 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   const screen = page.getByRole("application", { name: "The screen of studio-mac" })
   await expect(screen).toBeVisible()
 
-  // The session is the whole content area on a phone too, with the bar at its foot.
+  // The session is the whole content area on a phone too, with the bar over the
+  // screen and no product tabs under it.
   const workspace = await page.locator("[data-slot=remote-workspace]").boundingBox()
   const area = await page.locator("[data-workspace-shell-scroll]").boundingBox()
   expect(workspace).toEqual(area)
   const bar = page.getByRole("navigation", { name: "Remote session" })
   await expect(bar.getByRole("button")).toHaveText(["Screen", "Tools", "Computers"])
   await expect(bar.getByRole("button", { name: "Screen" })).toHaveAttribute("aria-current", "page")
-  const foot = await bar.boundingBox()
-  expect(Math.round(foot!.y + foot!.height)).toBe(844)
+  await expect(page.locator("[data-slot=tab-bar]")).toHaveCount(0)
+  await expectPane(bar, page.locator("[data-slot=remote-screen-pane]"))
   // No sheet and no button for one: the bar has the stop.
   await expect(page.getByRole("button", { name: /the session tools$/ })).toBeHidden()
-  // The strip is one row, and the name is whole in it.
-  const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
-  expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(44)
+  // The strip is one row over the bar, so the name comes first, and it is whole in it.
+  const strip = page.locator("[data-slot=remote-workspace] [data-slot=pane-header]")
+  const stripBox = (await strip.boundingBox())!
+  expect(stripBox.height).toBeLessThanOrEqual(44)
+  expect(stripBox.y + stripBox.height).toBeLessThanOrEqual((await bar.boundingBox())!.y)
   const name = strip.getByText("studio-mac", { exact: true })
   await expect(name).toBeVisible()
   expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
@@ -1564,6 +1599,14 @@ test("on a phone a session is one pane at a time, and the screen keeps its conne
   await expect(name).toBeVisible()
   expect(await name.evaluate((node) => node.clientWidth)).toBeGreaterThan(100)
   expect(await strip.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await strip.getByRole("link", { name: "Back to the computers" }).click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect(tabBar(page)).toBeInViewport()
+  await expect(page.locator("[data-slot=held-session]")).toBeHidden()
+  const dock = page.getByRole("complementary", { name: "Remote sessions" })
+  await expect(dock).toBeInViewport()
+  await expect(dock).toHaveCSS("opacity", "1")
+  await expectGlassBudget(page, "the held session above the phone tabs")
 })
 
 test("large type keeps the session and tools controls separate before and after connection", async ({
@@ -1585,7 +1628,7 @@ test("large type keeps the session and tools controls separate before and after 
   const strip = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
   const toggle = strip.getByRole("button", { name: "Show the session tools" })
   const disconnect = strip.getByRole("link", { name: "Disconnect" })
-  for (const width of [1440, 1280]) {
+  for (const width of [1440, 1200]) {
     await page.setViewportSize({ width, height: 900 })
     // With the shell rail folded only the wider desk still has 40rem to
     // keep Computers beside the session. Both use a sheet for the tools.
@@ -1730,7 +1773,7 @@ test("a failed stream read offers one retry on the phone and still names the com
   )
   await page.goto(`/remote-desktop/${MAC}?mode=stream`)
   await expect(page.getByText("Stream unavailable", { exact: true })).toBeVisible()
-  const header = page.locator("[data-slot=remote-screen-pane] [data-slot=pane-header]")
+  const header = page.locator("[data-slot=remote-workspace] [data-slot=pane-header]")
   await expect(header.getByText("studio-mac", { exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Disconnect" })).toBeInViewport()
   const retry = page.getByRole("button", { name: "Try again" })

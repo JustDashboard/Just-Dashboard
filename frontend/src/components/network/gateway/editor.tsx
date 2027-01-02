@@ -65,7 +65,7 @@ export function GatewayEditor({
             {admin && can("destructive") && (
               <Button
                 size="sm"
-                variant="outline"
+                variant="danger"
                 className="ml-auto"
                 onClick={remove}
                 disabled={!writable || busy}
@@ -129,7 +129,7 @@ export function GatewayAddress({
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="font-mono"
+        className="font-id"
         autoComplete="off"
       />
     </Field>
@@ -160,7 +160,7 @@ export function GatewayDevice({
         {any && <SelectItem value={any}>Any device</SelectItem>}
         {devices.map((link) => (
           <SelectItem key={link.name} value={link.name}>
-            <span className="font-mono">{link.name}</span>
+            <span className="font-id">{link.name}</span>
           </SelectItem>
         ))}
       </Select>

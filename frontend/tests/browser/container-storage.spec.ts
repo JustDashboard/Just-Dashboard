@@ -584,7 +584,7 @@ test("a container with nothing mounted says what that costs in one sentence", as
   await expect(page.getByRole("navigation", { name: "Mounts" })).toHaveCount(0)
 })
 
-test("on a phone the tab is one pane at a time with the bar at its foot", async ({ page }) => {
+test("on a phone the tab is one pane at a time under a bar", async ({ page }) => {
   await mockContainerStorage(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(STORAGE)

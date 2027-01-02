@@ -81,7 +81,7 @@ export function CommentDialog({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => change(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => change(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={send} disabled={busy || !repository || !body.trim()} pending={busy}>

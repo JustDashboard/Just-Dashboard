@@ -876,9 +876,9 @@ test("ProductLogos rings its tiles in the ground they sit on", () => {
   for (const className of rings(plain)) {
     expect(className).toContain("ring-[var(--panel-ground,var(--background))]")
   }
-  const onCard = ProductLogos({ ids: ["redis", "postgresql"], ring: "ring-choice-surface" })
+  const onCard = ProductLogos({ ids: ["redis", "postgresql"], ring: "ring-card" })
   for (const className of rings(onCard)) {
-    expect(className).toContain("ring-choice-surface")
+    expect(className).toContain("ring-card")
     expect(className).not.toContain("--panel-ground")
   }
 })

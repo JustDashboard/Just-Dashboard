@@ -70,11 +70,11 @@ export function RestartProgress({
           {run.changes.map((change) => (
             <li key={change.key} className="flex min-w-0 items-baseline gap-1.5">
               <span className="text-muted-foreground">{change.label}</span>
-              <span className="truncate font-mono text-hint text-muted-foreground line-through">
+              <span className="truncate font-id text-hint text-muted-foreground line-through">
                 {change.from || "—"}
               </span>
               <span className="text-muted-foreground">→</span>
-              <span className="truncate font-mono text-hint">{change.to || "—"}</span>
+              <span className="truncate font-id text-hint">{change.to || "—"}</span>
             </li>
           ))}
         </ul>
@@ -100,7 +100,8 @@ export function RestartProgress({
     </p>
   )
   const dismiss = !running && onDismiss && (
-    <Button variant="ghost" size="sm" onClick={onDismiss}>
+    // Its words end on the column's edge, which leaves a phone's headline one line.
+    <Button variant="ghost" size="sm" className="-mr-3" onClick={onDismiss}>
       Dismiss
     </Button>
   )
@@ -116,7 +117,7 @@ export function RestartProgress({
           className={cn("@container/restart min-w-0 space-y-3 pb-4", className)}
         >
           <div className="flex min-w-0 items-center gap-2 @max-3xs/restart:flex-wrap @max-3xs/restart:justify-end">
-            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover @max-3xs/restart:ml-0 @max-3xs/restart:basis-full @max-3xs/restart:px-0 sm:pointer-fine:min-h-9">
+            <CollapsibleTrigger className="group/restart -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-1 text-left focus-ring transition-colors hover:bg-row-hover max-sm:gap-1.5 max-sm:pr-0 @max-3xs/restart:ml-0 @max-3xs/restart:basis-full @max-3xs/restart:px-0 sm:pointer-fine:min-h-9">
               <ChevronDown
                 aria-hidden
                 className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/restart:rotate-180"
@@ -153,7 +154,7 @@ export function RestartProgress({
       <div className={cn("min-w-0 space-y-4", className)}>
         <div className="flex min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-            <p className="text-sm leading-tight font-semibold tracking-tight">
+            <p className="text-sm font-semibold">
               {running && <Spinner className="message-mark text-primary" />}
               {run.status === "failed" && (
                 <CrossCircle aria-hidden className="message-mark text-destructive" />
@@ -203,8 +204,8 @@ function Outcome({
       <RunNote>
         {moved ? (
           <>
-            It comes back at <code className="font-mono text-foreground">{run.endpoint}</code> —
-            open that when this finishes rather than reloading here.
+            It comes back at <span className="font-id text-foreground">{run.endpoint}</span> — open
+            that when this finishes rather than reloading here.
           </>
         ) : (
           <>
@@ -219,8 +220,8 @@ function Outcome({
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <RunNote>
-          Now answering at <code className="font-mono text-foreground">{run.endpoint}</code>; this
-          tab is still on the old address.
+          Now answering at <span className="font-id text-foreground">{run.endpoint}</span>; this tab
+          is still on the old address.
         </RunNote>
         <Button size="sm" asChild>
           <a href={run.endpoint}>

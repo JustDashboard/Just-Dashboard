@@ -36,11 +36,7 @@ export const KIND_STYLE: Record<ChangeKind, { label: string; className: string; 
 
 export function ChangeLabel({ kind }: { kind: ChangeKind }) {
   const style = KIND_STYLE[kind] ?? { label: kind, className: "text-muted-foreground" }
-  return (
-    <span className={cn("eyebrow shrink-0 text-micro leading-4 tracking-wider", style.className)}>
-      {style.label}
-    </span>
-  )
+  return <span className={cn("eyebrow shrink-0", style.className)}>{style.label}</span>
 }
 
 const utcDay = dateFormatter({ day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })

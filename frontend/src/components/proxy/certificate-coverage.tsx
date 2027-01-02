@@ -3,7 +3,8 @@
 import { useMemo } from "react"
 import { useRouter } from "next/navigation"
 import type { CertificateCoverage, CoveredName } from "@/lib/types"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Row, RowList } from "@/components/row-list"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -52,30 +53,29 @@ export function CertificateCoveragePanel({
   const unused = coverage.data?.unused
 
   return (
-    <Panel>
-      <PanelHeader
-        title="Coverage"
-        actions={
-          onIssue &&
-          uncovered.length > 0 && (
-            <Button size="sm" variant="outline" onClick={() => onIssue(uncovered)}>
-              Issue for these
-            </Button>
-          )
-        }
-      />
-      <PanelBody flush>
-        {coverage.loading ? (
-          <LoadingRows rows={3} />
-        ) : coverage.error ? (
-          <ErrorState error={coverage.error} onRetry={coverage.refresh} />
-        ) : coverage.data ? (
-          <>
-            {names.length === 0 ? (
-              <p className="py-3 text-body text-muted-foreground">
-                No server block names a host a certificate can cover.
-              </p>
-            ) : (
+    <Section
+      title="Coverage"
+      actions={
+        onIssue &&
+        uncovered.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => onIssue(uncovered)}>
+            Issue for these
+          </Button>
+        )
+      }
+    >
+      {coverage.loading ? (
+        <LoadingRows rows={3} />
+      ) : coverage.error ? (
+        <ErrorState error={coverage.error} onRetry={coverage.refresh} />
+      ) : coverage.data ? (
+        <>
+          {names.length === 0 ? (
+            <p className="py-3 text-body text-muted-foreground">
+              No server block names a host a certificate can cover.
+            </p>
+          ) : (
+            <Panel framed>
               <RowList aria-label="Server names">
                 {names.map((row) => {
                   const state = STATE[row.state]
@@ -83,7 +83,7 @@ export function CertificateCoveragePanel({
                   return (
                     <li key={`${row.name}:${row.file}:${row.line}`}>
                       <Row
-                        title={<span className="font-mono">{row.name}</span>}
+                        title={<span className="font-id">{row.name}</span>}
                         subtitle={[
                           `${row.site}:${row.line}`,
                           row.certificateName &&
@@ -100,13 +100,15 @@ export function CertificateCoveragePanel({
                   )
                 })}
               </RowList>
-            )}
-            <p className="eyebrow pt-5 pb-1">Named by nothing</p>
-            {unused === null ? (
-              <p className="text-hint text-muted-foreground">
-                Which certificates nothing uses is known only from nginx -T.
-              </p>
-            ) : unused && unused.length > 0 ? (
+            </Panel>
+          )}
+          <p className="eyebrow pt-2">Named by nothing</p>
+          {unused === null ? (
+            <p className="text-hint text-muted-foreground">
+              Which certificates nothing uses is known only from nginx -T.
+            </p>
+          ) : unused && unused.length > 0 ? (
+            <Panel framed>
               <RowList aria-label="Certificates no site uses">
                 {unused.map((cert) => (
                   <li key={cert.path}>
@@ -124,17 +126,17 @@ export function CertificateCoveragePanel({
                   </li>
                 ))}
               </RowList>
-            ) : (
-              <p className="text-hint text-muted-foreground">
-                Every listed certificate is named by a server block, a stream or the Caddyfile.
-              </p>
-            )}
-            {coverage.data.configNote && (
-              <p className="pt-2 text-hint text-muted-foreground">{coverage.data.configNote}</p>
-            )}
-          </>
-        ) : null}
-      </PanelBody>
-    </Panel>
+            </Panel>
+          ) : (
+            <p className="text-hint text-muted-foreground">
+              Every listed certificate is named by a server block, a stream or the Caddyfile.
+            </p>
+          )}
+          {coverage.data.configNote && (
+            <p className="text-hint text-muted-foreground">{coverage.data.configNote}</p>
+          )}
+        </>
+      ) : null}
+    </Section>
   )
 }

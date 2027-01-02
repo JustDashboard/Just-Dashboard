@@ -1,62 +1,62 @@
 # Surfaces
 
-Which surface a block is (`Panel`, `Pane`, `Well`, `Group`), and when a block is framed.
+What a block of a page stands on: `Panel`, `Pane`, `Well` and `Group`, and which one to take.
 
 **Members:** `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter`, `Pane`,
 `PaneHeader`, `PaneSection`, `PaneFooter`, `Well`, `Group` (all in `components/panel.tsx`). `Page`
 is in [`page-header.md`](page-header.md). The head of a panel has its own page,
-[`section-head.md`](section-head.md). Grounds, elevation and radius are in
+[`section-head.md`](section-head.md). Grounds, glass and radius are in
 [`../foundations/surfaces.md`](../foundations/surfaces.md).
+
+Everything here is content, so everything here is opaque. None of these parts blurs, casts a shadow or
+draws a border.
 
 ## Panel
 
 The one content block. A page is a stack of them: an optional head, an optional toolbar, a body and
-an optional footer. The props decide what a panel holds, not how it is drawn.
+an optional footer. The props say what a panel holds, not how it is drawn.
 
 **Anatomy.**
 
 ```
 Panel                            Panel framed
-Title                  4  Verb   ┌──────────────────────────────┐
+Title                  4  Verb   ╭──────────────────────────────╮
                                  │ Title               4  Verb  │
-[toolbar]                        │                              │
-───────────────────────────────  │ [toolbar]                    │
-body                             ├──────────────────────────────┤
-───────────────────────────────  │ body                         │
-footer                           ├──────────────────────────────┤
-                                 │ footer                       │
-                                 └──────────────────────────────┘
+[toolbar]                        │ [toolbar]                    │
+body                             │ body                         │
+footer                           │ footer                       │
+                                 ╰──────────────────────────────╯
+lies on the window               a group: one step up, a radius, no edge
 ```
 
-A plain panel's head sits on the page's own edge, with no divider below it. A
-framed panel is the same anatomy inside a border on the card ground (`rounded-xl`, 20px gutters).
-Nothing lifts, and neither has a shadow.
+**On the window or in a group.** A framed panel is a **group**: what belongs together, on one opaque
+ground (`--card`) with `rounded-group` corners. Take it for a table that stands beside other blocks, a list
+of settings, a run of readings, a danger zone. A plain panel lies on the window. Take it for a sentence, a
+chart, and a list or table that is the whole page.
 
-**Plain or framed.** A block on a page is plain unless it can say why it needs an edge (D6). A
-table can say why: its container scrolls, and without an edge a row cut off at the right reads as
-a row with nothing more. A danger zone can say why too. A panel that is a destination (`interactive`)
-is a card. Everything else is plain.
+Nothing parts the head, the toolbar, the body and the footer but space. None of them has a ground or a
+line of its own. A hairline stands only between the rows of a list or table, from where the text starts.
+
+**A group never stands in a group.** A framed panel inside another one draws itself plain. You do not
+have to know where your component is used.
 
 | Prop | What it does |
 | --- | --- |
-| `framed` | A panel is plain by default. Add `framed` with the reason for the edge in a comment. Use a boolean when the edge depends on the layout or the data. `framed={false}` gives the same plain section as omitting the prop. |
-| `interactive` | A destination uses `framed interactive`. Only its border changes under the pointer. |
+| `framed` | The panel is a group. Use a boolean when it depends on the layout or the data. `framed={false}` is the same as leaving it out. |
+| `interactive` | The whole group is a destination (`framed interactive`). Its ground steps up under the pointer and nothing moves. |
 | `…section props` | `aria-label`, `id`, `className` and the rest of a `<section>`'s props. |
 
-The section carries exactly one of `data-plain` and `data-framed`. Its children read that
-attribute for padding. Keep the same body and scroll owner when a frame comes and goes.
-`PanelHeader plain` is for a header outside the section. `LoadingPanel` and `Well` still have
-their own `plain` options.
+The section carries exactly one of `data-plain` and `data-framed`, and `--panel-ground` names its ground.
+Children read both: a table's sticky head is opaque with that ground, and a row's wash stops at the
+group's sides. Keep the same body and the same scroller when a group comes and goes. `PanelHeader plain` is
+for a head outside the section.
 
-`PanelBody` takes `flush` for a body that is one full-bleed table or list. A plain panel keeps 8px
-of top padding even when flush. It takes
-`scroll` for a body that owns its scrolling. `PanelToolbar` is the row of filters under the head on
-the panel's own ground, with a hairline under it. In it, a list's search, sort and chips are a
-`ListToolbar` ([`search-toolbar.md`](search-toolbar.md)). `PanelFooter` closes the panel, and it
-holds a count, a retention note or one verb.
+`PanelBody` takes `flush` for a body that is one table or list, and `scroll` for a body that owns its
+scrolling. `PanelToolbar` is the row of filters under the head. A list's search, sort and chips in it are
+a `ListToolbar` ([`search-toolbar.md`](search-toolbar.md)). `PanelFooter` holds a count, a retention
+note or one verb.
 
 ```tsx
-{/* Framed: the table owns a scroll region, and the edge is what says so. */}
 <Panel framed>
   <PanelHeader title="Services" count={installed.length} />
   <PanelToolbar>…</PanelToolbar>
@@ -66,73 +66,77 @@ holds a count, a retention note or one verb.
 </Panel>
 ```
 
-**The phone.** A framed panel inside a `Page` runs to the screen's edges below `sm`, extending by
-`--page-inset` on either side even with larger text. It drops its
-side borders and radius and keeps its ground and its top and bottom hairlines. Its own 20px
-padding is then the page's gutter, so its rows line up with everything above them instead of
-sitting 20px of gutter, a border and 16px of padding in from the edge (318 of 390px, MOB-19). An
-`interactive` panel keeps its card on a phone, because the card is what you press.
+**The phone.** A group keeps its corners, 26px, and stands on the page's gutter, as in iOS. Its rows are
+44px or more.
 
-**States.** A panel is drawn with the page, its head first. Its body holds the loading, empty and
-error states ([`states.md`](states.md)), in the box the content will fill.
+**States.** A panel is drawn with the page, its head first. Its body holds the loading, empty and error
+states ([`states.md`](states.md)), in the box the content will fill.
 
 **Accessibility.** A panel is a `<section>`. Give it an `aria-label` when it has no visible head.
-Otherwise its head names it. The head's `level` keeps the outline in order where a panel sits under
-a `Section` ([`section-head.md`](section-head.md)).
+Otherwise its head names it. The head's `level` keeps the outline in order where a panel sits under a
+`Section` ([`section-head.md`](section-head.md)). Under forced colours no ground is painted, so a group
+draws the border it otherwise keeps transparent.
 
 ## Pane
 
-A sized region of a workspace that owns its own scrolling: the terminal's session rail, a file
-tree, a log console, a diff. Structurally it matches a framed `Panel`. The difference is in how it
-is composed: a panel is a block stacked in a page's flow, and a pane is a region of a workbench.
-`flush` drops its frame for a pane that is one column of a workbench sharing a single frame, with a
-hairline between columns.
+A sized region of a workspace that owns its own scrolling: the terminal's list of sessions, a file tree,
+a log console, a diff. A panel is a block in a page's flow, and a pane is a part of a tool.
 
-`PaneHeader` is the pane's chrome strip: `min-h-9`, `px-2.5 py-1.5`, on `--surface-header`. It is
-tighter than `PanelHeader` on purpose, and in a split view the strips are what line the regions up.
-`PaneFooter` is the closing strip.
+A pane alone on a page is a group. `flush` joins it to its neighbours: no corner, no gap, one hairline
+between two of them. A workbench is all flush panes on one ground that runs to the window's edges
+([`workbench.md`](workbench.md)). A pane inside a group is flush by itself.
+
+`PaneHeader` is the pane's name and its two or three glyph buttons: `min-h-9`, `px-2.5 py-1.5`, tighter than
+`PanelHeader` on purpose, so the heads of two joined panes line up. `PaneFooter` closes a pane at the
+same height. Neither has a ground or a line of its own.
 
 ### PaneSection
 
-A titled group inside a pane beside the work: the files inspector's Details and Contents, the map
-inspector's Ports, a remote session's Clipboard, the assistant's activity. Four inspector columns
-used to draw this four ways: two eyebrow heads, a semibold h2 and an unruled eyebrow, with the rule
-above in one column and below in the others.
+A titled part of a pane beside the work: the files inspector's Details and Contents, the map
+inspector's Ports, a remote session's Clipboard, the assistant's activity.
 
 ```
-PORTS  3                      [Copy]
+Ports  3                      [Copy]
 rows…
-────────────────────────────────────
-CLIPBOARD
+
+Clipboard
 …
 ```
 
 | Prop | What it does |
 | --- | --- |
-| `title` | The group's name, drawn as the `eyebrow` (10px caps, 600). It also names the `<section>` for a screen reader. |
-| `count` | How many the group holds, beside the name, tabular in the hint size. |
+| `title` | The part's name, drawn as an `eyebrow`. It also names the `<section>` for a screen reader. |
+| `count` | How many it holds, beside the name, in figures of one width. |
 | `aside` | One control at the head's end: a copy, a toggle, a small verb. |
 | `level` | The heading element: 3 by default. Use 4 under a pane whose own head is an h3, or 2 at the top of a page. |
 
-A `PaneSection` is `px-4 py-3.5`, with the head 24px tall and 10px over the body. A hairline runs
-under each group except the last. It is not for a page's sections: those are `PanelHeader` heads.
+A `PaneSection` is `px-4 py-3.5`, with 10px between its head and its body. Space parts two of them. It is
+not for a page's sections: those have `PanelHeader` heads.
 
 ## Well and Group
 
-`Well` is a recessed region for output you read: command output, a log tail, a diff, a stored
-secret. It is mono by default, and `plain` gives the same ground for prose or controls. `Group` is
-a fence around part of a body: a set of ports, one release task, a repeated form row. It has one
-radius and one padding. Use `tinted` for a separate neutral region. Put an explanation inside the
-group when its fields need attention. A `Group` of related inputs takes `role="group"` with an
+`Well` is a recessed region for output you read: a command's answer, a log tail, a diff, a stored secret.
+It is a darker fill with a 12px corner and no edge, so inside a group it reads as a step down. It is
+monospaced, because it holds code. `plain` gives the same ground for prose or controls, in the interface
+face.
+
+`Group` holds part of a body: a set of ports, one release task, a repeated row of a form. It is one step up
+from what it stands on, by a fill and no edge. `tinted` steps up once more. Put a warning or an error
+inside the group, not in its colour. A `Group` of related inputs takes `role="group"` with an
 `aria-labelledby`.
+
+The word means two things. In [`../foundations/surfaces.md`](../foundations/surfaces.md#groups) a group is
+the surface, which `Panel framed` and `Pane` draw. The component `Group` is a part inside it.
 
 ## What enforces it
 
-- Lint `panel-plain` rejects the old `plain` prop on `Panel` and `ChartPanel`.
-- `src/components/panel.test.js` checks the default, `framed`, chart states, the phone rule's classes and
+- Lint `panel-plain` refuses the old `plain` prop on `Panel` and `ChartPanel`. Lint `glass-hand` refuses a
+  blur on any of them.
+- `src/components/panel.test.js` checks the default, `framed`, a panel in a panel, chart states and
   `PaneSection`'s anatomy.
 - The `no-restricted-imports` rule keeps raw `Dialog` and `Sheet` imports out of feature pages.
-- `tests/browser/design-system.spec.ts` walks every page at desktop and phone widths for the shared rules (centred rows, no filled pill, names on icon controls).
+- `tests/browser/design-system.spec.ts` walks every page at desktop and phone widths for the shared rules,
+  and opens every workbench to see that no box stands along the window's edge.
 
 ## Related
 
@@ -144,22 +148,21 @@ group when its fields need attention. A `Group` of related inputs takes `role="g
 
 | Surface | Is | Is not |
 | --- | --- | --- |
-| `Panel` | A block of content on the page, plain by default, with an optional `framed` edge | Not a working region |
-| `RowList` / `Row` | Rows separated by hairlines. A row can hold a leading mark, a title, a second line and a trailing state. | Use a table for columns the reader compares and [filter chips](readings.md#daycounts-and-daycountswaiting) for the Security log counts. |
-| `Pane` | A sized region of a workspace that owns its own scrolling — session rail, file tree, log console. `flush` drops its frame for a pane that is one column of a workbench sharing a single frame, with a hairline between columns (the terminal page, the logs page's source rail beside its log workspace, the files page's sidebar, listing and inspector under the strip that holds the page's commands, and a deployment's Output inside its Logs page's pane) | Not a block in a page's flow |
-| `Well` | Output you read: command output, a log tail, a diff, a stored secret | Not a fence around controls |
-| `Group` | A fence around part of a body: a set of ports, one release task, a repeated form row | Not a `Panel` — no header, no lift |
-| `ChoiceCard` | One thing you pick out of several, in a `ChoiceGrid` — a source, a template, a database engine | Use a `Panel` for a block of content without a choice |
-| `ChoiceRow` | One instance among many of one kind, in a `ChoiceList` — a repository, an image tag, an unfinished setup | Not a `Row`: a `Row` is read, a `ChoiceRow` is taken |
-| `BarList` | A ranked list with the meter's track behind each name and the figure at the right — the top ten of something, with a signal segment for the share that is wrong | Not a chart, and not a `RowList`: nothing here has a second line worth a row. Not for a ranked list any more: that is a `RankList`. Every page left it in 0.8.6 — the Databases pages first, then a project's failure causes, the proxy's busiest sites, a stream's outcomes and clients, Suricata's signatures, the connection table's breakdowns and the Files inspector's largest entries. A query result's Chart view is the one importer left, because there the bars are the picture the reader asked for, and the lint rule `design-system/primitives` refuses the import anywhere else (the small size bars inside table cells are their own few lines, not a `BarList`) |
-| `RankList` | A ranked list read rather than measured: name, figure and share in columns, with `SplitBar` for one strip of a whole over it, and `RankSkeleton` (rows of its own height) while it loads. Insights, every ranked list on the Databases pages and, since 0.8.6, every other ranked list in the product use it. The share is of a real whole — the schema's bytes, the keys walked, the runtime counted — and a list of the top few of a whole nobody read has no share column rather than a share of the largest | Not a `BarList`: no bar per row, so nothing grows from row to row |
-| `MissingThing` | A page whose subject is absent: the thing drawn as itself, one headline, the next step as a button ([`states.md`](states.md#a-thing-that-is-not-there-has-one-screen)). It is the proxy's `EngineSetup` made general | Not an `EmptyState` (an empty list) or an `ErrorState` (a failed read). A new page never copies `EngineSetup` |
-| `EmptyState` | A list with nothing in it: what it would hold (`mark`), one sentence, the step that fills it. The proxy section's `OverviewEmpty` is the same job inside one of a page's blocks, and stays its own | Not for an absent subject (`MissingThing`) or a failed read (`ErrorState`) |
-| `EmptyNote` | "Nothing here" inside something already framed: a rail, a picker, a panel under a filter. One line at the row's own size (`dense` in a rail), with `action` for the way out | Not an `EmptyState`, which would be a frame in a frame |
+| `Panel` | A block of the page: plain on the window, or `framed` as a group | Not a part of a tool |
+| `RowList` / `Row` | Rows parted by hairlines. A row can hold a leading mark, a title, a second line and a trailing state. | Use a table for columns the reader compares and [filter chips](readings.md#daycounts-and-daycountswaiting) for the Security log counts. |
+| `Pane` | A sized region of a workspace that owns its own scrolling. `flush` for one column of a workbench | Not a block in a page's flow |
+| `Well` | Output you read: command output, a log tail, a diff, a stored secret | Not a ground for controls |
+| `Group` | Part of a body: a set of ports, one release task, a repeated form row | Not a `Panel`: it has no head |
+| `ChoiceCard` | One thing you pick out of several, in a `ChoiceGrid`: a source, a template, a database engine | Use a `Panel` for a block of content without a choice |
+| `ChoiceRow` | One thing among many of one kind that you open or pick, in a `ChoiceList`: a repository, an image tag, an unfinished setup | Not a `Row`: a `Row` is read, a `ChoiceRow` is taken |
+| `RankList` | A ranked list that is read: name, figure and share in columns, with `SplitBar` for one strip of a whole over it, and `RankSkeleton` (rows of its own height) while it loads. The share is of a real whole. A list of the top few of a whole nobody read has no share column | Not a bar per row: nothing grows from row to row |
+| `BarList` | A ranked list with a bar behind each name. The Chart view of a query's result is its one place, because there the bars are what the reader asked for. Lint `design-system/primitives` refuses it elsewhere | Not a ranked list on a page: that is a `RankList` |
+| `MissingThing` | A page whose subject is absent: the thing drawn as itself, one headline, the next step as a button ([`states.md`](states.md#a-thing-that-is-not-there-has-one-screen)) | Not an `EmptyState` (an empty list) or an `ErrorState` (a failed read) |
+| `EmptyState` | A list with nothing in it: what it would hold (`mark`), one sentence, the step that fills it. It is text in the list's place, with no dashed box | Not for an absent subject (`MissingThing`) or a failed read (`ErrorState`) |
+| `EmptyNote` | "Nothing here" inside something: a list beside the work, a picker, a panel under a filter. One line at the row's own size (`dense` in a narrow list), with `action` for the way out | Not an `EmptyState`, which has the room of a whole list |
 | `Rail` | A catalogue of inputs for the current task, such as a stack's media sources ([`rail.md`](rail.md)) | Keep the parent list on its own page. `DetailPage` gives the selected item the full width (D9). |
 
-**Reach for `Panel`/`Pane`/`Page`, and add a variant there rather than a one-off in a feature page.**
-Before these existed, fourteen pages read as fourteen products.
+**Reach for `Panel`, `Pane` and `Page`, and add a variant there rather than a box in a feature page.**
 
 Use the [shared overlays](overlays-confirm.md) for short tasks (`Modal`, `SidePanel`), search
 (`PaletteModal`) and a viewer (`StageModal`).
@@ -184,9 +187,8 @@ its suggestions and what refuses it — an archived project, a protected connect
 <name> is sent to the assistant while it is protected* in place of the chat. What it did stands
 in the answer as steps, each the product it touched on a tile (§14's argument for a logo: Docker's whale is read
 before its label), with a word lit while it runs (`TextShimmer`) and a badge that turns from a spinner to a tick or a
-cross as it ends. A route it called itself (`api_request`) is drawn as the request log draws one — the method on a
-recessed chip, a read muted and a write in the method hue, and the path in the path hue (`MethodWord`,
-`RequestPath`) — so `GET /databases/connections` reads as a request before it reads as words; looking routes up
+cross as it ends. A route it called itself (`api_request`) is drawn as the request log draws one, the method on a recessed chip, a read muted and a write in the
+method hue, and the path in the ink of the words around it (`MethodWord`, `RequestPath`) — so `GET /databases/connections` reads as a request before it reads as words; looking routes up
 (`find_routes`) is a muted line with no badge. A command it runs on the host (`run_command`) is drawn as the
 command itself in mono, on the terminal's mark, with its exit beside it and what it printed in the step's well;
 waiting on the person, the card shows it whole in a sunken mono block after a `$`, because the command, not a
@@ -199,15 +201,15 @@ keeps each call’s **Allow** and **Decline** together, with its values as `path
 Keep the surface neutral and put the severity mark on the first line. Full access is amber
 on the toolbar for as long as it is on. The mode menu explains which actions run without
 asking. Full access runs everything immediately. Asking before changes holds
-every change. A question is right-aligned on `--surface-header`, the answer has the provider's real logo beside it,
-and `BorderBeam` (§11: work is happening inside this frame) runs round the logo's tile and the composer while it works.
+every change. A question is right-aligned on a flat fill, the answer has the provider's real logo beside it,
+and `BorderBeam` (§11: this is live) runs round the logo's tile and the composer while it works.
 
-The chat is not in a frame. On a deployment's page, a connection's and `/assistant` it is the page's own ground from the
-header's hairline to the window's foot (`ProjectShell` and the server page draw a `fill` page there, and a connection's
+The chat is not in a group. On a deployment's page, a connection's and `/assistant` it lies on the window, from the
+page's header to the window's foot (`ProjectShell` and the server page draw a `fill` page there, and a connection's
 Assistant is a workbench section under its strip): the column of messages is
 the one thing that scrolls, the composer sits at the foot with a small margin and nothing under it but the line that
-says what is sent, and the rail is a column after a hairline, never a card. An empty chat centres its mark, title and
-suggestions in the column. The composer draws no focus at all — no ring, no lit border, no glow — because it is the
+says what is sent, and the list of chats is a column after a hairline, never a card. An empty chat centres its mark, title and
+suggestions in the column. The composer draws no focus at all — no ring and no brighter edge — because it is the
 page's one place to type and the blinking caret is the whole answer to "is it ready"; a press anywhere on its frame puts
 the caret in it, and the buttons in its toolbar keep the ring for the keyboard. Its send is one round button
 at the box's corner, as the chat apps people know draw it: an arrow up on the command's blue to ask, turning in
@@ -255,14 +257,15 @@ exactly as it did and can be carried on. One another tab is answering is followe
 box — a breathing dot, *This chat is running in another tab*, and **Take over** — and the tab it was taken from says
 *Continued somewhere else* and stops. Below the chats, what it has read, once it has read something, and the
 tokens it took; a change is not listed again there, since its shortcut stands under its call in the conversation.
-On a phone the chat, the chats and what it read are one full-height pane at a time with a bar at the foot
-(`phone-panes.tsx`, shared by every page that shows one pane at a time: `patterns/keyboard-and-place.md` lists them);
-the bar has no *What it read* stop until the chat has read something or spent a token, since a fresh chat's pane
+On a phone the chat, the chats and what it read are one full-height pane at a time, with the switch between them under
+the title (`phone-panes.tsx`, shared by every page that shows one pane at a time: `patterns/keyboard-and-place.md` lists
+them). An open conversation takes the whole screen: the app's tab bar gives way, and the way back is at the top. The
+switch has no *What it read* choice until the chat has read something or spent a token, since a fresh chat's pane
 would be its status line alone. A step's well is named for what it holds: what a command printed, git's answer to a
 push, the workspace it opened, or what it read.
 
 A shortcut's arrival scrolls to the section and lights it with `data-arrived`, the focus ring's colour as a transition
-on an outline, not a fifth animation. The Assistant dock uses the same `DockRow` as Remote Desktop. The subject and its
+on an outline. The Assistant dock uses the same `DockRow` as Remote Desktop. The subject and its
 status link back to the chat. The conversation sits above Remote Desktop when both are open, or beside it in the [app strip](overlays-confirm.md#the-bottom-stack-save-bar-and-docks) when space is tight. On `/assistant`, the view list or picker
-links Chat and Settings. On a phone, the chat's pane bar includes Settings. There the operator
+links Chat and Settings. On a phone, the switch under the title includes Settings. There the operator
 chooses who answers, what a conversation starts on, and where it works.

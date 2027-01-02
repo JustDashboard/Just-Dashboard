@@ -6,8 +6,8 @@ import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentConfiguration, DeploymentEnvironmentConfiguration } from "@/lib/types"
 import { ErrorState } from "@/components/state"
-import { Skeleton } from "@/components/ui/skeleton"
 import { useDraftScope } from "@/components/deploy/project-context"
+import { SettingsSkeleton } from "@/components/deploy/settings/settings-skeleton"
 
 type Owned = Pick<
   DeploymentConfiguration,
@@ -97,39 +97,9 @@ export function ConfigurationState({
 }) {
   if (state.loading) return <SettingsSkeleton />
   if (state.error && !state.configuration)
-    return <ErrorState error={state.error} onRetry={state.refresh} />
+    return <ErrorState what="these settings" error={state.error} onRetry={state.refresh} />
   if (!state.configuration) return null
   return <>{children(state.configuration)}</>
-}
-
-/**
- * A settings page before its configuration lands: two sections, each head
- * over three fields.
- *
- * It was a framed table — a header strip over five rows — which is the one
- * shape no settings page has, so the moment the data arrived the whole
- * screen was replaced rather than filled in. This is the silhouette of the
- * page it stands in for, unframed like the page, and the content that
- * replaces it rises once (§11) instead of jumping.
- */
-function SettingsSkeleton() {
-  return (
-    <div className="settings-column divide-y divide-hairline">
-      {[0, 1].map((row) => (
-        <div key={row} className="min-w-0 space-y-4 py-8 first:pt-0 last:pb-0">
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-3 w-44" />
-          </div>
-          <div className="min-w-0 space-y-3">
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-9 w-2/3" />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
 }
 
 /**

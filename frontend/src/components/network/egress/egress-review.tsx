@@ -50,7 +50,7 @@ export function EgressReview({
     />
   )
   return (
-    <div className="flex min-w-0 flex-col gap-4 text-body wrap-anywhere">
+    <div className="flex min-w-0 flex-col gap-6 text-body wrap-anywhere">
       <Notice
         tone={editing ? "warning" : "default"}
         title={`${group.name} · ${group.family === "inet6" ? "IPv6" : "IPv4"}`}
@@ -65,7 +65,7 @@ export function EgressReview({
           {group.members.map((member, i) => (
             <li key={i}>
               <span className="font-medium">{member.name || member.device}</span>{" "}
-              <span className="font-mono">{egressHop(member)}</span>
+              <span className="font-id">{egressHop(member)}</span>
               <p className="text-hint text-muted-foreground">
                 Tier {member.priority} · weight {member.weight} · probes from{" "}
                 {member.source || "device address"}
@@ -74,14 +74,14 @@ export function EgressReview({
           ))}
         </ul>
       </section>
-      <section className="space-y-2 border-t border-hairline pt-3">
+      <section className="space-y-2">
         {heading("traffic", "Traffic")}
         <p>{egressPolicySummary(policy)}.</p>
         <p>
           {protectedNetworks.length ? (
             <>
               Protected on the main table ·{" "}
-              <span className="font-mono">{protectedNetworks.join(", ")}</span>
+              <span className="font-id">{protectedNetworks.join(", ")}</span>
             </>
           ) : (
             "No extra protected addresses."
@@ -91,12 +91,12 @@ export function EgressReview({
           Enabling adds your address if this group would carry it.
         </p>
       </section>
-      <section className="space-y-2 border-t border-hairline pt-3">
+      <section className="space-y-2">
         {heading("probes", "Probes")}
         <ul className="space-y-1">
           {group.probes.map((probe, i) => (
             <li key={i}>
-              {probe.kind.toUpperCase()} · <span className="font-mono">{probe.target}</span>
+              {probe.kind.toUpperCase()} · <span className="font-id">{probe.target}</span>
               {probe.kind !== "icmp" && (
                 <> · port {probe.port ?? (probe.kind === "dns" ? 53 : 443)}</>
               )}
@@ -109,7 +109,7 @@ export function EgressReview({
           {t.latencyMillis} ms · loss threshold {t.lossPercent}% over {t.window} samples
         </p>
       </section>
-      <section className="space-y-2 border-t border-hairline pt-3">
+      <section className="space-y-2">
         {heading("recovery", "Recovery")}
         <p>
           Down after {t.failAfter} consecutive bad samples. Up after {t.recoverAfter} consecutive

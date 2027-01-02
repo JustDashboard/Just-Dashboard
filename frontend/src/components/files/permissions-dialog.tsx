@@ -6,10 +6,12 @@ import { post } from "@/lib/api"
 import type { FileEntry } from "@/lib/types"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Field } from "@/components/form"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 
 import { Modal } from "@/components/modal"
+import { Group } from "@/components/panel"
 
 type Scope = "owner" | "group" | "other"
 const SCOPES: Scope[] = ["owner", "group", "other"]
@@ -112,7 +114,7 @@ function Body({
       title={entry.name}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={apply} disabled={busy || (!modeChanged && !ownerChanged)} pending={busy}>
@@ -123,7 +125,7 @@ function Body({
     >
       <div className="space-y-4">
         {isSymlink && (
-          <p className="rounded-md border border-hairline bg-muted/40 px-2.5 py-1.5 text-hint text-muted-foreground">
+          <p className="text-hint text-muted-foreground">
             This is a symlink — its mode cannot be changed (Linux has no lchmod), but its owner can.
           </p>
         )}
@@ -131,18 +133,18 @@ function Body({
         {!isSymlink && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label className="text-xs text-muted-foreground">Permissions</Label>
+              <Label className="text-body">Permissions</Label>
               <Input
                 value={octal}
                 onChange={(e) => setOctal(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                className="h-7 w-16 text-center font-mono text-xs"
+                className="h-7 w-16 text-center font-id text-xs"
                 aria-label="Octal mode"
               />
             </div>
-            <div className="overflow-hidden rounded-md border border-hairline">
+            <Group className="p-0">
               <table className="w-full text-center text-xs">
                 <thead>
-                  <tr className="border-b border-hairline bg-surface-header text-hint text-muted-foreground">
+                  <tr className="border-b border-hairline text-hint text-muted-foreground">
                     <th className="py-1.5 ps-3 text-left font-normal"></th>
                     {BITS.map((b) => (
                       <th key={b.key} className="py-1.5 font-normal">
@@ -174,33 +176,27 @@ function Body({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </Group>
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="perm-owner" className="text-xs text-muted-foreground">
-              Owner
-            </Label>
+          <Field label="Owner" htmlFor="perm-owner">
             <Input
               id="perm-owner"
               value={owner}
               onChange={(e) => setOwner(e.target.value)}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id"
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="perm-group" className="text-xs text-muted-foreground">
-              Group
-            </Label>
+          </Field>
+          <Field label="Group" htmlFor="perm-group">
             <Input
               id="perm-group"
               value={group}
               onChange={(e) => setGroup(e.target.value)}
-              className="h-8 font-mono text-xs"
+              className="h-8 font-id"
             />
-          </div>
+          </Field>
         </div>
 
         {entry.isDir && (

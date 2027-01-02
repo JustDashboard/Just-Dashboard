@@ -213,11 +213,9 @@ test("a page and its detail keep the same heading and frame on a wide display", 
           const content = el.querySelector("[data-page-views]")!
           const title = heading.getBoundingClientRect()
           const views = content.getBoundingClientRect()
-          const scroll = content.closest<HTMLElement>("[data-detail-scroll]")
-          const scrollbar = scroll ? scroll.offsetWidth - scroll.clientWidth : 0
           return [
             title.left - (sheet.left + (sheet.width - 1640) / 2),
-            views.width + scrollbar,
+            views.width,
             views.left - title.left,
             views.top - title.bottom,
           ].map(Math.round)

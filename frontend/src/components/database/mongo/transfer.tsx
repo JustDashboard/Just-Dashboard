@@ -207,7 +207,7 @@ export function ExportDialog({
               onChange={setScope}
             />
             {scope === "query" && request.draft && (
-              <Well className="mt-2 max-h-24 text-hint leading-relaxed break-all whitespace-pre-wrap">
+              <Well className="mt-2 max-h-24 text-hint leading-relaxed wrap-anywhere whitespace-pre-wrap">
                 {draftLabel(request.draft)}
               </Well>
             )}
@@ -539,11 +539,11 @@ function ImportPreview({ report }: { report: MongoImportReport }) {
     return <p className="text-hint text-muted-foreground">The file holds no document.</p>
   }
   return (
-    // A frame because the preview scrolls both ways inside the dialog.
-    <div className="max-h-56 overflow-auto rounded-lg border border-hairline">
-      <table className="w-max min-w-full border-collapse font-mono text-hint">
+    // A well, because the preview scrolls both ways inside the dialog.
+    <div className="max-h-56 overflow-auto rounded-lg bg-surface-sunken">
+      <table className="w-max min-w-full border-collapse font-id text-hint">
         <thead>
-          <tr className="sticky top-0 bg-surface-header text-left text-muted-foreground">
+          <tr className="sticky top-0 bg-surface-sunken text-left text-muted-foreground">
             {preview.columns.map((column) => (
               <th key={column} scope="col" className="px-2 py-1.5 font-medium whitespace-nowrap">
                 {column}

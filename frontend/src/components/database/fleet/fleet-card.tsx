@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import Link from "next/link"
 import { Play, Wrench } from "@/components/icons"
 import {
@@ -190,7 +191,7 @@ export function FleetCard({
             <Link
               href={href}
               aria-label={`Open ${entry.name}`}
-              className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
+              className="block max-w-full min-w-0 truncate rounded-sm text-title leading-tight font-semibold focus-ring @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal"
             >
               {entry.name}
             </Link>
@@ -226,7 +227,7 @@ export function FleetCard({
                   title={place.text}
                   className={cn(
                     "min-w-0 flex-1 truncate pr-0.5 @max-3xs/choice:basis-full",
-                    place.mono && "font-mono",
+                    place.mono && "font-id",
                   )}
                 >
                   {truncateMiddle(place.text, 28)}
@@ -321,7 +322,7 @@ export function FleetCard({
           {/* What needs a hand, else the one fact that is good to know,
                 beside the ways in. Give the links their own line when
                 enlarged text would push a command past the card's edge. */}
-          <div className="mt-auto flex min-w-0 items-center justify-between gap-3 border-t border-hairline pt-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1 @max-3xs/choice:pt-2">
+          <div className="mt-auto flex min-w-0 items-center justify-between gap-3 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
             <p
               data-slot="fleet-facts"
               className="flex h-5 min-w-0 items-center gap-x-3 overflow-hidden text-hint whitespace-nowrap text-muted-foreground @max-3xs/choice:h-auto @max-3xs/choice:flex-wrap [&>*]:min-w-0 [&>*]:truncate @max-3xs/choice:[&>*]:whitespace-normal"
@@ -331,7 +332,28 @@ export function FleetCard({
                   open to the internet
                 </span>
               )}
-              {backedUp && <span className={backedUp.tone}>{backedUp.words}</span>}
+              {backedUp && (
+                // A part that has no room beside the ways in goes whole, to a
+                // line that is not drawn, and is not cut in the middle.
+                <span
+                  className={cn(
+                    "flex h-5 flex-wrap gap-x-1 leading-5 @max-3xs/choice:h-auto",
+                    backedUp.tone,
+                  )}
+                >
+                  {backedUp.words.includes(" · ")
+                    ? backedUp.words.split(" · ").map((part, index) => (
+                        <Fragment key={part}>
+                          {index > 0 && " "}
+                          <span className="whitespace-nowrap @max-3xs/choice:whitespace-normal">
+                            {index > 0 && "· "}
+                            {part}
+                          </span>
+                        </Fragment>
+                      ))
+                    : backedUp.words}
+                </span>
+              )}
             </p>
             <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5 @max-3xs/choice:m-0 @max-3xs/choice:compact-toolbar @max-3xs/choice:flex-wrap @max-3xs/choice:justify-end">
               {fix && !busy ? (
@@ -422,7 +444,7 @@ function Figure({
     <span className="numeric shrink-0 whitespace-nowrap" title={title}>
       <span
         className={cn(
-          "text-title font-semibold tracking-tight",
+          "text-title font-semibold",
           muted ? "text-muted-foreground" : "text-foreground",
         )}
       >

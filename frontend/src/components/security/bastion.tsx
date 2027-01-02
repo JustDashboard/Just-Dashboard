@@ -112,6 +112,7 @@ export function JumpHostSection({
       title="Forwarding"
       state={
         <Status
+          className="whitespace-normal"
           tone={allowed ? "running" : forwarding === "remote" ? "notice" : "stopped"}
           label={
             allowed
@@ -258,7 +259,7 @@ function Generator({
             id="jump-address"
             value={here}
             onChange={(event) => setAddress(event.target.value.trim())}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -273,7 +274,7 @@ function Generator({
             id="jump-user"
             value={jump}
             onChange={(event) => setJumpUser(event.target.value.trim())}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -305,7 +306,7 @@ function Generator({
                   >
                     {s.label}
                     {s.address && (
-                      <span className="font-mono font-normal opacity-60">{s.address}</span>
+                      <span className="font-id font-normal opacity-60">{s.address}</span>
                     )}
                   </FilterChip>
                 ))}
@@ -334,7 +335,7 @@ function Generator({
                 add()
               }}
               placeholder="10.0.0.5 or db.internal"
-              className="min-w-0 flex-1 font-mono"
+              className="min-w-0 flex-1 font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -348,7 +349,7 @@ function Generator({
           <ChipStrip aria-label="Hosts in the snippet">
             {targets.map((t) => (
               <FilterChip key={t.address} selected onClick={() => toggle(t.address, t.alias)}>
-                <span className="font-mono">{t.address}</span>
+                <span className="font-id">{t.address}</span>
                 <span className="sr-only">, remove</span>
                 <span aria-hidden className="opacity-60">
                   ×
@@ -368,7 +369,7 @@ function Generator({
           id="jump-as"
           value={as}
           onChange={(event) => setTargetUser(event.target.value.trim())}
-          className="max-w-60 font-mono"
+          className="max-w-60 font-id"
           autoComplete="off"
           spellCheck={false}
         />
@@ -411,9 +412,9 @@ function Snippet({ label, caption, text }: { label: string; caption?: string; te
   const { copied, copy } = useCopy()
   return (
     <div className="min-w-0 space-y-1.5">
-      {caption && <p className="font-mono text-hint text-muted-foreground">{caption}</p>}
+      {caption && <p className="font-id text-hint text-muted-foreground">{caption}</p>}
       <Well className="relative pr-11">
-        <pre data-slot="snippet" className="break-all whitespace-pre-wrap">
+        <pre data-slot="snippet" className="wrap-anywhere whitespace-pre-wrap">
           {text}
         </pre>
         <IconAction

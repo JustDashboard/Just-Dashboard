@@ -11,7 +11,8 @@ import type { SessionInfo } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { DimActions } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ClientMark, NetworkFact } from "@/components/client-mark"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
@@ -20,6 +21,7 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { useNow } from "@/hooks/use-now"
 import { activeNow, factorLabel } from "@/components/account/access"
+import { MonoValue } from "@/components/wire/mono-value"
 
 export function useSessions() {
   return usePoll((signal) => get<SessionInfo[]>("/account/sessions", undefined, signal), 20000)
@@ -49,16 +51,16 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
           <Fact>expires {relativeTime(session.expiresAt)}</Fact>
         </FactLine>
       }
-      aside={<Status tone="running" label="this device" />}
+      state={<Status tone="running" label="this device" />}
     />
   )
 }
 
 /**
  * Every session but this one, most recently seen first. A reading, not a
- * destination — a session has no page of its own — so these are rows with a
- * hairline between them rather than cards with an edge (§16), each drawn as
- * the browser and system that hold it.
+ * destination — a session has no page of its own — so these are the rows of one
+ * group with a hairline between them rather than a card each (§16), each drawn
+ * as the browser and system that hold it.
  */
 export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
   const { data, refresh } = sessions
@@ -69,17 +71,18 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
     .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
 
   return (
-    <Panel ref={measure} className="@container/sessions">
-      <PanelHeader
-        title="Other sessions"
-        count={others.length > 0 && plural(others.length, "session")}
-        actions={others.length > 0 && <SignOutOthersButton sessions={sessions} />}
-      />
-      <PanelBody flush>
-        {others.length === 0 ? (
-          <EmptyNote className="py-4">Signed in nowhere else.</EmptyNote>
-        ) : (
-          <RowList reflow className="animate-rise">
+    <Section
+      ref={measure}
+      title="Other sessions"
+      count={others.length > 0 && plural(others.length, "session")}
+      actions={others.length > 0 && <SignOutOthersButton sessions={sessions} />}
+      className="@container/sessions"
+    >
+      {others.length === 0 ? (
+        <EmptyNote className="py-4">Signed in nowhere else.</EmptyNote>
+      ) : (
+        <Panel framed className="animate-rise">
+          <RowList reflow>
             {others.map((session) => {
               const signedIn = `signed in ${relativeTime(session.createdAt)}`
               const seen = activeNow(session, now) ? (
@@ -92,7 +95,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
               return (
                 <Row
                   key={session.id}
-                  className="group flex-wrap gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-0!"
+                  className="group flex-wrap gap-y-2 @max-3xs/sessions:mx-0! @max-3xs/sessions:px-4!"
                   leading={<ClientMark userAgent={session.userAgent} />}
                   title={<span title={session.userAgent}>{describeClient(session.userAgent)}</span>}
                   subtitle={
@@ -108,13 +111,14 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                       <Fact>{signedIn}</Fact>
                     </FactLine>
                   }
-                  trailing={wide && <span className="flex w-24 justify-end">{seen}</span>}
+                  trailing={
+                    wide && <span className="flex w-28 justify-end whitespace-nowrap">{seen}</span>
+                  }
                 >
                   <DimActions className="@max-3xs/sessions:order-last @max-3xs/sessions:basis-full @max-3xs/sessions:justify-end">
                     <Button
                       size="xs"
-                      variant="ghost"
-                      className="text-destructive"
+                      variant="danger"
                       aria-label={`Sign out ${describeClient(session.userAgent)} from ${session.ip}`}
                       onClick={async () => {
                         try {
@@ -134,11 +138,7 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
                     <span className="flex min-w-0 basis-full items-center justify-between gap-3 text-hint text-muted-foreground @max-3xs/sessions:flex-col @max-3xs/sessions:items-start @max-3xs/sessions:gap-1 @max-3xs/sessions:[&>.inline-flex]:flex-wrap">
                       <NetworkFact
                         ip={session.ip}
-                        address={
-                          <span className="min-w-0 font-mono wrap-anywhere text-faint">
-                            {session.ip}
-                          </span>
-                        }
+                        address={<MonoValue value={session.ip} className="min-w-0 text-faint" />}
                       />
                       <span className="shrink-0">{seen}</span>
                     </span>
@@ -147,9 +147,9 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
               )
             })}
           </RowList>
-        )}
-      </PanelBody>
-    </Panel>
+        </Panel>
+      )}
+    </Section>
   )
 }
 
@@ -172,7 +172,7 @@ function SignOutOthersButton({ sessions }: { sessions: ReturnType<typeof useSess
   return (
     <Button
       size="sm"
-      variant="outline"
+      variant="danger"
       className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
       onClick={async () => {
         try {

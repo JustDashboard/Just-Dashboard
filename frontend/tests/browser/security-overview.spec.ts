@@ -13,6 +13,8 @@ import {
   sshd,
   viewer,
 } from "./security-logins-fixture"
+import { navigationButton } from "./navigation-button"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The Security overview (`/security`) against the fixtures the Logins page
@@ -136,7 +138,7 @@ test("the overview has no picture: identity, findings, the protection table and 
   await expect(line).not.toContainText("100.64.0.0/10")
 })
 
-test("a Tailscale-only line fits both labelled addresses without repeating the network", async ({
+test("a Tailscale-only line labels both addresses without repeating the network", async ({
   page,
 }) => {
   await mockLogins(page)
@@ -153,7 +155,15 @@ test("a Tailscale-only line fits both labelled addresses without repeating the n
       line.getByText(ip, { exact: true }),
     )
     await page.evaluate(() => document.fonts.ready)
-    expect(new Set(await tops(addresses)).size, `${width}`).toBe(1)
+    if (width > 640) {
+      expect(new Set(await tops(addresses)).size, `${width}`).toBe(1)
+      continue
+    }
+    // A phone's line leads with the state, then this visitor's own address.
+    // The host's is left off whole rather than cut.
+    await expectTextFits(addresses[0])
+    await expect(facts.first()).toBeVisible()
+    await expect(facts.last()).toBeHidden()
   }
 })
 
@@ -207,12 +217,12 @@ test("every layer is a row with its state, its facts and the way to its page", a
     await expect(row.locator("[data-slot=status]")).toContainText(state)
     for (const fact of facts) await expect(row).toContainText(fact)
   }
-  // Passwords are the amber one; the port is in the port hue.
+  // Passwords are the amber one. A port asks for nothing, so it is in the page's ink.
   await expect(layer(page, "ssh").getByText("passwords allowed", { exact: true })).toHaveClass(
     /text-warning/,
   )
-  await expect(layer(page, "firewall").getByText("22", { exact: true })).toHaveClass(
-    /text-tag-pink/,
+  await expect(layer(page, "firewall").getByText(":22", { exact: true })).toHaveClass(
+    /text-foreground/,
   )
   // The products are their own marks, small, beside their names.
   await expect(layer(page, "intrusion").locator('img[src="/logos/fail2ban.webp"]')).toHaveCount(1)
@@ -778,7 +788,8 @@ test("a finding's sentence opens whole inside the screen, on a phone and at a de
       await expect(pop).toContainText(title)
     }
     await expect(pop).toContainText("admits every address on the internet before sign-in")
-    await page.evaluate(() => document.fonts.ready)
+    // At rest: a popover grows into place, and a box read on the way there is a hair off.
+    await stillFrame(page)
     const box = await pop.evaluate((el) => {
       const r = el.getBoundingClientRect()
       const cut = [...el.querySelectorAll("p")].some((p) => p.scrollWidth > p.clientWidth + 1)
@@ -847,7 +858,7 @@ test("at 820px with the sidebar in a drawer the layers are cards and no evidence
   await page.goto("/security")
   await settledPage(page)
   await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
-  await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
+  await expect(navigationButton(page)).toBeVisible()
   // Even with the drawer closed the page gutters leave less than 48rem for the table.
   await expect(page.locator("[data-section=overview-protection] table")).toBeHidden()
   await expect(page.locator("[data-section=overview-protection] li[data-layer]")).toHaveCount(6)
@@ -907,10 +918,17 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   const room = await grade.evaluate((el) => {
     const box = el.getBoundingClientRect()
     const words = el.firstElementChild!.getBoundingClientRect()
-    const clip = el.parentElement!.getBoundingClientRect()
+    // Every box round it that cuts what leaves it.
+    let shown = true
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(e)
+      const clip = e.getBoundingClientRect()
+      if (overflowX !== "visible") shown &&= box.left >= clip.left && box.right <= clip.right
+      if (overflowY !== "visible") shown &&= box.top >= clip.top && box.bottom <= clip.bottom
+    }
     return {
       inside: words.left - box.left >= 4 && box.bottom - words.bottom >= 2,
-      shown: box.left >= clip.left && box.top >= clip.top,
+      shown,
     }
   })
   expect(room).toEqual({ inside: true, shown: true })

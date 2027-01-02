@@ -52,7 +52,7 @@ export function FileDrop({
         <button
           type="button"
           disabled={disabled}
-          className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center focus-ring transition-colors hover:bg-row-hover disabled:pointer-events-none disabled:opacity-60"
+          className="flex w-full flex-col items-center gap-2 rounded-lg bg-fill px-6 py-10 text-center focus-ring transition-colors hover:bg-fill-hover disabled:pointer-events-none disabled:opacity-60"
           onClick={() => picker.current?.click()}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
@@ -67,7 +67,7 @@ export function FileDrop({
         </button>
       ) : (
         <div className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate font-mono text-body">{file.name}</span>
+          <span className="min-w-0 truncate font-id text-body">{file.name}</span>
           <span className="numeric shrink-0 text-hint text-muted-foreground">
             {bytes(file.size)}
           </span>

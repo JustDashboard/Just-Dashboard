@@ -76,7 +76,7 @@ export function SchemaChips({
   const row = (schema: ChipSchema) => (
     <>
       <NameMark name={schema.name} />
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{schema.name}</span>
+      <span className="min-w-0 flex-1 truncate font-id text-xs">{schema.name}</span>
       {schema.tables >= 0 && (
         <span className="numeric shrink-0 text-hint text-muted-foreground">
           {grouped(schema.tables)}
@@ -93,7 +93,7 @@ export function SchemaChips({
           onClick={() => press(schema.name)}
         >
           <NameMark name={schema.name} />
-          <span className="font-mono">{schema.name}</span>
+          <span className="font-id">{schema.name}</span>
           {schema.tables >= 0 && <ChipCount>{schema.tables}</ChipCount>}
         </FilterChip>
       ))}

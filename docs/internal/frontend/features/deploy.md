@@ -45,6 +45,16 @@ its number beside the selected service. Changing service drops any paused readin
 container. On Console, *Live* or the release number and any root warning stay beside the name.
 Help gives the full destination.
 
+**The pages of the section.** Each opens on its identity line: the page's mark and name, its state
+beside the name, its counts as facts under it, one blue command and the rest behind the ⋯. The
+sidebar already lists these pages, so none of them carries a link back to `/deploy`. That page
+is **Projects** (`FleetHead` in `projects-page.tsx`, its state and facts in `fleet.ts`): a
+deployment in progress or a failed one is the state, and the facts are how many projects there
+are, how many run and how many hold undeployed changes, read from the fleet the page already has.
+The command is *New project*. The search and state filters stay under the line. Its ⋯ leads to
+**Archived**, a page of its own with the count beside its name and the way back above it
+(`archived-projects.tsx`). *3 of 12* in the archive's toolbar shows only while a search narrows it.
+
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
 Git and Docker use their product marks. Build marks follow the identified framework, recipe
 or toolchain. A Railpack build only names a provider's product when the provider is known.
@@ -191,13 +201,14 @@ beside the reviewed catalogue ([implementation](../../deployments/implementation
 `/deploy/new` opens on *Your templates* above the shelves, with a *Yours* chip, each a card like a
 built-in's drawn by its public image's product, and its empty state saying the two ways to make one
 with a link to Templates; a chosen one says *Added … on this dashboard* where a built-in says
-*Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) opens on **Your templates**
+*Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) opens on **Templates**
 with the count and creation actions. The cards use the picker's layout (the product its image is, what it runs, Compose stack or image, *Used by
 N*). The selection (`?template=<id>`) opens beside the grid across a divider,
 defaulting to the first card. Below
 `md` the catalogue fills the page until a card opens in its place. Back restores the scroll position
-and focuses the selected card's title, including after a tap elsewhere on the card. On a direct
-link, *Back to templates* clears the selection in place. The details show
+and focuses the selected card's title, including after a tap elsewhere on the card. Opening a card
+moves focus to *Back to templates*. A direct link leaves focus where the browser put it, and its
+*Back to templates* clears the selection in place. The details show
 who made the template, when and from what, its id and version, how many deployments use it or why
 it cannot be deployed, and each service's image with the public service marked.
 A card's own verbs are *Deploy* (into the picker with it chosen, not offered for a
@@ -235,8 +246,9 @@ field the server's refusal names after one (`settings/runtime.tsx`,
 record*. Its page reads the dry run of `GET /deploy/{id}/domains/{domain}/dns-record` once as it
 opens — where the record stands, each set as the line to copy beside what the zone holds now, the
 zone and provider whose saved DNS credentials write it, and who created what is managed here and
-when — with one button in the dry run's words, *Create the record*, *Correct the record* or *Replace
-the record* (which sends `replace`), and a refusal as a notice naming what stands in the way, under
+when — with one button in the dry run's words — *Create the record*, *Correct the record* or *Replace
+the record* (which sends `replace`), beside the title and under the records on a phone, where
+they are read first — and a refusal as a notice naming what stands in the way, under
 the records to create by hand, leading to Certificates where a saved token is the answer; a run's
 `dns_record_writable` finding offers *Create the record*, which opens that record's page,
 `/deploy/<id>/settings/domains/record/<hostname>` with a link back to Domains (the old
@@ -285,7 +297,7 @@ a name is detached is decided in one place, `appDomainStateOf` (`lib/app-domain.
 A project's Logs opens on *Requests* for routed web traffic and *Output* for workers, game
 servers and projects with no route. *Insights* summarises the selected window and *Events*
 shows container changes. Below
-`md` the four views share a bottom bar. Below `sm`, *Filters* groups audience and HTTP method
+`md` the four views share a switcher under the title. Below `sm`, *Filters* groups audience and HTTP method
 beside the path search. On touch screens under 30rem tall the request filters share one
 scrollable line and *Filters* also holds the active chips. From `md` in this layout the views
 join the project name in the same strip. The totals follow the last request and *Jump to the
@@ -323,6 +335,8 @@ the row. Closing the comparison returns to the copy's actions. Closing **Domains
 **Step details** returns to the button that opened it.
 
 Version deployment, promotion and rollback reviews name the project and target environment.
+A promotion's review opens on the move, the release that goes live over the one it replaces,
+before the image's id and what differs in the configuration (`promote-dialog.tsx`).
 The in-place restore dialog names the database and recovery point before opening Backups for
 the final confirmation. `ProjectProvider` keeps hosted response drafts in memory for the life
 of the project layout. Each path includes the project, environment ID and response name.
@@ -395,16 +409,22 @@ The schedule's **Timezone** field opens **Time zone** on a full screen on a phon
 Search by city or region and press Enter to set the zone. Closing without choosing keeps
 the previous zone. Both paths return to the field with the schedule draft intact.
 
+A webhook, schedule, preview or waiting pull request in Automation says its state beside its name;
+the end of the row is for its last result, its next run and its strip. A phone keeps one line under
+the facts for these in every state, so the rows of a list are one height, and says a waiting pull
+request's state there.
+
 Notification, schedule and webhook history sheets (`history-sheet.tsx`) open on the heading, leaving
 commands one Tab away. They share loading, retry, stale readings and dated groups. Webhooks and
 notification attempts use the local day. A scheduled run stays with its firing in the schedule's
 time zone. Traffic alert editors show the threshold and number of enabled recipients beside Save.
 
 Deployments → Shared variables (`/deploy/variables`, `shared-variables-page.tsx`) and Settings →
-Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page shows the count
-and the action to add a variable beside **Shared variables**, with *Server* in the facts. It counts
-variables with readers still running an earlier value (*4 variables · 2 not live yet*, `sharedCount`
-in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* opens the reference
+Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page shows
+*Server* and the variable count under **Shared variables**. For a nonempty list, `sharedState`
+in `shared-variables-reading.ts` shows how many variables have readers running an earlier value
+(*2 not live yet*). Otherwise it says *All live* if any variable has readers or *Not read yet*
+if none do. At every width, *Read by N* or *Not read* opens the reference
 (`${{server.NAME}}` or `${{project.NAME}}`), type, last change and readers by project and environment.
 Each project links to its Variables page. *Not live yet* marks a pending change on the row and
 identifies the readers still using the earlier value.
@@ -459,7 +479,8 @@ handing focus to the form or the unavailable message.
 line in `log-drain-state.ts`) reads as Notifications does: one line per drain, drawn as the service it
 sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and
 what it carries, a dot and a word (*Shipping*, *Failing 3m*, *Paused*, *Nothing sent*) and one figure
-(what waits, what was dropped, else what was shipped), the drain and queue counts in the header,
+(what waits, what was dropped, else what was shipped). The state of them all stands beside the
+page's name (*1 failing*) with the drain and queue counts under it,
 and under the list the projects no running drain copies (*Not copied: …*).
 The totals and the destination's reply open from the state word. On a phone, *Send test* is
 in the row menu. The editor can return to the saved headers after starting a replacement.
@@ -477,10 +498,10 @@ line with the product's mark, the name, the endpoint (derived
 from the region or the vault name for the last two) with the mount, namespace and sign-in (or the Infisical
 environment, the region, the tenant), a dot and a word for the newest test or run's read (*Answering*,
 *Refused 2m ago*, *Not tested*) that opens on the store's own words, and *Read by N*, which opens on every
-variable that reads it by project, each project a link to its Variables. Below the header count
-(*3 stores · 1 refused*), a warning links to Variables for each project whose next run cannot
-read a key. The header reserves the first warning line while loading. Longer project lists can
-wrap without cutting off a link. The side panel takes the store, the name (shown as the reference it is read as, fixed once
+variable that reads it by project, each project a link to its Variables. The state of them all stands
+beside the page's name (*1 refused*) with the count under it. When a project's next run cannot
+read a key, a notice between the head and the list links to that project's Variables. Longer
+project lists can wrap without cutting off a link. The side panel takes the store, the name (shown as the reference it is read as, fixed once
 saved), the address, the kind's settings, an optional CA, the sealed credentials and whether previews may read
 it. Choosing the current provider again preserves the fields. Edits can keep the saved
 credentials or replace them. *Test saved connection* uses the saved settings, with an optional
@@ -490,7 +511,10 @@ with path, key and an
 optional version (`StoreReferencePicker`, `components/deploy/secret-store-picker.tsx`), which makes the
 variable secret; a variable reading one draws the store's mark and name, linked here, and where in it the
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
-`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
+`ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). The
+line under the page's facts names the projects whose next run cannot read a key; it keeps its place
+while the stores load and while none refuses, so the list never moves. Checked by
+`deploy-secret-stores.spec.ts` and, for the place, `design-system.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
 periods — `settings/shutdown.ts`) and the health-check editor. Its sheet and Build's release-task
 sheet keep the page-level save reminder beside *Done* at every width. Settings → Databases names

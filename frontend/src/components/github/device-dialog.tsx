@@ -128,7 +128,7 @@ function DeviceBody({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           {stage.kind === "failed" && !stage.disabled && (

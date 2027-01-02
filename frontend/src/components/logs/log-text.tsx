@@ -185,7 +185,7 @@ export function LogText({
             ? laneStyle(text.slice(piece.span.start, piece.span.end))
             : undefined
         return piece.hit ? (
-          <mark key={i} className={cn("rounded-sm bg-mark px-px", cls)} style={style}>
+          <mark key={i} className={cn("rounded-xs bg-mark px-px", cls)} style={style}>
             {piece.text}
           </mark>
         ) : cls || style ? (

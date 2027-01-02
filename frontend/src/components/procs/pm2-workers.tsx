@@ -45,7 +45,7 @@ export function WorkerCount({
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="numeric min-w-0 [appearance:textfield] px-1 text-center font-mono [&::-webkit-inner-spin-button]:appearance-none"
+        className="numeric min-w-0 [appearance:textfield] px-1 text-center font-id [&::-webkit-inner-spin-button]:appearance-none"
         {...props}
       />
       <IconAction

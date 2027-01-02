@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowDown } from "@/components/icons"
+import { ArrowDown, Globe } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -20,6 +20,7 @@ import { ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ChoiceCard } from "@/components/choice-card"
 import { GroupRule } from "@/components/choice-row"
+import { ProductLogo } from "@/components/product-logo"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { AuthorMark } from "@/components/git/marks"
@@ -49,11 +50,11 @@ const PREVIEW_INTO_STAGING: Ends = {
  * Two steps, as rolling back has: choose a staging release (skipped when one
  * is already named — staging's own Promote opens on its live release — and
  * for a preview, whose live release is the one promoted), then a review of
- * exactly what will happen. The review leads with the image's id, whole,
- * because the promise is that the target runs that very image and nothing is
- * built; then where it goes, and how the target's configuration differs from
- * the one the source ran it with — the variables by name only, since the
- * target's values are the target's. What runs before the cutover (the
+ * exactly what will happen. The review leads with the move, the release that
+ * runs now over the one it replaces; then the image's id, whole, because the
+ * promise is that the target runs that very image and nothing is built; then
+ * how the target's configuration differs from the one the source ran it with
+ * — the variables by name only, since the target's values are the target's. What runs before the cutover (the
  * target's release tasks, against its database) and what goes live with it
  * (its saved, undeployed settings) are said as notices, because they are
  * facts the decision is made on. A preview's review also says who approved
@@ -228,7 +229,12 @@ export function PromoteDialog({
           {releases.loading && !releases.data ? (
             <Skeleton className="h-16 w-full" />
           ) : releases.error && !releases.data ? (
-            <ErrorState error={releases.error} onRetry={releases.refresh} retryable />
+            <ErrorState
+              what="the releases"
+              error={releases.error}
+              onRetry={releases.refresh}
+              retryable
+            />
           ) : eligible.length === 0 ? (
             <p className="py-6 text-center text-body text-muted-foreground">
               Staging has no release to promote yet. Deploy staging first.
@@ -245,7 +251,7 @@ export function PromoteDialog({
                     selected={release.id === chosen}
                     onClick={() => setSelected(release.id)}
                     className="min-h-0"
-                    logo={run && <RunActorMark run={run} remote={remote} />}
+                    logo={<RunActorMark run={run} remote={remote} />}
                     title={
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="numeric shrink-0">Release #{release.number}</span>
@@ -346,22 +352,9 @@ function PromotionReview({
         </Notice>
       ))}
 
-      <section aria-label="Image" className="space-y-1.5">
-        <p className="eyebrow">Image</p>
-        <p data-slot="promotion-image" className="font-mono text-hint break-all text-foreground">
-          {reading.source.imageId || reading.source.imageDigest}
-        </p>
-        <p className="text-hint text-muted-foreground">
-          {pull ? `The image PR #${pull.number}'s preview built` : "The image staging ran"}, as it
-          is on this server
-          {reading.source.imageSizeBytes > 0 && ` (${bytes(reading.source.imageSizeBytes)})`}.{" "}
-          {ends.Target} starts it as it is; nothing is built.
-        </p>
-      </section>
-
       <div className="space-y-2">
         <div className="flex min-w-0 items-center gap-3">
-          {run && <RunActorMark run={run} />}
+          <RunActorMark run={run} />
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="flex min-w-0 items-baseline gap-2 text-body font-medium">
               <span className="numeric shrink-0">
@@ -389,15 +382,34 @@ function PromotionReview({
           </div>
         </div>
         <ArrowDown aria-hidden className="ml-2.5 size-4 text-muted-foreground" />
-        <div>
-          <p className="text-body font-medium">{ends.Target}</p>
-          <p className="text-hint text-muted-foreground">
-            {live
-              ? `Replaces release #${live.number}, live since ${relativeTime(live.activatedAt ?? live.createdAt)}`
-              : "Its first release"}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <ProductLogo size="sm" fallback={Globe} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-body font-medium">{ends.Target}</p>
+            <p className="text-hint text-muted-foreground">
+              {live
+                ? `Replaces release #${live.number}, live since ${relativeTime(live.activatedAt ?? live.createdAt)}`
+                : "Its first release"}
+            </p>
+          </div>
         </div>
       </div>
+
+      <section aria-label="Image" className="space-y-1.5">
+        <p className="eyebrow">Image</p>
+        <p
+          data-slot="promotion-image"
+          className="font-mono text-hint wrap-anywhere text-foreground"
+        >
+          {reading.source.imageId || reading.source.imageDigest}
+        </p>
+        <p className="text-hint text-muted-foreground">
+          {pull ? `The image PR #${pull.number}'s preview built` : "The image staging ran"}, as it
+          is on this server
+          {reading.source.imageSizeBytes > 0 && ` (${bytes(reading.source.imageSizeBytes)})`}.{" "}
+          {ends.Target} starts it as it is; nothing is built.
+        </p>
+      </section>
 
       {pull?.fork && (
         <Notice tone="warning" title="This pull request comes from a fork">
@@ -434,7 +446,7 @@ function PromotionReview({
                     <dt className="truncate text-muted-foreground first-letter:uppercase">
                       {field.field}
                     </dt>
-                    <dd className="min-w-0 font-mono text-hint break-all">
+                    <dd className="min-w-0 font-id wrap-anywhere">
                       <span className="text-muted-foreground">{ends.source} </span>
                       {field.from || "none"}
                       <span className="text-muted-foreground"> · {ends.target} </span>
@@ -450,7 +462,7 @@ function PromotionReview({
                 <ul className="space-y-1">
                   {group.changes.map((change) => (
                     <li key={change.name} className="flex min-w-0 items-baseline gap-2 text-body">
-                      <span className="truncate font-mono text-hint">{change.name}</span>
+                      <span className="truncate font-id">{change.name}</span>
                       <span className="shrink-0 text-hint text-muted-foreground">
                         {differenceWord(change, ends)}
                       </span>

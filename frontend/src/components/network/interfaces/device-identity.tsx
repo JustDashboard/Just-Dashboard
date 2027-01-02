@@ -18,8 +18,6 @@ import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { LinkMark, OWNER_LABEL, ROLE_LABEL, kindLabel } from "@/components/network/marks"
 import { describeDevice, deviceState } from "./device-facts"
 
-const TILE = "size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
-
 /**
  * The line a device's page opens on, laid out as a project's header: the
  * mark of what made it, its name as the kernel spells it, whether it is up,
@@ -66,8 +64,7 @@ export function DeviceIdentity({
       confirmLabel: "Set down",
       description: (
         <p>
-          Everything on <span className="font-mono">{link.name}</span> stops until it is set up
-          again
+          Everything on <span className="font-id">{link.name}</span> stops until it is set up again
           {link.managed
             ? "."
             : ", and a device the dashboard did not make comes back up at the next boot."}
@@ -87,7 +84,7 @@ export function DeviceIdentity({
       description: (
         <p>
           The device goes now and is not made again at boot. Anything using{" "}
-          <span className="font-mono">{link.name}</span> (a bridge port, a route, a container) loses
+          <span className="font-id">{link.name}</span> (a bridge port, a route, a container) loses
           it.
         </p>
       ),
@@ -142,8 +139,8 @@ export function DeviceIdentity({
       <IdentityHeader
         slot="device-identity"
         label={`About ${link.name}`}
-        logo={<LinkMark link={link} className={TILE} />}
-        title={<span className="truncate font-mono">{link.name}</span>}
+        logo={<LinkMark link={link} size="md" />}
+        title={<span className="truncate font-id">{link.name}</span>}
         state={
           <>
             {busy ? (
@@ -167,7 +164,7 @@ export function DeviceIdentity({
           // One line at every width, so the line is as tall with a device on
           // it as while it waits for one. The address total opens Addresses
           // from the traffic view.
-          <FactLine nowrap className="h-4 w-full">
+          <FactLine nowrap className="h-lh w-full">
             <Fact className="shrink-0!">{ROLE_LABEL[link.role]}</Fact>
             {kindLabel(link).toLowerCase() !== ROLE_LABEL[link.role].toLowerCase() && (
               <Fact className="shrink-0!">{kindLabel(link)}</Fact>
@@ -209,11 +206,12 @@ export function DeviceIdentityLoading({ name }: { name: string }) {
     <IdentityHeader
       loading
       slot="device-identity"
-      title={<span className="truncate font-mono">{name}</span>}
+      title={<span className="truncate font-id">{name}</span>}
       // What the line is doing is said, as a state word, until it has one.
       state={<TextShimmer className="text-xs font-medium">Reading…</TextShimmer>}
-      // The device's verbs are the line's foot on a phone; their place is kept.
-      menu={false}
+      // The menu's place: a bridge's long name breaks where it leaves off on a
+      // narrow phone, and one that broke when it arrived moved the page.
+      menu
     />
   )
 }

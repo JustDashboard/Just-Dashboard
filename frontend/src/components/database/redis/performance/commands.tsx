@@ -10,7 +10,7 @@ import { Detail } from "@/components/detail-list"
 import { sharePercent } from "@/lib/format"
 import { Stale } from "@/components/stale"
 import { CompactReading, PerformanceReadings } from "@/components/database/ops/performance-readings"
-import { FilterChip } from "@/components/chips"
+import { Segments } from "@/components/segments"
 import {
   Table,
   TableBody,
@@ -34,10 +34,10 @@ import type { Redis } from "@/components/database/redis/use-redis"
 
 type Order = "usec" | "calls" | "usecPerCall"
 
-const ORDERS: { id: Order; label: string }[] = [
-  { id: "usec", label: "Total time" },
-  { id: "calls", label: "Calls" },
-  { id: "usecPerCall", label: "Time per call" },
+const ORDERS: { value: Order; label: string }[] = [
+  { value: "usec", label: "Total time" },
+  { value: "calls", label: "Calls" },
+  { value: "usecPerCall", label: "Time per call" },
 ]
 
 /**
@@ -79,7 +79,7 @@ export function CommandsView({ redis }: { redis: Redis }) {
   const percentiles = rows.some(
     (command) => command.p99Us !== undefined || command.p50Us !== undefined,
   )
-  const orderLabel = ORDERS.find((entry) => entry.id === order)?.label
+  const orderLabel = ORDERS.find((entry) => entry.value === order)?.label
   const currentRate = (command: RedisCommandStat) => {
     const now = nowRate(command)
     return now === null ? "—" : `${perSecond(now)}/s`
@@ -94,28 +94,7 @@ export function CommandsView({ redis }: { redis: Redis }) {
         onRetry={stats.refresh}
       />
       <Panel>
-        <PanelHeader
-          title="Commands"
-          actions={
-            <>
-              <div
-                role="group"
-                aria-label="Order"
-                className="flex min-w-0 flex-wrap gap-x-1 gap-y-2 pointer-coarse:gap-y-4"
-              >
-                {ORDERS.map((entry) => (
-                  <FilterChip
-                    key={entry.id}
-                    selected={order === entry.id}
-                    onClick={() => setOrder(entry.id)}
-                  >
-                    {entry.label}
-                  </FilterChip>
-                ))}
-              </div>
-            </>
-          }
-        >
+        <PanelHeader title="Commands">
           <TitleAside>
             <TitleFact>
               <Fig>{data.totalCalls.toLocaleString()}</Fig> run since it started, in{" "}
@@ -128,6 +107,15 @@ export function CommandsView({ redis }: { redis: Redis }) {
             </TitleFact>
           </TitleAside>
         </PanelHeader>
+        {/* What the list is ordered by, over it as the Statements of a SQL engine have it. */}
+        <Segments
+          label="Order the commands by"
+          scrollable
+          value={order}
+          options={ORDERS}
+          onChange={setOrder}
+          className="my-3"
+        />
         <PanelBody flush>
           {rows.length === 0 ? (
             <EmptyNote>No command has been run yet.</EmptyNote>

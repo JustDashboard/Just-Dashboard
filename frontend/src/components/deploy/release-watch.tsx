@@ -151,7 +151,7 @@ export function ReleaseWatch({
               )
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      <PanelBody className="space-y-4">
         <WireNode
           mark={
             <span className="relative flex">

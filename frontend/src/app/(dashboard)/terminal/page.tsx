@@ -873,7 +873,6 @@ export default function TerminalPage() {
         rail={left.value}
         tools={right.value}
         immersive={immersive}
-        paneBar={paneBar}
         onShortChange={setShort}
       >
         <TerminalNotices list={data} />
@@ -934,7 +933,6 @@ export default function TerminalPage() {
                     className={cn(
                       "absolute flex min-h-0 min-w-0 overflow-hidden",
                       !rect && "hidden",
-                      visibleWindows.length > 1 && focused && "ring-1 ring-primary/60 ring-inset",
                     )}
                     style={
                       rect
@@ -1282,8 +1280,8 @@ function WorkspaceToggle({
       tooltip={chord ? `${label} · ${formatChord(chord)}` : label}
       aria-pressed={active}
       className={cn(
-        "shrink-0 rounded-md p-0 pointer-fine:size-7",
-        active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+        "shrink-0 pointer-fine:size-7",
+        !active && "text-muted-foreground hover:text-foreground",
         className,
       )}
       onClick={onClick}

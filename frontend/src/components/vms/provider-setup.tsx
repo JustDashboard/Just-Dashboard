@@ -138,7 +138,7 @@ function LocalSetup({ provider, refresh, admin }: Props & { admin: boolean }) {
               </p>
               <ul
                 aria-label="Packages to install"
-                className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-hairline p-3 font-mono text-xs wrap-anywhere"
+                className="max-h-48 space-y-1 overflow-y-auto rounded-lg bg-surface-sunken p-3 font-id text-xs wrap-anywhere"
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scroll the complete transaction with the keyboard before approving it
                 tabIndex={0}
               >

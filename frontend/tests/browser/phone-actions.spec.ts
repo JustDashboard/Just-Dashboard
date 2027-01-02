@@ -11,18 +11,22 @@ import { choosePageView } from "./page-views"
 import { json, mockOverview, mockProxy } from "./proxy-fixtures"
 import { instruction, mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
 import { expectPressBox } from "./press-box"
+import { tabBar } from "./phone-frame"
 import { risen } from "./risen"
 import { mockSystemUsers } from "./system-users-fixture"
+import { navigationButton } from "./navigation-button"
 
 const PHONE = { width: 390, height: 844 }
 const SETTINGS = "/github/northwind/api?account=1&tab=settings"
 const INSET = 34
+/** What the product's tabs take of the foot of the screen, standing on the indicator. */
+const TABS = 62 + INSET
 
 test("Back keeps the flow header's line and a mouse target on a desk", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockNewProject(page)
   await page.goto("/deploy/new")
-  const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Deployments" })
+  const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Projects" })
   await expectPressBox(back, 24)
   expect((await back.boundingBox())!.height).toBe(20)
 })
@@ -160,7 +164,7 @@ test.describe("under a finger", () => {
   test("Back in a setup takes a full press without moving the question", async ({ page }) => {
     await mockNewProject(page)
     await page.goto("/deploy/new")
-    const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Deployments" })
+    const back = page.locator("[data-slot=flow-header]").getByRole("link", { name: "Projects" })
     await expect(back).toHaveAttribute("href", "/deploy")
     await expectPressBox(back)
     expect((await back.boundingBox())!.height).toBe(20)
@@ -196,8 +200,8 @@ test.describe("above a phone's home indicator", () => {
     const column = page.locator("[data-slot=settings-column]")
     // This tab owns its scrolling surface inside the fixed workspace.
     const reading = column.locator("..")
-    const foot = INSET + 8
-    const columnFoot = 80 - (foot - 24)
+    const foot = TABS + 8
+    const columnFoot = Math.max(80, foot) - (foot - 24)
     await expect(reading).toHaveCSS("padding-bottom", `${foot}px`)
     await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
     await column.getByLabel("Description").fill("Orders and refunds")
@@ -206,7 +210,7 @@ test.describe("above a phone's home indicator", () => {
     await expectPressBox(save)
     const frame = (await bar.getByRole("region").boundingBox())!
     expect(frame.height).toBeGreaterThan(80)
-    expect(640 - frame.y - frame.height).toBeCloseTo(INSET + 16, 0)
+    expect(640 - frame.y - frame.height).toBeCloseTo(TABS + 16, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo(frame.y, 0)
     const bottom = (node: Locator) =>
       node.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom))
@@ -226,7 +230,7 @@ test.describe("above a phone's home indicator", () => {
     await expect(bar).toHaveCount(0)
     await expect(reading).toHaveCSS("padding-bottom", `${foot}px`)
     await expect(column).toHaveCSS("padding-bottom", `${columnFoot}px`)
-    await expect.poll(() => stackTop(page)).toBe(640)
+    await expect.poll(() => stackTop(page)).toBe(640 - TABS)
   })
 
   test("a scrolling page and its settings column reserve a wrapped bar only once", async ({
@@ -235,8 +239,8 @@ test.describe("above a phone's home indicator", () => {
     await page.setViewportSize({ width: 360, height: 640 })
     await mockSystemUsers(page)
     await page.goto("/system-users/defaults")
-    const foot = INSET + 8
-    const columnFoot = 80 - (foot - 24)
+    const foot = TABS + 8
+    const columnFoot = Math.max(80, foot) - (foot - 24)
     const frame = page.locator("[data-slot=page]")
     const column = frame.locator(".settings-column").filter({ has: page.getByLabel("Last for") })
     await expect(frame).toHaveCSS("padding-bottom", `${foot}px`)
@@ -267,7 +271,8 @@ test.describe("above a phone's home indicator", () => {
     const top = (await bar.boundingBox())!.y
     await expect.poll(() => stackTop(page)).toBeCloseTo(top, 0)
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 0 } })
-    await expect.poll(() => stackTop(page)).toBeCloseTo(top + INSET, 0)
+    // With no indicator under them the tabs keep the page's own gutter.
+    await expect.poll(() => stackTop(page)).toBeCloseTo(top + INSET - 20, 0)
     await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: INSET } })
     await expect.poll(() => stackTop(page)).toBeCloseTo(top, 0)
   })
@@ -307,7 +312,7 @@ test.describe("above a phone's home indicator", () => {
     await expect(bar).toHaveCount(0)
   })
 
-  test("a draft above a pane counts the inset once and a press answers before selection", async ({
+  test("a draft over a pane stands on the tabs and a press answers before selection", async ({
     page,
   }) => {
     await mockGitHubRepo(page)
@@ -317,29 +322,30 @@ test.describe("above a phone's home indicator", () => {
     const pane = page.getByRole("navigation", { name: "Commits", exact: true })
     const other = pane.getByRole("button", { name: "Branches" })
     await expect(other).toBeVisible()
-    const foot = (await pane.boundingBox())!
-    expect(foot.y + foot.height).toBeCloseTo(PHONE.height, 0)
-    expect(foot.height).toBe(57 + INSET)
+    const tabs = (await tabBar(page).boundingBox())!
+    expect(PHONE.height - tabs.y).toBeCloseTo(TABS, 0)
     const bar = page.locator("[data-slot=floating-bar]")
-    await expect(bar).toHaveCSS("bottom", `${foot.height + 16}px`)
+    await expect(bar).toHaveCSS("bottom", `${TABS + 16}px`)
     await expectPressBox(bar.getByRole("button", { name: "Save", exact: true }))
-    const colour = () => other.evaluate((el) => getComputedStyle(el).backgroundColor)
-    const idle = await colour()
+    const lit = () => other.evaluate((el) => getComputedStyle(el).opacity)
+    const idle = await lit()
     await other.hover()
     await page.mouse.down()
     try {
-      await expect.poll(colour).not.toBe(idle)
+      await expect.poll(lit).not.toBe(idle)
       await expect(other).not.toHaveAttribute("aria-current", "page")
     } finally {
       await page.mouse.up()
     }
     await expect(other).toHaveAttribute("aria-current", "page")
-    await expect.poll(colour).toBe(idle)
+    await expect.poll(lit).toBe(idle)
     await bar.getByRole("button", { name: "Discard" }).tap()
-    await expect.poll(() => stackTop(page)).toBeCloseTo(foot.y, 0)
+    await expect.poll(() => stackTop(page)).toBeCloseTo(tabs.y, 0)
   })
 
-  test("a dock stands above the indicator alone, then above the pane bar", async ({ page }) => {
+  test("a dock stands above the tabs, on a page that scrolls and on a workbench", async ({
+    page,
+  }) => {
     await mockRemoteDesktop(page)
     await page.routeWebSocket(
       /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
@@ -367,7 +373,7 @@ test.describe("above a phone's home indicator", () => {
     const dock = page.getByRole("complementary", { name: "Remote sessions" })
     await expect(dock).toContainText("office-pc")
     const bottom = () => dock.evaluate((el) => el.getBoundingClientRect().bottom)
-    await expect.poll(bottom).toBeCloseTo(PHONE.height - INSET - 16, 0)
+    await expect.poll(bottom).toBeCloseTo(PHONE.height - TABS - 12, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo((await dock.boundingBox())!.y, 0)
     // The held session remains mounted behind the current page.
     const frame = page.locator("[data-slot=page]").filter({ visible: true })
@@ -376,15 +382,14 @@ test.describe("above a phone's home indicator", () => {
     await expect
       .poll(() => frame.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)))
       .toBeCloseTo(clearance, 0)
-    await page.getByRole("banner").getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await navigationButton(page).tap()
     await page
       .getByRole("navigation", { name: "Sidebar" })
       .getByRole("link", { name: "Files", exact: true })
       .tap()
-    const pane = page.getByRole("navigation", { name: "Files", exact: true })
-    await expect(pane).toBeVisible()
+    await expect(page.getByRole("navigation", { name: "Files", exact: true })).toBeVisible()
     await expect(frame).toHaveCSS("padding-bottom", "0px")
-    await expect.poll(bottom).toBeCloseTo((await pane.boundingBox())!.y - 12, 0)
+    await expect.poll(bottom).toBeCloseTo((await tabBar(page).boundingBox())!.y - 12, 0)
     await expect.poll(() => stackTop(page)).toBeCloseTo((await dock.boundingBox())!.y, 0)
     const shortcuts = page.getByRole("button", { name: "Files shortcuts", exact: true })
     await expectPressBox(shortcuts)
@@ -394,15 +399,17 @@ test.describe("above a phone's home indicator", () => {
     await page.keyboard.press("Escape")
     await expect(shortcuts).toBeFocused()
 
-    // In portrait the dock clears both cutouts. In landscape its controls
-    // move to the strip and the open panel must clear the same safe edges.
+    // In portrait the dock clears both cutouts, on the tab bar's own edges. In
+    // landscape it folds to one control and the open panel must clear the same
+    // safe edges.
     const cdp = await page.context().newCDPSession(page)
     await cdp.send("Emulation.setSafeAreaInsetsOverride", {
-      insets: { left: 20, right: 44, bottom: INSET },
+      insets: { left: 40, right: 44, bottom: INSET },
     })
-    await expect.poll(() => dock.evaluate((el) => el.getBoundingClientRect().left)).toBe(20 + 16)
+    await expect.poll(() => dock.evaluate((el) => el.getBoundingClientRect().left)).toBe(40)
+    expect((await tabBar(page).boundingBox())!.x).toBe(40)
     await page.setViewportSize({ width: 844, height: 390 })
-    const open = page.getByRole("banner").getByRole("button", { name: "Remote sessions" })
+    const open = page.getByRole("button", { name: "Remote sessions" })
     await expectPressBox(open)
     await expect(dock).toHaveCount(0)
     await open.tap()
@@ -411,7 +418,7 @@ test.describe("above a phone's home indicator", () => {
     await expectPressBox(screen.getByRole("button", { name: "Close", exact: true }))
     await expectPressBox(dock.getByRole("link", { name: "Open office-pc" }))
     const rect = (await dock.boundingBox())!
-    expect(rect.x).toBeGreaterThanOrEqual(20)
+    expect(rect.x).toBeGreaterThanOrEqual(40)
     expect(rect.x + rect.width).toBeLessThanOrEqual(844 - 44)
     expect(rect.y + rect.height).toBeLessThanOrEqual(390 - INSET)
     await page.keyboard.press("Escape")

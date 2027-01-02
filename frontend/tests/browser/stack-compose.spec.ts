@@ -633,7 +633,7 @@ test.describe("Touch phone", () => {
     await expect(page).toHaveURL(/\/docker\/stacks\/shop\?tab=history$/)
   })
 
-  test("each view is one pane over a bar at the foot", async ({ page }) => {
+  test("each view is one pane under a bar", async ({ page }) => {
     await mockStackDetail(page)
     await page.goto("/docker/stacks/shop?tab=compose")
 

@@ -64,7 +64,7 @@ export function ProjectDot({ name, large = false }: { name: string; large?: bool
 export function BulkNames<T>({ rows, name }: { rows: readonly T[]; name: (row: T) => string }) {
   const shown = rows.slice(0, 8)
   return (
-    <p className="font-mono text-hint break-words">
+    <p className="font-id text-hint break-words">
       {shown.map((row) => name(row)).join(", ")}
       {rows.length > shown.length && (
         <span className="font-sans text-muted-foreground">

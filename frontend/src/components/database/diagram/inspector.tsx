@@ -121,10 +121,10 @@ export function Inspector({
         beside ? "border-l border-hairline" : "col-start-1 row-start-1",
       )}
     >
-      <PaneHeader className="min-h-10 justify-between gap-2 pointer-coarse:min-h-11">
+      <PaneHeader className="min-h-10 justify-between gap-2 pr-2.5 pl-3 pointer-coarse:min-h-11">
         <span className="min-w-0 truncate text-body font-medium">
           {focused ? (
-            <span className="font-mono text-xs">
+            <span className="font-id">
               {qualified && focused.schema && (
                 <span className="font-normal text-muted-foreground">{focused.schema}.</span>
               )}
@@ -142,12 +142,12 @@ export function Inspector({
       </PaneHeader>
       <div className={cn("min-h-0 flex-1 overflow-y-auto", ringSafeScroll)}>
         {focused ? (
-          <div className="space-y-4 p-3">
+          <div className="space-y-4 px-2 py-3">
             {!beside && (
               <Button
                 size="xs"
                 variant="outline"
-                className="h-auto max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                className="h-auto min-h-6 max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
                 onClick={() => onFocus(focused.id)}
               >
                 Locate {focused.name} on diagram
@@ -156,7 +156,7 @@ export function Inspector({
             <DetailList>
               {focused.schema && (
                 <Detail label="Schema">
-                  <span className="font-mono">{focused.schema}</span>
+                  <span className="font-id">{focused.schema}</span>
                 </Detail>
               )}
               <Detail label="Rows">
@@ -279,8 +279,8 @@ export function Inspector({
                     ) : (
                       <span className="size-3 shrink-0" />
                     )}
-                    <span className="min-w-0 flex-1 truncate font-mono">{c.name}</span>
-                    <span className="shrink-0 truncate font-mono text-micro text-muted-foreground">
+                    <span className="min-w-0 flex-1 truncate font-id">{c.name}</span>
+                    <span className="shrink-0 truncate font-id text-micro text-muted-foreground">
                       {c.type.toLowerCase()}
                       {c.nullable ? "" : " · not null"}
                     </span>
@@ -290,19 +290,19 @@ export function Inspector({
             </div>
           </div>
         ) : relation ? (
-          <div className="space-y-4 p-3">
+          <div className="space-y-4 px-2 py-3">
             <DetailList>
               <Detail label="Constraint">
-                <span className="font-mono">{relation.name || "unnamed"}</span>
+                <span className="font-id">{relation.name || "unnamed"}</span>
               </Detail>
               <Detail label="From">
-                <span className="font-mono">
+                <span className="font-id">
                   {label(relation.from, relation.fromSchema, relation.fromTable)}.
                   {relation.fromColumn}
                 </span>
               </Detail>
               <Detail label="To">
-                <span className="font-mono">
+                <span className="font-id">
                   {label(relation.to, relation.toSchema, relation.toTable)}.{relation.toColumn}
                 </span>
               </Detail>
@@ -328,7 +328,7 @@ export function Inspector({
                   key={index}
                   size="xs"
                   variant="outline"
-                  className="h-auto max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                  className="h-auto min-h-6 max-w-full wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
                   onClick={() => onFocus(id)}
                 >
                   Locate{" "}
@@ -340,7 +340,7 @@ export function Inspector({
             </div>
           </div>
         ) : (
-          <div className="space-y-4 p-3">
+          <div className="space-y-4 px-2 py-3">
             <DetailList>
               <Detail label="Tables">
                 <span className="numeric">
@@ -369,6 +369,7 @@ export function Inspector({
               </div>
               <SearchInput
                 dense
+                className="sm:h-7"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Find a table"
@@ -397,7 +398,7 @@ export function Inspector({
                         disabled={!visible}
                         aria-label={visible ? `Focus ${name}` : `${name} is hidden`}
                         className={cn(
-                          "block min-w-0 flex-1 truncate rounded-sm px-0 text-left font-mono text-xs font-normal focus-ring-inset hover:underline pointer-coarse:h-11",
+                          "block min-w-0 flex-1 truncate px-0 text-left font-id text-xs font-normal focus-ring-inset hover:bg-transparent hover:underline active:bg-transparent pointer-coarse:h-11",
                           !visible && "text-muted-foreground",
                         )}
                       >
@@ -431,7 +432,8 @@ export function Inspector({
         <MoveBar
           name={qualified && focused.schema ? `${focused.schema}.${focused.name}` : focused.name}
           onMove={onMove}
-          className="border-t border-hairline px-3 py-2"
+          docked
+          className="px-3 py-2"
         />
       )}
       <KeyLegend />
@@ -460,13 +462,14 @@ function RelationList({
   outside: (e: DbGraphEdge) => string
   onFocus: (id: string) => void
 }) {
+  // Out by its own padding, so the wash has room round words that keep the list's edge.
   const row =
-    "flex h-auto w-full items-center gap-2 rounded-md px-0 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
+    "-mx-2 flex h-auto w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-left text-hint font-normal focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
   return (
     <div className="space-y-1.5">
       <p className="eyebrow">
         {title}
-        {edges.length > 0 && <span className="numeric ml-1.5 normal-case">{edges.length}</span>}
+        {edges.length > 0 && <span className="numeric ml-1.5">{edges.length}</span>}
       </p>
       {edges.length === 0 ? (
         <p className="text-hint text-muted-foreground">{empty}</p>
@@ -481,7 +484,7 @@ function RelationList({
                   onClick={() => onFocus(other(e))}
                   className={row}
                 >
-                  <span className="min-w-0 flex-1 font-mono wrap-anywhere whitespace-normal">
+                  <span className="min-w-0 flex-1 font-id wrap-anywhere whitespace-normal">
                     {describe(e)}
                   </span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
@@ -493,7 +496,7 @@ function RelationList({
                   className={row}
                   title="Not in this picture: open it in Schema"
                 >
-                  <span className="min-w-0 flex-1 font-mono wrap-anywhere whitespace-normal">
+                  <span className="min-w-0 flex-1 font-id wrap-anywhere whitespace-normal">
                     {describe(e)}
                   </span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}

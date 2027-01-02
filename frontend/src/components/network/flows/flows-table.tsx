@@ -7,7 +7,9 @@ import { Explain } from "@/components/explain"
 import { ArrowRight, Download, Filter } from "@/components/icons"
 import { IconAction } from "@/components/icon-action"
 
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Panel, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
+import { rowChosen } from "@/components/row-list"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -112,17 +114,15 @@ export function FlowsTable({
   const totals = flowTotals(rows)
   const observed = flowKernelTotals(rows)
   return (
-    // The column headings stay with the table as its rows scroll inside this frame.
-    <Panel
-      framed
+    <section
       id="flow-rows"
       aria-label="Socket hours"
-      className="@container/sockets scroll-mt-6"
+      className="@container/sockets flex min-w-0 scroll-mt-6 flex-col"
     >
       <PanelHeader
+        plain
         title={`${dayWords(day)} UTC`}
         count={!loading && rows.length > 0 ? plural(rows.length, "row") : undefined}
-        className="pb-0"
         actions={
           <IconAction
             label="Export bounded JSON"
@@ -137,7 +137,7 @@ export function FlowsTable({
           </IconAction>
         }
       />
-      <PanelToolbar className="@container/period justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-1">
+      <PanelToolbar className="@container/period justify-between gap-x-4 gap-y-1 px-0 pt-0 pb-3 pointer-coarse:gap-y-1">
         <form
           className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full"
           onSubmit={(event) => {
@@ -151,7 +151,7 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="min-w-40 flex-1 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
+            className="min-w-36 flex-1 sm:h-8 sm:w-44 sm:flex-none @max-3xs/period:min-w-0 @max-3xs/period:basis-full @max-3xs/period:px-1"
           />
           <Button
             type="submit"
@@ -160,7 +160,10 @@ export function FlowsTable({
             aria-label="Read period"
             disabled={!flowDateRange(draft.day)}
           >
-            Read<span className="hidden sm:inline"> period</span>
+            {/* One child, or the button's own gap would stand between the two words. */}
+            <span>
+              Read<span className="hidden sm:inline"> period</span>
+            </span>
           </Button>
           <IconAction
             type="button"
@@ -230,7 +233,7 @@ export function FlowsTable({
                 placeholder="Any peer, or an IP address"
                 value={pending.address}
                 onChange={(event) => setPending({ ...pending, address: event.target.value })}
-                className="font-mono placeholder:font-sans"
+                className="font-id placeholder:font-sans"
                 spellCheck={false}
               />
             </Field>
@@ -240,7 +243,7 @@ export function FlowsTable({
                 placeholder="Any owner, or a full Docker ID"
                 value={pending.containerId}
                 onChange={(event) => setPending({ ...pending, containerId: event.target.value })}
-                className="font-mono placeholder:font-sans"
+                className="font-id placeholder:font-sans"
                 spellCheck={false}
               />
             </Field>
@@ -255,206 +258,212 @@ export function FlowsTable({
           </form>
         )}
       </SidePanel>
-      {!loading && rows.length === 0 ? (
-        <EmptyNote className="px-5 py-6">
-          No retained socket rows match this period and filter. No contact or bandwidth conclusion
-          can be drawn.
-        </EmptyNote>
-      ) : (
-        <>
-          {/* The outside edges keep the panel gutter. The inside cells share
+      {/* The column headings stay with the table as its rows scroll inside this frame. */}
+      <Panel framed>
+        {!loading && rows.length === 0 ? (
+          <EmptyNote className="px-5 py-6">
+            No retained socket rows match this period and filter. No contact or bandwidth conclusion
+            can be drawn.
+          </EmptyNote>
+        ) : (
+          <>
+            {/* The outside edges keep the panel gutter. The inside cells share
               that much space so the peer and both byte readings fit. */}
-          <Table
-            className="table-fixed [&_tr>:not(:first-child)]:pl-2 [&_tr>:not(:last-child)]:pr-2"
-            containerClassName="max-h-[25rem] @max-3xl/sockets:hidden"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-16">
-                  Hour<span className="sr-only"> (UTC)</span>
-                </TableHead>
-                <TableHead className="w-38">Owner</TableHead>
-                <TableHead className="w-30">Socket</TableHead>
-                <TableHead>Local → observed peer</TableHead>
-                <TableHead className="w-27 @max-4xl/sockets:hidden">Measured by</TableHead>
-                <TableHead className="w-22 text-right">Sent</TableHead>
-                <TableHead className="w-24 text-right">Received</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+            <Table
+              className="table-fixed [&_tr>:not(:first-child)]:pl-2 [&_tr>:not(:last-child)]:pr-2"
+              containerClassName="max-h-[25rem] @max-3xl/sockets:hidden"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-16">
+                    Hour<span className="sr-only"> (UTC)</span>
+                  </TableHead>
+                  <TableHead className="w-38 @4xl/sockets:w-48">Owner</TableHead>
+                  <TableHead className="w-30">Socket</TableHead>
+                  <TableHead>Local → observed peer</TableHead>
+                  <TableHead className="w-27 @max-4xl/sockets:hidden">Measured by</TableHead>
+                  <TableHead className="w-22 text-right">Sent</TableHead>
+                  <TableHead className="w-24 text-right">Received</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading &&
+                  [0, 1, 2].map((i) => (
+                    <TableRow key={i} aria-hidden className="h-11 hover:bg-transparent">
+                      <TableCell colSpan={7}>
+                        <Skeleton className="h-3.5 w-2/3" />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                {rows.map((row) => {
+                  const key = rowKey(row)
+                  const chosen = selected !== undefined && rowKey(selected) === key
+                  return (
+                    <TableRow
+                      key={key}
+                      data-state={chosen ? "selected" : undefined}
+                      onActivate={() => onSelect(key)}
+                      className="h-11"
+                    >
+                      <TableCell className="font-id text-hint text-muted-foreground">
+                        <UTCTime value={row.hour} form="hour" />
+                      </TableCell>
+                      {/* The owner is a 20px body line: on the cell's own 12px
+                        padding it filled the 44 by itself, the hairline made
+                        a row 45 and the last row, which draws none, 44.5. */}
+                      <TableCell className="truncate py-2.5">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <OwnerGlyph row={row} />
+                          <button
+                            {...ROW_NAME}
+                            type="button"
+                            aria-pressed={chosen}
+                            title={ownerEvidence(row)}
+                            onClick={() => onSelect(key)}
+                            className="min-w-0 truncate rounded-sm text-body font-medium underline-offset-4 focus-ring hover:underline"
+                          >
+                            <span>{flowOwnerName(row.socket.owner)}</span>
+                            <span className="sr-only">
+                              {" · "}
+                              <UTCTime value={row.hour} form="hour" /> UTC · {sourceWord(row)}{" "}
+                              {row.socket.protocol.toUpperCase()} · {localOf(row)} to {peerOf(row)}
+                            </span>
+                          </button>
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className="truncate font-id text-hint @max-4xl/sockets:py-1 @max-4xl/sockets:leading-4"
+                        title={`${row.socket.protocol.toUpperCase()} ${row.socket.state} · ${channelWord(row, true)}`}
+                      >
+                        {row.socket.protocol.toUpperCase()}{" "}
+                        <span className="text-muted-foreground">{row.socket.state}</span>
+                        <span className="block font-sans text-muted-foreground @4xl/sockets:hidden">
+                          {sourceWord(row)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <SocketEndpoints row={row} />
+                      </TableCell>
+                      <TableCell className="truncate text-hint text-muted-foreground @max-4xl/sockets:hidden">
+                        {channelWord(row)}
+                      </TableCell>
+                      <TableCell className="text-right text-hint">
+                        <Bytes value={bytesOf(row, "tx")} />
+                      </TableCell>
+                      <TableCell className="text-right text-hint">
+                        <Bytes value={bytesOf(row, "rx")} />
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+            {/* On a phone the hour stays beside the owner, leaving a full
+              line for the endpoints and one for the socket and its readings. */}
+            <ul aria-label="Socket hours" className="divide-y divide-hairline @3xl/sockets:hidden">
               {loading &&
                 [0, 1, 2].map((i) => (
-                  <TableRow key={i} aria-hidden className="h-11 hover:bg-transparent">
-                    <TableCell colSpan={7}>
-                      <Skeleton className="h-3.5 w-2/3" />
-                    </TableCell>
-                  </TableRow>
+                  <li key={i} aria-hidden className="flex h-20 items-center px-5">
+                    <Skeleton className="h-3.5 w-2/3" />
+                  </li>
                 ))}
               {rows.map((row) => {
                 const key = rowKey(row)
                 const chosen = selected !== undefined && rowKey(selected) === key
                 return (
-                  <TableRow
+                  <li
                     key={key}
                     data-state={chosen ? "selected" : undefined}
-                    onActivate={() => onSelect(key)}
-                    className="h-11"
+                    className="flex h-20 min-w-0 @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
                   >
-                    <TableCell className="font-mono text-hint text-muted-foreground">
-                      <UTCTime value={row.hour} form="hour" />
-                    </TableCell>
-                    {/* The owner is a 20px body line: on the cell's own 12px
-                        padding it filled the 44 by itself, the hairline made
-                        a row 45 and the last row, which draws none, 44.5. */}
-                    <TableCell className="truncate py-2.5">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <OwnerGlyph row={row} />
-                        <button
-                          {...ROW_NAME}
-                          type="button"
-                          aria-pressed={chosen}
-                          title={ownerEvidence(row)}
-                          onClick={() => onSelect(key)}
-                          className="min-w-0 truncate rounded-sm text-body font-medium focus-ring hover:text-primary"
-                        >
-                          <span>{flowOwnerName(row.socket.owner)}</span>
-                          <span className="sr-only">
-                            {" · "}
-                            <UTCTime value={row.hour} form="hour" /> UTC · {sourceWord(row)}{" "}
-                            {row.socket.protocol.toUpperCase()} · {localOf(row)} to {peerOf(row)}
-                          </span>
-                        </button>
-                      </span>
-                    </TableCell>
-                    <TableCell
-                      className="truncate font-mono text-hint @max-4xl/sockets:py-1 @max-4xl/sockets:leading-4"
-                      title={`${row.socket.protocol.toUpperCase()} ${row.socket.state} · ${channelWord(row, true)}`}
+                    <button
+                      type="button"
+                      aria-pressed={chosen}
+                      onClick={() => onSelect(key)}
+                      className={cn(
+                        "flex min-w-0 flex-1 flex-col justify-center gap-1 px-5 text-left focus-ring-inset @max-3xs/sockets:py-2",
+                        chosen && rowChosen,
+                      )}
                     >
-                      {row.socket.protocol.toUpperCase()}{" "}
-                      <span className="text-muted-foreground">{row.socket.state}</span>
-                      <span className="block font-sans text-muted-foreground @4xl/sockets:hidden">
-                        {sourceWord(row)}
+                      <span className="flex w-full min-w-0 items-center gap-2 @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
+                        <OwnerGlyph row={row} />
+                        <span className="min-w-0 truncate text-body font-medium">
+                          {flowOwnerName(row.socket.owner)}
+                        </span>
+                        <span className="ml-auto shrink-0 text-hint text-muted-foreground">
+                          {sourceWord(row)} · <UTCTime value={row.hour} form="hour" /> UTC
+                        </span>
                       </span>
-                    </TableCell>
-                    <TableCell>
                       <SocketEndpoints row={row} />
-                    </TableCell>
-                    <TableCell className="truncate text-hint text-muted-foreground @max-4xl/sockets:hidden">
-                      {channelWord(row)}
-                    </TableCell>
-                    <TableCell className="text-right text-hint">
-                      <Bytes value={bytesOf(row, "tx")} />
-                    </TableCell>
-                    <TableCell className="text-right text-hint">
-                      <Bytes value={bytesOf(row, "rx")} />
-                    </TableCell>
-                  </TableRow>
+                      <span className="numeric flex w-full min-w-0 items-center justify-between gap-2 text-hint @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
+                        <span className="truncate font-id text-muted-foreground">
+                          {row.socket.protocol.toUpperCase()} {row.socket.state}
+                        </span>
+                        <MobileBytes row={row} />
+                      </span>
+                    </button>
+                  </li>
                 )
               })}
-            </TableBody>
-          </Table>
-          {/* On a phone the hour stays beside the owner, leaving a full
-              line for the endpoints and one for the socket and its readings. */}
-          <ul aria-label="Socket hours" className="divide-y divide-hairline @3xl/sockets:hidden">
-            {loading &&
-              [0, 1, 2].map((i) => (
-                <li key={i} aria-hidden className="flex h-20 items-center px-4">
-                  <Skeleton className="h-3.5 w-2/3" />
-                </li>
-              ))}
-            {rows.map((row) => {
-              const key = rowKey(row)
-              const chosen = selected !== undefined && rowKey(selected) === key
-              return (
-                <li
-                  key={key}
-                  data-state={chosen ? "selected" : undefined}
-                  className="h-20 min-w-0 data-[state=selected]:bg-accent @max-3xs/sockets:h-auto @max-3xs/sockets:min-h-32"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={chosen}
-                    onClick={() => onSelect(key)}
-                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring-inset @max-3xs/sockets:py-2"
-                  >
-                    <span className="flex w-full min-w-0 items-center gap-2 @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
-                      <OwnerGlyph row={row} />
-                      <span className="min-w-0 truncate text-body font-medium">
-                        {flowOwnerName(row.socket.owner)}
-                      </span>
-                      <span className="ml-auto shrink-0 text-hint text-muted-foreground">
-                        {sourceWord(row)} · <UTCTime value={row.hour} form="hour" /> UTC
-                      </span>
-                    </span>
-                    <SocketEndpoints row={row} />
-                    <span className="numeric flex w-full min-w-0 items-center justify-between gap-2 text-hint @max-3xs/sockets:flex-wrap @max-3xs/sockets:gap-y-0.5">
-                      <span className="truncate font-mono text-muted-foreground">
-                        {row.socket.protocol.toUpperCase()} {row.socket.state}
-                      </span>
-                      <MobileBytes row={row} />
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </>
-      )}
-      {!loading && rows.length > 0 && (
-        <PanelFooter className="gap-x-6 gap-y-1 text-hint text-muted-foreground">
-          <Total
-            name="TCP sent"
-            value={flowBytes(totals.tx.value)}
-            basis={`${totals.tx.known} rows with measured sent deltas`}
-          />
-          <Total
-            name="TCP received"
-            value={flowBytes(totals.rx.value)}
-            basis={`${totals.rx.known} rows with measured received deltas`}
-          />
-          <Total
-            name="Retransmits"
-            value={totals.retrans.value?.toString() ?? "Unknown"}
-            basis="Sampled sender counter deltas"
-          />
-          {observed.rows > 0 && (
-            <span
-              aria-label="Kernel packet observations"
-              role="group"
-              className="flex basis-full flex-wrap items-center gap-x-6 gap-y-1"
-            >
-              <Total
-                name="Kernel sent"
-                value={flowBytes(observed.tx.value)}
-                basis={`${observed.tx.known} rows with known payload bytes · ${observed.tx.unknown} without`}
-              />
-              <Total
-                name="Kernel received"
-                value={flowBytes(observed.rx.value)}
-                basis={`${observed.rx.known} rows with known payload bytes · ${observed.rx.unknown} without`}
-              />
-              <Total
-                name="Packets"
-                value={observed.packets.value?.toString() ?? "Unknown"}
-                basis={`${observed.packets.known} counted rows · ${observed.packets.unknown} unknown`}
-              />
-              <Total
-                name="Byte gaps"
-                value={`${observed.txGaps.value?.toString() ?? "Unknown"} sent · ${
-                  observed.rxGaps.value?.toString() ?? "Unknown"
-                } received`}
-                basis={`Rows without gap counts: sent ${observed.txGaps.unknown}, received ${observed.rxGaps.unknown}`}
-              />
-              <Explain label="What the kernel subtotals leave out">
-                Subtotals include only retained events with known transport payload lengths; they
-                are not complete host bandwidth or billing. The two channels are never added
-                together.
-              </Explain>
-            </span>
-          )}
-        </PanelFooter>
-      )}
-    </Panel>
+            </ul>
+          </>
+        )}
+        {!loading && rows.length > 0 && (
+          <PanelFooter className="gap-x-6 gap-y-1 text-hint text-muted-foreground">
+            <Total
+              name="TCP sent"
+              value={flowBytes(totals.tx.value)}
+              basis={`${totals.tx.known} rows with measured sent deltas`}
+            />
+            <Total
+              name="TCP received"
+              value={flowBytes(totals.rx.value)}
+              basis={`${totals.rx.known} rows with measured received deltas`}
+            />
+            <Total
+              name="Retransmits"
+              value={totals.retrans.value?.toString() ?? "Unknown"}
+              basis="Sampled sender counter deltas"
+            />
+            {observed.rows > 0 && (
+              <span
+                aria-label="Kernel packet observations"
+                role="group"
+                className="flex basis-full flex-wrap items-center gap-x-6 gap-y-1"
+              >
+                <Total
+                  name="Kernel sent"
+                  value={flowBytes(observed.tx.value)}
+                  basis={`${observed.tx.known} rows with known payload bytes · ${observed.tx.unknown} without`}
+                />
+                <Total
+                  name="Kernel received"
+                  value={flowBytes(observed.rx.value)}
+                  basis={`${observed.rx.known} rows with known payload bytes · ${observed.rx.unknown} without`}
+                />
+                <Total
+                  name="Packets"
+                  value={observed.packets.value?.toString() ?? "Unknown"}
+                  basis={`${observed.packets.known} counted rows · ${observed.packets.unknown} unknown`}
+                />
+                <Total
+                  name="Byte gaps"
+                  value={`${observed.txGaps.value?.toString() ?? "Unknown"} sent · ${
+                    observed.rxGaps.value?.toString() ?? "Unknown"
+                  } received`}
+                  basis={`Rows without gap counts: sent ${observed.txGaps.unknown}, received ${observed.rxGaps.unknown}`}
+                />
+                <Explain label="What the kernel subtotals leave out">
+                  Subtotals include only retained events with known transport payload lengths; they
+                  are not complete host bandwidth or billing. The two channels are never added
+                  together.
+                </Explain>
+              </span>
+            )}
+          </PanelFooter>
+        )}
+      </Panel>
+    </section>
   )
 }
 
@@ -477,7 +486,7 @@ function SocketEndpoints({ row }: { row: FlowRow }) {
   const peer = peerOf(row)
   return (
     <span
-      className="flex w-full min-w-0 items-center gap-1.5 font-mono text-hint max-sm:text-muted-foreground"
+      className="flex w-full min-w-0 items-center gap-1.5 font-id text-hint max-sm:text-muted-foreground"
       title={`${local} → ${peer}`}
     >
       <span className="truncate">{local}</span>
@@ -602,42 +611,41 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
     ],
   )
   return (
-    <Panel aria-label="Selected socket hour" className="@container/reading">
-      <PanelHeader
-        plain
-        title={flowOwnerName(row.socket.owner)}
-        actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
-      />
-      <PanelBody flush>
-        <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
-          <div className="col-span-full min-w-0 border-b border-hairline pb-3 text-hint">
-            <dt className="sr-only">Socket</dt>
-            <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-mono break-all">
-              <span className="text-muted-foreground">
-                {row.socket.protocol.toUpperCase()} {row.socket.state}
-              </span>
-              <span>
-                {localOf(row)} → {peerOf(row)}
-              </span>
-            </dd>
+    <GroupSection
+      aria-label="Selected socket hour"
+      className="@container/reading"
+      title={flowOwnerName(row.socket.owner)}
+      actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
+      bodyClassName="px-5 py-2"
+    >
+      <dl className="grid gap-x-10 @3xl/reading:grid-cols-2">
+        <div className="col-span-full min-w-0 py-2 text-hint">
+          <dt className="sr-only">Socket</dt>
+          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-id wrap-anywhere">
+            <span className="text-muted-foreground">
+              {row.socket.protocol.toUpperCase()} {row.socket.state}
+            </span>
+            <span>
+              {localOf(row)} → {peerOf(row)}
+            </span>
+          </dd>
+        </div>
+        {facts.map(([name, value]) => (
+          <div
+            key={name}
+            className="grid min-w-0 grid-cols-[min(38%,11rem)_minmax(0,1fr)] gap-3 border-t border-hairline py-2 text-body"
+          >
+            <dt className="text-muted-foreground">{name}</dt>
+            <dd className="min-w-0 break-words">{value}</dd>
           </div>
-          {facts.map(([name, value]) => (
-            <div
-              key={name}
-              className="grid min-w-0 grid-cols-[min(38%,11rem)_minmax(0,1fr)] gap-3 border-b border-hairline py-2 text-body"
-            >
-              <dt className="text-muted-foreground">{name}</dt>
-              <dd className="min-w-0 break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </PanelBody>
-    </Panel>
+        ))}
+      </dl>
+    </GroupSection>
   )
 }
 
 function Mono({ children }: { children: React.ReactNode }) {
-  return <span className="font-mono text-hint break-all">{children}</span>
+  return <span className="font-id text-hint wrap-anywhere">{children}</span>
 }
 
 export { rowKey as flowRowKey }

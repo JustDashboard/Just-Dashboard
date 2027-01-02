@@ -113,7 +113,7 @@ export function InboxRow({
       title={item.title}
       description={
         <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 truncate font-mono">{item.repository}</span>{" "}
+          <span className="min-w-0 truncate">{item.repository}</span>{" "}
           <span className="numeric shrink-0">#{item.number}</span>{" "}
           <span aria-hidden className="shrink-0">
             ·
@@ -121,7 +121,7 @@ export function InboxRow({
           <span className="shrink-0 truncate max-sm:hidden">
             {when.open ? <>opened {at} by</> : "by"}
           </span>{" "}
-          <span className="min-w-0 shrink-0 truncate font-mono max-sm:hidden">{item.author}</span>{" "}
+          <span className="min-w-0 shrink-0 truncate max-sm:hidden">{item.author}</span>{" "}
           {!when.open && (
             <span className="shrink-0 truncate max-sm:hidden">
               was {when.verb} {at}

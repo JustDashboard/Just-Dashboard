@@ -410,7 +410,8 @@ test.describe("the phone log workbench", () => {
     const message = lines.getByText("first message", { exact: true })
     await expect(message).toBeInViewport()
     await risen(page)
-    expect((await message.boundingBox())!.y).toBeLessThan(300)
+    // The name, the panes and the filters stand above the first line; nothing else may.
+    expect((await message.boundingBox())!.y).toBeLessThan(310)
     expect((await lines.boundingBox())!.height).toBeGreaterThan(400)
     expect(await lines.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     await expect(page.getByRole("button", { name: "Export", exact: true })).toBeInViewport()

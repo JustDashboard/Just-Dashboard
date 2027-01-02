@@ -269,7 +269,7 @@ export function CreateIndexDialog({
                 aria-label={`Field ${index + 1}`}
                 aria-describedby="mongo-index-path-hint"
                 placeholder="Field"
-                className="min-w-0 flex-1 font-mono @max-md/overlay:basis-full"
+                className="min-w-0 flex-1 font-id @max-md/overlay:basis-full"
                 onChange={(event) => setKey(key.id, { field: event.target.value })}
               />
               <Select
@@ -311,6 +311,7 @@ export function CreateIndexDialog({
           <Button
             size="xs"
             variant="ghost"
+            className="-ml-1.5"
             disabled={draft.keys.length >= 32}
             onClick={() => {
               set({ keys: [...draft.keys, { id: serial, field: "", type: "asc" }] })
@@ -334,7 +335,7 @@ export function CreateIndexDialog({
             spellCheck={false}
             autoComplete="off"
             placeholder={defaultName(draft.keys) || "email_1"}
-            className="font-mono"
+            className="font-id"
             onChange={(event) => set({ name: event.target.value })}
           />
         </Field>

@@ -38,8 +38,8 @@ import { stillFrame } from "./risen"
  * running those with `JD_SHOTS` set.
  *
  * Nothing in a frame may name a real person, host, address or token: the
- * repository is public. Where a fixture signs in under a real name, the
- * frame overrides it below.
+ * repository is public. Where a fixture does, `neutral` draws another name
+ * just before the picture is taken.
  */
 
 const dir = process.env.JD_README_SHOTS
@@ -75,7 +75,35 @@ async function shot(page: Page, name: string) {
   })
   await page.mouse.move(0, 0)
   await stillFrame(page)
+  await neutral(page)
   await page.screenshot({ path: `${dir}/${name}.png` })
+}
+
+/**
+ * What the fixtures took from the servers they were written on, and the
+ * address of the server under test, drawn as made-up names. Last before the
+ * picture: a page that draws again would put the fixture's words back.
+ */
+async function neutral(page: Page) {
+  const names: [string, string][] = [
+    [new URL(page.url()).origin, "https://dashboard.example.com"],
+    ["Ion Popescu", "Ada Byrne"],
+    ["Maria Rusu", "Grace Kern"],
+    ["/home/ubuntu/", "/srv/"],
+    ["Just-Dashboard", "just-dashboard"],
+    ["epgjauto", "reports"],
+    ["LOL", "wiki"],
+    ["zoro", "guest"],
+  ]
+  await page.evaluate((names) => {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) {
+      const node = walk.currentNode as Text
+      const text = names.reduce((now, [from, to]) => now.replaceAll(from, to), node.data)
+      const whole = text === "ion" ? "ada" : text
+      if (whole !== node.data) node.data = whole
+    }
+  }, names)
 }
 
 const frames: { name: string; take: (page: Page) => Promise<void> }[] = [

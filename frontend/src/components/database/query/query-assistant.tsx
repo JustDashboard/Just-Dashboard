@@ -3,9 +3,9 @@
 import { ErrorState } from "@/components/state"
 import { useMemo } from "react"
 import Link from "next/link"
-import { Copy, Fullscreen, SettingsGear, SidebarRightClose, Sparkles } from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { Fullscreen, SettingsGear, SidebarRightClose, Sparkles } from "@/components/icons"
 import type { PollState } from "@/hooks/use-poll"
+import { CopyAction } from "@/components/copy"
 import { IconAction, PlainActions } from "@/components/icon-action"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -152,7 +152,7 @@ export function QueryAssistant({
 
   return (
     <div data-slot="query-assistant" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline bg-surface-header pr-1.5 pl-3">
+      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-hairline pr-1.5 pl-3">
         <Sparkles aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <h2 className="min-w-0 truncate text-body font-medium">Assistant</h2>
         <PlainActions className="ml-auto">
@@ -208,11 +208,8 @@ function AnswerStatement({
   onInsert: () => void
 }) {
   return (
-    <div
-      data-slot="assistant-statement"
-      className="min-w-0 overflow-hidden rounded-lg border border-hairline bg-surface-sunken"
-    >
-      <div className="flex min-h-8 flex-wrap items-center gap-x-0.5 border-b border-hairline bg-surface-header py-0.5 pr-1 pl-2.5">
+    <div data-slot="assistant-statement" className="min-w-0 rounded-lg bg-surface-sunken">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-0.5 pt-1 pr-1 pl-3">
         <span className="eyebrow mr-auto">Statement</span>
         {finished && (
           <>
@@ -222,19 +219,16 @@ function AnswerStatement({
             <Button size="xs" variant="ghost" onClick={onInsert}>
               Insert
             </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label="Copy the statement"
-              onClick={() => void copyText(sql, "Statement copied")}
-            >
-              <Copy />
-              <span className="max-sm:sr-only">Copy</span>
-            </Button>
+            {/* An icon beside the two verbs: a third word wrapped onto a line of its own. */}
+            <CopyAction
+              text={sql}
+              label="Copy statement"
+              className="size-7 pointer-coarse:size-11"
+            />
           </>
         )}
       </div>
-      <pre className="max-h-72 overflow-auto p-2.5 font-mono text-hint leading-relaxed whitespace-pre">
+      <pre className="max-h-72 overflow-auto px-3 pt-1 pb-3 font-mono text-hint leading-relaxed whitespace-pre">
         {sql}
       </pre>
     </div>

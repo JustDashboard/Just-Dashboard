@@ -156,7 +156,13 @@ function PropertiesForm({
   }
 
   if (properties.error && !data)
-    return <ErrorState error={properties.error} onRetry={properties.refresh} />
+    return (
+      <ErrorState
+        what="the server settings"
+        error={properties.error}
+        onRetry={properties.refresh}
+      />
+    )
   if (!data) return <PropertiesSkeleton />
   if (data.status !== "available")
     return (
@@ -294,7 +300,7 @@ function PropertyFields({
     )
   // The file's own word for the setting, for a reader who knows the file.
   const named = (property: BlueprintProperty) => (
-    <Explain face="wrap" tip={<span className="font-mono">{property.key}</span>}>
+    <Explain face="wrap" tip={<span className="font-id">{property.key}</span>}>
       <span>{property.label}</span>
     </Explain>
   )
@@ -428,7 +434,7 @@ function RawFile({ raw, path, label }: { raw: string; path?: string; label?: str
       title={label ?? "The file on disk"}
       state={
         <>
-          {path && <span className="font-mono text-muted-foreground">{path}</span>}
+          {path && <span className="font-id text-muted-foreground">{path}</span>}
           {path && " · "}
           {plural(lines.length, "line")} edited here · the rest kept as written and not shown
         </>

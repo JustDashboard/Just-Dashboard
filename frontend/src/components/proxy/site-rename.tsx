@@ -66,7 +66,7 @@ function SiteRenameBody({ vhost, onOpenChange, beforeRename, onRename }: RenameP
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy || !value || invalid || unchanged} pending={busy}>
@@ -110,7 +110,7 @@ function SiteRenameBody({ vhost, onOpenChange, beforeRename, onRename }: RenameP
             value={name}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(e) => setName(e.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       </form>

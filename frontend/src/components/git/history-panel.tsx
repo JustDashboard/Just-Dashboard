@@ -32,6 +32,7 @@ import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { VerbActions, type Verb } from "@/components/verbs"
 
@@ -155,14 +156,14 @@ export function HistoryPanel({
       confirmLabel: hard ? "Reset hard" : "Undo to here",
       description: hard ? (
         <p className="text-destructive">
-          The branch moves back to <span className="font-mono">{c.short}</span> — “{c.subject}” —
-          and every file is overwritten to match it. Commits after it and every uncommitted change
-          are gone.
+          The branch moves back to <span className="font-id">{c.short}</span> — “{c.subject}” — and
+          every file is overwritten to match it. Commits after it and every uncommitted change are
+          gone.
         </p>
       ) : (
         <div className="space-y-1.5">
           <p>
-            The branch moves back to <span className="font-mono">{c.short}</span> — “{c.subject}”.
+            The branch moves back to <span className="font-id">{c.short}</span> — “{c.subject}”.
             Every commit after it is undone, but the changes they made stay in your working tree as
             edits you can re-commit or discard.
           </p>
@@ -264,7 +265,7 @@ export function HistoryPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2 py-1.5">
+      <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
         <SearchInput
           dense
           data-workspace-search
@@ -277,14 +278,13 @@ export function HistoryPanel({
         <IconAction
           label="Filter by author"
           aria-pressed={showAuthor}
-          className={cn(showAuthor && "bg-accent text-foreground")}
           onClick={() => setAuthorOpen((open) => !open)}
         >
           <Filter />
         </IconAction>
       </div>
       {showAuthor && (
-        <div className="flex shrink-0 items-center border-b border-hairline px-2 py-1.5">
+        <div className="flex shrink-0 items-center px-2 py-1.5">
           <SearchInput
             dense
             autoFocus={authorOpen}
@@ -297,9 +297,9 @@ export function HistoryPanel({
         </div>
       )}
       {file && (
-        <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-header/60 px-3 py-1.5 text-hint text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-hint text-muted-foreground">
           <span className="shrink-0">History of</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-foreground" title={file}>
+          <span className="min-w-0 flex-1 truncate font-id text-foreground" title={file}>
             {file}
           </span>
           <Button
@@ -331,47 +331,50 @@ export function HistoryPanel({
           />
         )}
         {commits && commits.length > 0 && (
-          <ul className="animate-rise divide-y divide-hairline">
+          <ul className="animate-rise divide-y divide-hairline px-1.5">
             {commits.map((c, i) => (
-              <li
-                key={c.sha}
-                className={cn(
-                  "group flex min-w-0 items-start gap-2.5 py-2.5 pr-1.5 pl-3 transition-colors hover:bg-row-hover",
-                  active === `commit:${c.sha}` && "bg-accent",
-                )}
-              >
-                {/* Who, by the face GitHub shows for them, then what. The rest of a
+              <li key={c.sha} className="min-w-0">
+                <div
+                  className={cn(
+                    "group flex min-w-0 items-start gap-2.5 rounded-lg py-2.5 pl-1.5 transition-colors hover:bg-row-hover",
+                    active === `commit:${c.sha}` && rowChosen,
+                  )}
+                >
+                  {/* Who, by the face GitHub shows for them, then what. The rest of a
                     commit (its files, its size, its full id) is one press away in
                     the preview, and a row is read for these two. */}
-                <AuthorMark name={c.author} email={c.email} size="md" className="mt-px" />
-                <button
-                  type="button"
-                  aria-pressed={active === `commit:${c.sha}`}
-                  onClick={() => onSelect({ kind: "commit", sha: c.sha, subject: c.subject, file })}
-                  className="hit-area min-w-0 flex-1 text-left focus-ring-inset"
-                >
-                  <span
-                    className={cn(
-                      "block truncate text-body leading-snug",
-                      c.isMerge ? "text-muted-foreground" : "font-medium",
-                    )}
-                    title={c.subject}
+                  <AuthorMark name={c.author} email={c.email} size="md" className="mt-px" />
+                  <button
+                    type="button"
+                    aria-pressed={active === `commit:${c.sha}`}
+                    onClick={() =>
+                      onSelect({ kind: "commit", sha: c.sha, subject: c.subject, file })
+                    }
+                    className="hit-area min-w-0 flex-1 text-left focus-ring-inset"
                   >
-                    {commitHeadline(c.subject)}
-                  </span>
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-                    <span className="max-w-[9rem] min-w-0 truncate">{c.author}</span>
-                    <span aria-hidden>·</span>
-                    <span className="shrink-0 whitespace-nowrap">{relativeTime(c.at)}</span>
-                    <RefTags
-                      refs={c.refs}
-                      landmarks
-                      max={2}
-                      className="ml-auto flex min-w-0 shrink items-center gap-1 overflow-hidden"
-                    />
-                  </span>
-                </button>
-                <VerbActions verbs={verbsFor(c, i)} reveal className="mt-0.5" />
+                    <span
+                      className={cn(
+                        "block truncate text-body leading-snug",
+                        c.isMerge ? "text-muted-foreground" : "font-medium",
+                      )}
+                      title={c.subject}
+                    >
+                      {commitHeadline(c.subject)}
+                    </span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
+                      <span className="max-w-[9rem] min-w-0 truncate">{c.author}</span>
+                      <span aria-hidden>·</span>
+                      <span className="shrink-0 whitespace-nowrap">{relativeTime(c.at)}</span>
+                      <RefTags
+                        refs={c.refs}
+                        landmarks
+                        max={2}
+                        className="ml-auto flex min-w-0 shrink items-center gap-1 overflow-hidden"
+                      />
+                    </span>
+                  </button>
+                  <VerbActions verbs={verbsFor(c, i)} reveal className="mt-0.5" />
+                </div>
               </li>
             ))}
           </ul>

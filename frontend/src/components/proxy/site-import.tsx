@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const SITE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
@@ -121,12 +122,12 @@ function SiteImportBody({
       size="lg"
       footer={
         source === "npm" ? (
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={npmBusy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={npmBusy}>
             Cancel
           </Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
               Cancel
             </Button>
             <Button
@@ -184,7 +185,7 @@ function SiteImportBody({
                 spellCheck={false}
                 value={name}
                 onChange={(e) => edit(() => setName(e.target.value))}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field
@@ -268,7 +269,9 @@ function PreviewVerdict({ preview }: { preview: SitePlacement }) {
             : `nginx refuses the configuration with ${preview.name} added`
       }
     >
-      <p className="font-mono text-hint break-all">{preview.path}</p>
+      <p className="font-id text-hint wrap-anywhere">
+        <MonoValue value={preview.path} />
+      </p>
       {preview.serverNames.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {preview.serverNames.map((host) => (
@@ -379,8 +382,8 @@ function NpmImport({
         </Notice>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-[1_1_20rem] text-hint wrap-anywhere text-muted-foreground">
-          NPM keeps everything in <span className="font-mono">database.sqlite</span> on its /data
+        <p className="min-w-0 flex-[1_1_20rem] text-hint leading-relaxed wrap-anywhere text-muted-foreground">
+          NPM keeps everything in <span className="font-id">database.sqlite</span> on its /data
           volume. The preview maps its proxy hosts, redirection hosts, streams and access lists.
           Nothing changes on the host until Import.
         </p>
@@ -485,15 +488,13 @@ function NpmImportRow({
         />
         <label htmlFor={id} className="min-w-0 flex-1 space-y-0.5">
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-mono break-all">{item.name}</span>
+            <MonoValue value={item.name} className="text-body" />
             <span className="text-hint text-muted-foreground">
               {KIND_WORD[item.kind]} · {item.source}
               {item.kind !== "access" && !item.enabled && " · off in NPM"}
             </span>
           </span>
-          <span className="block font-mono text-hint break-all text-muted-foreground">
-            {item.target}
-          </span>
+          <MonoValue value={item.target} className="block text-hint text-muted-foreground" />
         </label>
         {(item.content || item.advanced) && (
           <Button type="button" size="xs" variant="ghost" onClick={onShow}>
@@ -514,7 +515,7 @@ function NpmImportRow({
         )}
         {item.users && item.users.length > 0 && (
           <p className="text-muted-foreground">
-            Users: <span className="font-mono">{item.users.join(", ")}</span>
+            Users: <span className="font-id">{item.users.join(", ")}</span>
           </p>
         )}
         {required && <p className="text-muted-foreground">Added because a ticked site uses it.</p>}

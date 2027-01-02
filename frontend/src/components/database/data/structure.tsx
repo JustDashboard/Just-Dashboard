@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { ArrowRight, Linked } from "@/components/icons"
 import { bytes } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
 import {
@@ -21,6 +20,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
 import type { DbTableDetail } from "@/components/database/data/types"
 import { FactsLine } from "@/components/database/workbench/facts-line"
+import { TABLE_EDGE } from "@/components/database/workbench/table-edge"
 import { tableFacts } from "@/components/database/workbench/table-facts"
 
 /**
@@ -37,7 +37,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="space-y-6 p-4">
+      <div className="space-y-6 px-3 py-4">
         {/* What the table amounts to, as one line of words: it was a strip
             of six captioned figures over the columns they were about. */}
         <FactsLine facts={tableFacts(detail, detail.columns.length)} />
@@ -55,7 +55,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
           {detail.indexes.length === 0 ? (
             <EmptyNote className="py-3 text-left">This {wordOf(detail)} has no index.</EmptyNote>
           ) : (
-            <Table>
+            <Table className={TABLE_EDGE}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-8">Name</TableHead>
@@ -68,8 +68,8 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
               <TableBody>
                 {detail.indexes.map((index) => (
                   <TableRow key={index.name} className="hover:bg-transparent">
-                    <TableCell className="py-1.5 font-mono font-medium">{index.name}</TableCell>
-                    <TableCell className="max-w-96 truncate py-1.5 font-mono">
+                    <TableCell className="py-1.5 font-id font-medium">{index.name}</TableCell>
+                    <TableCell className="max-w-96 truncate py-1.5 font-id">
                       {index.columns.join(", ")}
                       {index.predicate && (
                         <span className="text-muted-foreground"> where {index.predicate}</span>
@@ -101,7 +101,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
             title="Keys and constraints"
             count={detail.foreignKeys.length + detail.constraints.length}
           >
-            <Table>
+            <Table className={TABLE_EDGE}>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-8">Name</TableHead>
@@ -112,14 +112,14 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
               <TableBody>
                 {detail.foreignKeys.map((key) => (
                   <TableRow key={`fk:${key.name}`} className="hover:bg-transparent">
-                    <TableCell className="py-1.5 font-mono font-medium">{key.name}</TableCell>
+                    <TableCell className="py-1.5 font-id font-medium">{key.name}</TableCell>
                     <TableCell className="py-1.5">
                       <span className="flex items-center gap-1">
                         <Linked aria-hidden className="size-3 text-chart-1" />
                         <Tag>foreign key</Tag>
                       </span>
                     </TableCell>
-                    <TableCell className="py-1.5 font-mono">
+                    <TableCell className="py-1.5 font-id">
                       <span className="flex flex-wrap items-center gap-x-1.5">
                         ({key.columns.join(", ")})
                         <ArrowRight className="size-3 text-muted-foreground" />
@@ -149,7 +149,7 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                 ))}
                 {detail.constraints.map((constraint, index) => (
                   <TableRow key={`c:${index}:${constraint.name}`} className="hover:bg-transparent">
-                    <TableCell className="py-1.5 font-mono font-medium">
+                    <TableCell className="py-1.5 font-id font-medium">
                       {constraint.name || <span className="text-muted-foreground">unnamed</span>}
                     </TableCell>
                     <TableCell className="py-1.5">
@@ -175,11 +175,11 @@ export function TableStructure({ detail }: { detail: DbTableDetail }) {
                       schema: reference.schema ?? (detail.schema || null),
                       table: reference.table,
                     })}
-                    className="flex min-h-8 items-center gap-2 px-4 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
+                    className="flex min-h-8 items-center gap-2 px-3 py-1.5 focus-ring-inset transition-colors hover:bg-row-hover"
                   >
                     <KindGlyph kind="table" />
-                    <span className="font-mono text-xs font-medium">{reference.table}</span>
-                    <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                    <span className="font-id text-body font-medium">{reference.table}</span>
+                    <span className="min-w-0 truncate font-id text-xs text-muted-foreground">
                       ({reference.columns.join(", ")}) → ({reference.refColumns.join(", ")})
                     </span>
                   </Link>
@@ -211,9 +211,9 @@ function Part({
     <section aria-label={title} className="min-w-0">
       {/* The one section head; its hairline runs to the same edges as the
           rules of the rows under it. */}
-      <PanelHeader plain level={3} title={title} count={count} className="-mx-4 px-4 pb-2" />
+      <PanelHeader plain level={3} title={title} count={count} className="-mx-3 px-3 pb-2" />
       {/* The rows bleed to the section's edge, as a table in a plain panel does. */}
-      <div className={cn("-mx-4 min-w-0")}>{children}</div>
+      <div className="-mx-3 min-w-0">{children}</div>
     </section>
   )
 }
@@ -241,7 +241,7 @@ export function TableDefinition({ detail }: { detail: DbTableDetail }) {
       filename={`${detail.name}.sql`}
       label={
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono">{detail.name}.sql</span>
+          <span className="truncate font-id">{detail.name}.sql</span>
           {detail.createSqlSource === "generated" && (
             <Tag title="Assembled by the dashboard from the catalogue: the engine keeps no CREATE text">
               generated
@@ -249,7 +249,7 @@ export function TableDefinition({ detail }: { detail: DbTableDetail }) {
           )}
         </span>
       }
-      className="h-auto min-h-0 flex-1 rounded-none border-0"
+      className="h-auto min-h-0 flex-1 rounded-none"
     />
   )
 }

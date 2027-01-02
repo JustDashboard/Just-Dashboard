@@ -1,35 +1,19 @@
 "use client"
 
-import { Check } from "@/components/icons"
 import type { PURPOSES } from "@/lib/sidebar-sections"
 import { cn } from "@/lib/utils"
-import { ChoiceCard } from "@/components/choice-card"
+import { ChoiceCard, ChoiceMark } from "@/components/choice-card"
 import { ProductLogo } from "@/components/product-logo"
-import { Tag } from "@/components/tag"
 
 type Purpose = (typeof PURPOSES)[number]
 
-/**
- * What an experimental purpose says on its card. Stable is the rule and
- * carries no mark; the one purpose still being tested is the exception, so
- * it is flagged where it is chosen rather than on a shelf of its own. The
- * sentence gives way before the tag does.
- *
- * The line is held at the sentence's 16px. The tag's own line is 16.5px at
- * its 11px size, and set on a shared baseline the two made a line of 17.5:
- * the experimental card stood a pixel and a half over the others in
- * Workspace's grid, whose cards are one height.
- */
-export function ExperimentalMark({ className }: { className?: string }) {
+/** The word an experimental purpose opens its line with. Stable is the rule and carries none. */
+export function ExperimentalMark() {
   return (
-    <span className={cn("@container/stage flex h-4 min-w-0 items-baseline gap-2", className)}>
-      <Tag tone="warning" className="shrink-0">
-        Experimental
-      </Tag>
-      <span className="truncate text-hint text-muted-foreground @max-3xs/stage:hidden">
-        Working, still being tested
-      </span>
-    </span>
+    <>
+      <span className="text-warning">Experimental</span>
+      <span aria-hidden> · </span>
+    </>
   )
 }
 
@@ -37,6 +21,9 @@ export function ExperimentalMark({ className }: { className?: string }) {
  * A shortcut for the sidebar sections the purpose uses. Keep the check
  * clear of the words. When the type leaves little room, give both the
  * title and the affected sections the full width under the marks.
+ *
+ * The one purpose still being tested says so where it is chosen. Every card
+ * has the height of a title and two lines, so a grid of them is even.
  */
 export function PurposeCard({
   purpose,
@@ -54,7 +41,7 @@ export function PurposeCard({
     <ChoiceCard
       selected={selected}
       onClick={onSelect}
-      className="@container/purpose min-h-20 justify-center px-2.5 py-3 sm:px-3.5"
+      className="@container/purpose min-h-23 justify-center px-2.5 py-3 sm:min-h-21 sm:px-3.5"
     >
       <span className="grid w-full grid-cols-start-main-end items-center gap-3 @max-3xs/purpose:grid-cols-main-end @max-3xs/purpose:gap-y-1.5">
         <span className="flex gap-1 @max-3xs/purpose:compact-toolbar">
@@ -68,28 +55,18 @@ export function PurposeCard({
           ))}
         </span>
         <span className="grid min-w-0 gap-1 @max-3xs/purpose:col-span-full @max-3xs/purpose:row-start-2">
-          <span className="truncate text-title leading-tight font-semibold @max-3xs/purpose:wrap-anywhere @max-3xs/purpose:whitespace-normal">
+          <span className="truncate text-body font-semibold @max-3xs/purpose:wrap-anywhere @max-3xs/purpose:whitespace-normal">
             {purpose.title}
           </span>
-          <span className="grid min-w-0">
+          <span
+            title={experimental ? "Working, still being tested" : undefined}
+            className="line-clamp-2 text-hint text-muted-foreground @max-3xs/purpose:line-clamp-none @max-3xs/purpose:wrap-anywhere"
+          >
             {experimental && <ExperimentalMark />}
-            <span
-              className={cn(
-                "text-hint text-muted-foreground @max-3xs/purpose:line-clamp-none @max-3xs/purpose:wrap-anywhere",
-                experimental ? "line-clamp-1" : "line-clamp-2",
-              )}
-            >
-              {detail}
-            </span>
+            {detail}
           </span>
         </span>
-        <Check
-          aria-hidden
-          className={cn(
-            "size-4 text-brand transition-opacity",
-            selected ? "opacity-100" : "opacity-0",
-          )}
-        />
+        <ChoiceMark className={cn("transition-opacity", !selected && "opacity-0")} />
       </span>
     </ChoiceCard>
   )

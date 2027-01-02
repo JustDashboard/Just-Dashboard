@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { Detail, DetailList } from "@/components/detail-list"
 import { groupGrant } from "@/components/system-users/access"
 import type { SudoLevel, SystemGroup } from "@/lib/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Way = "key" | "github" | "password" | "none"
 
@@ -76,11 +77,11 @@ export function NewAccountSummary({
       data-slot="new-account-summary"
       className="@container/summary min-w-0"
     >
-      <h2 className="pb-3 text-title font-semibold tracking-tight">Account summary</h2>
+      <h2 className="pb-3 text-title font-semibold">Account summary</h2>
       <DetailList
         ruled
         size="body"
-        className="pt-2 @max-3xs/summary:grid-cols-1 @max-3xs/summary:wrap-anywhere @max-3xs/summary:[&>dd]:border-0 @max-3xs/summary:[&>dd]:pt-0"
+        className="@max-3xs/summary:grid-cols-1 @max-3xs/summary:wrap-anywhere @max-3xs/summary:[&>dd]:border-0 @max-3xs/summary:[&>dd]:pt-0"
       >
         <Detail label="Signs in with">
           {service ? "Nobody" : WAY[way].title}
@@ -89,16 +90,14 @@ export function NewAccountSummary({
           </span>
         </Detail>
         <Detail label="Account">
-          <span className="font-mono wrap-anywhere">
+          <span className="font-id wrap-anywhere">
             {username || <span className="text-muted-foreground">not named yet</span>}
           </span>
           {other.length > 0 && (
             <span className="flex flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
               in
               {other.map((name) => (
-                <span key={name} className="font-mono wrap-anywhere" title={groupGrant(name)}>
-                  {name}
-                </span>
+                <MonoValue key={name} title={groupGrant(name)} value={name} />
               ))}
             </span>
           )}

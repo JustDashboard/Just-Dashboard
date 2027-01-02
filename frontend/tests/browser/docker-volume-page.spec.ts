@@ -434,7 +434,7 @@ for (const width of [1440, 390]) {
 test("Files and Configuration expand in Focus", async ({ page }) => {
   await open(page, "/docker/volumes/shop_uploads?tab=files")
   await expect(page.locator("[data-file-listing]")).toBeVisible()
-  await expectToolFrame(page, page.getByRole("tabpanel", { name: "Files" }))
+  await expectToolFrame(page, page.getByRole("tabpanel", { name: "Files" }), { group: true })
   await choosePageView(page, "Configuration")
   const panel = page.getByRole("tabpanel", { name: "Configuration" })
   await expectToolFrame(page, panel)
@@ -1045,9 +1045,7 @@ test("the view fills the box the page gives it and draws no frame of its own", a
   expect(fit.frame).toEqual(["0px", "0px", "0px"])
 })
 
-test("on a phone the files and the volume are one pane each, the bar at the foot", async ({
-  page,
-}) => {
+test("on a phone the files and the volume are one pane each, under a bar", async ({ page }) => {
   await openFiles(page, "shop_uploads", 390, 844)
   await row(page, `${UPLOADS}/config.json`).waitFor()
   const bar = page.getByRole("navigation", { name: "Files" })

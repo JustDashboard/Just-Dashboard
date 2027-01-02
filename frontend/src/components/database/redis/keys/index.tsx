@@ -121,7 +121,7 @@ export function RedisKeys() {
             mark={<EngineMark engine={engine} />}
             title="A sentinel holds no keys"
             description={server.data?.notice}
-            className="min-h-0 flex-1 border-0"
+            className="min-h-0 flex-1"
           />
         </WorkbenchFrame>
       ) : (

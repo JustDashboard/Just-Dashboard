@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { deployment, mockProject, project } from "./deploy-fixture"
 import { expectPressBoxes } from "./press-box"
+import { navigationButton } from "./navigation-button"
 
 /**
  * The sidebar is the navigation, and it is the only navigation.
@@ -160,7 +161,7 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   await page.goto("/account")
   const sidebar = page.locator('[data-slot="sidebar"][data-state]')
   await expect(sidebar).toHaveAttribute("data-state", "expanded")
-  await expect(page.getByRole("button", { name: "Toggle the sidebar", exact: true })).toHaveCount(0)
+  await expect(navigationButton(page)).toHaveCount(0)
   // The old invisible edge button intercepted the first pixels of workspace controls.
   await expect(page.locator('[data-slot="sidebar-rail"]')).toHaveCount(0)
   for (const key of ["Control+b", "Meta+b"]) {
@@ -171,15 +172,15 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   await expect(sidebar).toHaveAttribute("data-state", "expanded")
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+  await navigationButton(page).click()
   const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
   await expect(drawer).toBeVisible()
   await drawer.getByRole("button", { name: "Back to page", exact: true }).click()
   await expect(drawer).toHaveCount(0)
 })
 
-test.describe("the narrow dashboard strip", () => {
-  test.use({ hasTouch: true, viewport: { width: 320, height: 760 } })
+test.describe("the tablet's strip and the phone's navigation screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 768, height: 1024 } })
 
   test("the wordmark fits between the controls even with enlarged text", async ({ page }) => {
     await mockShell(page)
@@ -192,11 +193,11 @@ test.describe("the narrow dashboard strip", () => {
     await expect(logo).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     for (const [width, height, scale] of [
-      [390, 760, 100],
-      [320, 760, 100],
-      [320, 760, 150],
-      [844, 390, 200],
-      [320, 760, 200],
+      [768, 1024, 100],
+      [640, 900, 100],
+      [640, 900, 200],
+      [1024, 768, 200],
+      [1440, 900, 200],
     ]) {
       await page.setViewportSize({ width, height })
       await page.evaluate((size) => {
@@ -209,31 +210,40 @@ test.describe("the narrow dashboard strip", () => {
       expect(mark.x).toBeGreaterThanOrEqual(left.x + left.width)
       expect(mark.x + mark.width).toBeLessThanOrEqual(right.x)
       expect(await strip.ariaSnapshot()).toMatch(/\d+\.\d+\.\d+/)
-      // A compact strip leaves the work in view. Only its text grows, including
-      // the version when the phone is wide enough to display it after rotation.
+      // A compact strip leaves the work in view: only its version grows.
       expect((await strip.boundingBox())!.height).toBe(48)
       expect(mark.height).toBe(28)
       expect(mark.width).toBeCloseTo((28 * 1131) / 256, 0)
-      if (scale === 100 || width === 844) {
-        await expect(version).toHaveCSS("font-size", `${(12 * scale) / 100}px`)
-        await expect(version).toBeInViewport({ ratio: 1 })
-        const number = (await version.boundingBox())!
-        expect(number.x + number.width).toBeLessThanOrEqual(right.x)
-      } else {
-        // WebKit counts a screen-reader-only box as intersecting the viewport.
-        await expect(version).toHaveCSS("clip-path", "inset(50%)")
-      }
+      await expect(version).toBeInViewport({ ratio: 1 })
+      const number = (await version.boundingBox())!
+      expect(number.x + number.width).toBeLessThanOrEqual(right.x)
+      // The page and the strip share one ground, with no line between them.
+      await expect(strip).toHaveCSS("border-bottom-width", "0px")
     }
+  })
 
-    await open.tap()
+  // The phone has no strip: the product's name and the version it runs are the
+  // head of the screen More opens.
+  test("More's head has the logo and the version, clear of the way back", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 })
+    await mockShell(page)
+    await page.goto("/account")
+    await expect(page.getByRole("banner")).toHaveCount(0)
+    await navigationButton(page).tap()
     const drawer = page.getByRole("dialog", { name: "Sidebar", exact: true })
     const home = drawer.getByRole("link", { name: /Just Dashboard/ })
     const close = drawer.getByRole("button", { name: "Back to page" })
     await expect(home).toHaveAccessibleName(/Just Dashboard.*\d+\.\d+\.\d+/)
-    await expectPressBoxes(home.or(close))
-    const mark = (await home.getByRole("img", { name: "Just Dashboard" }).boundingBox())!
-    const back = (await close.boundingBox())!
-    expect(back.x + back.width).toBeLessThanOrEqual(mark.x)
+    for (const scale of [100, 200]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}%`
+      }, scale)
+      await expectPressBoxes(home.or(close))
+      const mark = (await home.getByRole("img", { name: "Just Dashboard" }).boundingBox())!
+      const back = (await close.boundingBox())!
+      expect(back.x + back.width).toBeLessThanOrEqual(mark.x)
+      expect(mark.x + mark.width).toBeLessThanOrEqual(320)
+    }
   })
 })
 
@@ -246,7 +256,7 @@ for (const layout of ["expanded", "mobile"] as const) {
     await page.route("**/api/v1/account/avatar?*", (route) => route.fulfill({ status: 404 }))
     await page.goto("/account")
     if (layout === "mobile") {
-      await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+      await navigationButton(page).click()
     }
     const trigger = page.getByRole("button", {
       name: "Operator, admin, account menu",
@@ -359,11 +369,11 @@ test("the Network panel groups its pages under headings", async ({ page }) => {
   expect(new Set(boxes.map((box) => Math.round(box!.x))).size).toBe(1)
 })
 
-// The rail is drawn as Just Hub's (27 Nov 2026). Its panel's name was an 11px
-// eyebrow in the voice of the group labels under it, so nothing said which was
-// the panel and which its shelves, and the wordmark, the search glass, the
-// labels and the rows' glyphs each started at a different inset.
-test("the rail is drawn as Just Hub's: one line, a named panel, faint labels, ice for here", async ({
+// The rail's panel name was an 11px eyebrow in the voice of the group labels
+// under it, so nothing said which was the panel and which its shelves, and the
+// wordmark, the search glass, the labels and the rows' glyphs each started at a
+// different inset.
+test("the rail keeps one line, a named panel, faint labels and a lit row for here", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -387,10 +397,12 @@ test("the rail is drawn as Just Hub's: one line, a named panel, faint labels, ic
   await expect(nav.getByRole("link", { name: "Traffic", exact: true })).toHaveCSS("height", "32px")
 
   const read = await sidebar.evaluate((root) => {
+    // Asked on the glass itself, whose inks are lifted for what shows through it.
+    const glass = root.querySelector('[data-slot="sidebar-inner"]')!
     const ink = (className: string) => {
       const probe = document.createElement("span")
       probe.className = className
-      root.append(probe)
+      glass.append(probe)
       const color = getComputedStyle(probe).color
       probe.remove()
       return color
@@ -424,12 +436,19 @@ test("the rail is drawn as Just Hub's: one line, a named panel, faint labels, ic
         caps: getComputedStyle(name).textTransform,
       },
       rowSize: Math.max(...rows.map((row) => parseFloat(getComputedStyle(row).fontSize))),
-      rowWeights: [...new Set(rows.map((row) => getComputedStyle(row).fontWeight))],
+      restingWeights: [
+        ...new Set(
+          rows.filter((row) => row !== current).map((r) => getComputedStyle(r).fontWeight),
+        ),
+      ],
+      currentWeight: current && getComputedStyle(current).fontWeight,
+      rowInks: [...new Set(rows.map((row) => getComputedStyle(row).color))],
       labelInk: [...new Set(labels.map((label) => getComputedStyle(label).color))],
       currentGlyph: current && getComputedStyle(glyph(current)!).color,
       restingGlyph: resting && getComputedStyle(glyph(resting)!).color,
       faint: ink("text-faint"),
       brand: ink("text-brand"),
+      foreground: ink("text-foreground"),
       muted: ink("text-muted-foreground"),
       // What each control with a focus ring eases: its ink and its fill.
       eases: Object.fromEntries(
@@ -463,10 +482,13 @@ test("the rail is drawn as Just Hub's: one line, a named panel, faint labels, ic
   expect(read.head!.size).toBeGreaterThan(read.rowSize)
   expect(read.head!.weight).toBeGreaterThanOrEqual(600)
   expect(read.head!.caps).toBe("none")
-  // The labels step back in the faint ink; every row is one weight, the current one too.
+  // The labels step back in the faint ink; a row is in the primary one, and the
+  // current row says so in its weight as well as its colour.
   expect(read.labelInk).toEqual([read.faint])
-  expect(read.rowWeights).toHaveLength(1)
-  // Here is the mark's ice; every other glyph is muted.
+  expect(read.rowInks).toEqual([read.foreground])
+  expect(read.restingWeights).toEqual(["500"])
+  expect(read.currentWeight).toBe("600")
+  // Here is the mark's blue; every other glyph is muted.
   expect(read.currentGlyph).toBe(read.brand)
   expect(read.restingGlyph).toBe(read.muted)
   // A control with a focus ring eases its ink and fill, never the ring:
@@ -688,7 +710,7 @@ test("the tablet drawer keeps the working area available on both sides of md", a
   await page.setViewportSize({ width: 767, height: 900 })
   await page.goto("/account")
   const sheet = page.locator("[data-workspace-shell-scroll]")
-  const button = page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+  const button = navigationButton(page)
   for (const width of [767, 768, 1023, 1024, 1279]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(button).toBeVisible()

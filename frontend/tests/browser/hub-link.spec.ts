@@ -1,16 +1,18 @@
+import { navigationButton } from "./navigation-button"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
+import { colouredPills } from "./coloured-pills"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The hub-aware dashboard against a mocked API: Dashboard settings → Hub not connected, waiting for
  * approval and connected, and the shell a connected server grows — the server switcher in the
- * rail and the phone's strip, the palette's Servers, the server's name in the tab's title and the
+ * rail and the tablet's strip, the palette's Servers, the server's name in the tab's title and the
  * hub's notice card. The JSON is hub-link-protocol.md §8.2 and §8.3, field for field.
  *
  * The mock is a small state machine, as account-link.spec.ts's is: `/auth/session` carries the
@@ -467,9 +469,9 @@ const palette = (page: Page) => page.getByRole("dialog", { name: "Command palett
 
 function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(
-      document.querySelectorAll("[data-slot=panel]:not([data-plain]):not(.border-rule-danger)"),
-    ).map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(document.querySelectorAll("[data-slot=panel]:not([data-plain])")).map((el) =>
+      el.outerHTML.slice(0, 120),
+    ),
   )
 }
 
@@ -489,22 +491,6 @@ function unnamedControls(page: Page) {
       if (el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) continue
       if (el.querySelector(".sr-only")) continue
       bad.push(el.outerHTML.slice(0, 160))
-    }
-    return bad
-  })
-}
-
-/** Fully rounded, filled labels: design-system §4's pill, which a status dot with no text is not. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || parseFloat(s.borderTopLeftRadius) < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      if (filled && (el.textContent ?? "").trim()) bad.push(el.outerHTML.slice(0, 140))
     }
     return bad
   })
@@ -1132,8 +1118,8 @@ test("linked: the switcher lists the fleet as the hub's, this one first, and ano
     // The hub row keeps its logo, a thing and not a glyph (menu-words.test.js KEPT).
     await expect(items.nth(n).locator("svg")).toHaveCount(n === 3 ? 1 : 0)
   }
-  // A state is a dot and a word (§4), never a filled pill.
-  expect(await filledPills(page)).toEqual([])
+  // A state is a dot and a word (§4), never a coloured pill.
+  expect(await colouredPills(page)).toEqual([])
 
   // A modified click is left to the browser, which opens a plain link with `noopener` in a tab of
   // its own: nothing on the page cancels it, and this tab stays on this server. The tab itself is
@@ -1230,8 +1216,8 @@ test("the server is named by its own host name; the hub's name for it is said as
   await expect(menu.getByRole("menuitem").first()).toContainText(lure)
   await page.keyboard.press("Escape")
 
-  // As on a phone's strip.
-  await page.setViewportSize({ width: 390, height: 844 })
+  // As on a tablet's strip.
+  await page.setViewportSize({ width: 820, height: 1000 })
   await expect(switcher(page)).toContainText(HOSTNAME)
   await expect(switcher(page)).not.toContainText("Session expired")
 })
@@ -1263,7 +1249,7 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
     "/dashboard/hub#notices",
   )
 
-  expect(await filledPills(page)).toEqual([])
+  expect(await colouredPills(page)).toEqual([])
   expect(await unnamedControls(page)).toEqual([])
 
   // An info notice carries the hub's J and names no level.
@@ -1318,7 +1304,7 @@ test("a long hub name is what the notice card clips, never who says it or the li
     await page.setViewportSize({ width, height: 900 })
     await mock(page, linked("maintain", { hubName: name, notices: notices() }))
     await page.goto("/account")
-    if (width < 768) await page.locator("[data-slot=sidebar-trigger]:visible").click()
+    if (width < 768) await navigationButton(page).click()
     await expect(card).toContainText("Update ready on 1 server")
     await expect(card).toContainText(/\) says/)
     await expect(card.locator("time")).toHaveText("2m")
@@ -1374,11 +1360,23 @@ for (const width of [390, 1440]) {
     await page.goto("/dashboard/hub")
     const main = page.getByRole("main")
     await expect(main.getByText("Sending", { exact: true })).toBeVisible()
+    // A phone has the switcher at the head of the screen More opens.
+    const openRail = async () => {
+      if (width < 768) await navigationButton(page).click()
+      await expect(switcher(page)).toBeVisible()
+    }
+    const closeRail = async () => {
+      if (width >= 768) return
+      await page.keyboard.press("Escape")
+      await expect(rail(page)).toHaveCount(0)
+    }
     // Wait for the shell's independent read as well as the page's.
+    await openRail()
     await switcher(page).click()
     await expect(servers(page).getByRole("menuitem", { name: /vmi3690758/ })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(servers(page)).toHaveCount(0)
+    await closeRail()
 
     const endpoint = "**/api/v1/dashboard/hub"
     await page.route(endpoint, (route) =>
@@ -1392,6 +1390,7 @@ for (const width of [390, 1440]) {
     await expect(main.getByText("Status unknown")).toBeVisible()
     await expect(main.getByText("Sending", { exact: true })).toHaveCount(0)
     await expect(main.getByText(/Last sent/)).toBeVisible()
+    await openRail()
     await expect(switcher(page)).toContainText("Not updating")
     await switcher(page).click()
     await expect(
@@ -1399,11 +1398,13 @@ for (const width of [390, 1440]) {
     ).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(servers(page)).toHaveCount(0)
+    await closeRail()
     await page.unroute(endpoint)
     await main.getByRole("button", { name: "Try again" }).click()
     await expect(main.getByText("Sending", { exact: true })).toBeVisible()
     await expect(main.getByText("Connected", { exact: true })).toBeVisible()
     await expect(main.getByText("Not updating")).toHaveCount(0)
+    await openRail()
     await expect(switcher(page)).not.toContainText("Not updating")
   })
 }
@@ -2109,17 +2110,20 @@ test.describe("the linked phone shell", () => {
     { width: 844, height: 390, phone: true },
     { width: 820, height: 1000, phone: false },
   ]) {
-    test(`the strip and drawer open the same touch-sized server menu at ${width}×${height}`, async ({
+    test(`the server is named and its touch-sized menu opens at ${width}×${height}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height })
       await mock(page, linked("maintain", { notices: notices() }))
       await page.goto("/dashboard/hub")
-      const strip = switcher(page)
-      await expect(strip).toHaveCount(1)
-      await expect(strip).toContainText(HOSTNAME)
-      await expect(strip).toHaveCSS("height", "44px")
-      await strip.tap()
+      // On the tablet's strip; a phone has it at the head of the screen More opens.
+      await expect(switcher(page)).toHaveCount(phone ? 0 : 1)
+      if (phone) await navigationButton(page).tap()
+      const first = switcher(page)
+      await expect(first).toHaveCount(1)
+      await expect(first).toContainText(HOSTNAME)
+      await expect(first).toHaveCSS("height", "44px")
+      await first.tap()
       const menu = servers(page)
       const items = menu.getByRole("menuitem")
       const back = menu.getByRole("menuitem", { name: "Back", exact: true })
@@ -2141,10 +2145,10 @@ test.describe("the linked phone shell", () => {
       expect(box.x + box.width).toBeLessThanOrEqual(width)
       await page.keyboard.press("Escape")
       await expect(menu).toHaveCount(0)
-      await expect(strip).toBeFocused()
+      await expect(first).toBeFocused()
       expect(await scrollsSideways(page)).toBe(false)
 
-      await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
+      if (!phone) await navigationButton(page).tap()
       const trigger = rail(page).locator("[data-slot=server-switcher]")
       await expect(trigger).toHaveCSS("height", "44px")
       await trigger.tap()
@@ -2166,7 +2170,7 @@ test.describe("the linked phone shell", () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mock(page, linked("maintain"))
     await page.goto("/")
-    const toggle = page.locator("header [data-slot=sidebar-trigger]")
+    const toggle = navigationButton(page)
     await toggle.tap()
     await rail(page).locator("[data-slot=server-switcher]").tap()
     await servers(page)
@@ -2182,7 +2186,7 @@ test.describe("the linked phone shell", () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mock(page, linked("maintain", { notices: notices() }))
     await page.goto("/dashboard/hub")
-    await page.getByRole("button", { name: "Toggle the sidebar" }).tap()
+    await navigationButton(page).tap()
     const more = rail(page).getByRole("link", { name: "1 more from Just Hub" })
     await expect(more).toHaveCSS("min-height", "44px")
     await more.tap()
@@ -2203,11 +2207,12 @@ test.describe("the linked phone shell", () => {
     const world = await mock(page, linked("maintain", { notices: notices() }))
     world.updateAvailable = true
     await page.goto("/account")
-    await expect(page.getByRole("banner")).toHaveCSS("height", `${48 + insets.top}px`)
-    const toggle = page.getByRole("button", { name: "Toggle the sidebar" })
-    const strip = (await toggle.boundingBox())!
-    expect(strip.x).toBeGreaterThanOrEqual(insets.left)
-    expect(strip.y).toBeGreaterThanOrEqual(insets.top)
+    const toggle = navigationButton(page)
+    const tabs = (await page.locator("[data-slot=tab-bar] nav").boundingBox())!
+    expect(tabs.x).toBeGreaterThanOrEqual(insets.left)
+    expect(tabs.y + tabs.height).toBeLessThanOrEqual(390 - insets.bottom)
+    const content = (await page.locator("[data-workspace-shell-scroll]").boundingBox())!
+    expect(content.y).toBeGreaterThanOrEqual(insets.top)
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
       390,
     )

@@ -106,7 +106,7 @@ export function FlowsHours({ day, data }: { day: string; data?: FlowReport }) {
             </span>
           ) : (
             <>
-              <span className="shrink-0 font-mono text-foreground">
+              <span className="shrink-0 font-id text-foreground">
                 <UTCTime value={stamp} form="hour" /> UTC
               </span>
               {reading ? (

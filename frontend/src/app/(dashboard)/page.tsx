@@ -63,6 +63,7 @@ import {
 } from "@/components/overview/services"
 import { SHORTCUT_GLYPH, Shortcuts, counted, type Shortcut } from "@/components/overview/shortcuts"
 import { RecentWorkPanel, ShellsPanel, newShellHref } from "@/components/overview/workspace"
+import { TILE } from "@/components/tile"
 import { useUpdateDialog } from "@/components/update/update-dialog"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import {
@@ -159,7 +160,7 @@ export default function OverviewPage() {
           facts={
             <>
               <Fact className="font-medium text-foreground">{ready.host.hostname}</Fact>
-              <Fact className="font-mono">{ready.host.kernelVersion}</Fact>
+              <Fact className="font-id">{ready.host.kernelVersion}</Fact>
               <Fact product={cpuProduct(ready.host.cpuModel, ready.host.kernelArch)}>
                 {ready.host.cpuModel || ready.host.kernelArch}
               </Fact>
@@ -182,7 +183,7 @@ export default function OverviewPage() {
         />
       ) : (
         <IdentityHeader
-          logo={<Skeleton className="size-10 rounded-lg" />}
+          logo={<Skeleton className={TILE.md} />}
           title={<Bone className="w-56" />}
           state={<Bone className="w-14 text-xs" />}
           // The verbs' place, so on a phone the line holds the row they land on.
@@ -521,30 +522,29 @@ function DeploymentsSection({
   return (
     <Section
       title="Deployments"
-      actions={
-        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          {deployments.length > shown.length && (
-            <span className="numeric text-hint text-muted-foreground">
-              Showing {shown.length} of {deployments.length}
-            </span>
-          )}
-          {admin && deployments.length > 0 && (
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/deploy/new">
-                <Plus className="size-3.5" />
-                New project
-              </Link>
-            </Button>
-          )}
-          <SectionLink href="/deploy">All projects</SectionLink>
-        </div>
+      count={
+        deployments.length > shown.length && `Showing ${shown.length} of ${deployments.length}`
       }
+      actions={
+        // A phone has it as the first shortcut on the screen, and the head
+        // keeps to one line without it.
+        admin &&
+        deployments.length > 0 && (
+          <Button variant="outline" size="sm" className="mr-1.5 max-sm:hidden" asChild>
+            <Link href="/deploy/new">
+              <Plus className="size-3.5" />
+              New project
+            </Link>
+          </Button>
+        )
+      }
+      link={{ href: "/deploy", label: "All projects" }}
     >
       {fleet.loading && !fleet.data ? (
         <ul aria-hidden className={PROJECT_GRID}>
           {[0, 1, 2].map((index) => (
             <li key={index}>
-              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-xl")} />
+              <Skeleton className={cn(PROJECT_CARD_HEIGHT, "rounded-group")} />
             </li>
           ))}
         </ul>

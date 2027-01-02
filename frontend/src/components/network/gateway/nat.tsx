@@ -7,7 +7,13 @@ import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayNAT, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Linked } from "@/components/icons"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
@@ -144,7 +150,7 @@ export function NATList({
               title={
                 <span className={n.enabled ? undefined : "text-muted-foreground"}>
                   <Cidr cidr={n.source} /> <span className="text-muted-foreground">→</span>{" "}
-                  <span className="font-mono">{n.interface}</span>
+                  <span className="font-id">{n.interface}</span>
                 </span>
               }
               // The name holds the row's own words, source → device, as its
@@ -164,7 +170,7 @@ export function NATList({
                 <span className="flex items-center gap-4">
                   {wide && <span className={cn("flex min-w-0", STATE_COLUMN)}>{state}</span>}
                   {wide && (
-                    <span className="numeric grid w-24 text-right font-mono text-micro leading-tight text-muted-foreground">
+                    <span className="numeric grid w-24 text-right text-micro text-muted-foreground">
                       <span>{carried.packets} packets</span>
                       <span>{carried.bytes}</span>
                     </span>
@@ -179,7 +185,7 @@ export function NATList({
                   ) : (
                     // The switch's place, so the columns before it line up
                     // with the rows that have one.
-                    wide && writable && can("system.admin") && <span aria-hidden className="w-9" />
+                    wide && writable && can("system.admin") && <span aria-hidden className="w-10" />
                   )}
                 </span>
               }
@@ -188,7 +194,7 @@ export function NATList({
               {!wide && (
                 <span className="flex min-w-0 items-center justify-between gap-3 pl-11 @max-3xs/choice:flex-wrap @max-3xs/choice:gap-1 @max-3xs/choice:pl-0">
                   {state}
-                  <span className="numeric max-w-full shrink-0 font-mono text-micro text-muted-foreground">
+                  <span className="numeric max-w-full shrink-0 font-id text-micro text-muted-foreground">
                     {carried.packets} packets · {carried.bytes}
                   </span>
                 </span>
@@ -368,8 +374,7 @@ export function NATSheet({
           />
         </FieldRow>
 
-        <fieldset className="min-w-0 space-y-1.5">
-          <legend className="mb-1.5 text-body font-medium">It goes out as</legend>
+        <ChoiceField label="It goes out as">
           <ChoiceGrid
             columns="fill"
             className="grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))]"
@@ -385,7 +390,7 @@ export function NATSheet({
               </ChoiceCard>
             ))}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
         {mode === "snat" && (
           <GatewayAddress
             label="Address"

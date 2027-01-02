@@ -197,7 +197,7 @@ function FixSheet({
       description={finding.title}
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
             {applied ? (
               <GradeChange applied={applied} scan={scan} rescanning={rescanning} />
             ) : (
@@ -382,9 +382,9 @@ function SiteFixBody({
         </SidePanelFooter>
       )}
       <p className="text-body text-muted-foreground">
-        The file for <Tag mono>{site}</Tag> as it is on disk against what the site form writes with
-        this change. It is tested with nginx -t before it takes effect and rolled back if the test
-        fails.
+        The file for <span className="font-id font-medium text-foreground">{site}</span> as it is on
+        disk against what the site form writes with this change. It is tested with nginx -t before
+        it takes effect and rolled back if the test fails.
       </p>
       {plan.before === plan.after ? (
         <Notice title="Nothing would change">
@@ -398,7 +398,7 @@ function SiteFixBody({
           </p>
         </Notice>
       ) : (
-        <Pane className="min-h-64 flex-1">
+        <Pane className="min-h-64 flex-1 rounded-lg">
           <ConfigDiff body={diff} />
         </Pane>
       )}
@@ -506,9 +506,7 @@ function DirectiveBody({ names, scan, onEditor }: BodyProps & { names: string[] 
     <div className="space-y-6">
       {uses.map(({ name, list }) => (
         <section key={name} className="space-y-2">
-          <h3 className="text-title font-medium">
-            <Tag mono>{name}</Tag>
-          </h3>
+          <h3 className="font-id text-title font-semibold">{name}</h3>
           {list.length === 0 ? (
             <EmptyState
               title={`${name} is not set in any file under the proxy directory`}
@@ -535,7 +533,7 @@ function DirectiveBody({ names, scan, onEditor }: BodyProps & { names: string[] 
                         title: `${use.path}:${use.line}`,
                       })
                     }
-                    title={<span className="font-mono">{use.value}</span>}
+                    title={<span className="font-id">{use.value}</span>}
                     subtitle={`${use.path}:${use.line} · ${use.context || "main"}${
                       use.server?.length ? ` · ${use.server.join(" ")}` : ""
                     }`}

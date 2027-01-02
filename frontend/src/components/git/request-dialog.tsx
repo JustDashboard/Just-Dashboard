@@ -76,7 +76,7 @@ export function RequestDialog({
       initialFocus="body"
       footer={
         <>
-          <Button variant="ghost" onClick={close} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button form={id} type="submit" disabled={!allowed} pending={busy}>
@@ -247,7 +247,7 @@ export function CreatePullDialog({
       <div className="space-y-1 text-hint wrap-anywhere text-muted-foreground">
         <p>
           Push{" "}
-          <span className="font-mono text-foreground">
+          <span className="font-id text-foreground">
             {plan?.source && plan.source + ":"}
             {branch || "detached HEAD"}
           </span>{" "}
@@ -293,7 +293,7 @@ export function CreatePullDialog({
             </>
           ) : result && target ? (
             <span>
-              Into <span className="font-mono text-foreground">{target.name}</span> · {result.ahead}{" "}
+              Into <span className="font-id text-foreground">{target.name}</span> · {result.ahead}{" "}
               commit{result.ahead === 1 ? "" : "s"} · {result.files} file
               {result.files === 1 ? "" : "s"}
             </span>

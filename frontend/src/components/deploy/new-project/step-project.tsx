@@ -17,8 +17,13 @@ import { Disclosure, Field, FieldRow, FormSection, OptionList, OptionRow } from 
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { ProductGlyph, buildMethodProduct, frameworkProduct } from "@/components/product-logo"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
-import { Check } from "@/components/icons"
+import {
+  ChoiceCard,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+  ChoiceMark,
+} from "@/components/choice-card"
 import { FileIcon } from "@/components/file-icon"
 import { CODE, ShellWords } from "@/components/code"
 import { cn } from "@/lib/utils"
@@ -153,7 +158,7 @@ function DetectedBuilds({
               <span className="flex w-full items-center gap-2">
                 {mark && <ProductGlyph id={mark} />}
                 <ChoiceCardTitle className="min-w-0 flex-1">{item.name}</ChoiceCardTitle>
-                {selected && <Check aria-hidden className="size-4 shrink-0 text-brand" />}
+                {selected && <ChoiceMark />}
               </span>
               <ChoiceCardHint>
                 {item.framework && `${frameworkLabel(item.framework)} · `}
@@ -394,7 +399,7 @@ export function StepProject({
               id="deployment-name"
               required
               maxLength={64}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
@@ -439,7 +444,7 @@ export function StepProject({
         className="wrap-anywhere"
         actions={
           isGitSource ? (
-            <span className="min-w-0 font-mono text-hint text-muted-foreground">
+            <span className="min-w-0 font-id text-hint text-muted-foreground">
               {flow.sourceLabel}
             </span>
           ) : (
@@ -459,7 +464,7 @@ export function StepProject({
                 value={branch}
                 onValueChange={onChangeBranch}
                 id="source-branch"
-                className="w-full font-mono"
+                className="w-full font-id"
               >
                 {branches.map((entry) => (
                   <SelectItem key={entry.name} value={entry.name}>
@@ -476,7 +481,7 @@ export function StepProject({
                 id="source-branch"
                 value={branch}
                 disabled={branchBusy}
-                className="font-mono"
+                className="font-id"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -491,7 +496,7 @@ export function StepProject({
             )}
           </Field>
         )}
-        {!isGitSource && <p className="font-mono text-body">{flow.sourceLabel}</p>}
+        {!isGitSource && <p className="font-id text-body">{flow.sourceLabel}</p>}
         {/* Submodules and LFS objects are part of what gets built, so they
             are switched here, beside the branch, rather than only on the
             source picker the reader has already left. Detection turns them on
@@ -616,7 +621,7 @@ export function StepProject({
             <ul className="space-y-1.5 text-hint">
               {setAside.map((item) => (
                 <li key={`${item.kind}-${item.path}`}>
-                  <span className="font-mono">{item.path}</span> — {item.reason}
+                  <span className="font-id">{item.path}</span> — {item.reason}
                 </li>
               ))}
             </ul>
@@ -680,10 +685,10 @@ export function StepProject({
                     })
                   }
                   id="compose-primary-service"
-                  className="w-full font-mono"
+                  className="w-full font-id"
                 >
                   {flow.detection.compose.services.map((service) => (
-                    <SelectItem key={service.name} value={service.name} className="font-mono">
+                    <SelectItem key={service.name} value={service.name} className="font-id">
                       {service.name}
                     </SelectItem>
                   ))}
@@ -786,7 +791,7 @@ export function StepProject({
                 >
                   <Input
                     id="railpack-config"
-                    className="font-mono"
+                    className="font-id"
                     value={configuration.build.railpackConfig ?? ""}
                     onChange={(event) =>
                       updateBuild({ railpackConfig: event.target.value.trim() || undefined })
@@ -919,7 +924,7 @@ export function StepProject({
                       })
                     }
                     placeholder={flow.candidate?.goPackage ?? "cmd/api"}
-                    className="font-mono"
+                    className="font-id"
                   />
                 </Field>
               )}
@@ -942,7 +947,7 @@ export function StepProject({
                         updateBuild({ cargoBin: event.target.value.trim() || undefined })
                       }
                       placeholder={flow.candidate?.rust?.binary || "server"}
-                      className="font-mono"
+                      className="font-id"
                     />
                   </Field>
                 )}
@@ -1055,7 +1060,7 @@ export function StepProject({
                 <Field label="Dockerfile path" htmlFor="dockerfile">
                   <Input
                     id="dockerfile"
-                    className="font-mono"
+                    className="font-id"
                     value={configuration.build.dockerfile ?? "Dockerfile"}
                     // A stage belongs to the file it was read from; another
                     // file keeping it would fail with "not a stage".
@@ -1074,7 +1079,7 @@ export function StepProject({
                 >
                   <Input
                     id="dockerfile-target"
-                    className="font-mono"
+                    className="font-id"
                     value={configuration.build.target ?? ""}
                     onChange={(event) =>
                       updateBuild({ target: event.target.value.trim() || undefined })
@@ -1131,7 +1136,7 @@ export function StepProject({
                   value={configuration.build.rootDirectory ?? ""}
                   onChange={(event) => updateBuild({ rootDirectory: event.target.value })}
                   placeholder="apps/web"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field
@@ -1151,7 +1156,7 @@ export function StepProject({
                   value={configuration.build.outputDirectory ?? ""}
                   onChange={(event) => updateBuild({ outputDirectory: event.target.value })}
                   placeholder="dist"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>

@@ -154,8 +154,8 @@ export function PromptInput({
         data-slot="prompt-frame"
         data-dragging={dragging || undefined}
         className={cn(
-          "relative cursor-text rounded-xl border border-border-strong bg-card transition-colors",
-          dragging && "border-primary",
+          "relative cursor-text rounded-group border border-field-edge bg-field transition-colors",
+          dragging && "border-ring",
         )}
         onMouseDown={(event) => {
           // The frame's own ground and the toolbar's gaps are the box's too; a
@@ -192,7 +192,7 @@ export function PromptInput({
             <motion.div
               key="beam"
               aria-hidden
-              className="pointer-events-none absolute inset-0 rounded-[inherit]"
+              className="pointer-events-none absolute inset-0 rounded-inherit"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -252,7 +252,7 @@ export function PromptInput({
                   key={`reading-${at}`}
                   layout
                   aria-label="Reading an image"
-                  className="grid size-14 place-items-center rounded-md border border-hairline bg-surface-sunken"
+                  className="grid size-14 place-items-center rounded-md bg-fill"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0 }}
@@ -376,13 +376,15 @@ function AskButton({ busy, ready, onStop }: { busy: boolean; ready: boolean; onS
     <IconAction
       type={busy ? "button" : "submit"}
       size="icon-sm"
-      variant="default"
+      // The command's face is a picture over the ground, so Stop does not start from it.
+      variant={busy ? "ghost" : "default"}
       data-slot="prompt-send"
       data-state={busy ? "stop" : "ask"}
       label={busy ? "Stop" : "Ask"}
       className={cn(
         "relative shrink-0 rounded-full transition-[background-color,color,opacity] duration-200 disabled:opacity-40",
-        busy && "bg-foreground text-background hover:bg-foreground/85",
+        busy &&
+          "bg-foreground text-background hover:bg-foreground/85 hover:text-background active:bg-foreground/75",
       )}
       disabled={!busy && !ready}
       onClick={

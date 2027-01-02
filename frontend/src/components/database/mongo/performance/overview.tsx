@@ -120,7 +120,7 @@ export function OverviewView({
         ) : (
           <DetailList>
             <Detail label="Host">
-              <span className="font-mono">{server.host}</span>
+              <span className="font-id">{server.host}</span>
             </Detail>
             <Detail label="Version">
               {server.process} {server.version}

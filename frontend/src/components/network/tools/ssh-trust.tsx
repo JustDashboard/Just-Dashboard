@@ -89,7 +89,7 @@ export function SSHTrustActions({
     }
   }
   return (
-    <section aria-label="Trusted fingerprints" className="space-y-3 border-t border-hairline pt-4">
+    <section aria-label="Trusted fingerprints" className="space-y-3 pt-2">
       <h3 className="eyebrow">Trusted fingerprints</h3>
       <p className="text-hint text-muted-foreground">
         Reading a key does not authenticate the server. Verify each fingerprint through a trusted
@@ -97,7 +97,7 @@ export function SSHTrustActions({
       </p>
       {target.trim() && (
         <p className="text-hint wrap-anywhere text-muted-foreground">
-          Enter a verified key for <span className="font-mono">{target.trim()}</span> · port {port}
+          Enter a verified key for <span className="font-id">{target.trim()}</span> · port {port}
         </p>
       )}
       <div className="flex flex-wrap items-end gap-3">

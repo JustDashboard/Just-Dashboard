@@ -278,15 +278,13 @@ function DelimitedTable({ table, className }: { table: Delimited; className?: st
     return <p className="text-hint text-muted-foreground">Empty</p>
   }
   return (
-    <div
+    <Well
+      plain
       data-file-table
-      className={cn(
-        "min-h-0 w-fit max-w-full overflow-auto rounded-lg border border-hairline",
-        className,
-      )}
+      className={cn("min-h-0 w-fit max-w-full p-0 leading-normal", className)}
     >
       <table className="text-hint">
-        <thead className="sticky top-0 bg-surface-header">
+        <thead className="sticky top-0 bg-surface-sunken">
           <tr>
             {table.header.map((cell, c) => (
               <th
@@ -322,6 +320,6 @@ function DelimitedTable({ table, className }: { table: Delimited; className?: st
           ))}
         </tbody>
       </table>
-    </div>
+    </Well>
   )
 }

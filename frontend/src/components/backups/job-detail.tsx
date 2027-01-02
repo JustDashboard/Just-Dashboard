@@ -43,8 +43,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { HUE } from "@/components/live-figure"
-import { ReadingLine } from "@/components/reading-line"
-import { WireMark } from "@/components/wire/wire"
+import { ReadingLine, ReadingMark } from "@/components/reading-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { Status } from "@/components/status-dot"
 import { Modal } from "@/components/modal"
@@ -73,6 +72,7 @@ import { useQuerySelection } from "@/hooks/use-query-selection"
 import { PaneBack } from "@/components/phone-panes"
 import { useBelow } from "@/lib/breakpoints"
 import { rangeSelection } from "@/components/workspace/selection"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -383,13 +383,13 @@ export function JobPage() {
               </>
             )}
             {holding && (runs.data || runs.error) && (!phone || !opened) && (
-              <div className="grid min-w-0 items-start gap-6 border-t border-hairline pt-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10 xl:grid-cols-2">
+              <div className="grid min-w-0 items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10 xl:grid-cols-2">
                 <Section title="Backup sources">
                   <JobTakes job={job} resources={resourceList} containers={containers} />
                   {job.excludes.length > 0 && (
                     <div className="min-w-0 space-y-2">
                       <h3 className="eyebrow">Excludes</h3>
-                      <ul className="min-w-0 space-y-0.5 font-mono text-xs wrap-anywhere text-muted-foreground">
+                      <ul className="min-w-0 space-y-0.5 font-id text-xs wrap-anywhere text-muted-foreground">
                         {job.excludes.map((path) => (
                           <li key={path}>{path}</li>
                         ))}
@@ -400,11 +400,7 @@ export function JobPage() {
                 <Section title="Storage">
                   <ReadingLine
                     className="min-h-0 px-0 py-0"
-                    mark={
-                      <WireMark size="md" hue={HUE.disk}>
-                        <Archive aria-hidden />
-                      </WireMark>
-                    }
+                    mark={<ReadingMark glyph={Archive} hue={HUE.disk} />}
                     name="Holding"
                     hint={holding.hint}
                   >
@@ -465,11 +461,11 @@ function RunLoading() {
   return (
     <div className="min-w-0 space-y-3" aria-busy="true">
       <header className="flex min-h-6 items-center">
-        <h2 className="text-title font-semibold tracking-tight">Runs</h2>
+        <h2 className="text-title font-semibold">Runs</h2>
       </header>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-3 lg:gap-3 xl:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-20.5 rounded-xl lg:h-24 lg:max-xl:nth-[n+4]:hidden" />
+          <Skeleton key={i} className="h-20.5 rounded-choice lg:h-24 lg:max-xl:nth-[n+4]:hidden" />
         ))}
       </div>
     </div>
@@ -553,7 +549,7 @@ function JobIdentity({
           )}
           {pauses.length > 0 && (
             <Fact>
-              pauses <span className="mx-0.5 font-mono">{pauses.join(", ")}</span> while it archives
+              pauses <span className="mx-0.5 font-id">{pauses.join(", ")}</span> while it archives
             </Fact>
           )}
           {job.encrypt && <Fact>encrypted with this server&apos;s backup key</Fact>}
@@ -611,11 +607,7 @@ function RunInspector({
               read first; Back is one Shift+Tab away. Reached only from
               script, so it draws no ring and is no stop of its own. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h2
-              data-run-heading
-              tabIndex={-1}
-              className="text-title font-semibold tracking-tight outline-none"
-            >
+            <h2 data-run-heading tabIndex={-1} className="text-title font-semibold outline-none">
               Run {run.id}
             </h2>
             <Status
@@ -679,8 +671,8 @@ function RunInspector({
             </Detail>
           </DetailList>
           {verification.applicationImage && (
-            <p className="font-mono text-hint break-all text-muted-foreground">
-              {verification.applicationImage}
+            <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+              <MonoValue value={verification.applicationImage} />
             </p>
           )}
         </div>
@@ -731,7 +723,7 @@ function RunOrigin({ run }: { run: BackupRun }) {
       </Detail>
       <Detail label="Read from">
         {run.localCopy ? (
-          <span className="font-mono text-xs break-all">{run.localCopy}, else the destination</span>
+          <span className="font-id wrap-anywhere">{run.localCopy}, else the destination</span>
         ) : (
           "the destination, on every restore"
         )}
@@ -798,7 +790,7 @@ function ArchiveBrowser({
               </Button>
             )}
             {canRestore && chosen.length > 0 && (
-              <Button size="xs" onClick={() => onRestorePaths(chosen)}>
+              <Button size="xs" variant="outline" onClick={() => onRestorePaths(chosen)}>
                 <CloudDownload />
                 Restore {chosen.length} selected…
               </Button>
@@ -854,7 +846,7 @@ function ArchiveBrowser({
                   [next]?.focus()
               }
             }}
-            className="divide-y divide-hairline font-mono text-xs"
+            className="divide-y divide-hairline font-id text-xs"
           >
             {visible.slice(0, 1000).map((entry) => (
               <li
@@ -994,7 +986,7 @@ function RestoreFilesDialog({
                   : "these paths"}
                 {paths.length > 0 ? ` for the ${paths.length} selected entries` : ""}:
               </p>
-              <ul className="space-y-0.5 font-mono text-xs">
+              <ul className="space-y-0.5 font-id text-xs">
                 {targets
                   .filter((target) => target.exists)
                   .map((target) => (
@@ -1008,7 +1000,7 @@ function RestoreFilesDialog({
           {targets.some((target) => target.creates) && (
             <>
               <p>Makes on this server first:</p>
-              <ul className="space-y-0.5 font-mono text-xs">
+              <ul className="space-y-0.5 font-id text-xs">
                 {targets
                   .filter((target) => target.creates)
                   .map((target) => (
@@ -1025,8 +1017,7 @@ function RestoreFilesDialog({
       ) : (
         <p>
           Unpacks {paths.length > 0 ? `${paths.length} selected entries` : "the archive"} into{" "}
-          <span className="font-mono wrap-anywhere">{destination.trim()}</span>, overwriting files
-          that already exist there.
+          <MonoValue value={destination.trim()} />, overwriting files that already exist there.
         </p>
       ),
       action: async (confirmation) => {
@@ -1069,7 +1060,7 @@ function RestoreFilesDialog({
         {paths.length > 0 && (
           <div className="space-y-1">
             <p className="eyebrow">Restoring {paths.length} selected</p>
-            <ul className="max-h-24 overflow-y-auto font-mono text-xs text-muted-foreground">
+            <ul className="max-h-24 overflow-y-auto font-id text-xs text-muted-foreground">
               {paths.map((p) => (
                 <li key={p} className="wrap-anywhere">
                   {p}
@@ -1108,7 +1099,7 @@ function RestoreFilesDialog({
             <ul className="space-y-1 text-xs" aria-label="Where each source goes">
               {targets.map((target) => (
                 <li key={target.archivePath} className="min-w-0">
-                  <span className="block font-mono wrap-anywhere">
+                  <span className="block font-id wrap-anywhere">
                     {target.archivePath} →{" "}
                     {target.creates === "volume" ? `volume ${target.volume}` : target.target}
                   </span>
@@ -1147,7 +1138,7 @@ function RestoreFilesDialog({
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               placeholder="/srv/restore"
-              className="font-mono text-body"
+              className="font-id text-body"
             />
           </Field>
         )}
@@ -1236,9 +1227,9 @@ function RestoreDatabaseDialog({
                 workingLabel: `Restoring ${target} from the backup…`,
                 description: (
                   <p className="wrap-anywhere">
-                    The <span className="font-mono">{selected.method}</span> dump of{" "}
-                    <span className="font-mono">{selected.database}</span> ({bytes(selected.bytes)})
-                    replaces the contents of <span className="font-mono">{target}</span> on{" "}
+                    The <span className="font-id">{selected.method}</span> dump of{" "}
+                    <span className="font-id">{selected.database}</span> ({bytes(selected.bytes)})
+                    replaces the contents of <span className="font-id">{target}</span> on{" "}
                     {selected.name}. Review the target before restoring.
                   </p>
                 ),
@@ -1346,7 +1337,7 @@ function RestoreDatabaseDialog({
             value={database}
             onChange={(e) => setDatabase(e.target.value)}
             placeholder={(imported ? intoConnection?.database : selected?.database) ?? ""}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       </div>

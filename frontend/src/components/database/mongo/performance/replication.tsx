@@ -1,6 +1,7 @@
 "use client"
 
 import { bytes, duration, relativeTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { Meter } from "@/components/meter"
@@ -21,6 +22,7 @@ import { mongoReplication } from "@/components/database/mongo/api"
 import { uptimeWords } from "@/components/database/mongo/performance/samples"
 import type { MongoMember } from "@/components/database/mongo/types"
 import type { Mongo } from "@/components/database/mongo/use-mongo"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Fig, FigureLine } from "@/components/database/ops/performance-words"
 
 /** How far behind the primary a member is before the figure is a reading worth a hue. */
@@ -109,13 +111,17 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
             )
           }
         />
-        <PanelBody flush className="group-data-[plain]/panel:-mx-4">
+        <PanelBody flush className={cn(wide && "group-data-[plain]/panel:-mx-4")}>
           {!wide ? (
-            <ul className="divide-y divide-hairline">
+            <CompactList>
               {data.members.map((member) => (
-                <li key={member.id} data-slot="mongo-member" className="space-y-1 px-4 py-2.5">
+                <li
+                  key={member.id}
+                  data-slot="mongo-member"
+                  className={cn(COMPACT_ROW, "space-y-1 py-2.5")}
+                >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate font-mono text-xs font-medium">
+                    <span className="min-w-0 truncate font-id text-body font-medium">
                       {member.name}
                     </span>
                     {member.self && <Tag>this server</Tag>}
@@ -142,7 +148,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                   </p>
                 </li>
               ))}
-            </ul>
+            </CompactList>
           ) : (
             <Table>
               <TableHeader>
@@ -160,7 +166,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                   <TableRow key={member.id} data-slot="mongo-member">
                     <TableCell>
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-mono font-medium">{member.name}</span>
+                        <span className="truncate font-id font-medium">{member.name}</span>
                         {member.self && <Tag>this server</Tag>}
                       </span>
                       {member.message && (
@@ -196,7 +202,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
                     <TableCell className="numeric text-right text-muted-foreground">
                       {uptimeWords(member.uptime)}
                     </TableCell>
-                    <TableCell className="font-mono text-muted-foreground max-lg:hidden">
+                    <TableCell className="font-id text-muted-foreground max-lg:hidden">
                       {member.syncSource || "—"}
                     </TableCell>
                   </TableRow>
@@ -213,7 +219,7 @@ export function ReplicationView({ mongo }: { mongo: Mongo }) {
           {!oplog ? (
             <p className="text-body text-muted-foreground">
               The log&rsquo;s size and reach could not be read: the account this dashboard connects
-              as may not read the <span className="font-mono">local</span> database.
+              as may not read the <span className="font-id">local</span> database.
             </p>
           ) : (
             <div className="max-w-2xl space-y-3">

@@ -19,6 +19,7 @@ import { Segments } from "@/components/segments"
 import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody } from "@/components/flow"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { Page } from "@/components/page"
+import { Well } from "@/components/panel"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Notice } from "@/components/state"
 import { accountHref, groupGrant, isPrivateGroup } from "@/components/system-users/access"
@@ -199,7 +200,10 @@ export function NewAccount() {
   if (created) {
     return (
       <Page register="flow">
-        <FlowHeader question={`${created.username} is ready`} />
+        <FlowHeader
+          back={{ href: "/system-users", label: "System users" }}
+          question={`${created.username} is ready`}
+        />
         <FlowPanel className="mx-auto w-full max-w-2xl">
           <FlowPanelBody>
             <div className="grid gap-4" data-slot="created-password">
@@ -207,9 +211,9 @@ export function NewAccount() {
                 The server keeps only a hash, so this is the only time it can be read.
               </Notice>
               <div className="flex min-w-0 items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-md bg-surface-sunken px-3 py-2 font-mono text-xs">
+                <Well className="min-w-0 flex-1 py-2 wrap-anywhere select-all">
                   {created.password}
-                </code>
+                </Well>
                 <Button
                   size="sm"
                   variant="outline"
@@ -242,6 +246,9 @@ export function NewAccount() {
             return (
               <ChoiceCard
                 key={option.id}
+                // Room for "Administrator" whole at the largest text on the
+                // narrowest phone.
+                className="@max-3xs/choice-grid:px-1"
                 verb={option.name}
                 selected={option.id === templateId}
                 onClick={() => pick(option)}
@@ -279,7 +286,7 @@ export function NewAccount() {
                 <Field label="Username" htmlFor="new-username" error={nameError}>
                   <Input
                     id="new-username"
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -452,10 +459,10 @@ export function NewAccount() {
                     value={chosenShell || shells[0]}
                     onValueChange={setShell}
                     id="new-shell"
-                    className="max-w-xs font-mono @max-3xs/account:h-auto! @max-3xs/account:min-h-11 @max-3xs/account:w-full"
+                    className="max-w-xs font-id @max-3xs/account:h-auto! @max-3xs/account:min-h-11 @max-3xs/account:w-full"
                   >
                     {shells.map((option) => (
-                      <SelectItem key={option} value={option} className="font-mono">
+                      <SelectItem key={option} value={option} className="font-id">
                         <span className="inline-flex items-center gap-1.5 @max-3xs/account:wrap-anywhere @max-3xs/account:whitespace-normal">
                           <ShellGlyph shell={option} />
                           {option}

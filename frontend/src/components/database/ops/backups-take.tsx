@@ -286,7 +286,7 @@ export function TakeDump({
                 </div>
                 <ul
                   aria-label={`The ${nouns.objects} of ${conn.database || conn.name}`}
-                  className="max-h-48 overflow-y-auto rounded-lg border border-hairline"
+                  className="max-h-48 overflow-y-auto rounded-lg bg-surface-sunken py-1"
                 >
                   {shown.length === 0 ? (
                     <li className="px-3 py-2 text-body text-muted-foreground">
@@ -302,7 +302,7 @@ export function TakeDump({
                             checked={picked.includes(name)}
                             onCheckedChange={() => toggle(name)}
                           />
-                          <span className="min-w-0 truncate font-mono text-xs">{name}</span>
+                          <span className="min-w-0 truncate font-id text-body">{name}</span>
                         </label>
                       </li>
                     ))
@@ -360,7 +360,7 @@ export function TakeDump({
                     key={one.name}
                     selected={on}
                     disabled={every}
-                    className={cn("font-mono", every && "opacity-60")}
+                    className={cn("font-id", every && "opacity-60")}
                     onClick={() =>
                       setNumbered((held) =>
                         on ? held.filter((n) => n !== number) : [...held, number],

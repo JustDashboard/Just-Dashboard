@@ -26,6 +26,7 @@ import type {
   DockerEventFeed,
   StackDetail,
 } from "@/lib/types"
+import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
@@ -64,7 +65,7 @@ import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/verdict-button"
 import { DetailFrame, DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import {
@@ -86,7 +87,10 @@ import { Workspace } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
-const loading = () => <LoadingRows rows={4} />
+// In a tool the rows stand off its corner by the tool's own inset; a view made of groups has none.
+const loading = () => (
+  <LoadingRows rows={4} className="px-[var(--tool-inset,0px)] pt-[var(--tool-inset,0px)]" />
+)
 const StackComposeTab = dynamic(
   () => import("@/components/docker/stack-compose-tab").then((m) => m.StackComposeTab),
   { ssr: false, loading },
@@ -501,7 +505,7 @@ function StackBody({
       <DetailHead back={{ href: "/docker/stacks", label: "Stacks" }} title={shown}>
         {data ? (
           <IdentityHeader
-            className="animate-rise border-b-0 pb-0"
+            className="animate-rise"
             label={`About ${shown}`}
             oneLine
             logo={
@@ -539,7 +543,7 @@ function StackBody({
         {data && <Stale form="strip" subject="stack details" error={error} onRetry={refresh} />}
         {data?.declaredError && (
           <Notice title="The compose file does not parse" icon={Warning} tone="danger">
-            <span className="block max-h-20 overflow-y-auto font-mono text-hint wrap-anywhere">
+            <span className="block max-h-20 overflow-y-auto font-id text-hint wrap-anywhere">
               {data.declaredError}
             </span>
           </Notice>
@@ -613,7 +617,7 @@ function StackBody({
               )}
             </TabsContent>
           )}
-          <TabsContent value="compose" className={DOCKER_TOOL}>
+          <TabsContent value="compose" className={DOCKER_SECTIONS}>
             {tab === "compose" && (
               <StackComposeTab
                 stack={data}
@@ -677,12 +681,9 @@ function StackMark({
   if (deployment?.project) return <ProjectMark deployment={deployment.project} size="lg" />
   if (own) {
     return (
-      <span
-        aria-hidden
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-hairline bg-background"
-      >
+      <Tile aria-hidden size="lg">
         <LogoGlyph className="h-6 w-auto text-brand" />
-      </span>
+      </Tile>
     )
   }
   const ids =
@@ -699,12 +700,7 @@ function StackMark({
         <ProductLogos ids={products} size="md" />
       </span>
     )
-  return (
-    <ProductLogo
-      id={products[0] ?? "docker-compose"}
-      className="size-12 rounded-xl [&_img]:size-7"
-    />
-  )
+  return <ProductLogo id={products[0] ?? "docker-compose"} size="lg" />
 }
 
 /** The names compose finds on its own, which say nothing on the line. */
@@ -763,7 +759,7 @@ function stackFacts({
           </span>
         )}
         {git.behind > 0 && <span className="numeric shrink-0">{git.behind} behind</span>}
-        <span className="truncate font-mono">{git.branch ?? "repository"}</span>
+        <span className="truncate font-id">{git.branch ?? "repository"}</span>
       </Link>
     </Fact>
   )

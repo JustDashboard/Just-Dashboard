@@ -6,6 +6,7 @@ import type { FirewallStatus, ListenerFirewall, PortsFirewall } from "@/lib/type
 import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
 import { Panel, PanelBody, PanelFooter, PanelHeader } from "@/components/panel"
+import { RowList } from "@/components/row-list"
 import { Status, type Verdict } from "@/components/status-dot"
 import type { Verb } from "@/components/verbs"
 import type { Socket } from "@/components/proxy/ports"
@@ -233,59 +234,64 @@ export function OrphanRules({
         actions={<span className="numeric text-hint text-muted-foreground">{rules.length}</span>}
       />
       <PanelBody flush>
-        <ul className="divide-y divide-hairline">
-          {rules.map((rule) => (
-            <li key={rule.number ?? rule.raw} className="flex min-w-0 items-center gap-3 py-2.5">
-              <span className="numeric w-10 shrink-0 font-mono text-hint text-muted-foreground">
-                {rule.number}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-mono text-body wrap-anywhere">
-                  {rule.port}
-                  {rule.protocol ? `/${rule.protocol}` : ""}
-                  <span className="ml-2 text-hint text-muted-foreground">
-                    {rule.action} from {rule.from || "Anywhere"}
-                  </span>
-                </p>
-                {(rule.service || rule.comment) && (
-                  <p className="truncate text-hint text-muted-foreground">
-                    {[rule.service, rule.comment].filter(Boolean).join(" · ")}
+        <Panel framed>
+          <RowList>
+            {rules.map((rule) => (
+              <li
+                key={rule.number ?? rule.raw}
+                className="flex min-w-0 items-center gap-3 px-5 py-2.5"
+              >
+                <span className="numeric w-10 shrink-0 font-id text-hint text-muted-foreground">
+                  {rule.number}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-id text-body wrap-anywhere">
+                    {rule.port}
+                    {rule.protocol ? `/${rule.protocol}` : ""}
+                    <span className="ml-2 text-hint text-muted-foreground">
+                      {rule.action} from {rule.from || "Anywhere"}
+                    </span>
                   </p>
-                )}
-              </div>
-              {writable && rule.number !== undefined && (
-                <IconAction
-                  label={`Delete rule ${rule.number}`}
-                  className="text-destructive"
-                  onClick={() =>
-                    confirm({
-                      title: "Delete firewall rule",
-                      confirmLabel: "Delete",
-                      description: <p className="font-mono text-xs">{rule.raw}</p>,
-                      action: async (c) => {
-                        // ufw deletes by number and renumbers after every
-                        // delete, so the number is checked against the rule
-                        // it names now, not the one listed a poll ago.
-                        const now = await get<FirewallStatus>("/firewall/")
-                        const same = now.rules.find((r) => r.number === rule.number)
-                        if (same?.raw !== rule.raw) {
+                  {(rule.service || rule.comment) && (
+                    <p className="truncate text-hint text-muted-foreground">
+                      {[rule.service, rule.comment].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
+                </div>
+                {writable && rule.number !== undefined && (
+                  <IconAction
+                    label={`Delete rule ${rule.number}`}
+                    className="text-destructive"
+                    onClick={() =>
+                      confirm({
+                        title: "Delete firewall rule",
+                        confirmLabel: "Delete",
+                        description: <p className="font-mono text-xs">{rule.raw}</p>,
+                        action: async (c) => {
+                          // ufw deletes by number and renumbers after every
+                          // delete, so the number is checked against the rule
+                          // it names now, not the one listed a poll ago.
+                          const now = await get<FirewallStatus>("/firewall/")
+                          const same = now.rules.find((r) => r.number === rule.number)
+                          if (same?.raw !== rule.raw) {
+                            onChange()
+                            throw new Error(
+                              `Rule ${rule.number} has changed since this list was read. The list has been refreshed.`,
+                            )
+                          }
+                          await del(`/firewall/rules/${rule.number}`, { confirm: c })
                           onChange()
-                          throw new Error(
-                            `Rule ${rule.number} has changed since this list was read. The list has been refreshed.`,
-                          )
-                        }
-                        await del(`/firewall/rules/${rule.number}`, { confirm: c })
-                        onChange()
-                      },
-                    })
-                  }
-                >
-                  <Trash />
-                </IconAction>
-              )}
-            </li>
-          ))}
-        </ul>
+                        },
+                      })
+                    }
+                  >
+                    <Trash />
+                  </IconAction>
+                )}
+              </li>
+            ))}
+          </RowList>
+        </Panel>
       </PanelBody>
       <PanelFooter className="mt-3 text-hint text-muted-foreground">
         No socket listens on these ports and Docker publishes none of them, so each rule holds a

@@ -163,7 +163,7 @@ export function PendingStrip({
         onOpenChange={setReview}
         title={count > 0 ? pendingTitle(count) : "nginx refuses the configuration on disk"}
         initialFocus="body"
-        bodyClassName="space-y-3 p-4 text-body"
+        bodyClassName="scroll-fade space-y-3 p-4 text-body"
         footer={
           admin && (
             <>
@@ -201,7 +201,7 @@ export function PendingStrip({
         </p>
         {pending.problem && (
           <Notice tone="warning" title="Fix the configuration before reloading">
-            <p className="font-mono break-all">{pending.problem}</p>
+            <p className="font-id wrap-anywhere">{pending.problem}</p>
           </Notice>
         )}
         {count > 0 && (
@@ -228,8 +228,8 @@ export function PendingStrip({
 /** One file nginx has not loaded: where it is, and what happened to it when. */
 function PendingLine({ file, nginxDir }: { file: PendingFile; nginxDir: string | undefined }) {
   return (
-    <li className="min-w-0 break-all">
-      <span className="font-mono text-foreground">{configName(file.path, nginxDir)}</span>{" "}
+    <li className="min-w-0 wrap-anywhere text-muted-foreground">
+      <span className="font-id text-foreground">{configName(file.path, nginxDir)}</span>{" "}
       {changeVerb(file)}
       {file.modified && (
         <>

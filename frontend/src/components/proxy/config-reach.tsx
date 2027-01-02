@@ -12,6 +12,7 @@ import {
   type FileGroup,
   type IncludeFolder,
 } from "@/components/proxy/config-tree"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** What a folder holds, in the words its row says. */
 function folderWords(node: IncludeFolder, known: boolean): string {
@@ -93,7 +94,7 @@ export function ConfigFolderPicker({
               )
             }
           >
-            <span className="font-mono break-all">{label(name)}</span>
+            <MonoValue value={label(name)} />
           </SelectItem>
         )
       })}

@@ -58,7 +58,7 @@ export function ContainerIdentity({
   )
   // A separator belongs between two things, so it is drawn by what follows one.
   const parts = [
-    image && <span className="min-w-0 truncate font-mono">{container.image}</span>,
+    image && <span className="min-w-0 truncate font-id">{container.image}</span>,
     stack,
     id && <ContainerId container={container} />,
   ].filter(Boolean)
@@ -235,7 +235,7 @@ function Reading({
         <span className="caps shrink-0">{label}</span>
         <span
           className={cn(
-            "numeric min-w-0 font-mono text-hint whitespace-normal",
+            "numeric min-w-0 font-id text-hint whitespace-normal",
             tone === "warning" && "text-warning",
           )}
         >
@@ -247,7 +247,7 @@ function Reading({
     <span className="block w-full min-w-0 cursor-help text-left">
       <span
         className={cn(
-          "numeric block truncate font-mono text-hint",
+          "numeric block truncate font-id text-hint",
           tone === "warning" && "text-warning",
         )}
       >

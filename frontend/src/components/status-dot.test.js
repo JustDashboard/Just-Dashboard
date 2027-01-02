@@ -81,15 +81,15 @@ describe("StatusDot", () => {
   test("the plain dot is one hidden element in its tone", () => {
     const html = draw(StatusDot, { state: "dead" })
     expect(html).toBe(
-      '<span data-slot="status-dot" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-destructive"></span>',
+      '<span data-slot="status-dot" aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-destructive forced-colors:bg-[CanvasText]"></span>',
     )
   })
 
   test("corner places it on the mark's bottom-right, in a ring of the ground", () => {
     const html = draw(StatusDot, { tone: "running", corner: true })
     expect(html).toContain("absolute -right-0.5 -bottom-0.5")
-    expect(html).toContain("rounded-full bg-background size-2.5")
-    expect(html).toContain("rounded-full bg-success size-1.5")
+    expect(html).toContain("rounded-full bg-[var(--panel-ground,var(--background))] size-2.5")
+    expect(html).toContain("rounded-full bg-success forced-colors:bg-[CanvasText] size-1.5")
     expect(html).toMatch(/^<span data-slot="status-dot" aria-hidden="true"/)
     expect(html).not.toContain("sr-only")
   })
@@ -126,8 +126,15 @@ describe("Status", () => {
   test("a failed unit reads red", () => {
     const html = draw(Status, { state: "failed" })
     expect(html).toContain("bg-destructive")
-    expect(html).toContain('<span class="text-destructive">failed</span>')
+    expect(html).toMatch(/<span class="[^"]*text-destructive">failed<\/span>/)
     expect(html).toContain('data-slot="status"')
+  })
+
+  test("the word is drawn with a capital, and a name keeps its own spelling", () => {
+    const html = draw(Status, { state: "running" })
+    expect(html).toContain("first-letter:uppercase")
+    expect(html).toContain("not-has-[&gt;.font-id:first-child]")
+    expect(html).toContain(">running</span>")
   })
 
   test("announce speaks the word in a polite live region, said once", () => {
@@ -136,7 +143,7 @@ describe("Status", () => {
     expect(html).toContain('aria-atomic="true"')
     expect(html).toContain("Container state: running")
     // The drawn word is hidden from the reader, which hears the live one.
-    expect(html).toContain('<span class="text-foreground" aria-hidden="true">running</span>')
+    expect(html).toMatch(/<span class="[^"]*text-foreground" aria-hidden="true">running<\/span>/)
   })
 
   test("without announce there is no live region", () => {
@@ -174,11 +181,16 @@ describe("StateMark", () => {
 })
 
 describe("Tag", () => {
-  test("the default face is the caps class in the faint ink, not a faded one", () => {
+  test("the default face is the faint ink, not a faded one, on a quiet fill without an edge", () => {
     const html = renderToStaticMarkup(createElement(Tag, null, "ed25519"))
-    expect(html).toContain("caps")
     expect(html).toContain("text-faint")
     expect(html).not.toContain("/80")
+    // Opaque, so the word keeps its contrast on a hovered or a chosen row.
+    expect(html).toContain("rounded-sm bg-surface-sunken")
+    expect(html).not.toContain("border")
+    const failed = renderToStaticMarkup(createElement(Tag, { tone: "danger" }, "revoked"))
+    expect(failed).toContain("bg-surface-sunken")
+    expect(failed).toContain("text-destructive")
   })
 
   test("hue colours the word, without a style object at the call site", () => {
@@ -186,9 +198,9 @@ describe("Tag", () => {
     expect(html).toContain('style="color:var(--git-modified)"')
   })
 
-  test("mono keeps its literal face", () => {
+  test("a name the host gave keeps its own case", () => {
     const html = renderToStaticMarkup(createElement(Tag, { mono: true }, "TLS_AES_128"))
-    expect(html).toContain("font-mono")
+    expect(html).toContain("font-id")
     expect(html).not.toContain("caps")
   })
 })

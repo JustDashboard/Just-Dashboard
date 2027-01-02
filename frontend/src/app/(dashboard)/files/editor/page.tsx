@@ -180,12 +180,10 @@ export default function FileEditorPage() {
     )
 
   return (
-    <Page fill="workspace" className="gap-2">
-      {/* One surface held to the sheet, because both the tree and the editor
-          own their scrolling; the sheet is its frame. Below `lg` it shows one
-          of the two, picked on the bar at its foot: beside each other on a
-          phone the tree was a drawer over the code, opened from a glyph in the
-          strip. */}
+    <Page fill="workspace">
+      {/* One surface to the window's edges, because both the tree and the
+          editor own their scrolling. Below `lg` it shows one of the two at a
+          time, picked on the bar under its name. */}
       <div
         ref={fitEditor}
         className={cn(
@@ -210,12 +208,12 @@ export default function FileEditorPage() {
           name={
             <Popover key={path}>
               <PopoverTrigger
-                className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-md text-left focus-ring hover:bg-accent"
+                className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg text-left focus-ring hover:bg-fill"
                 title={path}
               >
                 <span className="min-w-0">
                   <span className="block truncate">{name}</span>
-                  <span className="block truncate font-mono text-micro font-normal text-muted-foreground">
+                  <span className="block truncate font-id text-micro font-normal text-muted-foreground">
                     {parentOf(path)}
                   </span>
                 </span>
@@ -363,7 +361,7 @@ export default function FileEditorPage() {
               path={path}
               versionId={version}
               against={against}
-              pane={shown === "compare" ? "compare" : "versions"}
+              pane={shown === "versions" || shown === "compare" ? shown : null}
               hrefFor={(id) => historySearch(params, id, against)}
               onPick={(id) => router.replace(historySearch(params, id, against), { scroll: false })}
               onAgainst={(next) =>

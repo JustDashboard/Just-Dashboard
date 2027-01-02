@@ -22,7 +22,6 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { usePoll } from "@/hooks/use-poll"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import { get } from "@/lib/api"
-import { BREAKPOINTS } from "@/lib/breakpoints"
 import type { DashboardHealth } from "@/lib/dashboard-health"
 import { plural } from "@/lib/format"
 import type { HostAlerts } from "@/lib/host-alerts"
@@ -36,8 +35,11 @@ const tone: Record<Check["status"], DotTone> = {
 }
 
 function Checks({ rows }: { rows: Check[] }) {
-  const [list, width] = useColumnWidth<HTMLUListElement>()
-  const wide = width >= BREAKPOINTS.sm
+  const [list, width] = useColumnWidth<HTMLUListElement>("rem")
+  const wide = width >= 40
+  // Under 16rem, a phone at twice its text size, a choice row puts its end on
+  // a line above the name. There the status follows the name instead.
+  const stacked = width > 0 && width < 16
   return (
     <ChoiceList ref={list}>
       {rows.map((row, index) => {
@@ -54,6 +56,13 @@ function Checks({ rows }: { rows: Check[] }) {
             {row.evidence}
           </span>
         )
+        const status = (
+          <Status
+            className={wide ? "w-20 justify-end" : undefined}
+            label={row.status}
+            tone={tone[row.status]}
+          />
+        )
         return (
           <ChoiceRow
             key={`${row.title}-${index}`}
@@ -63,16 +72,17 @@ function Checks({ rows }: { rows: Check[] }) {
             href={row.href}
             columns={wide}
             description={wide && evidence}
-            trailing={
-              <Status
-                className={wide ? "w-20 justify-end" : undefined}
-                label={row.status}
-                tone={tone[row.status]}
-              />
-            }
+            trailing={!stacked && status}
             className={wide ? "gap-6 py-2" : "gap-0.5 py-2"}
           >
-            {!wide && evidence}
+            {/* One value: two empty ones are still something under the line, and a
+                row with something under its line does not centre it. */}
+            {!wide && (
+              <>
+                {stacked && status}
+                {evidence}
+              </>
+            )}
           </ChoiceRow>
         )
       })}

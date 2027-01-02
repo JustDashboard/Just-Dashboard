@@ -18,6 +18,7 @@
  * The ticket is kept in a variable of the script's own closure, never in a global, storage, a
  * URL or a log, and it is dropped as soon as the redeem answers. It is never retried.
  */
+import { breakpointQuery } from "@/lib/breakpoints"
 
 /** The address the page leaves in the bar and the history entry. */
 export const HUB_ENTER_PATH = "/hub/enter"
@@ -227,30 +228,38 @@ export const HUB_ENTER_SCRIPT = `(function () {
   }
 })();`
 
-/** The style: the sign-in page's dark surface, tokens copied from globals.css. */
+/**
+ * The style: the one group on the window's ground that sign-in is, its tokens copied from
+ * globals.css. The type is the app's own steps, a desk's first and a phone's under the query.
+ */
 const STYLE = `
-:root{color-scheme:dark;--background:oklch(0.1541 0.0046 264.43);--foreground:oklch(0.985 0 0);--card:oklch(0.187 0.0063 271.07);
---muted:oklch(0.7118 0.0129 286.0665);--border:oklch(1 0 0 / 0.09);--brand:oklch(0.9185 0.0444 238.9);
---signal:oklch(0.78 0.13 238.9);--chart-2:oklch(0.72 0.152 258);--radius:0.5rem}
+:root{color-scheme:dark;--background:oklch(0.1457 0.0043 285.86);--foreground:oklch(0.9707 0.0027 286.35);
+--muted:oklch(0.7115 0.0115 286.1);--fill:oklch(1 0 0 / 0.1);--fill-hover:oklch(1 0 0 / 0.15);--brand:oklch(0.6824 0.1717 252.91);
+--signal:oklch(0.6243 0.2056 255.49);--card:oklch(0.2103 0.0059 285.89)}
+:root{--face:-apple-system,BlinkMacSystemFont,Inter,ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+--group:1.25rem;--pad:2rem;--hint:0.8125rem/1rem;--body:0.875rem/1.25rem;--page:1.625rem/2rem}
+@media ${breakpointQuery("sm", "below")}{:root{--background:oklch(0 0 0);--card:oklch(0.2273 0.0038 286.09);--group:1.625rem;--pad:1.25rem;
+--hint:0.8125rem/1.125rem;--body:0.9375rem/1.25rem;--page:1.75rem/2.125rem}}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--background);color:var(--foreground)}
-body{font-family:"Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
-font-size:0.9375rem;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100svh;display:flex;
-background-image:radial-gradient(55% 42% at 50% -6%,color-mix(in oklab,var(--signal) 20%,transparent),transparent 72%),
-radial-gradient(46% 52% at 0% 100%,color-mix(in oklab,var(--chart-2) 18%,transparent),transparent 72%)}
-main{margin:auto;width:100%;min-width:0;overflow-wrap:anywhere;max-width:36rem;padding:24px 16px;display:flex;flex-direction:column;gap:24px}
+body{font:400 var(--body) var(--face);-webkit-font-smoothing:antialiased;min-height:100svh;display:flex}
+main{margin:auto;width:100%;min-width:0;overflow-wrap:anywhere;max-width:36rem;padding:24px 16px}
+.group{display:flex;flex-direction:column;gap:24px;padding:var(--pad);border-radius:var(--group);background:var(--card)}
 .mark{display:flex;align-items:center;gap:8px;color:var(--brand)}
 .mark svg{flex:none;height:32px;width:auto}
-.mark span{font-weight:600;letter-spacing:-0.01em;color:var(--foreground)}
-.eyebrow{margin:0 0 6px;font-size:0.75rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted)}
-h1{margin:0;font-size:1.5rem;line-height:1.2;font-weight:600;letter-spacing:-0.02em}
-p{margin:0;color:var(--muted)}
+.mark span{font-weight:600;color:var(--foreground)}
+.eyebrow{margin:0 0 6px;font:500 var(--hint) var(--face);color:var(--muted)}
+h1{margin:0;font:700 var(--page) var(--face);letter-spacing:-0.016em;text-wrap:balance}
+p{margin:0;color:var(--muted);text-wrap:pretty}
 p strong{color:var(--foreground);font-weight:600}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
-button,a.button{font:inherit;font-size:0.875rem;font-weight:500;min-height:44px;max-width:100%;padding:0.5rem 14px;border-radius:var(--radius);
-border:1px solid var(--border);background:var(--card);color:var(--foreground);cursor:pointer;
+button,a.button{font:500 var(--body) var(--face);min-height:44px;max-width:100%;padding:0.5rem 18px;border-radius:999px;
+border:0;background:var(--fill);color:var(--foreground);cursor:pointer;
 display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;overflow-wrap:anywhere}
-button.primary{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+button:hover,a.button:hover{background:var(--fill-hover)}
+button.primary{background:linear-gradient(180deg,#1573e5,#0a5fcf);color:#fff}
+button.primary:hover{background:linear-gradient(180deg,#0f69d6,#0855bb)}
+@media (forced-colors:active){button,a.button{border:1px solid ButtonText}.group{border:1px solid CanvasText}}
 button:focus-visible,a.button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 section{display:flex;flex-direction:column;gap:16px}
 section[hidden]{display:none}
@@ -283,6 +292,7 @@ export function hubEnterDocument(nonce: string): string {
 </head>
 <body>
 <main>
+<div class="group">
 <div class="mark">${MARK}<span>Just Dashboard</span></div>
 <section id="working" aria-live="polite">
 <div><p class="eyebrow">Just Hub</p><h1>Signing you in</h1></div>
@@ -299,6 +309,7 @@ export function hubEnterDocument(nonce: string): string {
 <p id="message"></p>
 <div class="actions"><a class="button" href="/login">Sign in on this server</a></div>
 </section>
+</div>
 </main>
 </body>
 </html>

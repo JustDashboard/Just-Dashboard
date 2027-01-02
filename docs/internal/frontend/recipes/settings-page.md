@@ -23,12 +23,13 @@ rule is [`../patterns/settings-save-and-pending.md`](../patterns/settings-save-a
    it: the first section's head names what the page is.
 2. **The strip**, only when something is stored and not in force: `PendingStrip` at the head of
    the column.
-3. **The sections**, in one centred column at the fields' width: each a head (title, what the
-   section is now as data, one status at the far end, a small outline action) over its fields. A
+3. **The sections**, in one centred column at the fields' width: each one group holding a head (title,
+   what the section is now as data, one status at the far end, a small grey action) and its fields. A
    section with a shape opens on one line saying what its fields decide; one with facts on a
    `FactsLine`. No picture (the standard's *No illustrations*).
-4. **The danger zone**, last: `DangerRows`, the page's only framed block.
-5. **The save bar**, floating at the foot while any form holds an edit. A column that shares the
+4. **The danger zone**, last: `DangerRows` in a group of its own under a red title.
+5. **The save bar**, floating at the foot on glass while any form holds an edit. Save is the page's one
+   blue command. A column that shares the
    content area with something beside it (the index of sections beside sshd's Settings,
    for example) asks for it `inline`, held to that column's own foot
    ([`../components/forms.md`](../components/forms.md)).
@@ -84,7 +85,7 @@ resets.
 | State | What the page draws |
 | --- | --- |
 | Loading | The column at its width with each section's head and bones for its fields, so the first field is where it will be. The save bar is not drawn. |
-| Empty | A section with nothing in it yet (no domains, no variables) keeps its head, and its body says so in one line with the action that adds the first (`EmptyNote`, or the head's outline button). |
+| Empty | A section with nothing in it yet (no domains, no variables) keeps its head, and its body says so in one line with the action that adds the first (`EmptyNote`, or the head's grey button). |
 | Unavailable | An account that may not change the settings reads each value in its control's place and never sees the bar; a section it may not see at all is `NeedsAdmin`. A setting whose tool is missing is `MissingThing size="block"` in its section. |
 | Failed | A failed read is `ErrorState` in the column, with Try again. A refused save keeps the draft, marks the field the server named and says the server's words over the form. |
 
@@ -93,8 +94,7 @@ resets.
 The column fills the screen and each `SwitchRow` normally occupies one line. A tap on the ⓘ
 opens its explanation. When less than 16rem fits, the name can wrap, the leading mark gives up
 its place and the help button and switch keep separate targets. The strip's items fold under its
-headline. The save bar stands above a
-pane bar where the page has one. A field keeps 16px text.
+headline. The save bar stands above the tab bar. A field keeps 16px text.
 
 ## Checklist
 

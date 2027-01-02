@@ -5,7 +5,13 @@ import { ApiError, del, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayForward, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import {
+  ChoiceCard,
+  ChoiceField,
+  ChoiceCardHint,
+  ChoiceCardTitle,
+  ChoiceGrid,
+} from "@/components/choice-card"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow } from "@/components/form"
@@ -157,7 +163,7 @@ export function ForwardList({
                   ) : (
                     // The switch's place, where other rows of the list have
                     // one, so the columns before it line up.
-                    wide && writable && can("system.admin") && <span aria-hidden className="w-9" />
+                    wide && writable && can("system.admin") && <span aria-hidden className="w-10" />
                   )}
                 </span>
               }
@@ -316,7 +322,7 @@ export function ForwardSheet({
         id="forward-form"
         size="md"
         title={
-          forward ? <span className="font-mono">{forwardTitle(forward)}</span> : "Forward a port"
+          forward ? <span className="font-id">{forwardTitle(forward)}</span> : "Forward a port"
         }
         description="Pass a public port on to an address inside or beyond this server"
         verb={forward ? "Save forward" : "Forward port"}
@@ -377,7 +383,7 @@ export function ForwardSheet({
               inputMode="numeric"
               placeholder="8080"
               onChange={(event) => setPorts(event.target.value)}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
             />
           </Field>
@@ -404,17 +410,16 @@ export function ForwardSheet({
               inputMode="numeric"
               placeholder="same"
               onChange={(event) => setTargetPort(event.target.value)}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
             />
           </Field>
         </FieldRow>
 
-        <fieldset className="min-w-0 space-y-1.5">
-          <legend className="mb-1.5 text-body font-medium">The visitor&rsquo;s address</legend>
+        <ChoiceField label="The visitor’s address">
           <ChoiceGrid
             columns="fill"
-            className="grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
+            className="sm:grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))]"
           >
             {SOURCE_NAT.map((option) => (
               <ChoiceCard
@@ -427,7 +432,7 @@ export function ForwardSheet({
               </ChoiceCard>
             ))}
           </ChoiceGrid>
-        </fieldset>
+        </ChoiceField>
 
         <GatewayAddress
           label="Allowed sources"

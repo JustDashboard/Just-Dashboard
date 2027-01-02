@@ -25,6 +25,12 @@ How a shared component is added, named, documented and retired. Read
   probes can find it without a class.
 - **It takes tokens and roles, not values**: the type roles, spacing roles, radius, layers and
   motion in [`foundations/`](foundations/README.md). No `description` prop on anything with a title.
+- **It knows its layer.** Content is opaque. Only what floats is glass, through a `glass-*` utility and
+  never by hand ([`foundations/surfaces.md`](foundations/surfaces.md)). It draws no box when it stands in a
+  group.
+- **It answers the reader's settings**: reduced transparency, increased contrast, forced colours, reduced
+  motion and text at 200%. A fill disappears under forced colours, so what a fill says needs a second
+  mark there.
 - **It holds still**: it renders at its loaded height while it loads (`Bone`, `LoadingRows`), and a
   row is one height in every state.
 - **It works by touch and keyboard**: a 24px target (44 on touch), a name for every icon-only

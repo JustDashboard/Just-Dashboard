@@ -76,7 +76,7 @@ export function PM2ScaleDialog({
       size="sm"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">
+          <span className="mr-auto text-hint text-muted-foreground max-sm:basis-full">
             {!valid
               ? "A whole number from 1 to 128 is required."
               : change === 0
@@ -154,8 +154,8 @@ function WorkerStrip({ current, target }: { current: number; target: number }) {
             className={cn(
               "h-6 w-3 rounded-sm transition-colors",
               kept && "bg-chart-1",
-              added && "animate-rise border border-dashed border-brand bg-brand/10",
-              !kept && !added && "border border-hairline bg-muted-foreground/20 opacity-50",
+              added && "animate-rise bg-chart-1/45",
+              !kept && !added && "bg-muted-foreground/25",
             )}
           />
         )

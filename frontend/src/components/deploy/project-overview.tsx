@@ -241,7 +241,7 @@ export function ProjectOverview() {
           </>
         }
       />
-      <PanelBody flush className="@container/production pt-4">
+      <PanelBody flush className="@container/production">
         <div
           // The preview takes a measure rather than a share from `xl`: past
           // about 32rem a thumbnail stops telling the reader more and only
@@ -274,6 +274,7 @@ export function ProjectOverview() {
             runtimeProduct={runtimeProduct(deployment, product, project.configuration)}
             product={product}
             liveRelease={project.liveRelease}
+            releaseUnread={Boolean(project.releasesError)}
             liveRun={project.liveRun}
             runs={runs}
             runtime={runtime}
@@ -288,7 +289,7 @@ export function ProjectOverview() {
             they describe. A container that has exited has no usage to read
             live: its last socket frame would claim a reading of something that
             is not running (§11). */}
-        <div className="mt-5 border-t border-hairline pt-3">
+        <div className="mt-5">
           <ReadingLines>
             <TrafficReadings projectId={project.projectId} />
             <UsageReadings
@@ -297,7 +298,7 @@ export function ProjectOverview() {
               reason={
                 liveService && liveService.state !== "running"
                   ? "The containers are not running"
-                  : runtime?.reason || "Usage appears when your application starts."
+                  : runtime?.reason || "Appears when your app starts"
               }
               href={`/deploy/${project.projectId}/runtime`}
             />
@@ -572,7 +573,7 @@ function PreviewServices({
     >
       {services.map((service) => (
         <li key={service.name} className="inline-flex min-w-0 items-center gap-1.5 text-hint">
-          <span className="truncate font-mono">{service.name}</span>
+          <span className="truncate font-id">{service.name}</span>
           {service.public && <Tag>public</Tag>}
           <Status tone={service.reading.tone} label={service.reading.label} />
         </li>

@@ -31,10 +31,11 @@ import {
 } from "@/components/database/data/filters"
 import type { Filter, FilterOp, SortKey } from "@/components/database/data/types"
 
-// Both halves need their own space. Expanding one over the seam would
-// turn a tap to edit a condition into a tap to remove it.
+// Both halves need their own width. Expanding one over the seam would turn a
+// tap to edit a condition into a tap to remove it, so a finger's room is only
+// above and below the 28px every chip of the row has.
 const CHIP_FACE =
-  "flex h-6 min-w-6 items-center gap-1 rounded-l-md pr-1 pl-2 text-hint font-medium focus-ring-inset pointer-coarse:h-11 pointer-coarse:min-w-11"
+  "flex h-6 min-w-6 items-center gap-1 rounded-l-sm pr-1 pl-2 text-hint font-medium focus-ring-inset hit-area pointer-coarse:h-7 pointer-coarse:min-w-11 pointer-coarse:rounded-l-full pointer-coarse:pl-3"
 
 function ConditionChip({
   label,
@@ -51,14 +52,14 @@ function ConditionChip({
     <span
       role="group"
       aria-label={label}
-      className="inline-flex max-w-full min-w-0 shrink-0 items-center rounded-md border border-hairline bg-accent"
+      className="inline-flex max-w-full min-w-0 shrink-0 items-center rounded-sm bg-fill pointer-coarse:rounded-full"
     >
       {children}
       <IconAction
         type="button"
         size="icon-xs"
         label={remove}
-        className="rounded-l-none text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+        className="text-muted-foreground hover:text-foreground pointer-coarse:h-7 pointer-coarse:w-11"
         onClick={onRemove}
       >
         <Cross />
@@ -110,8 +111,9 @@ export function FilterBar({
     // On a phone, where three lines of chips would be half the table, it
     // is one line that scrolls sideways and fades at the edge it runs past.
     // Give the scroller the header's vertical padding on touch. Otherwise
-    // overflow-x clips the part of each press box outside the 32px control.
-    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden">
+    // overflow-x clips the part of each press box outside the chip. Where the
+    // run wraps, its own padding keeps the last line's press off the grid.
+    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 sm:pointer-coarse:gap-y-4 sm:pointer-coarse:py-0.5 [&::-webkit-scrollbar]:hidden">
       {filters.map((filter, index) => (
         <FilterEntry
           key={`${index}:${filter.column}:${filter.op}`}
@@ -139,14 +141,14 @@ export function FilterBar({
         <div role="group" aria-label="Rows match" className="flex shrink-0 items-center gap-0.5">
           <FilterChip
             selected={match === "all"}
-            className="h-8 px-2 sm:h-6"
+            className="h-6 px-2 pointer-coarse:h-7"
             onClick={() => onMatchChange("all")}
           >
             All
           </FilterChip>
           <FilterChip
             selected={match === "any"}
-            className="h-8 px-2 sm:h-6"
+            className="h-6 px-2 pointer-coarse:h-7"
             onClick={() => onMatchChange("any")}
           >
             Any
@@ -159,7 +161,7 @@ export function FilterBar({
       <div
         role="group"
         aria-label="Order of the rows"
-        className="flex min-w-0 shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap"
+        className="flex min-w-0 shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap sm:pointer-coarse:gap-y-4"
       >
         {sort.map((key, index) => (
           <ConditionChip
@@ -177,7 +179,7 @@ export function FilterBar({
               }
             >
               {key.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />}
-              <span className="max-w-40 truncate font-mono">{key.column}</span>
+              <span className="max-w-40 truncate font-id">{key.column}</span>
               {sort.length > 1 && <span className="numeric opacity-60">{index + 1}</span>}
             </button>
           </ConditionChip>
@@ -201,7 +203,8 @@ export function FilterBar({
                   size="icon-xs"
                   variant="ghost"
                   aria-label="Then sort by another column"
-                  className="shrink-0 text-muted-foreground max-sm:size-8 [&_svg:not([class*='size-'])]:size-3"
+                  // The margin keeps its press off the last chip's remove button.
+                  className="shrink-0 text-muted-foreground pointer-coarse:ml-0.5 pointer-coarse:size-7 [&_svg:not([class*='size-'])]:size-3"
                 >
                   <Plus />
                 </Button>
@@ -214,7 +217,7 @@ export function FilterBar({
                   onSelect={() => onSortChange([...sort, { column: column.name, desc: false }])}
                 >
                   {/* A column as its header names it: the name, then its type. */}
-                  <span className="min-w-0 truncate font-mono text-xs">{column.name}</span>
+                  <span className="min-w-0 truncate font-id">{column.name}</span>
                   {column.typeName && (
                     <Tag mono className="min-w-0 shrink-[999]">
                       <span className="truncate">{column.typeName}</span>
@@ -260,7 +263,7 @@ function FilterEntry({
         onRemove={onRemove}
       >
         <button type="button" className={CHIP_FACE}>
-          <span className="max-w-64 truncate font-mono">{label}</span>
+          <span className="max-w-64 truncate font-id">{label}</span>
         </button>
       </FilterPopover>
     </ConditionChip>
@@ -399,10 +402,10 @@ function FilterForm({
           }}
           id={`${ids}-column`}
           size="sm"
-          className="w-full font-mono text-xs"
+          className="w-full font-id"
         >
           {columns.map((entry) => (
-            <SelectItem key={entry.key} value={entry.name} className="font-mono text-xs">
+            <SelectItem key={entry.key} value={entry.name} className="font-id">
               {entry.name}
             </SelectItem>
           ))}
@@ -448,11 +451,11 @@ function FilterForm({
               onValueChange={setOne}
               id={`${ids}-value`}
               size="sm"
-              className="w-full font-mono text-xs"
+              className="w-full font-id"
               placeholder="Pick a label"
             >
               {labels.map((label) => (
-                <SelectItem key={label} value={label} className="font-mono text-xs">
+                <SelectItem key={label} value={label} className="font-id">
                   {label}
                 </SelectItem>
               ))}
@@ -467,7 +470,7 @@ function FilterForm({
               placeholder={placeholderFor(column)}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono sm:h-8 sm:text-xs"
+              className="font-id sm:h-8"
               onChange={(event) => setOne(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -484,7 +487,7 @@ function FilterForm({
               placeholder="From"
               spellCheck={false}
               autoComplete="off"
-              className="font-mono sm:h-8 sm:text-xs"
+              className="font-id sm:h-8"
               onChange={(event) => setOne(event.target.value)}
               onKeyDown={onEnter}
             />
@@ -494,7 +497,7 @@ function FilterForm({
               placeholder="To"
               spellCheck={false}
               autoComplete="off"
-              className="font-mono sm:h-8 sm:text-xs"
+              className="font-id sm:h-8"
               onChange={(event) => setTwo(event.target.value)}
               onKeyDown={onEnter}
             />

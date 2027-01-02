@@ -93,7 +93,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
               actions={
                 canWrite && (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     pending={saving}
                     onClick={() => void save("bgsave")}
@@ -144,7 +144,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                   )}
                 </Detail>
                 {file && (
-                  <Detail label="Written to" className="font-mono break-all">
+                  <Detail label="Written to" mono>
                     {file}
                   </Detail>
                 )}
@@ -164,7 +164,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                 data.features.aof &&
                 aof.enabled && (
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     pending={rewriting}
                     onClick={() => void save("bgrewriteaof")}
@@ -220,7 +220,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
               </Detail>
               {replication.primary && (
                 <>
-                  <Detail label="Follows" className="font-mono">
+                  <Detail label="Follows" className="font-id">
                     {replication.primary.addr}
                   </Detail>
                   <Detail label="Link">
@@ -266,7 +266,7 @@ export function PersistenceView({ redis }: { redis: Redis }) {
                     <TableBody>
                       {replication.replicas.map((replica) => (
                         <TableRow key={replica.addr}>
-                          <TableCell className="font-mono">{replica.addr}</TableCell>
+                          <TableCell className="font-id">{replica.addr}</TableCell>
                           <TableCell>
                             <Status
                               tone={replica.state === "online" ? "running" : "warning"}

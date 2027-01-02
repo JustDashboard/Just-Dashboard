@@ -116,6 +116,7 @@ test("a copy's state, life and line", () => {
   expect(copyLine(copy, now)).toBe(
     "as of release #1 · point in time · 2026-09-03 11:59:58 UTC · removed in 1h 59m",
   )
+  expect(copyLine(copy, now, true)).toBe("Release #1 · removed in 1h 59m")
   expect(
     copyLine(
       {

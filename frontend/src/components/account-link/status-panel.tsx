@@ -150,7 +150,7 @@ export function ScopeSection({
           >
             Change to {scopeName(draft)}
           </Button>
-          <Button variant="ghost" onClick={() => setPick(null)} disabled={busy}>
+          <Button variant="outline" onClick={() => setPick(null)} disabled={busy}>
             Discard
           </Button>
         </div>
@@ -178,12 +178,12 @@ export function Keys({
     <Section title="Keys" className={className}>
       <DetailList ruled stackOnNarrow labelWidth="fixed" size="body">
         {fingerprint && (
-          <Detail label="This server" mono className="break-words">
+          <Detail label="This server" code className="break-words">
             {fingerprint}
           </Detail>
         )}
         {siteKeys.map((key) => (
-          <Detail key={key.kid} label={keyLabel} mono className="break-words">
+          <Detail key={key.kid} label={keyLabel} code className="break-words">
             {key.fingerprint}
             <span className="block text-hint text-muted-foreground">
               {key.notAfter ? `${key.kid} · valid until ${calendarDate(key.notAfter)}` : key.kid}
@@ -254,7 +254,7 @@ export function LinkMenu({
                     key={`${use.environmentId}-${use.hostname}`}
                     className="min-w-0 wrap-anywhere"
                   >
-                    <span className="font-mono">{use.hostname}</span>
+                    <span className="font-id">{use.hostname}</span>
                     <span className="text-muted-foreground">
                       {" "}
                       · {use.project} · {use.environment}

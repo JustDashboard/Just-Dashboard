@@ -437,7 +437,7 @@ export function RailName({
     <span
       className={cn(
         "block truncate text-body",
-        mono && "font-mono",
+        mono && "font-id",
         current ? "font-semibold" : "font-medium",
         className,
       )}

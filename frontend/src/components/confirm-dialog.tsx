@@ -40,6 +40,12 @@ export type ConfirmRequest = {
    */
   phrase?: string
   confirmLabel?: string
+  /**
+   * `command` for an act that takes nothing away: an upgrade, a merge,
+   * switching something on. The button is then the blue command, because red
+   * is for what is lost. Left out, it is red.
+   */
+  tone?: "command"
   workingLabel?: string
   /**
    * Runs the action; the typed phrase is passed through to the API call. An
@@ -147,7 +153,7 @@ function ConfirmBody({
             Cancel
           </Button>
           {/*
-            Always destructive, not only when a phrase is typed for. This
+            Destructive unless the request says otherwise, not only when a phrase is typed for. This
             dialog exists at all because the action behind it changes state in
             a way that is awkward to undo — most of them delete something — and
             once most deletions stopped asking for a phrase, keying the red
@@ -156,7 +162,12 @@ function ConfirmBody({
             the phrase the reader has to type above, which is the difference
             that should carry.
           */}
-          <Button variant="destructive" onClick={run} disabled={!matches || busy} pending={busy}>
+          <Button
+            variant={request.tone === "command" ? "default" : "destructive"}
+            onClick={run}
+            disabled={!matches || busy}
+            pending={busy}
+          >
             {request.confirmLabel ?? request.title}
           </Button>
         </>
@@ -189,7 +200,7 @@ function ConfirmBody({
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && run()}
-                className="font-mono"
+                className="font-id"
                 placeholder="Type the phrase above"
               />
               {matches && (

@@ -7,50 +7,38 @@
 | No sentence under a title. What the reader needs before acting is a `Notice`; what the page is is its own row or fact. | type (`PageContext`, `Section`, `PanelHeader`, `ChartPanel` take no `description`) |
 | A verb is one word on a button: Deploy, Restart, Delete. The object goes in the title or the confirmation. | convention |
 | A count is `.numeric` text beside its label. A state is a `Status` (a dot and a word). A fixed property is a `Tag`. Anything longer than three words is prose. | convention |
-| There is no badge and no pill. | spec `design-system.spec.ts` (*no page renders a filled pill*) |
+| There is no badge and no coloured pill. A capsule is something you press. | spec `design-system.spec.ts` |
 | How long something took is said in words: "19 in 20 inside 412ms", never p50, p95 or p99. | lint `design-system/latency-words` |
 | A failure is said in a sentence, in one place: `ErrorState` (not found, unavailable, throttled, failed). | convention |
-| Names, addresses and paths are mono. | convention |
+| Names, hosts, addresses, paths and versions are in the interface font. Only code and its output is mono. | [type](type.md); convention |
+| Words are in sentence case. Nothing is in capitals. | convention |
 | One way to say a value: bytes, rates, how long ago, a certificate's time left. | the format helpers (`lib/format.ts`, `lib/certificates.ts`, [`../components/values.md`](../components/values.md)); unit `format.test.js`; convention for using them |
-| When there is too much on a page, cut words; do not rearrange them. | convention |
+| When there is too much on a page, cut words. Do not rearrange them. | convention |
 
 ## 4. One vocabulary per idea
 
-**There is no badge and no pill in this product.** The badge primitive was deleted so the decision cannot
-come back by accident, and a Playwright test asserts no filled, fully-rounded label renders on any
-page.
+**There is no badge and no coloured pill in this product.** A capsule means a thing you press or type a
+search in, so a label in one would look like a button. A Playwright test checks that no page draws a small
+coloured capsule beside a name.
 
 **An account's avatar is circular.** `UserAvatar` draws a picture or initials and carries
-`data-slot="user-avatar"`. Account avatars are the one identity exception to the filled-circle ban;
-labels, counts and numbered steps remain subject to it.
+`data-slot="user-avatar"`, which that test knows. Labels, counts and numbered steps are never circles.
 
 - A **count** is `.numeric` text next to its label.
 - A **state** is `Status` — a coloured dot (or an icon) and a word. No border, no fill.
-- A fixed **property** of a row is `Tag` — **small caps text, and nothing else**. No border, no
-  ground, no padding. The chip is gone: 10px caps inside a hairline box is a container three times
-  the height of the word it holds, and beside the 13px title where most of the 117 of these sit, the
-  box read as the louder of the two. A `mono` tag keeps a quiet recessed ground because its contents
-  are literal strings from the host — a cipher, a port map, a config hash — which run together
-  otherwise and which small caps would corrupt.
+- A fixed **property** of a row is `Tag`: a word in sentence case on a quiet darker fill, with no edge
+  and no taller than its line. It is the one label that has a fill. `mono` is for a literal string from
+  the host, such as a cipher or a port map.
 - Anything longer than three words is **prose**, and belongs in the row's secondary line or a `Notice`.
 - A **choice** is a `ChoiceCard` or a `ChoiceRow`, from `components/choice-card.tsx` and
   `components/choice-row.tsx`. Two shapes, one look: a choice that is *a name* is the whole card, and a
   choice carrying *a sentence* puts the control on its title and takes a `verb` — an ARIA button
   names itself from everything inside it, so a card holding a title, a paragraph and three tags
   announces all of it as the name of one control (§12). A run of the same *kind* of thing is rows;
-  a choice between *kinds* is a grid.
-
-  This one has already gone wrong once, which is why it is written here. `components/choice-card.tsx`
-  existed to stop six places building the same tile six ways; the flow register then shipped a
-  **second** `ChoiceCard` in `components/flow.tsx`, with a lit border the first one did not have — so
-  the deploy pages had the new treatment and the database dialogs, the credential picker and the
-  engine picker kept the old one. There is one again. A component whose name already exists in this
-  product is not a new component — and the rule holds for a shape as well as a name. `ProductCard`
-  is `ChoiceCard`'s compact form, a product's logo, its name and one line of what exactly would be
-  used; it began as the database engine picker's card, and when the build settings needed the
-  same card for ten builders and five package managers it became the shared one rather than a
-  second, with `EngineCard` now rendering through it. A run of them sits in
-  `ChoiceGrid columns="compact"`, two to a row on a phone and five across at `xl`.
+  a choice between *kinds* is a grid. `ProductCard` is `ChoiceCard`'s compact form: a product's logo,
+  its name and one line of what exactly would be used. A run of them sits in
+  `ChoiceGrid columns="compact"`, two to a row on a phone and five across at `xl`. Never draw a second
+  version of a shape that exists under another name.
 
 A tag that annotates a **row** belongs at the row's edge, not against its title: ten of them
 interrupt ten sentences at ten different points, and in a column they are a column. And a tag is a
@@ -160,19 +148,19 @@ The rule that fell out of the Docker pass, and which generalises:
   all draw theirs through it, so four kinds of row did not arrive at four menus. A process row keeps
   nothing inline: the daily verb on a process table is reading it, and a stop glyph beside four
   hundred rows is four hundred invitations to end something by mis-click, so Terminate and Kill are
-  words in the row's menu. On the process's page they stay behind its `⋯` too, in the destructive
-  ink: no destructive verb takes an identity line's command (`IdentityVerbs` never promotes a `danger`
+  words in the row's menu. On the process's page they stay behind its `⋯` too, in
+  red: no destructive verb takes an identity line's command (`IdentityVerbs` never promotes a `danger`
   verb, nor a menu verb in its place, and a thing whose only verbs are destructive draws no
   command).
 
 The deployment section declares its two sets the same way. A project's verbs are declared once in
-`deploy/project-verbs.tsx` and drawn by the project context row — whose one brand command,
+`deploy/project-verbs.tsx` and drawn by the project context row — whose one blue command,
 `projectCommand`, is the first of View, Start, Deploy and Redeploy the list holds — by a fleet
 card's menu and by a fleet row, so a card and the context row cannot disagree about what can be done to
 a project. A run's and its release's are declared once in `deploy/run-verbs.tsx` and drawn by a
 Deployments row's menu and by the run page's header, which is what keeps a finished run from
 being a dead end. A long menu is grouped: a `Verb` may name its `group` — Running, Building, Project,
-*Release #4* — and `VerbMenu` draws an eyebrow and a separator where the group changes, because
+*Release #4* — and `VerbMenu` draws a small label and a separator where the group changes, because
 eleven words in a row are a wall and the same eleven under three names are three short lists.
 Cancelling a run is not a danger verb, any more than Stop is: it is undone by deploying again, and
 the danger rule in front of it would have cut its group in two.

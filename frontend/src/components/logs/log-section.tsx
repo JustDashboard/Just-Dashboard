@@ -28,7 +28,7 @@ export function LogSection({
   return (
     <Panel ref={ref} aria-label={title}>
       <PanelHeader title={title} />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {ready ? (
           children
         ) : (

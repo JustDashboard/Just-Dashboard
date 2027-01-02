@@ -58,20 +58,20 @@ function WayOut({ id }: { id: NetworkEgressIdentity }) {
           {family}
           {about && <Explain label={`About the ${family} way out`}>{about}</Explain>}
         </p>
-        <p className="text-body leading-snug font-medium [overflow-wrap:anywhere]">
+        <p className="text-body font-medium [overflow-wrap:anywhere]">
           {id.device ? (
             <>
-              Leaves <span className="font-mono">{id.device}</span>
+              Leaves <span className="font-id">{id.device}</span>
               {id.gateway && (
                 <>
                   {" "}
-                  via <span className="font-mono">{id.gateway}</span>
+                  via <span className="font-id">{id.gateway}</span>
                 </>
               )}
               {id.source && (
                 <>
                   {" "}
-                  from <span className="font-mono">{id.source}</span>
+                  from <span className="font-id">{id.source}</span>
                   <span className="font-normal text-muted-foreground">
                     , {SCOPE_WORD[id.sourceScope]}
                   </span>
@@ -84,7 +84,7 @@ function WayOut({ id }: { id: NetworkEgressIdentity }) {
             </span>
           )}
         </p>
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-hint leading-snug text-muted-foreground">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
           <Status
             tone={VERDICT_TONE[id.public]}
             label={identityVerdict(id)}

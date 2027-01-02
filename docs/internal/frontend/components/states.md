@@ -20,7 +20,7 @@ Database reads use `ErrorState` with `retryable` to offer another attempt. Netwo
 | The place shows | Use | Not |
 |---|---|---|
 | A list, page or section with nothing in it yet | `EmptyState`: bare glyph (or `mark`), title, a sentence, the verb that fills it | A hand-typed grey sentence |
-| Nothing, inside something already framed: a rail, a picker, a panel under a filter | `EmptyNote`; `dense` in a rail; `action` for the way out ("Clear the search"); `as="li"` inside a `<ul>` | `EmptyState`, which would be a frame in a frame |
+| Nothing, inside a group that is about something else: a rail, a picker, a panel under a filter | `EmptyNote`; `dense` in a rail; `action` for the way out ("Clear the search"); `as="li"` inside a `<ul>` | `EmptyState`, whose glyph, title and verb say more than the place is about |
 | A section this account may not open | `NeedsAdmin({ what })`: "<What> needs an administrator", the lock, under the page's own identity header | A page-specific phrase or glyph |
 | The thing the page reads is not there: Docker, systemd, a program, a module | `MissingThing` / `MissingScreen` (`size="block"` in a section), or `InstallHandoff` where the package manager installs it in place | `EmptyState` (that says the list is empty), `ErrorState` (that says it broke) |
 | A read that failed, with nothing to show | `ErrorState`, with `what` for a read | An amber `Notice`, or a second Try again under it |
@@ -33,8 +33,8 @@ Database reads use `ErrorState` with `retryable` to offer another attempt. Netwo
 `MissingThing` is the proxy's `EngineSetup` made general, for any page whose subject is absent
 rather than empty or broken: the thing drawn as itself (`thing`, a `ProductLogo` id, at the 48px
 tile; `icon` on the same tile for a module with no mark; `mark` for a stack of products), a
-headline at the 24px rung that says what is missing in plain words, one or two sentences on why
-and where it is fixed, the next step as one brand-faced button with further steps after it, the
+headline in `text-page` that says what is missing in plain words, one or two sentences on why
+and where it is fixed, the next step as one blue button with further steps after it, the
 subsystem's own words folded behind *What the server said* (`raw`, never the headline), and
 optionally a rail of what the page draws once the thing is there (`gains`). `size="block"` is the
 same words inside a section of a page that has other things on it (Timers on Scheduled): the mark
@@ -66,15 +66,16 @@ copy.
 
 ## When a page is missing or cannot render
 
-`MissingPage` keeps the shell and shows *Page not found*, the full path in wrapping mono, and
+`MissingPage` keeps the shell and shows *Page not found*, the full path, wrapping, and
 links to the nearest permitted page when there is one and to the Overview. Within a database,
 `DatabaseMissingPage` keeps its rail and links to its Home. Outside the shell,
 `StandaloneState({ title, children?, actions })` draws the logo, title, optional content and
 ways out without relying on a provider.
 
-Use `RenderFailure` for a render boundary. Pass `error` and `reset` for a diagnostic (message and
-digest when supplied) and Try again. The dashboard boundary sets `inShell` for a plain panel.
-The outer boundaries use `StandaloneState` and add a full navigation back to the Overview.
+Use `RenderFailure` for a render boundary above the shell. Pass `error` and `reset` for a
+diagnostic (message and digest when supplied), Try again and a full navigation back to the
+Overview, in a `StandaloneState`. The dashboard's own boundary keeps the shell, so it is a page:
+its name (`RENDER_FAILURE_TITLE`), `RenderDiagnostic` and `RenderRetry`.
 
 ## ErrorState
 
@@ -121,8 +122,8 @@ When a poll fails over data already drawn, the data stays and says it is old. On
 
 - `<Stale error={staleOf(poll)} />` is the mark at a header's end, with the reason as its title.
   `Block` draws it from its `stale` prop.
-- `<Stale form="strip" error={…} subject="orders" onRetry={…} />` is a hairline strip across the
-  top of a pane: the word, "last reading of orders", and a ghost Try again. It is `role="status"`.
+- `<Stale form="strip" error={…} subject="orders" onRetry={…} />` is a strip in the warning tint
+  across the top of a pane: the word, "last reading of orders", and a ghost Try again. It is `role="status"`.
 - `<StaleNotice error={…} refresh={…} lastSuccess={…} reading="packet captures" />` is a page's
   banner: "Showing the last known <reading>", how long ago the last good read was (advancing, with
   the date in its `title`), the server's words as a sentence and one verb (`verb`, default
@@ -138,22 +139,27 @@ only to explain the consequence or next step. A single `action` can sit beside t
 Longer actions follow the explanation. In a list of simple conditions use `NoticeLines`
 with an action to review each one, as on Sites. Keep server output behind a disclosure.
 
-`Notice` also draws `ErrorState`. Both sit directly on the page or in the surrounding panel.
+`Notice` also draws `ErrorState`. It is a small group of its own, tinted in what it says, with no edge
+and no stripe. The tint is `bg-wash-danger`, `bg-wash-warning` or `bg-wash-success`, and a neutral
+message stands on the ground of a group. Inside a group it is a part of that group, with a 12px corner.
+Its words keep the first ink and the mark carries the colour.
+
 Use the same `MessageMark` as Sonner. The mark sits inside the first line, so the next line,
 details and actions get the full width. A success has a check, a warning a triangle and a
 failure a crossed circle. The tone determines the shape, even if the caller passes `icon`
-for the neutral case. Keep the result clear in words. Add no coloured frame, wash, icon
-column or stripe. Only a floating toast needs its own raised surface.
+for the neutral case. Keep the result clear in words. A toast says the same thing on a small sheet of
+glass, because it floats.
 
 Use `live="status"` or `live="alert"` for a new result that needs announcing. A static
 `Notice` has no live role by default, including a danger message. Keep a single live region
 per message. Other props reach the root (`data-slot="notice"`, `data-tone`). A compact strip
-inside a pane can use `MessageMark` on the first line and a neutral hairline at the edge.
+inside a pane uses `MessageMark` on the first line and the same tint across its width.
 
 ## EmptyState, EmptyNote and NeedsAdmin
 
-`EmptyState` draws a bare glyph beside the title or takes a `mark` for what the list would
-hold. Use [`EngineMark`](values.md#product-marks) for a known database engine, as in Queries,
+`EmptyState` is text in the place the list would take. It has no box and no dashed line, because a
+dashed line is what a drop zone has. It draws a bare glyph with the title or takes a `mark` for what
+the list would hold. Use [`EngineMark`](values.md#product-marks) for a known database engine, as in Queries,
 or `ProductLogos` for several products. It takes the root's props.
 
 `EmptyNote` is one centred sentence. `dense` is the hint step at a third of the padding, for rails
@@ -167,8 +173,11 @@ identity header so the page keeps its shape.
 ## Loading
 
 - The page holds still: a skeleton is the silhouette of what arrives (`LoadingPanel`, `LoadingRows`,
-  a block's own rows), and `hold` keeps what is under it off the page until the first answer
+  a block's own rows) on the same ground and with the same corners, and `hold` keeps what is under it off the page until the first answer
   (`Hold`).
+- `LinePlaceholder` (`components/network/identity-facts.tsx`) is a bone for one line of words. It keeps
+  the line box the words will have. `IdentityFacts` in the same file keeps room for two lines of facts
+  on a phone, where four facts wrap.
 - `label` on `LoadingRows` and `LoadingPanel` says what is being read to a screen reader, once, in
   an sr-only `role="status"`, and marks the skeleton `aria-busy`. `Spinner` takes the same `label`
   when it stands alone; inside a pending `Button` it needs none, because the button is `aria-busy`.

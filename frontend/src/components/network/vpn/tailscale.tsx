@@ -9,6 +9,7 @@ import type { HeadscaleView, TailscaleView } from "@/lib/types"
 import { ChoiceList } from "@/components/choice-row"
 
 import { IdentityHeader } from "@/components/identity-header"
+import { SECTION_IDENTITY } from "@/components/network/vpn/tunnel-identity"
 import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { MissingThing } from "@/components/missing-thing"
 import { Notice } from "@/components/state"
@@ -57,7 +58,7 @@ function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       title="Tailscale is not installed"
       step={
         known === "asking" ? (
-          <Skeleton className="h-(--control-compact) w-44 rounded-md" />
+          <Skeleton className="h-(--control-compact) w-44 rounded-full" />
         ) : (
           <Button size="sm" variant="outline" asChild>
             <a href="https://tailscale.com/download/linux" target="_blank" rel="noreferrer">
@@ -69,7 +70,7 @@ function TailscaleMissing({ onInstalled }: { onInstalled: () => void }) {
       }
     >
       {known === "unknown"
-        ? `${TAILSCALE_PITCH} This server's package manager does not carry it: add Tailscale's repository, install it, then sign in once; its peers, exit node and subnet routes appear here.`
+        ? `${TAILSCALE_PITCH} This server's package manager does not carry it: add Tailscale's repository, install it, then sign in once.`
         : `${TAILSCALE_PITCH} Install it, then sign in once; its peers, exit node and subnet routes appear here.`}
     </MissingThing>
   )
@@ -110,7 +111,7 @@ export function TailscaleBlock({
         <TailnetIdentity tailscale={tailscale} />
       )}
       {offers && (
-        <div className="min-w-0">
+        <div className="min-w-0 [&>form>div]:max-w-none">
           <TailscaleOffers tailscale={offers} stale={!readable} onChanged={onChanged} />
         </div>
       )}
@@ -144,6 +145,7 @@ function TailnetIdentity({ tailscale }: { tailscale: TailscaleView }) {
       <IdentityHeader
         label="About this server on the tailnet"
         slot="tailnet-identity"
+        className={SECTION_IDENTITY}
         mark="tailscale"
         fallback={LockClosed}
         title={
@@ -155,7 +157,7 @@ function TailnetIdentity({ tailscale }: { tailscale: TailscaleView }) {
         facts={
           <>
             <Fact>
-              <span className="block truncate font-mono">
+              <span className="block truncate font-id">
                 {self?.tailscaleIps.join(", ") || "no address"}
               </span>
             </Fact>
@@ -224,6 +226,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
     <section ref={ref} aria-label="Headscale" className="flex min-w-0 flex-col gap-4">
       <IdentityHeader
         slot="headscale-identity"
+        className={SECTION_IDENTITY}
         mark="headscale"
         fallback={LockClosed}
         title="Headscale"
@@ -263,7 +266,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
               : []
             const approvedRoutes = approved.length ? (
               <span>
-                Approved routes <span className="font-mono">{approved.join(", ")}</span>
+                Approved routes <span className="font-id">{approved.join(", ")}</span>
               </span>
             ) : (
               <span className="text-muted-foreground">
@@ -272,7 +275,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
             )
             const pendingRoutes = pending.length ? (
               <span className="text-warning">
-                awaiting approval <span className="font-mono">{pending.join(", ")}</span>
+                awaiting approval <span className="font-id">{pending.join(", ")}</span>
               </span>
             ) : n.routesKnown ? (
               <span className="text-muted-foreground">Nothing awaiting approval</span>
@@ -285,7 +288,7 @@ export function Headscale({ headscale }: { headscale: HeadscaleView }) {
                 name={n.givenName || n.name}
                 line={
                   <>
-                    <span className="font-mono">{n.ipAddresses[0] ?? "no address"}</span>
+                    <span className="font-id">{n.ipAddresses[0] ?? "no address"}</span>
                     {[n.user, expiry?.label].filter(Boolean).map((word) => ` · ${word}`)}
                   </>
                 }

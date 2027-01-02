@@ -52,7 +52,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg focus-ring-within transition-[background-color,border-color] duration-fast sm:h-9 pointer-coarse:h-11",
         // Paint over the field on touch screens. A border in the layout
         // would take two of the toggle's 44px, even at the centre of its edge.
-        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-[inherit] pointer-coarse:after:border pointer-coarse:after:border-inherit",
+        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-inherit pointer-coarse:after:border pointer-coarse:after:border-inherit",
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive has-[[data-slot=input-group-control][aria-invalid=true]]:hover:border-destructive",
         className,
       )}
@@ -78,8 +78,10 @@ const addonVariants = cva(
     variants: {
       align: {
         // A hairline, not a gap: the addon is inside the field's edge, and
-        // what separates two things inside one surface is a rule (§2).
-        "inline-start": "order-first border-r border-hairline",
+        // what separates two things inside one surface is a rule (§2). A
+        // glyph alone is the field's own mark and stands without one.
+        "inline-start":
+          "order-first border-r border-hairline has-[>svg:only-child]:border-r-0 has-[>svg:only-child]:pr-0",
         "inline-end": [
           "order-last border-l border-hairline",
           "@max-3xs/input-actions:border-t @max-3xs/input-actions:border-l-0 @max-3xs/input-actions:*:min-w-0 @max-3xs/input-actions:*:flex-1 @max-3xs/input-actions:*:px-0!",
@@ -127,7 +129,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<"input">)
     <Input
       data-slot="input-group-control"
       className={cn(
-        "h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none outline-none hover:border-0 sm:h-full pointer-coarse:h-full",
+        "h-full min-w-0 flex-1 rounded-none border-0 bg-transparent outline-none hover:border-0 sm:h-full pointer-coarse:h-full",
         className,
       )}
       {...props}
@@ -138,10 +140,13 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<"input">)
 /**
  * A command inside the group — "Re-check", "Import", a remove.
  *
- * Ghost by default: the group's own border is the edge, and a second bordered
- * face inside it is the stack of boxes this component exists to undo. A
- * caller whose button *is* the advance passes `variant="default"` and gets the
- * brand face (§16: one command, and it wears the brand).
+ * Ghost by default: the group's own border is the edge, and a second face
+ * inside it is the stack of boxes this component exists to undo. A caller
+ * whose button *is* the advance passes `variant="default"` and gets the
+ * command's blue (§16: one command to a view).
+ *
+ * Its corners are square and the group clips them to its own, so the button at
+ * either end follows the field's corner without being told which end it is at.
  *
  * It draws no divider of its own: the addon around it does, for every child
  * after the first.
@@ -173,8 +178,8 @@ function InputGroupButton({
  * began as `/deploy/new`'s HTTPS toggle and the settings pages needed the same
  * control for three other fields.
  *
- * Pressed is `bg-accent` with the mark in the brand — §3's selection. The
- * ground alone is a step a reader has to compare with the field beside it to
+ * Pressed is the chosen fill with the mark in blue, as a switch that is on. The
+ * fill alone is a step a reader has to compare with the field beside it to
  * see; the tinted mark says it without the comparison. The word goes on a
  * phone, where 390px of field had become 140px of field and 250px of labels;
  * the mark stays, and `aria-label` names the control either way.

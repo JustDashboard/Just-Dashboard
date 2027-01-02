@@ -24,6 +24,7 @@ import { AccountMark, AccountName, SecretShown } from "@/components/database/ops
 import { QuietWord, TAGS_BESIDE_FROM, TagsUnder } from "@/components/database/ops/access-row"
 import type { MongoRoleRef, MongoUser, MongoUsers } from "@/components/database/ops/access-types"
 import { accountHref } from "@/components/database/ops/account-address"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import { useFocusTrail } from "@/hooks/use-focus-return"
@@ -50,6 +51,7 @@ import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useId, useMemo, useState } from "react"
 import { Stale } from "@/components/database/kit/read"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A document database's accounts: the users, each living in a database and
@@ -142,8 +144,8 @@ export function MongoAccess() {
               ) : list.length === 0 ? (
                 <Notice tone="warning" title="No user exists on this server">
                   A server with no user accepts every connection that reaches it, with every right.
-                  Make one that holds <span className="font-mono">root@admin</span> first, then
-                  start the server with access control on.
+                  Make one that holds <span className="font-id">root@admin</span> first, then start
+                  the server with access control on.
                   {mayEdit && (
                     <span className="mt-2 block">
                       <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
@@ -195,9 +197,7 @@ export function MongoAccess() {
                           title={<AccountName name={user.user} host={user.db} />}
                           description={
                             user.roles.length > 0 ? (
-                              <span className="font-mono">
-                                {user.roles.map(roleWord).join(", ")}
-                              </span>
+                              <span className="font-id">{user.roles.map(roleWord).join(", ")}</span>
                             ) : (
                               "Holds no role"
                             )
@@ -355,7 +355,7 @@ function NewUser({
             onChange={(event) => setName(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field label="Kept in" htmlFor={`${field}-home`} hint="The database it signs in against.">
@@ -363,10 +363,10 @@ function NewUser({
             value={home}
             onValueChange={setHome}
             id={`${field}-home`}
-            className="w-full font-mono"
+            className="w-full font-id"
           >
             {databases.map((one) => (
-              <SelectItem key={one} value={one} className="font-mono">
+              <SelectItem key={one} value={one} className="font-id">
                 {one}
               </SelectItem>
             ))}
@@ -381,7 +381,7 @@ function NewUser({
         onChange={setPassword}
         error={password ? undefined : "A user needs a password."}
       />
-      <div className="space-y-2">
+      <div className="space-y-3">
         <p className="text-body font-medium">Roles it holds</p>
         {roles.length === 0 ? (
           <FormNote>None yet: it could sign in and do nothing.</FormNote>
@@ -391,7 +391,7 @@ function NewUser({
               <FilterChip
                 key={roleWord(role)}
                 selected
-                className="font-mono"
+                className="font-id"
                 aria-label={`Remove ${roleWord(role)}`}
                 onClick={() => setRoles((held) => held.filter((one) => !sameRole(one, role)))}
               >
@@ -427,7 +427,7 @@ function RolesView() {
           <FilterChip
             key={one}
             selected={one === database}
-            className="font-mono"
+            className="font-id"
             onClick={() => setDatabase(one)}
           >
             {one}
@@ -441,8 +441,8 @@ function RolesView() {
           <LoadingRows rows={5} />
         )
       ) : (
-        <div className="animate-rise space-y-4">
-          <div className="space-y-1">
+        <div className="animate-rise space-y-6 pt-2">
+          <div className="space-y-2">
             <p className="text-body font-medium">
               Made on this server{" "}
               <span className="numeric font-normal text-muted-foreground">{custom.length}</span>
@@ -450,7 +450,7 @@ function RolesView() {
             {custom.length === 0 ? (
               <FormNote>
                 No role has been made in {database}. One is made in the console with{" "}
-                <span className="font-mono">createRole</span>.{" "}
+                <span className="font-id">createRole</span>.{" "}
                 {engine.has("query") && (
                   <TextLink href={href("query")}>
                     Open {engine.section("query")?.title ?? "the console"}
@@ -458,25 +458,25 @@ function RolesView() {
                 )}
               </FormNote>
             ) : (
-              <ul className="divide-y divide-hairline">
+              <CompactList>
                 {custom.map((role) => (
-                  <li key={role.role} className="py-2">
+                  <li key={role.role} className={cn(COMPACT_ROW, "py-2")}>
                     <Disclosure
                       quiet
-                      summary={<span className="font-mono text-xs">{role.role}</span>}
+                      summary={<span className="font-id">{role.role}</span>}
                       facts={`${plural(role.privileges.length, "privilege")} · inherits ${role.roles.length}`}
                     >
                       <div className="space-y-2 pl-6">
                         {role.roles.length > 0 && (
                           <FormNote>
                             Inherits{" "}
-                            <span className="font-mono">{role.roles.map(roleWord).join(", ")}</span>
+                            <span className="font-id">{role.roles.map(roleWord).join(", ")}</span>
                           </FormNote>
                         )}
                         {role.privileges.map((privilege, index) => (
                           <div key={index} className="space-y-1">
-                            <p className="font-mono text-hint break-all text-muted-foreground">
-                              {privilege.resource}
+                            <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+                              <MonoValue value={privilege.resource} />
                             </p>
                             <p className="flex flex-wrap gap-1">
                               {privilege.actions.map((action) => (
@@ -491,15 +491,15 @@ function RolesView() {
                     </Disclosure>
                   </li>
                 ))}
-              </ul>
+              </CompactList>
             )}
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <p className="text-body font-medium">
               Built in{" "}
               <span className="numeric font-normal text-muted-foreground">{builtin.length}</span>
             </p>
-            <p className={cn("flex flex-wrap gap-1.5")}>
+            <p className="flex flex-wrap gap-1.5">
               {builtin.map((role) => (
                 <Tag key={role.role} mono>
                   {role.role}

@@ -1388,7 +1388,7 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     await page.goto(`/docker/containers/${DB}?tab=logs`)
     await expect(page.getByLabel("Log lines").getByText("deadlock", { exact: true })).toBeVisible()
     expect(await overflow(), `the container's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
-    // A phone has the views on the bar at the pane's foot, a desk in the strip.
+    // A phone has the views on the bar over the pane, a desk in the strip.
     await page
       .getByRole(width < 768 ? "button" : "tab", { name: /^Events/ })
       .first()
@@ -2302,9 +2302,10 @@ test("a phone trace identifies a loopback binding even when the path starts outs
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(
-      await target.evaluate(
-        (node) => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1,
-      ),
+      // The address is drawn inline; its value cell is what has a width to stay inside.
+      await target
+        .locator("..")
+        .evaluate((node) => node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1),
     ).toBe(true)
   }
   expect(family).toBe("inet6")

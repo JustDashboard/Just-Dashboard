@@ -11,7 +11,9 @@ import { CopyValue } from "@/components/copy"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Field, FieldRow, FormNote } from "@/components/form"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -29,6 +31,7 @@ import { settingsAddress } from "@/components/database/ops/settings-pending-mode
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Answer = { ok: boolean; words: string }
 
@@ -470,7 +473,7 @@ function AddressForm({ reset }: { reset: () => void }) {
                 setUnfielded(false)
               }}
               placeholder={engine.dsnExample}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -487,7 +490,7 @@ function AddressForm({ reset }: { reset: () => void }) {
               value={value("database")}
               data-fault={draft.empty || undefined}
               onChange={(event) => set({ database: event.target.value })}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -499,9 +502,9 @@ function AddressForm({ reset }: { reset: () => void }) {
                 label="Hosts"
                 info="This string names several servers. Edit them in the whole string."
               >
-                <p className="rounded-md bg-surface-sunken px-3 py-2 font-mono text-xs wrap-anywhere">
-                  {parts.hosts}
-                </p>
+                <Well plain className="font-id wrap-anywhere">
+                  <MonoValue value={parts.hosts} />
+                </Well>
               </Field>
             ) : (
               <FieldRow columns={3}>
@@ -512,7 +515,7 @@ function AddressForm({ reset }: { reset: () => void }) {
                     value={value("host")}
                     data-fault={draft.empty || undefined}
                     onChange={(event) => set({ host: event.target.value })}
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     spellCheck={false}
                   />
@@ -524,7 +527,7 @@ function AddressForm({ reset }: { reset: () => void }) {
                     value={value("port")}
                     onChange={(event) => set({ port: event.target.value.replace(/[^0-9]/g, "") })}
                     placeholder={engine.defaultPort}
-                    className="font-mono"
+                    className="font-id"
                     inputMode="numeric"
                     autoComplete="off"
                   />
@@ -538,7 +541,7 @@ function AddressForm({ reset }: { reset: () => void }) {
                   readOnly={locked}
                   value={value("user")}
                   onChange={(event) => set({ user: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -555,7 +558,7 @@ function AddressForm({ reset }: { reset: () => void }) {
                   value={edits.password ?? ""}
                   onChange={(event) => set({ password: event.target.value })}
                   placeholder={parts && !parts.password ? "none saved" : "unchanged"}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="new-password"
                 />
               </Field>
@@ -567,7 +570,7 @@ function AddressForm({ reset }: { reset: () => void }) {
                   readOnly={locked}
                   value={value("database")}
                   onChange={(event) => set({ database: event.target.value })}
-                  className="font-mono"
+                  className="font-id"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -580,8 +583,8 @@ function AddressForm({ reset }: { reset: () => void }) {
                   data-slot="kept-options"
                   title={parts?.options.join(" ")}
                   className={cn(
-                    "flex h-11 items-center truncate rounded-md bg-surface-sunken px-3 text-xs sm:h-9",
-                    parts?.options.length ? "font-mono" : "text-muted-foreground",
+                    "flex h-11 items-center truncate rounded-lg bg-surface-sunken px-3 text-xs sm:h-9",
+                    parts?.options.length ? "font-id" : "text-muted-foreground",
                   )}
                 >
                   <span className="truncate">
@@ -600,7 +603,7 @@ function AddressForm({ reset }: { reset: () => void }) {
         {shape === "fields" && !file && base !== undefined && dirty && dsn ? (
           <FormNote className="wrap-anywhere">
             Draft{" "}
-            <span className="font-mono" data-slot="connection-preview">
+            <span className="font-id" data-slot="connection-preview">
               {maskedDsn(dsn)}
             </span>
           </FormNote>
@@ -642,16 +645,16 @@ function AddressFacts() {
       stackOnNarrow
       aria-label="How the dashboard reaches it"
       data-slot="address-facts"
-      className="gap-y-2.5"
+      className={SETTING_FACTS}
     >
       <Detail label="Signs in as">
         {conn.user ? (
-          <span className="font-mono">{conn.user}</span>
+          <span className="font-id">{conn.user}</span>
         ) : file ? (
           "Opens the file"
         ) : engine.kind === "keyvalue" ? (
           // A key–value server asked with no user name signs its client in as its default user.
-          <span className="font-mono">default</span>
+          <span className="font-id">default</span>
         ) : (
           "No account"
         )}
@@ -661,21 +664,22 @@ function AddressFacts() {
           {file && conn.database ? (
             <CopyValue value={conn.database} label="Copy saved file path" wrap="anywhere" />
           ) : !file && conn.host ? (
-            <span className="font-mono">
+            <span className="font-id">
               {conn.host}:{conn.port || engine.defaultPort}
             </span>
           ) : (
             "Unavailable"
           )}
           <span className={cn("text-muted-foreground", broken && "text-destructive")}>
-            {version} · {file ? "a file on this server" : answer}
+            {version} ·{" "}
+            <span className="whitespace-nowrap">{file ? "a file on this server" : answer}</span>
           </span>
         </span>
       </Detail>
       {!file && (
         <Detail label={engine.databaseField}>
           <span className="flex flex-wrap items-center gap-x-2">
-            <span className="font-mono wrap-anywhere">
+            <span className="font-id wrap-anywhere">
               {conn.database ? (numbered ? `db ${conn.database}` : conn.database) : "none named"}
             </span>
             {conn.environment && <EnvironmentTag environment={conn.environment} />}

@@ -36,6 +36,9 @@ test("system account findings keep their links clear of the next row", async ({ 
   await expect(page.getByRole("link", { name: "Add a key" })).toBeVisible()
   await expectPressBoxes(actions)
   await page.goto("/system-users/defaults")
+  // The form is drawn anew when the defaults land, and scrolling to a link of the
+  // waiting one moves nothing.
+  await expect(page.locator("[data-slot=skel]")).toContainText(".bashrc")
   const skel = page.getByRole("link", { name: "/etc/skel" })
   await skel.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
   await expectPressBox(skel)

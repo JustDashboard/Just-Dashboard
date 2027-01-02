@@ -1,7 +1,9 @@
 export const FAILING_SHARE = 0.05
 
 import type { DeploymentSummary, FleetPullRequests, TrafficPulse } from "@/lib/types"
+import type { DotTone } from "@/components/status-dot"
 import type { Tone } from "@/components/tone"
+import { plural } from "@/lib/format"
 import { imageProducts } from "@/components/product-logo"
 import {
   RECIPE_SHORT,
@@ -84,6 +86,44 @@ export function fleetCounts(
       deployments.filter((deployment) => matchesFilter(deployment, key, pulses, pulls)).length,
     ]),
   ) as Record<FleetFilter, number>
+}
+
+/** Whether the project's live release is up: a newer run, in flight or failed, leaves it so. */
+function isRunning(deployment: DeploymentSummary) {
+  return Boolean(deployment.liveReleaseId) && !deployment.stopped && !deployment.asleepSince
+}
+
+/**
+ * The fleet in one state, beside the page's name: what is broken, then what is
+ * on its way, then how much of it is up.
+ */
+export function fleetState(deployments: DeploymentSummary[]): { tone: DotTone; label: string } {
+  const count = (state: ProjectState) =>
+    deployments.filter((deployment) => projectState(deployment) === state).length
+  const failed = count("failed")
+  if (failed > 0) return { tone: "danger", label: `${failed} failed` }
+  const unhealthy = count("unhealthy")
+  if (unhealthy > 0) return { tone: "danger", label: `${unhealthy} unhealthy` }
+  const deploying = count("deploying")
+  if (deploying > 0) return { tone: "warning", label: `${deploying} deploying` }
+  const running = deployments.filter(isRunning).length
+  if (running === 0) return { tone: "stopped", label: "None running" }
+  return {
+    tone: "running",
+    label: running === deployments.length ? "All running" : `${running} running`,
+  }
+}
+
+/** The fleet's figures under its name, without the one its state already says. */
+export function fleetFacts(deployments: DeploymentSummary[]): string[] {
+  const running = deployments.filter(isRunning).length
+  const pending = deployments.filter((deployment) => deployment.pendingChanges).length
+  const said = fleetState(deployments).label
+  return [
+    plural(deployments.length, "project"),
+    running > 0 && !said.endsWith("running") ? `${running} running` : "",
+    pending > 0 ? `${pending} with changes pending` : "",
+  ].filter(Boolean)
 }
 
 const RANK: Record<ProjectState, number> = {

@@ -18,6 +18,7 @@ import { shortDigest } from "@/lib/format"
 import type { GitTone } from "@/lib/git-status"
 import { Status, StatusDot, type DotTone, type Verdict } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import type { Verb } from "@/components/verbs"
 import { FolderIcon } from "@/components/file-icon"
 import {
   ProductGlyph,
@@ -644,9 +645,9 @@ export function WorkloadMark({
     <ProductLogo
       id={product}
       favicon={favicon}
-      size={size === "sm" ? "sm" : "md"}
+      size={size}
       fallback={WORKLOAD_GLYPH[profile]}
-      className={cn(size === "lg" && "size-12 rounded-xl [&_img]:size-7 [&_svg]:size-5", className)}
+      className={className}
     />
   )
 }
@@ -1483,8 +1484,9 @@ export function CertificatesReading({ domains }: { domains: DeploymentDomainRout
         </span>
       )}
       {rest.length > 0 && (
+        // Parted by the gap: a dot would open the line this wraps onto.
         <span className="numeric text-muted-foreground">
-          · {rest.map((group) => groupShort(group.state, group.domains.length)).join(", ")}
+          {rest.map((group) => groupShort(group.state, group.domains.length)).join(", ")}
         </span>
       )}
       {caddy === "caddy" && (
@@ -1494,6 +1496,22 @@ export function CertificatesReading({ domains }: { domains: DeploymentDomainRout
     </span>
   )
 }
+
+/**
+ * A row's verbs where its column has no room for their buttons: three of them
+ * beside a name left the name a third of a phone's line, so there they are all
+ * in the one menu.
+ */
+export function rowVerbs(verbs: Verb[], wide: boolean): Verb[] {
+  return wide ? verbs : verbs.map((verb) => ({ ...verb, inline: false }))
+}
+
+/**
+ * The class of a `ChoiceRow` whose only trailing thing on a phone is that menu.
+ * A name asks for the width of its own words there, so one word too many sends
+ * the menu to a line of its own on that row alone: here the name wraps instead.
+ */
+export const MENU_ROW = "[&_:has(>[data-slot=choice-press])]:contain-inline-size"
 
 export const MOUNT_STATUS: Record<
   DeploymentStorageMount["status"],
@@ -1533,7 +1551,7 @@ export const LINK_STATUS: Record<
   { label: string; tone: DotTone }
 > = {
   connected: { label: "Connected", tone: "running" },
-  stale: { label: "Not observed recently", tone: "warning" },
+  stale: { label: "Not seen lately", tone: "warning" },
   pending: { label: "Waiting for the first deployment", tone: "unknown" },
   unavailable: { label: "Needs reconnection", tone: "danger" },
 }

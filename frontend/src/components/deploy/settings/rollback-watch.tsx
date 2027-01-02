@@ -212,7 +212,7 @@ export function RollbackWatchForm({
         type="number"
         value={String(value[field])}
         readOnly={!canEdit}
-        className="font-mono"
+        className="font-id"
         onChange={(event) => patch({ [field]: event.target.value })}
         {...props}
       />
@@ -280,38 +280,44 @@ export function RollbackWatchForm({
             onCheckedChange={(automatic) => patch({ automatic })}
             disabled={!canEdit || !value.keepWarm}
           >
-            <FieldRow>
-              <Field
-                label="5xx share above the previous release"
-                htmlFor="rollback-margin"
-                info="During the window the new release's requests are read against the previous release's own, and a rollback tells every channel that hears about failures. In percentage points: with 5, a release whose 5xx share is more than five points above the previous release's is rolled back. A previous release that served too little to trust is taken as clean."
-                error={problems.errorRateMargin}
-              >
-                {number("rollback-margin", "errorRateMargin", "points", {
-                  min: 0.5,
-                  max: 50,
-                  step: 0.5,
-                })}
-              </Field>
-              <Field
-                label="Slowdown against the previous release"
-                htmlFor="rollback-factor"
-                info="A multiple of the time 19 in 20 of the previous release's requests finished inside, and always at least a quarter of a second slower, so 4 ms becoming 9 ms is not a regression. An nginx ingress records no durations, so there only the 5xx share decides."
-                error={problems.latencyFactor}
-              >
-                {number("rollback-factor", "latencyFactor", "×", { min: 1.2, max: 10, step: 0.1 })}
-              </Field>
-            </FieldRow>
-            <FieldRow>
-              <Field
-                label="Requests before deciding"
-                htmlFor="rollback-requests"
-                info="Nothing is decided over fewer requests than this, so three unlucky ones cannot roll a release back."
-                error={problems.minRequests}
-              >
-                {number("rollback-requests", "minRequests", "requests", { min: 5, max: 100000 })}
-              </Field>
-            </FieldRow>
+            <div className="space-y-4">
+              <FieldRow>
+                <Field
+                  label="5xx share above the previous release"
+                  htmlFor="rollback-margin"
+                  info="During the window the new release's requests are read against the previous release's own, and a rollback tells every channel that hears about failures. In percentage points: with 5, a release whose 5xx share is more than five points above the previous release's is rolled back. A previous release that served too little to trust is taken as clean."
+                  error={problems.errorRateMargin}
+                >
+                  {number("rollback-margin", "errorRateMargin", "points", {
+                    min: 0.5,
+                    max: 50,
+                    step: 0.5,
+                  })}
+                </Field>
+                <Field
+                  label="Slowdown against the previous release"
+                  htmlFor="rollback-factor"
+                  info="A multiple of the time 19 in 20 of the previous release's requests finished inside, and always at least a quarter of a second slower, so 4 ms becoming 9 ms is not a regression. An nginx ingress records no durations, so there only the 5xx share decides."
+                  error={problems.latencyFactor}
+                >
+                  {number("rollback-factor", "latencyFactor", "×", {
+                    min: 1.2,
+                    max: 10,
+                    step: 0.1,
+                  })}
+                </Field>
+              </FieldRow>
+              <FieldRow>
+                <Field
+                  label="Requests before deciding"
+                  htmlFor="rollback-requests"
+                  info="Nothing is decided over fewer requests than this, so three unlucky ones cannot roll a release back."
+                  error={problems.minRequests}
+                >
+                  {number("rollback-requests", "minRequests", "requests", { min: 5, max: 100000 })}
+                </Field>
+              </FieldRow>
+            </div>
           </OptionRow>
           <OptionRow
             title="Keep each visitor on the release that answered them"

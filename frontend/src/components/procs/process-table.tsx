@@ -17,7 +17,8 @@ import { Page, PageContext } from "@/components/page"
 import { RowLink } from "@/components/row-link"
 import { SidePanel } from "@/components/side-panel"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { PanelBody, PanelFooter, PanelToolbar } from "@/components/panel"
+import { Section } from "@/components/section"
 import {
   ProductGlyph,
   ProductLogo,
@@ -25,7 +26,7 @@ import {
   platformProduct,
   processProduct,
 } from "@/components/product-logo"
-import { ROW_BLEED } from "@/components/row-list"
+import { ROW_BLEED, RowList } from "@/components/row-list"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -34,7 +35,6 @@ import { PendingStatus } from "@/components/pending-status"
 import { Status } from "@/components/status-dot"
 import { VerbActions } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -442,7 +442,7 @@ export function LiveProcesses() {
           loading={!known}
           mark={host && platformProduct(host.platform)}
           fallback={ListOrdered}
-          title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
+          title={host?.hostname ?? "Processes"}
           facts={known ? hostFacts(host, snapshot, data) : undefined}
           command={controls}
           oneLine
@@ -474,11 +474,11 @@ export function LiveProcesses() {
             }}
           />
         ) : (
-          /* Framed, because it is a table: the grid owns a scroll region and
-             the edge is what says so (§2). Everything above it stays plain. */
-          <Panel framed>
-            <PanelHeader title="Processes">
-              {phone ? (
+          <Section
+            grouped
+            title="Processes"
+            strip={
+              phone ? (
                 <>
                   <Button
                     size="sm"
@@ -535,20 +535,23 @@ export function LiveProcesses() {
                 </>
               ) : (
                 stateChips
-              )}
-            </PanelHeader>
-            <PanelToolbar>
-              <SearchInput
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label="Search processes"
-                placeholder="Name, command, PID, user, owner"
-                containerClassName="sm:w-64"
-              />
-              {!phone && ownerChips}
-              {!phone && userChips}
-              {workload}
-            </PanelToolbar>
+              )
+            }
+            toolbar={
+              <PanelToolbar className="p-0">
+                <SearchInput
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  aria-label="Search processes"
+                  placeholder="Name, command, PID, user, owner"
+                  containerClassName="sm:w-80"
+                />
+                {!phone && ownerChips}
+                {!phone && userChips}
+                {workload}
+              </PanelToolbar>
+            }
+          >
             <PanelBody flush>
               {processList.loading && !data && <LoadingPanel />}
               {processList.error && !data && <ErrorState error={processList.error} />}
@@ -605,7 +608,7 @@ export function LiveProcesses() {
                 )}
               </PanelFooter>
             )}
-          </Panel>
+          </Section>
         )}
 
         {dialog}
@@ -675,7 +678,11 @@ function hostFacts(
     <>
       <Fact product={platformProduct(host.platform)}>{platformName(host)}</Fact>
       <Fact product={cpuProduct(host.cpuModel, host.kernelArch)} className="numeric">
-        <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        {/* One box: beside the processor's mark the fact is a row, whose gap
+            stood between the figure, its sign and its word. */}
+        <span>
+          <LiveFigure value={snapshot.cpu.totalPercent} unit="%" /> CPU
+        </span>
       </Fact>
       <Fact className="numeric">
         load <LiveFigure value={snapshot.cpu.loadAvg1} decimals={2} />
@@ -866,7 +873,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
           </TableBody>
         </Table>
       ) : (
-        <ul className="@container/processes divide-y divide-hairline px-4">
+        <RowList className="@container/processes">
           {initial.map((process) => (
             <ProcessNarrowRow
               key={processKey(process)}
@@ -875,7 +882,7 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
               {...rest}
             />
           ))}
-        </ul>
+        </RowList>
       )}
     </div>
   )
@@ -936,7 +943,7 @@ function ProcessTableRow({
       className={cn("group", arrived && "animate-rise")}
       onActivate={() => onOpen(process)}
     >
-      <TableCell className="numeric py-2 font-mono text-muted-foreground">{process.pid}</TableCell>
+      <TableCell className="numeric py-2 font-id text-muted-foreground">{process.pid}</TableCell>
       <TableCell className="py-2">
         <div className="flex w-full min-w-0 items-center gap-3">
           {full ? (
@@ -951,7 +958,7 @@ function ProcessTableRow({
             <p
               className={cn(
                 "truncate text-hint text-muted-foreground",
-                process.cmdline ? "font-mono" : "italic",
+                process.cmdline ? "font-id" : "italic",
               )}
               title={process.cmdline || undefined}
             >
@@ -979,7 +986,7 @@ function ProcessTableRow({
           </TableCell>
           <TableCell
             className={cn(
-              "numeric py-2 text-right font-mono",
+              "numeric py-2 text-right font-id",
               resource === "disk" ? "text-foreground" : cn("text-muted-foreground", EXTRA_COLUMN),
             )}
           >
@@ -988,7 +995,7 @@ function ProcessTableRow({
           {network && (
             <TableCell
               className={cn(
-                "numeric py-2 text-right font-mono",
+                "numeric py-2 text-right font-id",
                 resource === "network"
                   ? "text-foreground"
                   : cn("text-muted-foreground", EXTRA_COLUMN),
@@ -1072,12 +1079,12 @@ function ProcessNarrowRow({
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
-          <span className="numeric font-mono text-hint text-muted-foreground">{process.pid}</span>
+          <span className="numeric font-id text-hint text-muted-foreground">{process.pid}</span>
         </div>
         <p
           className={cn(
             "truncate text-hint text-muted-foreground",
-            process.cmdline ? "font-mono" : "italic",
+            process.cmdline ? "font-id" : "italic",
           )}
         >
           {processCaption(process)}
@@ -1086,18 +1093,18 @@ function ProcessNarrowRow({
           <ProcessState process={process} busy={busy} />
           <span
             className={cn(
-              "numeric font-mono",
+              "numeric font-id",
               cpuTone(process.cpuPercent) !== "default" && "text-warning",
             )}
           >
             {process.cpuReady === false ? "Sampling CPU" : `${percent(process.cpuPercent)} CPU`}
           </span>
-          <span className="numeric font-mono text-muted-foreground">
+          <span className="numeric font-id text-muted-foreground">
             {bytes(process.rss)}
             {memTotal > 0 && ` · ${((process.rss / memTotal) * 100).toFixed(0)}%`}
           </span>
           {resource === "disk" && (
-            <span className="numeric font-mono">
+            <span className="numeric font-id">
               {rate((process.ioReadRate ?? 0) + (process.ioWriteRate ?? 0))} disk
             </span>
           )}
@@ -1127,7 +1134,7 @@ function ProcessNarrowRow({
 function NarrowNetwork({ process }: { process: ProcessRow }) {
   const net = networkFigure(process)
   return (
-    <span className="numeric font-mono" title={net.title}>
+    <span className="numeric font-id" title={net.title}>
       <span className="whitespace-nowrap">{net.total === null ? "—" : rate(net.total)}</span>{" "}
       network
     </span>
@@ -1161,7 +1168,7 @@ function CpuReading({ process }: { process: ProcessRow }) {
       />
       <span
         className={cn(
-          "numeric w-13 text-right font-mono",
+          "numeric w-13 text-right font-id",
           tone === "danger"
             ? "font-medium text-destructive"
             : tone === "warning"
@@ -1195,7 +1202,7 @@ function MemoryReading({
         value={heaviest > 0 ? (process.rss / heaviest) * 100 : 0}
         color={HUE.mem}
       />
-      <span className="numeric w-16 text-right font-mono">{bytes(process.rss)}</span>
+      <span className="numeric w-16 text-right font-id">{bytes(process.rss)}</span>
     </div>
   )
 }
@@ -1280,7 +1287,7 @@ function UserChips({
           selected={value === option.value}
           onClick={() => onChange(value === option.value ? "" : option.value)}
         >
-          <span className="font-mono">{option.label}</span> <ChipCount>{option.count}</ChipCount>
+          <span className="font-id">{option.label}</span> <ChipCount>{option.count}</ChipCount>
         </FilterChip>
       ))}
       {rest.length > 0 && (
@@ -1296,7 +1303,7 @@ function UserChips({
             >
               {rest.map((option) => (
                 <DropdownMenuRadioItem key={option.value} value={option.value}>
-                  <span className="min-w-0 flex-1 truncate font-mono">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate font-id">{option.label}</span>
                   <span className="numeric text-hint text-muted-foreground">{option.count}</span>
                 </DropdownMenuRadioItem>
               ))}

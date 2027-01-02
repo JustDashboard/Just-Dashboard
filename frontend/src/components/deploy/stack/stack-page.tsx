@@ -16,7 +16,7 @@ import type {
 } from "@/lib/types"
 import { INLINE_LINK } from "@/components/inline-link"
 import { LoadingPanel } from "@/components/loading"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -275,7 +275,8 @@ function Lead({
           </>
         }
       />
-      <PanelBody className="space-y-4 pt-4">
+      {/* A gap, not a margin under each: the folded checks take none. */}
+      <PanelBody className="flex flex-col gap-4">
         {allPassed ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Status tone={tone.tone} label={tone.label} announce="Stack state" />
@@ -283,6 +284,7 @@ function Lead({
             <Button
               size="sm"
               variant="ghost"
+              className="-mx-2.5"
               aria-expanded={showChecks}
               aria-controls={checks}
               onClick={() => setShowChecks(!showChecks)}
@@ -365,9 +367,9 @@ function PassAge({ state }: { state: SmartStackState }) {
 /**
  * What is left for the person, when something is: that the release is still
  * coming up, each failure with its whole error, then the next steps (what
- * holds the stack from ready, apps with no address, optional work). The first step's command wears
- * the brand, because it is the page's one next step. Nothing is drawn when
- * all is done.
+ * holds the stack from ready, apps with no address, optional work). Their
+ * commands are plain buttons: the page's one blue command is the project's
+ * own, in its head. Nothing is drawn when all is done.
  */
 function NextSteps({
   state,
@@ -429,7 +431,7 @@ function NextSteps({
       )}
       {failures.map((step) => (
         <Notice key={step.id} data-slot="stack-failure" tone="danger" title={step.title}>
-          <p className="font-mono text-hint leading-relaxed break-words">{stepDetail(step)}</p>
+          <p className="text-hint break-words">{stepDetail(step)}</p>
           <p className="text-hint text-muted-foreground">
             {serviceTitle(state, step.service)} · failed after{" "}
             {plural(Math.max(step.attempts, 1), "attempt")}. Repair runs setup again without
@@ -441,7 +443,7 @@ function NextSteps({
         <UpgradeStarted started={upgradeRun} titles={upgradeRun.titles} projectId={projectId} />
       )}
       {addressRun && <AddressesStarted started={addressRun} projectId={projectId} />}
-      {steps.map((step, index) => {
+      {steps.map((step) => {
         // Saved but not live, with a deployment under way: that run starts
         // the new apps when it goes live.
         if (step.kind === "upgrade" && activeRunId && step.upgrade.saved)
@@ -461,7 +463,6 @@ function NextSteps({
               projectId={projectId}
               canChange={canChangeDomains}
               pendingChanges={pendingChanges}
-              first={index === 0}
               onStarted={onUpgradeStarted}
               onSettled={onChanged}
             />
@@ -486,7 +487,6 @@ function NextSteps({
               stackId={state.stackId}
               canChange={canChangeDomains}
               pendingChanges={pendingChanges}
-              first={index === 0}
               onStarted={onAddressesStarted}
               onSettled={onChanged}
             />
@@ -508,7 +508,7 @@ function NextSteps({
             </p>
             {source && (
               <div className="pt-1">
-                <Button size="sm" variant={index === 0 ? "default" : "outline"} asChild>
+                <Button size="sm" variant="outline" asChild>
                   <Link href={`${base}/stack/sources`}>
                     Add a media source
                     <ArrowRight />
@@ -558,7 +558,7 @@ function Setup({ state }: { state: SmartStackState }) {
           )
         }
       />
-      <PanelBody id={checklist} className="space-y-5 pt-3 empty:hidden">
+      <PanelBody id={checklist} className="space-y-5 empty:hidden">
         {groups.map((group) => {
           const steps = details ? group.steps : group.steps.filter((step) => step.status !== "done")
           if (!steps.length) return null
@@ -566,7 +566,7 @@ function Setup({ state }: { state: SmartStackState }) {
             <section key={group.stage} aria-label={group.title} className="min-w-0">
               <p className="eyebrow flex items-baseline justify-between gap-3">
                 <span>{group.title}</span>
-                <span className="numeric font-normal tracking-normal normal-case">
+                <span className="numeric font-normal">
                   {group.done} of {group.steps.length}
                 </span>
               </p>
@@ -706,9 +706,9 @@ function StepDetail({ step }: { step: SmartStackStep }) {
         </p>
       )}
       {step.log && step.log.length > 0 && (
-        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground in-[[data-screen-content]]:max-h-none">
-          {step.log.join("\n")}
-        </pre>
+        <Well className="max-h-40 p-2.5 text-micro text-muted-foreground in-[[data-screen-content]]:max-h-none">
+          <pre className="wrap-anywhere whitespace-pre-wrap">{step.log.join("\n")}</pre>
+        </Well>
       )}
     </>
   )
@@ -720,7 +720,7 @@ function Limits({ limitations }: { limitations: string[] }) {
   return (
     <Panel>
       <PanelHeader title="What this stack does not do" />
-      <PanelBody className="pt-3">
+      <PanelBody>
         <ul
           aria-label="What this stack does not do"
           className="max-w-3xl list-disc space-y-1 pl-4 text-body leading-relaxed text-muted-foreground"

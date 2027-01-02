@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 import type { DeployPreview, DiffLine, ServiceChange } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { Explain } from "@/components/explain"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
@@ -154,34 +155,36 @@ export function StackPreviewView({
   return (
     <div data-slot="stack-preview">
       <Stale form="strip" subject="the deploy preview" error={error} onRetry={refresh} />
-      <div className="flex w-full min-w-0 flex-col gap-6">
+      <div className="flex w-full min-w-0 flex-col gap-3">
         <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
-        {/* Only the desktop table needs a frame. The compact list shares the column edges. */}
-        <Panel aria-label="Services">
-          <PanelHeader title="Services" count={data ? services.length : undefined} />
+        <Panel framed aria-label="Services">
+          <PanelHeader level={3} title="Services" count={data ? services.length : undefined} />
           <PanelBody flush>
             {!data ? (
-              <div className="p-3">
+              <div className="px-5 pb-3">
                 <LoadingRows rows={6} />
               </div>
             ) : services.length === 0 ? (
-              <EmptyNote dense>No services in this preview.</EmptyNote>
+              <EmptyNote className="px-5 pt-0 pb-4 text-left">
+                No services in this preview.
+              </EmptyNote>
             ) : (
               <>
                 <Table
                   className="table-fixed [&_td]:px-2 [&_th]:px-2"
-                  containerClassName="rounded-xl border @max-split/tool:hidden"
+                  containerClassName="@max-split/tool:hidden"
                 >
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       {/* Shares, not widths: beside the rail the table is narrow, and
-                          fixed widths left Why a few letters. */}
-                      <TableHead className="w-[15%]">Service</TableHead>
-                      <TableHead className="w-[13%]">Change</TableHead>
+                          fixed widths left Why a few letters. Change is the one
+                          with a longest word, which it always holds whole. */}
+                      <TableHead className="w-[16%]">Service</TableHead>
+                      <TableHead className="w-28">Change</TableHead>
                       <TableHead>Why</TableHead>
-                      <TableHead className="w-[32%]">Image</TableHead>
-                      <TableHead className="w-[15%]">Now</TableHead>
+                      <TableHead className="w-[30%]">Image</TableHead>
+                      <TableHead className="w-[16%]">Now</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -195,7 +198,7 @@ export function StackPreviewView({
                     ))}
                   </TableBody>
                 </Table>
-                <ul className="divide-y divide-hairline @split/tool:hidden">
+                <ul className="divide-y divide-hairline px-5 pb-2 @split/tool:hidden">
                   {services.map((change) => (
                     <ChangeItem
                       key={change.name}
@@ -211,7 +214,7 @@ export function StackPreviewView({
         </Panel>
 
         {data && (
-          <div className="grid min-w-0 gap-6">
+          <>
             <FileChanges
               preview={data}
               productOf={productOf}
@@ -219,16 +222,17 @@ export function StackPreviewView({
               filePath={filePath}
               workingDir={workingDir}
             />
-            <Panel aria-label="Volumes">
+            <Panel framed aria-label="Volumes">
               <PanelHeader
+                level={3}
                 title="Volumes"
                 count={data.volumesKept.length + data.volumesRemoved.length}
               />
-              <PanelBody className="pt-2">
+              <PanelBody>
                 <Volumes preview={data} />
               </PanelBody>
             </Panel>
-          </div>
+          </>
         )}
       </div>
     </div>
@@ -250,7 +254,7 @@ function Headline({
 }) {
   if (loading || !preview)
     return (
-      <section aria-label="What Deploy will do" className="flex min-h-14 flex-col gap-1.5">
+      <section aria-label="What Deploy will do" className="flex min-h-16 flex-col gap-1.5 pb-2">
         <span className="h-6 w-80 max-w-full rounded-md bg-muted" />
         <span className="h-4 w-56 max-w-full rounded-md bg-muted" />
       </section>
@@ -260,10 +264,14 @@ function Headline({
   // The server's "the last deployment recorded by this dashboard, 2 days ago".
   const when = preview.diffAgainst?.split(", ").at(-1)
   return (
-    <section aria-label="What Deploy will do" className="flex min-h-14 min-w-0 flex-col gap-1.5">
-      <h2
+    <section
+      aria-label="What Deploy will do"
+      className="flex min-h-16 min-w-0 flex-col gap-1.5 pb-2"
+    >
+      <h3
         className={cn(
-          "flex min-w-0 items-center gap-2 text-title leading-tight font-semibold tracking-tight",
+          // The mark's press area ends on the page's edge, not past it.
+          "flex min-w-0 items-center gap-2 text-title font-semibold pointer-coarse:pr-4",
           danger && "text-destructive",
         )}
       >
@@ -277,26 +285,22 @@ function Headline({
             ))}
           </Explain>
         )}
-      </h2>
-      <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
-        <span>{when ? `Against the last deploy, ${when}` : "Against what runs now"}</span>
-        <span className="text-faint">·</span>
-        {destroys ? (
-          <span className="flex items-center gap-1 font-medium text-destructive">
-            <Warning aria-hidden className="size-3.5" />
-            {plural(preview.volumesRemoved.length, "volume")} destroyed
-          </span>
-        ) : (
-          <span>No volume removed</span>
-        )}
-        {unsaved && (
-          <>
-            <span className="text-faint @max-split/tool:hidden">·</span>
-            <span className="text-warning @max-split/tool:basis-full">
-              The file on disk, not your unsaved draft
-            </span>
-          </>
-        )}
+      </h3>
+      <p>
+        <FactLine className="text-hint text-muted-foreground">
+          <Fact>{when ? `Against the last deploy, ${when}` : "Against what runs now"}</Fact>
+          {destroys ? (
+            <Fact className="font-medium text-destructive">
+              <Warning aria-hidden className="message-mark" />
+              {plural(preview.volumesRemoved.length, "volume")} destroyed
+            </Fact>
+          ) : (
+            <Fact>No volume removed</Fact>
+          )}
+          {unsaved && (
+            <Fact className="text-warning">The file on disk, not your unsaved draft</Fact>
+          )}
+        </FactLine>
       </p>
     </section>
   )
@@ -327,8 +331,9 @@ function FileChanges({
     .reduce((sum, c) => ({ added: sum.added + c.added, removed: sum.removed + c.removed }))
   const changed = preview.diff.length > 0 || others.length > 0
   return (
-    <Panel aria-label="Compose file changes">
+    <Panel framed aria-label="Compose file changes">
       <PanelHeader
+        level={3}
         title="File changes"
         actions={
           <span className="flex items-center gap-2">
@@ -339,7 +344,7 @@ function FileChanges({
           </span>
         }
       />
-      <PanelBody className="pt-2">
+      <PanelBody>
         {!changed ? (
           <EmptyNote className="px-0 py-2 text-left">
             {preview.diffAgainst ? "The file the last deploy ran." : "No earlier file recorded."}
@@ -385,9 +390,9 @@ function FileDiff({
 }) {
   return (
     <section aria-label={label} className="min-w-0">
-      <h3 className="mb-2 min-w-0 truncate font-mono text-hint text-muted-foreground" title={path}>
+      <h4 className="mb-2 min-w-0 truncate font-id text-hint text-muted-foreground" title={path}>
         {label}
-      </h3>
+      </h4>
       <ComposeDiff lines={lines} productOf={productOf} />
     </section>
   )
@@ -440,7 +445,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
     if (beforeRepo === afterRepo) {
       return (
         <span
-          className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
+          className="flex min-w-0 items-center gap-1.5 overflow-hidden font-id text-hint"
           title={title}
         >
           <span className="min-w-0 shrink-[2] truncate">{afterRepo}</span>
@@ -454,7 +459,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
     }
     return (
       <span
-        className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
+        className="flex min-w-0 items-center gap-1.5 overflow-hidden font-id text-hint"
         title={title}
       >
         <span className="min-w-0 truncate text-muted-foreground line-through @max-split/tool:hidden">
@@ -467,7 +472,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
   }
   const image = reading?.service.image
   return (
-    <span className="block truncate font-mono text-hint text-muted-foreground" title={image}>
+    <span className="block truncate font-id text-hint text-muted-foreground" title={image}>
       {image || "built here"}
     </span>
   )
@@ -533,7 +538,7 @@ function ChangeItem({
     <li data-change={change.change} className="flex h-16 min-w-0 flex-col justify-center gap-1">
       <span className="flex min-w-0 items-center justify-between gap-3">
         <ServiceLabel name={change.name} product={product} muted={quiet} />
-        <span className="inline-flex shrink-0 items-center gap-2 pr-4">
+        <span className="inline-flex shrink-0 items-center gap-2">
           <ChangeWord kind={change.change} />
           <Explain
             label={`Why ${change.name}`}
@@ -545,7 +550,7 @@ function ChangeItem({
                 <>
                   <p>{change.reason}</p>
                   {(change.imageAfter || reading?.service.image) && (
-                    <p className="mt-1 font-mono">{change.imageAfter || reading?.service.image}</p>
+                    <p className="mt-1 font-id">{change.imageAfter || reading?.service.image}</p>
                   )}
                 </>
               ),
@@ -577,7 +582,7 @@ function Volumes({ preview }: { preview: DeployPreview }) {
     <ul className="divide-y divide-hairline">
       {rows.map((row) => (
         <li key={row.name} className="flex h-9 min-w-0 items-center gap-2.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-hint">{row.name}</span>
+          <span className="min-w-0 flex-1 truncate font-id text-hint">{row.name}</span>
           {row.removed ? (
             <span className="text-hint font-medium text-destructive">destroyed</span>
           ) : (

@@ -21,7 +21,6 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu } from "@/components/verbs"
 import { read } from "@/components/database/home/read"
 import {
-  CategoryGlyph,
   DisableExtension,
   EnableExtension,
   ExtensionMark,
@@ -99,7 +98,7 @@ function ExtensionRow({
       {mark}
       <div className="min-w-0 flex-1 space-y-0.5 @max-3xs/extensions:order-last @max-3xs/extensions:col-span-full">
         <p className="flex min-w-0 items-center gap-x-2 @max-3xs/extensions:flex-wrap @max-3xs/extensions:gap-y-1">
-          <span className="min-w-0 truncate font-mono text-body font-medium @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal">
+          <span className="min-w-0 truncate font-id text-body font-medium @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal">
             {name}
           </span>
           {version !== undefined && version !== "" && (
@@ -108,7 +107,7 @@ function ExtensionRow({
             </Tag>
           )}
           {newer && (
-            <Tag tone="warning" className="shrink-0">
+            <Tag tone="warning" className="shrink-0 @max-md/extensions:hidden">
               {newer} available
             </Tag>
           )}
@@ -117,6 +116,11 @@ function ExtensionRow({
           className="truncate text-xs text-muted-foreground @max-3xs/extensions:wrap-anywhere @max-3xs/extensions:whitespace-normal"
           title={[state?.text, where && `in ${where}`, said].filter(Boolean).join(" · ")}
         >
+          {newer && (
+            <span className="hidden text-warning @max-md/extensions:inline">
+              {newer} available{(state || where || said) && " · "}
+            </span>
+          )}
           {state && (
             <>
               <span
@@ -445,17 +449,12 @@ function Extensions() {
             </p>
           ) : (
             <>
-              <div className="space-y-4">
+              {/* As far under the chips as one category is under the last. */}
+              <div className="space-y-4 pt-1">
                 {groupExtensions(listed).map((group, _, groups) => (
                   <div key={group.category}>
                     {groups.length > 1 && (
                       <GroupRule
-                        leading={
-                          <CategoryGlyph
-                            category={group.category === OTHER ? undefined : group.category}
-                            className="size-3.5 text-muted-foreground"
-                          />
-                        }
                         label={group.category}
                         count={
                           shown.filter((one) => (one.category ?? OTHER) === group.category).length
@@ -583,8 +582,8 @@ function Modules() {
       ) : modules.length === 0 ? (
         <p className="animate-rise text-body leading-relaxed text-muted-foreground">
           No module is loaded: the server has its built-in types only. A module — JSON, search, time
-          series — is loaded with <span className="font-mono">loadmodule</span> in the
-          server&rsquo;s configuration, or by running an image that carries it.
+          series — is loaded with <span className="font-id">loadmodule</span> in the server&rsquo;s
+          configuration, or by running an image that carries it.
         </p>
       ) : (
         <div className="animate-rise space-y-3">

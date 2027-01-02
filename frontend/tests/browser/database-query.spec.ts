@@ -6,6 +6,7 @@ import { expectPressBox } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectTextFits } from "./text-fit"
 import { editorKey } from "./editor-key"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -2113,12 +2114,16 @@ test("a failed statement is marked at the word the engine names, where it names 
   )
   const mark = page.locator("[data-slot=sql-editor] .squiggly-error")
   await expect(mark.first()).toBeVisible()
-  // The mark is as wide as the name, not as the statement.
-  const [squiggle, line] = await Promise.all([
-    mark.first().boundingBox(),
-    page.locator("[data-slot=sql-editor] .view-line").first().boundingBox(),
-  ])
-  expect(squiggle!.width).toBeLessThan(line!.width / 3)
+  // Monaco can replace the line as it paints the error. Read both widths in one frame.
+  await expect
+    .poll(() =>
+      editor(page).evaluate((el) => {
+        const word = el.querySelector(".squiggly-error")?.getBoundingClientRect().width
+        const line = el.querySelector(".view-line")?.getBoundingClientRect().width
+        return word && line ? word / line : Infinity
+      }),
+    )
+    .toBeLessThan(1 / 3)
 })
 
 test("series of different magnitudes are not drawn on one axis; each measure is a chip", async ({
@@ -2331,24 +2336,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2391,7 +2378,7 @@ function offCentreText(page: Page) {
 async function keepsTheRules(page: Page, where: string) {
   expect(await unnamedControls(page), `unlabelled icon-only controls: ${where}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line: ${where}`).toEqual([])
-  expect(await filledPills(page), `a filled pill: ${where}`).toEqual([])
+  expect(await colouredPills(page), `a coloured pill: ${where}`).toEqual([])
   const seen = await page.evaluate(() => ({
     registers: [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",
@@ -3327,12 +3314,12 @@ test("on a phone the query page is one pane at a time: the statement, what it re
       "page",
     )
 
-  // The statement has the frame; the bar is at the very foot of the screen.
+  // The statement has the frame, under the bar.
   await selected("Editor")
   await expect(commands(page).getByRole("button", { name: "Explain", exact: true })).toBeVisible()
   await expect(results(page)).toBeHidden()
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
+  const over = (await paneBar(page).boundingBox())!
+  expect(over.y + over.height).toBeLessThanOrEqual((await commands(page).boundingBox())!.y)
 
   // Running shows what it returned, with the commands still over it.
   await write(page, "select count(*) from orders")

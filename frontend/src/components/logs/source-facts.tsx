@@ -35,7 +35,7 @@ export function SourceFacts({ source }: { source: Omit<LogSource, "rotated"> }) 
       <Tag>{KIND_TAG[source.kind]}</Tag>
       {source.status && <Status state={source.status} className="shrink-0 text-hint" />}
       {source.path && (
-        <span className="hidden min-w-0 truncate font-mono @4xl:block" title={source.path}>
+        <span className="hidden min-w-0 truncate font-id @4xl:block" title={source.path}>
           {source.path}
         </span>
       )}
@@ -100,8 +100,8 @@ export function SourceIdentity({
     <IdentityHeader
       className={
         short
-          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
-          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:border-b-0 max-md:pb-0"
+          ? "shrink-0 animate-rise gap-y-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          : "animate-rise pb-4 max-md:gap-y-0.5 max-md:pb-0"
       }
       mark={source.product}
       logo={stack ? <ProductLogos ids={imageProducts(stack)} size="md" /> : undefined}
@@ -166,7 +166,7 @@ function sourceFacts(source: ServiceLogSource, hasSize: boolean, full: boolean) 
     source.path && (
       <span
         key="path"
-        className={full ? "max-w-full font-mono wrap-anywhere" : "min-w-0 truncate font-mono"}
+        className={full ? "max-w-full font-id wrap-anywhere" : "min-w-0 truncate font-id"}
         title={source.path}
       >
         {source.path}

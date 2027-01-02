@@ -11,6 +11,7 @@ import {
   PreviewDocument,
   RefreshClockwise,
 } from "@/components/icons"
+import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import { scrollBehavior } from "@/lib/motion"
 import type { StackDetail } from "@/lib/types"
@@ -166,7 +167,14 @@ export function StackComposeTab({
               </span>
             }
           >
-            <Panel framed className="h-[clamp(20rem,54dvh,42rem)]">
+            <Panel
+              framed
+              className={cn(
+                "h-[clamp(20rem,54dvh,42rem)]",
+                // The outline is a list, so a phone's page scrolls it; the file scrolls in itself.
+                file.shown === "outline" && "max-md:h-auto",
+              )}
+            >
               <ComposeFileView
                 file={file}
                 readings={readings}
@@ -229,7 +237,9 @@ export function StackComposeTab({
             }
           >
             {historyOpen && (
-              <Panel framed className="h-[clamp(20rem,60dvh,42rem)]">
+              // A phone's page scrolls the records and the one opened; beside each
+              // other they scroll in themselves.
+              <Panel framed className="h-[clamp(20rem,60dvh,42rem)] max-md:h-auto">
                 <StackHistoryView
                   stack={stack.name}
                   epoch={epoch}

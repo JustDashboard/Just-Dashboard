@@ -8,6 +8,7 @@ import {
 } from "@/lib/network/egress"
 import { IconAction } from "@/components/icon-action"
 import { Field, FieldRow, FormNote } from "@/components/form"
+import { Group } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -57,9 +58,9 @@ export function EgressFields({
         <fieldset className="flex min-w-0 flex-col gap-3">
           <legend className="sr-only">Members</legend>
           {draft.members.map((m, i) => (
-            <div
+            <Group
               key={i}
-              className="grid min-w-0 grid-cols-2 gap-3 border-t border-hairline pt-3 @max-3xs/overlay:grid-cols-1 @2xl/overlay:grid-cols-4"
+              className="grid grid-cols-2 gap-3 @max-3xs/overlay:grid-cols-1 @2xl/overlay:grid-cols-4"
               role="group"
               aria-label={`Member ${i + 1}`}
             >
@@ -103,7 +104,7 @@ export function EgressFields({
                 >
                   <Input
                     id={`egress-m${i}-gw`}
-                    className="font-mono"
+                    className="font-id"
                     value={m.gateway}
                     onChange={(e) => setMember(i, { gateway: e.target.value })}
                   />
@@ -117,7 +118,7 @@ export function EgressFields({
               >
                 <Input
                   id={`egress-m${i}-dev`}
-                  className="font-mono"
+                  className="font-id"
                   list="egress-devices"
                   value={m.device}
                   onChange={(e) => setMember(i, { device: e.target.value })}
@@ -152,13 +153,13 @@ export function EgressFields({
                 >
                   <Input
                     id={`egress-m${i}-src`}
-                    className="font-mono"
+                    className="font-id"
                     value={m.source}
                     onChange={(e) => setMember(i, { source: e.target.value })}
                   />
                 </Field>
               </div>
-            </div>
+            </Group>
           ))}
           <Button
             size="xs"
@@ -215,7 +216,7 @@ export function EgressFields({
               <Field label="From" htmlFor="egress-from" error={error("egress-from")}>
                 <Input
                   id="egress-from"
-                  className="font-mono"
+                  className="font-id"
                   placeholder="10.8.0.0/24"
                   value={draft.policy.from}
                   onChange={(e) => set({ policy: { ...draft.policy, from: e.target.value } })}
@@ -224,7 +225,7 @@ export function EgressFields({
               <Field label="To" htmlFor="egress-to" error={error("egress-to")}>
                 <Input
                   id="egress-to"
-                  className="font-mono"
+                  className="font-id"
                   value={draft.policy.to}
                   onChange={(e) => set({ policy: { ...draft.policy, to: e.target.value } })}
                 />
@@ -241,7 +242,7 @@ export function EgressFields({
               >
                 <Input
                   id="egress-mark"
-                  className="font-mono"
+                  className="font-id"
                   placeholder="0x10000/0xff0000"
                   value={draft.policy.fwmark}
                   onChange={(e) => set({ policy: { ...draft.policy, fwmark: e.target.value } })}
@@ -250,7 +251,7 @@ export function EgressFields({
               <Field label="Arriving on" htmlFor="egress-iif" error={error("egress-iif")}>
                 <Input
                   id="egress-iif"
-                  className="font-mono"
+                  className="font-id"
                   list="egress-devices"
                   value={draft.policy.iif}
                   onChange={(e) => set({ policy: { ...draft.policy, iif: e.target.value } })}
@@ -268,7 +269,7 @@ export function EgressFields({
         >
           <Input
             id="egress-protected"
-            className="font-mono"
+            className="font-id"
             value={draft.protected}
             onChange={(e) => set({ protected: e.target.value })}
           />
@@ -281,11 +282,11 @@ export function EgressFields({
         <fieldset className="flex flex-col gap-3">
           <legend className="sr-only">Probes</legend>
           {draft.probes.map((p, i) => (
-            <div
+            <Group
               key={i}
               role="group"
               aria-label={`Probe ${i + 1}`}
-              className="grid min-w-0 gap-3 border-b border-hairline pb-3 @lg/overlay:grid-cols-2"
+              className="grid gap-3 @lg/overlay:grid-cols-2"
             >
               <div className="col-span-full flex items-center justify-between gap-2">
                 <span className="text-body font-medium">Probe {i + 1}</span>
@@ -318,7 +319,7 @@ export function EgressFields({
               >
                 <Input
                   id={`egress-p${i}-target`}
-                  className="font-mono"
+                  className="font-id"
                   placeholder={draft.family === "inet6" ? "2606:4700:4700::1111" : "1.1.1.1"}
                   value={p.target}
                   onChange={(e) => setProbe(i, { target: e.target.value })}
@@ -347,14 +348,14 @@ export function EgressFields({
                 >
                   <Input
                     id={`egress-p${i}-name`}
-                    className="font-mono"
+                    className="font-id"
                     placeholder="the root"
                     value={p.name}
                     onChange={(e) => setProbe(i, { name: e.target.value })}
                   />
                 </Field>
               )}
-            </div>
+            </Group>
           ))}
           <Button
             size="xs"

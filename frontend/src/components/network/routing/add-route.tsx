@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types"
 import { Modal } from "@/components/modal"
 import { Disclosure, Field, FieldRow, FormSection } from "@/components/form"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -288,7 +289,7 @@ function RouteForm({
               value={destination}
               placeholder="192.168.60.0/24"
               onChange={(event) => setDestination(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Kind" htmlFor="route-type">
@@ -318,7 +319,7 @@ function RouteForm({
                 value={gateway}
                 placeholder="10.8.0.2"
                 onChange={(event) => setGateway(event.target.value)}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
             <Field label="Device" htmlFor="route-dev">
@@ -346,7 +347,7 @@ function RouteForm({
                       id={`route-leg-${index}-via`}
                       value={leg.gateway}
                       placeholder="10.8.0.2"
-                      className="font-mono"
+                      className="font-id"
                       onChange={(event) =>
                         setLegs(
                           legs.map((l, i) =>
@@ -430,7 +431,7 @@ function RouteForm({
               onChange={(event) => setSource(event.target.value)}
               aria-invalid={Boolean(sourceError)}
               placeholder={gateway.includes(":") ? "2001:db8::1" : "192.168.60.1"}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}
@@ -482,11 +483,11 @@ function RouteForm({
         {routing.clientPath.device && (
           <Notice title="Checked against your connection">
             Your browser is answered through{" "}
-            <span className="font-mono">{routing.clientPath.device}</span>
+            <span className="font-id">{routing.clientPath.device}</span>
             {routing.clientPath.gateway && (
               <>
                 {" "}
-                via <span className="font-mono">{routing.clientPath.gateway}</span>
+                via <span className="font-id">{routing.clientPath.gateway}</span>
               </>
             )}
             . A route that would move that reply, a tunnel endpoint or this server&rsquo;s way out
@@ -519,23 +520,27 @@ function RouteForm({
 
 function PlanSummary({ plan }: { plan: NetworkRoutePlan }) {
   return (
-    <section aria-label="Plan" className="space-y-2 rounded-lg border border-hairline p-3">
-      <p className="flex flex-wrap items-center gap-2 text-body font-medium">
-        Plan
-        <Tag>{plan.replace ? "replaced in place" : "added, then the old one removed"}</Tag>
-      </p>
-      <ul className="space-y-1 text-xs">
-        {plan.changes.map((change) => (
-          <li key={change}>{change}</li>
-        ))}
-      </ul>
-      <ol className="space-y-1">
-        {plan.commands.map((command) => (
-          <li key={command}>
-            <code className="font-mono text-hint break-all text-muted-foreground">{command}</code>
-          </li>
-        ))}
-      </ol>
+    <section aria-label="Plan">
+      <Well plain className="space-y-2">
+        <p className="flex flex-wrap items-center gap-2 text-body font-medium">
+          Plan
+          <Tag>{plan.replace ? "replaced in place" : "added, then the old one removed"}</Tag>
+        </p>
+        <ul className="space-y-1 text-xs">
+          {plan.changes.map((change) => (
+            <li key={change}>{change}</li>
+          ))}
+        </ul>
+        <ol className="space-y-1">
+          {plan.commands.map((command) => (
+            <li key={command}>
+              <code className="font-mono text-hint wrap-anywhere text-muted-foreground">
+                {command}
+              </code>
+            </li>
+          ))}
+        </ol>
+      </Well>
     </section>
   )
 }
@@ -704,7 +709,7 @@ export function AddRule({
               value={from}
               placeholder={family === "inet6" ? "2001:db8::/64" : "10.8.0.0/24"}
               onChange={(event) => setFrom(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="To" htmlFor="rule-to" hint="Traffic to this network">
@@ -713,7 +718,7 @@ export function AddRule({
               value={to}
               placeholder="any"
               onChange={(event) => setTo(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -748,7 +753,7 @@ export function AddRule({
               value={fwmark}
               placeholder="0x10"
               onChange={(event) => setFwmark(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -763,7 +768,7 @@ export function AddRule({
               value={uidRange}
               placeholder="1000-1999"
               onChange={(event) => setUidRange(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field
@@ -780,7 +785,7 @@ export function AddRule({
               value={tos}
               placeholder={family === "inet6" ? "EF" : "0x10"}
               onChange={(event) => setTos(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>
@@ -880,7 +885,7 @@ export function AddRule({
                   id={`rule-probe-${field}`}
                   value={probe[field]}
                   placeholder={placeholder}
-                  className="font-mono"
+                  className="font-id"
                   onChange={(event) => setProbe({ ...probe, [field]: event.target.value })}
                 />
               </Field>
@@ -929,9 +934,9 @@ function describeDecision(d: NetworkRouteDecision) {
 function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
   return (
     <section aria-label="Rule preview" className="space-y-3">
-      <div className="space-y-1 rounded-lg border border-hairline p-3 text-xs">
+      <Well plain className="space-y-1 text-xs">
         <p className="text-body font-medium">
-          Priority <span className="numeric font-mono">{preview.rule.priority}</span>
+          Priority <span className="numeric font-id">{preview.rule.priority}</span>
         </p>
         <p className="text-muted-foreground">
           {preview.after ? `After rule ${preview.after.priority}` : "First"}
@@ -945,14 +950,14 @@ function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
         {preview.shadows.map((relation) => (
           <p key={`over-${relation.priority}`}>Shadows: {relation.reason}.</p>
         ))}
-      </div>
+      </Well>
       {preview.refusal && (
         <Notice tone="danger" icon={Warning} title="The server would refuse this rule">
           {preview.refusal}
         </Notice>
       )}
       {preview.probe && (
-        <div className="space-y-1 rounded-lg border border-hairline p-3 text-xs">
+        <Well plain className="space-y-1 text-xs">
           <p className="text-body font-medium">Your packet</p>
           <p>
             <span className="text-muted-foreground">Kernel now: </span>
@@ -969,7 +974,7 @@ function RulePreviewSummary({ preview }: { preview: NetworkRulePreview }) {
             {describeDecision(preview.probe.with)}
           </p>
           <p className="text-muted-foreground">{AGREEMENT[preview.probe.agreement]}</p>
-        </div>
+        </Well>
       )}
       <RouteImpactList impact={preview.impact} title="What the rule would move" />
     </section>

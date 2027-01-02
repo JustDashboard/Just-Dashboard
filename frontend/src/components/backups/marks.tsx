@@ -1,4 +1,5 @@
 import { Archive, CloudUpload, Layers } from "@/components/icons"
+import { cn } from "@/lib/utils"
 import type { BackupJob, BackupResource, Container } from "@/lib/types"
 import { useProjects } from "@/hooks/use-projects"
 import { DashboardMark } from "@/components/logo"
@@ -108,6 +109,38 @@ export function jobProject(job: BackupJob, resources: BackupResource[]) {
 }
 
 /**
+ * Several marks in the room of one, as Messages draws a group: the first
+ * stands over the second, and past two the second is how many more. A row
+ * then keeps one tile's width whatever the job covers, so every name in the
+ * list starts on one line and none stands a tile's width from its mark.
+ */
+function MarkGroup({ lead, ids, ring }: { lead?: React.ReactNode; ids: string[]; ring?: string }) {
+  const marks = [lead, ...ids].filter(Boolean)
+  const draw = (mark: React.ReactNode) =>
+    typeof mark === "string" ? (
+      <ProductLogo id={mark} size="sm" className={cn("bg-control ring-3", ring)} />
+    ) : (
+      <span className={cn("flex rounded-md ring-3", ring)}>{mark}</span>
+    )
+  return (
+    <span aria-hidden className="relative isolate block size-8 shrink-0">
+      <span className="absolute top-0 left-0 z-raised origin-top-left scale-[0.66]">
+        {draw(marks[0])}
+      </span>
+      {marks.length === 2 ? (
+        <span className="absolute right-0 bottom-0 origin-bottom-right scale-[0.66]">
+          {draw(marks[1])}
+        </span>
+      ) : (
+        <span className="numeric absolute right-0 bottom-0 grid size-5 place-items-center rounded-sm bg-control text-micro font-medium text-muted-foreground">
+          +{marks.length - 1}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/**
  * A job as what it covers: its products, led by the project of a deployment
  * it covers, and the archive's glyph on the tile where nothing names one.
  * `lg` is the identity line's 48px tile, over a stack of the 40px ones.
@@ -117,37 +150,27 @@ export function JobMark({
   project,
   size = "sm",
   ring,
-  room,
 }: {
   products: string[]
   project?: number
-  room?: number
   size?: "sm" | "lg"
   /** The ground a stack of marks sits on, as `ProductLogos` takes it. */
   ring?: string
 }) {
   const deployment = useProjects(Boolean(project)).get(project ?? 0)
-  const stack = size === "lg" ? "md" : "sm"
   if (deployment && products.length === 0)
     return <ProjectMark deployment={deployment} size={size} />
-  if (deployment || products.length > 1)
-    return (
-      <ProductLogos
-        lead={deployment && <ProjectMark deployment={deployment} size={stack} />}
-        ids={products}
-        room={room}
-        size={stack}
-        ring={ring}
-      />
+  if (deployment || products.length > 1) {
+    const lead = deployment && (
+      <ProjectMark deployment={deployment} size={size === "lg" ? "md" : "sm"} />
     )
-  return (
-    <ProductLogo
-      id={products[0]}
-      size={stack}
-      fallback={Archive}
-      className={size === "lg" ? "size-12 rounded-xl [&_img]:size-7" : undefined}
-    />
-  )
+    return size === "lg" ? (
+      <ProductLogos lead={lead} ids={products} size="md" ring={ring} />
+    ) : (
+      <MarkGroup lead={lead} ids={products} ring={ring} />
+    )
+  }
+  return <ProductLogo id={products[0]} size={size} fallback={Archive} />
 }
 
 const KIND_GLYPH = {

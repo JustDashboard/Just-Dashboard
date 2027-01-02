@@ -19,7 +19,8 @@ for (const width of [1280, 1720, 390]) {
     await page.goto("/deploy/7/settings/domains")
     const trigger = page.getByRole("combobox", { name: "Ownership of api.example.test" })
     await expect(trigger).toHaveText("Managed")
-    await expect(trigger).toHaveAttribute("data-variant", "outline")
+    // The shared select, which is drawn as a field: it holds a value.
+    await expect(trigger).toHaveAttribute("data-slot", "select-trigger")
     await expect(trigger).toHaveAccessibleDescription("removed with the project")
     await trigger.scrollIntoViewIfNeeded()
     const triggerBounds = (await trigger.boundingBox())!

@@ -106,7 +106,7 @@ export function StreamServers({
                       onChange={(e) => update(i, { address: e.target.value })}
                       placeholder={placeholder}
                       aria-label={pooled ? `Server ${i + 1}` : undefined}
-                      className="min-w-0 flex-1 font-mono text-xs"
+                      className="min-w-0 flex-1 font-id text-xs"
                     />
                     {pooled && (
                       <IconAction
@@ -128,7 +128,7 @@ export function StreamServers({
                       onChange={(e) => update(i, { weight: whole(e.target.value, 1) })}
                       placeholder="Weight 1"
                       aria-label={`Server ${i + 1} weight`}
-                      className="w-24 font-mono text-xs"
+                      className="w-24 font-id text-xs"
                     />
                     <Input
                       value={server.maxFails ?? ""}
@@ -136,7 +136,7 @@ export function StreamServers({
                       onChange={(e) => update(i, { maxFails: whole(e.target.value, 0) })}
                       placeholder="Max fails 1"
                       aria-label={`Server ${i + 1} max fails`}
-                      className="w-28 font-mono text-xs"
+                      className="w-28 font-id text-xs"
                     />
                     <Input
                       value={server.failTimeout ?? ""}
@@ -144,7 +144,7 @@ export function StreamServers({
                       onChange={(e) => update(i, { failTimeout: whole(e.target.value, 1) })}
                       placeholder="Window 10 s"
                       aria-label={`Server ${i + 1} fail window in seconds`}
-                      className="w-28 font-mono text-xs"
+                      className="w-28 font-id text-xs"
                     />
                     <ToggleGroup
                       type="multiple"

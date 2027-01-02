@@ -37,7 +37,7 @@ export function CaptureReadings({
   const drops = result?.kernelDropped
   const narrowed = Boolean(request.source || request.destination)
   return (
-    <ReadingLines data-slot="capture-readings" className={className}>
+    <ReadingLines reflow data-slot="capture-readings" className={className}>
       <ReadingLine
         mark={
           <WireMark tone="logo" size="md">
@@ -56,7 +56,7 @@ export function CaptureReadings({
           </>
         }
       >
-        <span className="font-mono">{request.interface}</span>
+        <span className="font-id">{request.interface}</span>
       </ReadingLine>
       <ReadingLine
         mark={<ReadingMark glyph={Filter} hue="var(--chart-2)" />}

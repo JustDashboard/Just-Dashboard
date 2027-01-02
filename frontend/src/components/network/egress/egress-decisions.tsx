@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/state"
 import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { egressEventReading, type EgressEvent, type EgressGroup } from "@/lib/network/egress"
+import { Panel } from "@/components/panel"
 import { Disclosure } from "@/components/form"
 import { TONE_TEXT } from "@/components/network/egress/marks"
 
@@ -26,14 +27,16 @@ export function EgressDecisions({ group }: { group: EgressGroup }) {
     <div className="flex min-w-0 flex-col gap-2">
       <DecidedLine group={group} />
       {group.events.length > 0 && (
-        <ol
-          className="flex flex-col divide-y divide-hairline"
-          aria-label={`Decisions of ${group.name}`}
-        >
-          {group.events.map((event) => (
-            <EventRow key={event.id} group={group} event={event} />
-          ))}
-        </ol>
+        <Panel framed>
+          <ol
+            className="flex flex-col divide-y divide-hairline px-5 py-1"
+            aria-label={`Decisions of ${group.name}`}
+          >
+            {group.events.map((event) => (
+              <EventRow key={event.id} group={group} event={event} />
+            ))}
+          </ol>
+        </Panel>
       )}
     </div>
   )
@@ -83,13 +86,13 @@ function EventRow({ group, event }: { group: EgressGroup; event: EgressEvent }) 
             {ev?.routeBefore && (
               <>
                 <dt className="text-muted-foreground">Before</dt>
-                <dd className="font-mono">{ev.routeBefore}</dd>
+                <dd className="font-id">{ev.routeBefore}</dd>
               </>
             )}
             {ev?.routeAfter && (
               <>
                 <dt className="text-muted-foreground">After</dt>
-                <dd className="font-mono">{ev.routeAfter}</dd>
+                <dd className="font-id">{ev.routeAfter}</dd>
               </>
             )}
             {ev?.members?.map((m) => (
@@ -109,7 +112,7 @@ function EventRow({ group, event }: { group: EgressGroup; event: EgressEvent }) 
             {ev?.change && (
               <>
                 <dt className="text-muted-foreground">Journal</dt>
-                <dd className="font-mono">{ev.change}</dd>
+                <dd className="font-id">{ev.change}</dd>
               </>
             )}
           </dl>

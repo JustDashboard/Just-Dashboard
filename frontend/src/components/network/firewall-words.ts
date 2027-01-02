@@ -26,6 +26,11 @@ export function firewallProduct(backend: string | undefined) {
   return undefined
 }
 
+/** A rule's action as a word: the backends spell the same four in capitals. */
+export function actionWord(action: string) {
+  return action.charAt(0).toUpperCase() + action.slice(1).toLowerCase()
+}
+
 /** Keep a backend's other chains by name instead of guessing which way a rule runs. */
 export function ruleDirection(rule: FirewallRule) {
   if (isInbound(rule)) return "Inbound"

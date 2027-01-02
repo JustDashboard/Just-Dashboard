@@ -3,6 +3,7 @@ import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * A SQL server's Performance page, its Advisor, and its Logs.
@@ -1273,7 +1274,7 @@ test("the page opens on recorded activity and offers the views its engine has", 
   await expect(sampled.getByRole("row", { name: /Open/ })).toContainText("12")
   // The charts show saved activity as soon as the page opens.
   await expect(region(page, "Activity")).toContainText(/recorded, kept for 7 days/)
-  await expect(page.getByRole("heading", { name: "Sessions", level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sessions", level: 3 })).toBeVisible()
   // A chart with nothing above zero in the window is named, not drawn flat.
   await expect(page.getByText("Lock waits and deadlocks stayed at zero.")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Lock waits and deadlocks" })).toHaveCount(0)
@@ -2307,7 +2308,7 @@ test("session filters use the live list while charts use recorded statistics", a
   await choosePageView(page, /^Overview$/)
   const sessions = page
     .locator("[data-slot=panel]")
-    .filter({ has: page.getByRole("heading", { name: "Sessions", level: 2 }) })
+    .filter({ has: page.getByRole("heading", { name: "Sessions", level: 3 }) })
   await expect(sessions.getByRole("row", { name: /Waiting on a lock/ })).toContainText("0")
   await expect(sessions.getByRole("row", { name: /Working/ })).toContainText("3")
 })
@@ -3319,24 +3320,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -3379,7 +3362,7 @@ function offCentreText(page: Page) {
 async function keepsTheRules(page: Page, what: string, overlay = false) {
   expect(await unnamedControls(page), `unlabelled icon-only controls on ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line on ${what}`).toEqual([])
-  expect(await filledPills(page), `fully rounded filled chips on ${what}`).toEqual([])
+  expect(await colouredPills(page), `coloured pills on ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register ?? "(unset)",
@@ -3790,33 +3773,41 @@ test("an account that may only read sees no control it cannot use on the three p
   await expect(page.getByRole("menuitem")).toHaveText(["Open in Schema"])
 })
 
-test("the loaded session title has room after text grows without another poll", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 770 })
-  const activity = held<null>()
-  await mockOps(page, { answers: { "GET 1/activity": () => activity.until.then(() => ACTIVITY) } })
-  await visit(page, "/databases/1/performance/sessions/52")
-  await expect(page.getByText("Reading the sessions…")).toBeVisible()
-  activity.release(null)
-  const session = about(page, "About session 52")
-  await expect(session).toContainText("Active")
-  const title = session.locator("p").first()
-  await expect(title).toHaveText("Session 52")
-  const style = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
-  await expect(
-    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
-  ).toBeVisible()
-  await expect(title).toBeVisible()
-  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await style.evaluate((el) => {
-    el.parentNode?.removeChild(el)
+for (const [width, beside] of [
+  [430, true],
+  // Under the name at every text size: beside it, the name would be a hair
+  // wider than its room on the common phone, and far wider on the narrowest.
+  [390, false],
+  [320, false],
+] as const) {
+  test(`the loaded session title has room after text grows without another poll at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 770 })
+    const activity = held<null>()
+    await mockOps(page, {
+      answers: { "GET 1/activity": () => activity.until.then(() => ACTIVITY) },
+    })
+    await visit(page, "/databases/1/performance/sessions/52")
+    await expect(page.getByText("Reading the sessions…")).toBeVisible()
+    activity.release(null)
+    const session = about(page, "About session 52")
+    await expect(session).toContainText("Active")
+    const title = session.locator("p").first()
+    await expect(title).toHaveText("Session 52")
+    const under = session.locator("[data-slot=identity-facts] [data-slot=identity-state]")
+    await expect(under).toHaveCount(beside ? 0 : 1)
+    const style = await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+    await expect(under).toBeVisible()
+    await expect(title).toBeVisible()
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await style.evaluate((el) => {
+      el.parentNode?.removeChild(el)
+    })
+    await expect(under).toHaveCount(beside ? 0 : 1)
+    await expect(title).toBeVisible()
   })
-  await expect(
-    session.locator("[data-slot=identity-facts] [data-slot=identity-state]"),
-  ).toHaveCount(0)
-  await expect(title).toBeVisible()
-})
+}
 
 for (const width of [1280, 390]) {
   test(`a session's menu asks separately before stopping its statement or the session at ${width}`, async ({

@@ -839,6 +839,7 @@ test.describe("a device's page", () => {
     await expect(rows.nth(0)).toContainText("192.168.50.1/24")
     await expect(rows.nth(1)).toContainText("MTU changed (refused)")
     await expect(rows.nth(2)).toContainText("Made")
+    await risen(page)
     expect(new Set(await heights(rows)).size).toBe(1)
     await expect(page.getByRole("tab", { name: /History/ })).toContainText("3")
   })

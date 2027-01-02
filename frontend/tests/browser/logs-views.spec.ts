@@ -853,8 +853,8 @@ test("on a phone a request record is the pane, reached from the sources on the b
   const chart = page.locator("[data-slot=request-chart]")
   await expect(chart).toBeHidden()
   await expect(page.getByText("/api/items", { exact: false }).first()).toBeInViewport()
-  const at = await bar.boundingBox()
-  expect(Math.round(at!.y + at!.height)).toBe(844)
+  const over = (await bar.boundingBox())!
+  expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(over.y + over.height)
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -934,7 +934,8 @@ test.describe("inspection in a narrow or short request reader", () => {
     [390, 844, 100],
     [844, 390, 100],
     [1280, 900, 200],
-    [1440, 900, 200],
+    // The widest one-pane reader at this size: at 1440 it holds both.
+    [1400, 900, 200],
   ]) {
     test(`a request and its neighbours survive Back at ${width}×${height}, ${scale}% text`, async ({
       page,

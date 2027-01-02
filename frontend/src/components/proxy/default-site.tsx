@@ -7,7 +7,7 @@ import { del, get, put } from "@/lib/api"
 import type { DefaultChoice, DefaultListener, DefaultSite, DefaultSiteResult } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid, ChoiceMark } from "@/components/choice-card"
 import { Field, FormNote } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -184,8 +184,8 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       confirmLabel: "Remove and reload",
       description: (
         <p>
-          <code className="font-mono break-all">{data?.path}</code> is deleted, and unknown hosts go
-          back to whichever site nginx reads first on each port — on 443 with that site&apos;s
+          <code className="font-id wrap-anywhere">{data?.path}</code> is deleted, and unknown hosts
+          go back to whichever site nginx reads first on each port — on 443 with that site&apos;s
           certificate. The page directory stays.
         </p>
       ),
@@ -206,7 +206,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       actions={
         admin &&
         data?.installed && (
-          <Button variant="outline" size="xs" onClick={remove}>
+          <Button variant="danger" size="xs" onClick={remove}>
             Remove
           </Button>
         )
@@ -244,7 +244,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
             {data.others.length > 0 && (
               <Notice tone="warning" title="Another file already claims default_server">
                 {data.others.map((c) => (
-                  <span key={`${c.file}:${c.line}:${c.listen}`} className="block font-mono text-xs">
+                  <span key={`${c.file}:${c.line}:${c.listen}`} className="block font-id text-xs">
                     {c.file}:{c.line} on {socketLabel(c.listen)}
                   </span>
                 ))}
@@ -265,7 +265,10 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
                       onClick={() => setDraft(value)}
                       className="min-h-16 justify-center"
                     >
-                      <Icon aria-hidden className="size-4 text-muted-foreground" />
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <Icon aria-hidden className="size-4 text-muted-foreground" />
+                        {choice === value && <ChoiceMark />}
+                      </span>
                       <span className="text-body font-medium">{label}</span>
                     </ChoiceCard>
                   ))}
@@ -279,7 +282,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
                     <Input
                       id="default-site-redirect"
                       required
-                      className="font-mono text-xs"
+                      className="font-id text-xs"
                       placeholder="https://example.com"
                       value={redirectTo}
                       onChange={(e) => setRedirectDraft(e.target.value)}

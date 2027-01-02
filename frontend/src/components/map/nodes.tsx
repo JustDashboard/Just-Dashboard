@@ -19,12 +19,12 @@ import {
   Terminal,
 } from "@/components/icons"
 import { ProductLogo } from "@/components/product-logo"
-import { Status } from "@/components/status-dot"
 import { kindLabel, type SectionTint } from "@/lib/server-map"
 import { ROLE_LABEL, type Role, type StackFrame, type SystemNode } from "@/lib/server-systems"
 import type { MapItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { ItemMark, TONE_DOT } from "@/components/map/marks"
+import { ItemMark, ItemState } from "@/components/map/marks"
+import { Tile } from "@/components/tile"
 import { SystemFrameNode } from "@/components/map/frame"
 
 /**
@@ -146,9 +146,8 @@ function Name({ children, className }: { children: ReactNode; className?: string
 /** A box's state: its dot and its word, cut short rather than run out of the box. */
 function State({ item, className }: { item: MapItem; className?: string }) {
   return (
-    <Status
-      tone={TONE_DOT[item.tone]}
-      label={item.state}
+    <ItemState
+      item={item}
       className={cn("max-w-full min-w-0 text-hint [&>span:last-child]:truncate", className)}
     />
   )
@@ -217,7 +216,7 @@ export const HeroNode = memo(function HeroNode({ data }: FaceProps) {
         </div>
       </div>
       <div className="mt-auto space-y-1 border-t border-hairline px-4 py-3">
-        <span className="flex items-center gap-1.5 truncate font-mono text-hint text-foreground">
+        <span className="flex items-center gap-1.5 truncate font-id text-hint text-foreground">
           <Globe className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{address ?? item.detail ?? "no address"}</span>
         </span>
@@ -246,7 +245,7 @@ export const StackNode = memo(function StackNode({ data }: FaceProps) {
         </div>
       </div>
       <div className="mt-auto flex items-center gap-2 border-t border-hairline px-4 py-2">
-        <ItemMark item={item} kind={node.kind} size="sm" className="size-5 rounded-md" />
+        <ItemMark item={item} kind={node.kind} size="sm" className="size-5 rounded-check" />
         <span className="truncate text-hint text-muted-foreground">
           {containerCount(factOf(item, "Containers"))}
         </span>
@@ -277,7 +276,7 @@ export const EntryNode = memo(function EntryNode({ data }: FaceProps) {
     <div
       className={cn(
         shell(state, item.tone),
-        "flex items-center gap-3 rounded-l-[34px] rounded-r-xl pr-4 pl-3",
+        "flex items-center gap-3 rounded-l-[34px] rounded-r-[20px] pr-4 pl-3",
       )}
     >
       <Ports data={data} />
@@ -285,18 +284,18 @@ export const EntryNode = memo(function EntryNode({ data }: FaceProps) {
       {item.product ? (
         <ItemMark item={item} kind={node.kind} className="rounded-full" />
       ) : (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-hairline bg-background">
+        <Tile className="rounded-full">
           {(() => {
             const Glyph = site
               ? LockClosed
               : (ENTRY_GLYPH[node.kind as keyof typeof ENTRY_GLYPH] ?? Globe)
-            return <Glyph className="size-4.5 text-muted-foreground" />
+            return <Glyph />
           })()}
-        </span>
+        </Tile>
       )}
       <div className="min-w-0 flex-1">
         <Eyebrow>{eyebrow}</Eyebrow>
-        <Name className="font-mono text-body font-medium">{item.name}</Name>
+        <Name className="font-id text-body font-medium">{item.name}</Name>
         <State item={item} />
       </div>
     </div>
@@ -332,7 +331,7 @@ export const RuntimeNode = memo(function RuntimeNode({ data }: FaceProps) {
         <span className="flex min-w-0 items-center gap-2">
           <State item={item} />
           {(ports || up) && (
-            <span className="truncate font-mono text-micro text-muted-foreground">
+            <span className="truncate font-id text-micro text-muted-foreground">
               {ports ? `:${ports.split("→")[0]}` : `up ${up}`}
             </span>
           )}
@@ -376,14 +375,14 @@ export const RuntimeNode = memo(function RuntimeNode({ data }: FaceProps) {
             <circle cx="15" cy="3" r="3" />
             <circle cx="27" cy="3" r="3" />
           </svg>
-          <span className="ml-2 min-w-0 flex-1 truncate rounded-sm bg-background px-2 font-mono text-micro leading-4 text-muted-foreground">
+          <span className="ml-2 min-w-0 flex-1 truncate rounded-sm bg-background px-2 font-id text-micro leading-4 text-muted-foreground">
             {image}
           </span>
         </span>
       )}
       <div className="flex min-h-0 flex-1 items-center">{body}</div>
       {role !== "web" && role !== "cache" && role !== "queue" && image && (
-        <span className="block truncate border-t border-hairline px-3 py-1 font-mono text-micro text-muted-foreground">
+        <span className="block truncate border-t border-hairline px-3 py-1 font-id text-micro text-muted-foreground">
           {image}
         </span>
       )}
@@ -412,7 +411,7 @@ export const ProcessNode = memo(function ProcessNode({ data }: FaceProps) {
     <div className={cn(shell(state, item.tone), "flex flex-col rounded-xl")}>
       <Ports data={data} />
       <SharedMark node={node} />
-      <span className="flex h-6 shrink-0 items-center gap-1.5 border-b border-hairline bg-background/60 px-3 font-mono text-micro text-muted-foreground">
+      <span className="flex h-6 shrink-0 items-center gap-1.5 border-b border-hairline bg-background/60 px-3 font-id text-micro text-muted-foreground">
         <Terminal className="size-3" />
         {words.bar}
         {item.detail && <span className="truncate">· {item.detail}</span>}
@@ -449,12 +448,10 @@ export const DatastoreNode = memo(function DatastoreNode({ data }: FaceProps) {
           <span className="flex min-w-0 items-center gap-2">
             <State item={item} />
             {answered && (
-              <span className="truncate font-mono text-micro text-muted-foreground">
-                {answered}
-              </span>
+              <span className="truncate font-id text-micro text-muted-foreground">{answered}</span>
             )}
           </span>
-          <span className="mt-0.5 block truncate font-mono text-micro text-muted-foreground">
+          <span className="mt-0.5 block truncate font-id text-micro text-muted-foreground">
             {[engine, where && `in ${where}`].filter(Boolean).join(" · ")}
           </span>
         </div>
@@ -479,13 +476,11 @@ export const VolumeNode = memo(function VolumeNode({ data }: FaceProps) {
         <circle cx="18" cy="18" r="3" className="fill-muted-foreground" />
       </svg>
       <div className="min-w-0 flex-1">
-        <Name className="font-mono text-hint font-medium">{item.name}</Name>
+        <Name className="font-id text-hint font-medium">{item.name}</Name>
         <span className="flex min-w-0 items-center gap-2">
           <State item={item} />
           {item.detail && (
-            <span className="truncate font-mono text-micro text-muted-foreground">
-              {item.detail}
-            </span>
+            <span className="truncate font-id text-micro text-muted-foreground">{item.detail}</span>
           )}
         </span>
       </div>
@@ -580,7 +575,7 @@ export const SatelliteNode = memo(function SatelliteNode({ data }: FaceProps) {
         {Glyph ? (
           <Glyph className={cn("size-5", logs ? "text-foreground" : "text-muted-foreground")} />
         ) : (
-          <ItemMark item={item} kind={node.kind} size="sm" className="border-0 bg-transparent" />
+          <ItemMark item={item} kind={node.kind} size="sm" className="bg-transparent" />
         )}
       </span>
       <Name className="mt-1.5 w-full text-hint font-medium">
@@ -730,16 +725,15 @@ export const StackFrameNode = memo(function StackFrameNode({ data }: NodeProps<N
         <ProductLogo
           id="docker-compose"
           size="sm"
-          className="size-6 rounded-md"
+          className="size-6 rounded-sm"
           fallback={Layers}
         />
         <span className="eyebrow shrink-0">Stack</span>
-        <span className="min-w-0 truncate font-mono text-hint font-medium text-foreground">
+        <span className="min-w-0 truncate font-id text-hint font-medium text-foreground">
           {item.name}
         </span>
-        <Status
-          tone={TONE_DOT[item.tone]}
-          label={item.state}
+        <ItemState
+          item={item}
           className="ml-auto max-w-[45%] min-w-0 text-micro [&>span:last-child]:truncate"
         />
       </div>

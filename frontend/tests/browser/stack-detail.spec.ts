@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { TOOL_FOOT } from "./detail-frame"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 import {
@@ -107,9 +108,7 @@ test("the stack's share of the server is said in words, not drawn as a band", as
   await expect(processor).toContainText(/api the busiest, \d+\.\d% of a core/)
   await expect(memory).toContainText(/% of the server/)
   // Amber, as the service is near its limit.
-  await expect(memory.getByText(/^db the heaviest, 9\d% of its 512 MB limit$/)).toHaveClass(
-    /text-warning/,
-  )
+  await expect(memory.getByText(/^db the heaviest, 9\d% of 512 MB$/)).toHaveClass(/text-warning/)
   await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
@@ -1251,10 +1250,10 @@ test("Logs takes the window under the views", async ({ page }) => {
   expect(Math.round(box.x)).toBe(Math.round(panel.x))
   expect(Math.round(box.width)).toBe(Math.round(panel.width))
   expect(Math.round(box.y + box.height)).toBe(Math.round(panel.y + panel.height))
-  // The page leaves no padding under a workbench: its foot is the sheet's.
+  // The workbench is one group: it stands clear of the sheet's foot.
   const sheet = (await page.locator("[data-slot=page]").boundingBox())!
   expect(box.width).toBe(sheet.width - 2 * 32 - 176 - 24)
-  expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+  expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height - TOOL_FOOT))
   expect(
     await page.evaluate(() => {
       const root = document.scrollingElement!
@@ -1263,9 +1262,7 @@ test("Logs takes the window under the views", async ({ page }) => {
   ).toBe(true)
 })
 
-test("on a phone the stack's logs are one pane with the views on a bar at its foot", async ({
-  page,
-}) => {
+test("on a phone the stack's logs are one pane under a bar of the views", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/docker/stacks/shop?tab=logs")

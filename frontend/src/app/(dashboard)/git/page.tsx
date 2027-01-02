@@ -4,12 +4,14 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useSessionState } from "@/lib/view-state"
-import { CloudDownload, GitHubMark, RefreshClockwise } from "@/components/icons"
+import { Plus, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
+import { plural } from "@/lib/format"
 import {
   assignPulls,
   byUrgency,
   forgeRepository,
+  repositoryFolders,
   shelve,
   splitWorktrees,
   type RepoShelf,
@@ -17,19 +19,25 @@ import {
 import type { GitPullRequest, GitPullRequestSummary, GitRepo } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { closeRepo, openRepoPull, useQuerySelection } from "@/hooks/use-query-selection"
 import { Page, PageContext, WORKBENCH_WAITING } from "@/components/page"
+import { IdentityHeader } from "@/components/identity-header"
+import { Fact } from "@/components/fact-line"
+import { Status } from "@/components/status-dot"
 import { SearchInput } from "@/components/search-input"
-import { Toolbar } from "@/components/toolbar"
-import { ChipCount, FilterChip } from "@/components/chips"
+import { ListToolbar } from "@/components/toolbar"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { GroupRule } from "@/components/choice-row"
 import { CloneDialog } from "@/components/git/clone-dialog"
 import { GitHubAccountControl } from "@/components/git/github-account"
+import { SourceBranch, SourceRepository } from "@/components/git/glyphs"
 import { ForgeFace } from "@/components/git/marks"
 import { REPO_GRID, RepoCard } from "@/components/git/repo-card"
 import { RepoWorkspace } from "@/components/git/repo-workspace"
 import { useCheckoutRemoval } from "@/components/git/remove-checkout"
+import { IconAction } from "@/components/icon-action"
 import { InstallHandoff } from "@/components/install-handoff"
 import { WorktreeSection } from "@/components/git/worktree-list"
 import { ProductGlyph, hostProduct } from "@/components/product-logo"
@@ -62,17 +70,37 @@ function matchesPull(pull: GitPullRequest, needle: string): boolean {
  * identity a repository is cloned through. A host that is no product's gets
  * nothing here and its name in the rule's detail instead.
  */
-function ShelfMark({ shelf }: { shelf: RepoShelf }) {
-  if (!shelf.host) return null
+function shelfMark(shelf: RepoShelf) {
+  if (!shelf.host) return undefined
   if (shelf.host === "github.com" && shelf.owner) {
     return <ForgeFace login={shelf.owner} provider="github" size="xs" />
   }
   const product = hostProduct(shelf.host)
-  return product ? <ProductGlyph id={product} /> : null
+  return product ? <ProductGlyph id={product} /> : undefined
+}
+
+/** What the checkouts wait for, worst first, as the page's one state. */
+function Standing({ repos }: { repos: GitRepo[] }) {
+  const having = (what: (repo: GitRepo) => boolean) => repos.filter(what).length
+  const conflicts = having((repo) => repo.conflicts > 0)
+  if (conflicts > 0) return <Status tone="danger" label={`${conflicts} with conflicts`} />
+  const dirty = having((repo) => repo.dirty)
+  const behind = having((repo) => repo.behind > 0)
+  if (dirty > 0 || behind > 0) {
+    const waiting = [dirty > 0 && `${dirty} uncommitted`, behind > 0 && `${behind} behind`]
+    return <Status tone="warning" label={waiting.filter(Boolean).join(", ")} />
+  }
+  const ahead = having((repo) => repo.ahead > 0)
+  if (ahead > 0) return <Status tone="notice" label={`${ahead} unpushed`} />
+  return <Status tone="running" label="clean" />
 }
 
 /**
  * The repositories on this server, and which of them need something.
+ *
+ * The page opens on its name line: what the checkouts wait for, how many there
+ * are and where they are kept, then the one command, which adds another. The
+ * line stands while they are read and when git itself is missing.
  *
  * The filter chips show the repository, uncommitted, behind and unpushed
  * counts that once occupied four tiles (§15 pass 2). Press a chip to see
@@ -118,6 +146,7 @@ function ShelfMark({ shelf }: { shelf: RepoShelf }) {
  */
 export default function GitPage() {
   const { can } = useAuth()
+  const phone = usePhoneScreen()
   const [selected, select] = useQuerySelection("repo")
   const openedPull = useSearchParams().get("pull") ?? ""
   const [filter, setFilter] = useSessionState("git.query", "")
@@ -230,22 +259,15 @@ export default function GitPage() {
   const narrowed = filter.trim().length > 0 || state !== "all"
   const canClone = can("service.control")
 
-  const controls = (
-    <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">
-      {/* The connected identity matters before a repository is chosen too. */}
-      <GitHubAccountControl status={github} />
-      {canClone && repos.data?.available && (
-        <Button size="sm" variant="outline" onClick={() => setCloning(true)}>
-          <CloudDownload className="size-4" />
-          Add repository
-        </Button>
-      )}
-      <Button variant="outline" size="sm" onClick={() => repos.refresh()}>
-        <RefreshClockwise className="size-4" />
-        Rescan
-      </Button>
-    </span>
+  const reading = !repos.data && !repos.error
+  const missing = repos.data?.available === false
+  const add = canClone && (
+    <Button size="sm" onClick={() => setCloning(true)}>
+      <Plus className="size-4" />
+      Add repository
+    </Button>
   )
+  const folders = repositoryFolders(cards)
 
   return (
     <Workspace
@@ -263,6 +285,63 @@ export default function GitPage() {
     >
       <Page rise>
         <PageContext title="Local Git" />
+        <IdentityHeader
+          label="About Local Git"
+          mark="git"
+          fallback={SourceBranch}
+          title="Local Git"
+          loading={reading}
+          state={
+            reading ? (
+              true
+            ) : repos.error && !repos.data ? (
+              <Status tone="warning" label="Not read" />
+            ) : list.length > 0 ? (
+              <Standing repos={list} />
+            ) : undefined
+          }
+          facts={
+            repos.data &&
+            !missing && (
+              <>
+                <Fact>
+                  {list.length > 0
+                    ? plural(cards.length, "repository", "repositories")
+                    : "no repositories"}
+                </Fact>
+                {folders.length > 0 && (
+                  <Fact>
+                    under{" "}
+                    <span className="font-id">
+                      {folders.length > 2
+                        ? `${folders.slice(0, 2).join(", ")} +${folders.length - 2}`
+                        : folders.join(" and ")}
+                    </span>
+                  </Fact>
+                )}
+              </>
+            )
+          }
+          // The connected identity matters before a repository is chosen too.
+          aside={
+            !missing && (
+              <GitHubAccountControl
+                status={github}
+                compact={phone && github.data?.available !== false ? "avatar" : undefined}
+              />
+            )
+          }
+          // With no repository the empty page's own command is the one.
+          command={reading ? canClone : list.length > 0 && add}
+          menu={
+            <>
+              <IconAction variant="outline" label="Rescan" onClick={() => repos.refresh()}>
+                <RefreshClockwise className="size-4" />
+              </IconAction>
+              <WorkspaceHelp />
+            </>
+          }
+        />
 
         {selected && repos.data && !active && (
           <ErrorState
@@ -274,13 +353,12 @@ export default function GitPage() {
           />
         )}
         {repos.error && <ErrorState error={repos.error} onRetry={repos.refresh} />}
-        {repos.loading && !repos.data && <LoadingPanel />}
 
-        {repos.data && !repos.data.available && (
+        {missing && (
           <InstallHandoff
             pkg="git"
             products={["git"]}
-            icon={GitHubMark}
+            icon={SourceRepository}
             title="git is not installed on this host"
             description="Local Git reads and changes repositories with the server's own git. Once it is in, the ones under the configured roots appear here, and cloning one is a button."
             onInstalled={repos.refresh}
@@ -288,13 +366,13 @@ export default function GitPage() {
           />
         )}
 
-        {repos.data?.available &&
-          (list.length === 0 ? (
+        {(reading || repos.data?.available) &&
+          (repos.data && list.length === 0 ? (
             <EmptyState
-              icon={GitHubMark}
+              icon={SourceRepository}
               title="No repositories found"
               description="Nothing under the configured git roots. Clone one here, or set JD_GIT_ROOTS to point at where your projects live."
-              action={controls}
+              action={add}
             />
           ) : (
             <div className="flex min-w-0 flex-col gap-5">
@@ -302,74 +380,71 @@ export default function GitPage() {
                 header: with the readings gone there is no block above the
                 shelves for them to belong to, and the shelves are the whole
                 page. */}
-              <Toolbar className="justify-between gap-x-4">
-                <SearchInput
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  aria-label="Search local repositories"
-                  placeholder="Filter by name, path, branch or pull request"
-                />
-                <div
-                  role="group"
-                  aria-label="Repository filters"
-                  className="flex min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4"
-                >
-                  {(
-                    ["all", "dirty", "behind", "ahead", "detached", "pulls", "worktrees"] as const
-                  ).map((key) =>
-                    key === "all" ||
-                    key === state ||
-                    counts[key] > 0 ||
-                    (key === "pulls" && showPulls) ? (
-                      <FilterChip
-                        key={key}
-                        selected={state === key}
-                        disabled={key === "pulls" && !summary.data}
-                        aria-busy={(key === "pulls" && waitingForPulls) || undefined}
-                        onClick={() => setState(key)}
-                        className={
-                          key === "detached" && counts.detached > 0
-                            ? "text-destructive hover:text-destructive"
-                            : undefined
-                        }
-                      >
-                        {FILTER_LABEL[key]}
-                        <ChipCount>
-                          {key === "pulls" ? (
-                            <span
-                              className="inline-block text-center"
-                              style={{ minWidth: Math.max(2, String(list.length).length) + "ch" }}
-                            >
-                              {summary.data ? (
-                                counts.pulls
-                              ) : (
-                                <span aria-hidden>{waitingForPulls ? "…" : "–"}</span>
-                              )}
-                            </span>
-                          ) : (
-                            counts[key]
-                          )}
-                        </ChipCount>
-                      </FilterChip>
-                    ) : null,
-                  )}
-                </div>
-                {/* The shortcuts' `?` closes the page's one line of
-                    controls, as it closes an identity line (16 Nov): a row
-                    of its own above the toolbar pushed the shelves down. */}
-                <span className="ml-auto flex max-w-full items-center gap-2">
-                  {controls}
-                  <WorkspaceHelp />
-                </span>
-              </Toolbar>
+              <ListToolbar
+                search={
+                  <SearchInput
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    aria-label="Search local repositories"
+                    placeholder="Filter by name, path, branch or pull request"
+                    containerClassName="sm:w-88"
+                    className="text-ellipsis"
+                  />
+                }
+                chips={
+                  <ChipStrip aria-label="Repository filters">
+                    {(
+                      ["all", "dirty", "behind", "ahead", "detached", "pulls", "worktrees"] as const
+                    ).map((key) =>
+                      key === "all" ||
+                      key === state ||
+                      counts[key] > 0 ||
+                      (key === "pulls" && showPulls) ? (
+                        <FilterChip
+                          key={key}
+                          selected={state === key}
+                          disabled={key === "pulls" && !summary.data}
+                          aria-busy={(key === "pulls" && waitingForPulls) || undefined}
+                          onClick={() => setState(key)}
+                          className={
+                            key === "detached" && counts.detached > 0
+                              ? "text-destructive hover:text-destructive"
+                              : undefined
+                          }
+                        >
+                          {FILTER_LABEL[key]}
+                          <ChipCount>
+                            {key === "pulls" ? (
+                              <span
+                                className="inline-block text-center"
+                                style={{ minWidth: Math.max(2, String(list.length).length) + "ch" }}
+                              >
+                                {summary.data ? (
+                                  counts.pulls
+                                ) : (
+                                  <span aria-hidden>{waitingForPulls ? "…" : "–"}</span>
+                                )}
+                              </span>
+                            ) : reading ? (
+                              <span aria-hidden>…</span>
+                            ) : (
+                              counts[key]
+                            )}
+                          </ChipCount>
+                        </FilterChip>
+                      ) : null,
+                    )}
+                  </ChipStrip>
+                }
+              />
 
-              {state === "pulls" && waitingForPulls ? (
+              {reading || (state === "pulls" && waitingForPulls) ? (
                 <LoadingPanel />
               ) : state === "pulls" && summary.error && !summary.data ? (
                 <ErrorState error={summary.error} onRetry={summary.refresh} />
               ) : visible.cards.length === 0 && visible.worktrees.length === 0 ? (
                 <EmptyState
-                  icon={GitHubMark}
+                  icon={SourceRepository}
                   title="No repository matches"
                   description={narrowed ? "Clear the filter, or pick another state." : undefined}
                   action={
@@ -393,7 +468,7 @@ export default function GitPage() {
                     <GroupRule
                       label={shelf.label}
                       count={shelf.repos.length}
-                      leading={<ShelfMark shelf={shelf} />}
+                      leading={shelfMark(shelf)}
                       // The host is said once: by the picture or the mark
                       // where it is a product's, in words where it is not.
                       detail={

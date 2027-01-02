@@ -77,7 +77,7 @@ export function ConfigFilesView({
           <div className="space-y-2">
             <p>
               {problemFile && (
-                <span className="font-mono break-all">
+                <span className="font-id wrap-anywhere">
                   {relativePath(problemFile, tree.root)}
                   {problem.line ? `:${problem.line}` : ""}
                 </span>
@@ -230,7 +230,7 @@ function FileRow({
       onSelect={open ? () => onOpen(open) : undefined}
       verb={`${admin ? "Edit" : "View"} ${relativePath(entry.path, root)}`}
       className="min-h-0 gap-3 px-3 py-2.5"
-      title={<span className="font-mono">{entry.path.split("/").pop()}</span>}
+      title={<span className="font-id">{entry.path.split("/").pop()}</span>}
       description={entryNote(entry, root, bytes, (iso) => relativeTime(iso))}
       trailing={
         <>

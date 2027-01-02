@@ -18,7 +18,7 @@ A page owns its keys and remembers its place.
   of page motion still to come. A field clear of both edges keeps its saved offset.
 - **A detail page stays on one item.** Use Back to pick another on the list. The page has no
   previous or next arrows and no Alt+↑ or Alt+↓ shortcut for changing items.
-- **On a phone a page of several panes shows one**, over a bar at the foot.
+- **On a phone a page of several panes shows one**, under a switcher below its title.
 
 The contract for a keyboard and a screen reader is in [`accessibility.md`](accessibility.md). What
 follows is each surface's behaviour.
@@ -44,7 +44,7 @@ An Escape in a page search clears its filter where supported and returns to the 
 Audit keeps its shortcuts and new-arrival controls in the trail toolbar, preserving the reading
 page's opening on its figures rather than adding a context header.
 
-On a phone, **Search** opens from the top strip or the navigation screen. Cancel and
+On a phone, **Search** opens from the round button beside the tab bar or from the navigation screen. Cancel and
 [Back where supported](../components/overlays-confirm.md#the-phone) return focus to the button
 that opened it, even in a browser where a tap leaves focus elsewhere. Ctrl/⌘+K remembers the
 control that held focus. From navigation, Back closes search first, then retraces any
@@ -158,20 +158,24 @@ removed only for successfully moved sources, preserving canceled, skipped and fa
 
 ## Phone panes
 
-Below 660px of available width the Git workspace shows one full-height pane at a time. A bottom bar picks
-Changes, History, Branches, GitHub or Files; pressing a row opens its preview as a full page with the strip
-and the bar hidden and a back arrow in `PreviewHeader`. `pick` closes an open preview there, so anything
+Below 660px of available width the Git workspace shows one pane at a time. A switcher under the page's
+title picks Changes, History, Branches, GitHub or Files. Pressing a row opens its preview as a full page
+with the switcher hidden and a back arrow in `PreviewHeader`. `pick` closes an open preview there, so anything
 that asks for a list shows it. The branch graph has no tab strip to live in on a phone and is also in the
 More menu. The hardware back button still leaves the page rather than closing a preview.
 
 That layout is `components/phone-panes.tsx`, and a page with several panels uses its parts rather than
 stacking them: `paneShown(shown, until)` on each pane (hidden below the break while it is not the one
-picked, untouched from the break up), `PaneBar` at the foot of the frame (56px per stop, or 44px
-on a short touch screen with 32rem for the bar, a
-count on a glyph's shoulder, clear of the home indicator, not drawn from the break up: a `nav` of
-buttons with the stop on screen `aria-current="page"`, its words at the hint size) and `PaneBack` in the
-head of a page a row opened. The page keeps its own state for which pane is shown, and the frame is held
-to the window below the break so the active pane fills the available height.
+picked, untouched from the break up), `PaneBar` under the page's head and `PaneBack` in the head of a
+page a row opened. The page keeps its own state for which pane is shown, and the frame is held
+to the window below the break so the active pane fills the height down to the tab bar.
+
+`PaneBar` is one capsule track across the page with the pane on screen as its lighter part. A stop is a
+word, with its glyph beside it once every stop has the room, and a count after the word. Stops that do
+not fit scroll inside the track, and the picked one is brought into view. It is a `nav` of buttons with
+the stop on screen `aria-current="page"`, each 44px to press, and it is not drawn from the break up. The
+foot of a phone belongs to the product's tab bar, so a page never puts a second bar there
+([`../shell.md`](../shell.md)).
 
 For a local detail that replaces a list on phones, connect `usePhonePaneBack` to the visible
 return control or the editor. A hidden pane releases the step. The hook creates no history
@@ -201,7 +205,7 @@ source or a tool returns to it. Logs keeps its tablet layout from `md` to `lg` (
 lines, the page scrolling), which was a choice made for a request record's chart. *Hide the sources* is a
 wider screen's toggle and is not drawn on a phone, where the bar reaches the sources whether or not they
 were hidden at a desk. `tests/browser/phone-panes.spec.ts` holds both at 390×844 (the working control in
-view without scrolling, the bar at the foot, every row reachable), a tablet's stack and a desk's columns;
+view without scrolling, the switcher right above its pane, every row reachable), a tablet's stack and a desk's columns;
 `git-panel.spec.ts` and `database-assistant.spec.ts` hold the two that came first. A deployment's Logs
 has its own strip above the pane. Below `lg` a request opens in place of the list, with `PaneBack`
 to return to it (`deploy-logs-page.spec.ts`). In a deployment run a step opens with focus on its
@@ -225,7 +229,7 @@ the first to select it. With a selection in progress or a modifier held, a folde
 it too. A tap on **More → View → Tiles** switches to the grid.
 
 The full editor and Terminal follow the visible viewport as a touch keyboard opens or pans.
-The editor gives the header and pane bar's space to the file while typing with less than
+The editor gives the header and the switcher's space to the file while typing with less than
 300px left. On a landscape phone with at least 616px of workspace width and less than
 240px of height, Terminal moves its pane controls to the header to leave the prompt visible.
 The bars return when the keyboard closes.
@@ -240,8 +244,7 @@ keeps the draft and its guard. *Discard and leave* continues to the requested hi
 It also checks the wider controls at 844×390 and the Details drawer at 1024px.
 
 A database's four workbenches are on it too, through `components/database/workbench/chrome.tsx`
-(`WorkbenchFrame` takes the bar as `bar` and draws it at the foot of the frame, under the head every one
-of them shares). The frame's measured width decides when to show the bar. `useSideColumn` in
+(`WorkbenchFrame` takes the bar as `bar`, and it stands under the head every one of them shares). The frame's measured width decides when to show the bar. `useSideColumn` in
 `database/workbench/chrome.tsx` keeps the rail beside the work while the work keeps at
 least 480px at normal size. At 200% text the work needs 960px. The saved rail width
 stays in CSS pixels.

@@ -46,7 +46,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - Local Git uses the GitHub CLI's default repository, which can be the parent of your fork. If the repository, target branch or commit changes, review the request again before merging. **Test this pull request** checks that the project lists the same repository and request.
 - **Push and open** compares the checked-out branch with its GitHub target. The request keeps that target even if the GitHub CLI default changes during the push. Use separate remotes for a fork and its parent. **Yours is #…** follows the repository you push to, even when both branches have the same name.
 - If GitHub declines a request after the push, the branch stays published. Check the branches again without losing your draft. In a shallow clone, a new branch can be published even when Git cannot set its upstream. The dashboard warns you when the request opened but tracking still needs attention. For GitLab and Gitea, push the branch before using **Open request**.
-- On a phone, the bottom bar switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
+- On a phone, the row of names under the title switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
 
 ## GitHub
 

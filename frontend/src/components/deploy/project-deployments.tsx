@@ -273,6 +273,43 @@ function useHistoryEnvironments() {
 }
 
 /**
+ * The fleet's rule: a state nothing is in gets no chip, unless it is the one
+ * chosen, and a Failed with runs in it is red.
+ */
+function StatusChips({
+  counts,
+  filter,
+  onChange,
+}: {
+  counts: Record<StatusFilter, number>
+  filter: StatusFilter
+  onChange: (next: StatusFilter) => void
+}) {
+  return (
+    <ChipStrip role="group" aria-label="Deployment status">
+      {STATUS_FILTERS.map((entry) =>
+        entry.key === "all" || counts[entry.key] > 0 || filter === entry.key ? (
+          <FilterChip
+            key={entry.key}
+            selected={filter === entry.key}
+            aria-controls="deployment-history-results"
+            onClick={() => onChange(entry.key)}
+            className={cn(
+              counts[entry.key] > 0 &&
+                entry.key === "failed" &&
+                "text-destructive hover:text-destructive",
+            )}
+          >
+            {entry.label}
+            <ChipCount>{counts[entry.key]}</ChipCount>
+          </FilterChip>
+        ) : null,
+      )}
+    </ChipStrip>
+  )
+}
+
+/**
  * The project's release history: runs in progress and filtered history
  * before the delivery figures.
  *
@@ -596,34 +633,19 @@ export function ProjectDeployments() {
               </>
             }
           />
-          {/* The fleet's rule: a state nothing is in gets no chip, unless it
-              is the one chosen, and a Failed with runs in it is red. */}
           <PanelToolbar>
-            <ChipStrip role="group" aria-label="Deployment status">
-              {STATUS_FILTERS.map((entry) =>
-                entry.key === "all" || counts[entry.key] > 0 || filter === entry.key ? (
-                  <FilterChip
-                    key={entry.key}
-                    selected={filter === entry.key}
-                    aria-controls="deployment-history-results"
-                    onClick={() => changeFilter(entry.key)}
-                    className={cn(
-                      counts[entry.key] > 0 &&
-                        entry.key === "failed" &&
-                        "text-destructive hover:text-destructive",
-                    )}
-                  >
-                    {entry.label}
-                    <ChipCount>{counts[entry.key]}</ChipCount>
-                  </FilterChip>
-                ) : null,
-              )}
-            </ChipStrip>
+            <StatusChips counts={counts} filter={filter} onChange={changeFilter} />
           </PanelToolbar>
-          <div ref={results} id="deployment-history-results">
-            <PanelBody ref={column} flush className="pt-4">
+          <div ref={results} id="deployment-history-results" className="pt-3">
+            <PanelBody ref={column} flush>
               {project.runsLoading && runs.length === 0 ? (
                 <LoadingPanel rows={5} plain />
+              ) : project.runsError ? (
+                <ErrorState
+                  what="the deployments"
+                  error={project.runsError}
+                  onRetry={project.refresh}
+                />
               ) : project.runs.length === 0 ? (
                 <ProjectEmpty
                   title="No deployments yet"
@@ -639,7 +661,7 @@ export function ProjectDeployments() {
                   </Button>
                 </ProjectEmpty>
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-7">
                   {groups.map((group) => (
                     <div key={group.label} className="space-y-2.5">
                       {/* A day's count beside its date reads as part of it
@@ -841,7 +863,7 @@ function LegacyRecovery({
         {commits.loading && !commits.data ? (
           <LoadingRows rows={3} className="py-4" />
         ) : commits.error ? (
-          <ErrorState error={commits.error} />
+          <ErrorState what="the commits" error={commits.error} onRetry={commits.refresh} />
         ) : commits.data && commits.data.length === 0 ? (
           <EmptyNote>No recoverable commits were found.</EmptyNote>
         ) : (

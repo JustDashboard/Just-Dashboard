@@ -31,13 +31,13 @@ export function CloneDestination({
         <Select
           value={parent}
           onValueChange={onParent}
-          className="w-full font-mono"
+          className="w-full font-id"
           aria-label="Into"
           disabled={disabled || !roots?.length}
           placeholder={roots ? "No Local Git roots" : "Reading the roots…"}
         >
           {roots?.map((root) => (
-            <SelectItem key={root} value={root} className="font-mono">
+            <SelectItem key={root} value={root} className="font-id">
               {root}
             </SelectItem>
           ))}
@@ -57,7 +57,7 @@ export function CloneDestination({
           onChange={(e) => onName(e.target.value)}
           disabled={disabled}
           placeholder={local ? suggested || "repo" : undefined}
-          className="font-mono"
+          className="font-id"
         />
       </Field>
     </FieldRow>

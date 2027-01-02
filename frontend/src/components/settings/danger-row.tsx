@@ -1,17 +1,12 @@
 import { cn } from "@/lib/utils"
-import { Panel } from "@/components/panel"
 
 /**
- * The frame a danger zone's acts stand in: one edge in the danger rule
- * around all of them, a hairline between each. It is the page's only framed
- * block, so the edge says "careful" once instead of a red card per act.
+ * The acts of a danger zone, a hairline between each. The section they stand
+ * in is the group and its red title says "careful" once, so the acts draw no
+ * second frame and no red of their own.
  */
 export function DangerRows({ children }: { children: React.ReactNode }) {
-  return (
-    <Panel framed className="divide-y divide-hairline border-rule-danger">
-      {children}
-    </Panel>
-  )
+  return <div className="min-w-0 divide-y divide-hairline">{children}</div>
 }
 
 /**
@@ -24,15 +19,10 @@ export function DangerRows({ children }: { children: React.ReactNode }) {
  * its title goes quiet, and its sentence says why or what comes first. An act
  * the reader's role cannot take is not drawn at all; that is the caller's.
  *
- * Three ranks, one step apart on the ladder: the act at 14, its consequence
- * at 12, the data at 11. The consequence was once at the data's 11 and
- * muted, so the line a reader most needs before pressing was the hardest one
- * to read.
+ * The consequence is a step above the data it touches: it is the line a
+ * reader most needs before pressing.
  *
- * The title is an h3: the zone's own "Danger zone" is the section's h2, and
- * as h4 the acts skipped a level. Both danger zones, a deployment's and a
- * database's, drew this row from their own copy, and the copies had drifted
- * in the gap and in the heading.
+ * The title is an h3: the zone's own "Danger zone" is the section's h2.
  *
  * The act's own block is keyed on its name and on whether it can be taken,
  * so Stop turning into Start, or a held act getting its button, arrives
@@ -59,7 +49,7 @@ export function DangerRow({
   children?: React.ReactNode
 }) {
   return (
-    <div data-slot="danger-row" className="min-w-0 px-5 py-4">
+    <div data-slot="danger-row" className="min-w-0 py-4 first:pt-0 last:pb-0">
       <div
         key={`${title}-${action ? "open" : "held"}`}
         className={cn(
@@ -71,7 +61,9 @@ export function DangerRow({
         <div className="min-w-0 space-y-1">
           <h3 className={cn("text-sm font-medium", !action && "text-muted-foreground")}>{title}</h3>
           {sentence && (
-            <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">{sentence}</p>
+            <p className="max-w-prose text-body leading-relaxed text-muted-foreground">
+              {sentence}
+            </p>
           )}
           {facts && (
             <div className="space-y-0.5 pt-1 text-hint leading-relaxed text-muted-foreground">

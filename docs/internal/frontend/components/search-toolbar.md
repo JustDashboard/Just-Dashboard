@@ -11,8 +11,9 @@ The filter box over a list, and the row of controls it stands in.
 
 The one filter box: a magnifying glass, a field, and controls pinned inside its end.
 
-**Anatomy.** The page box sets the glass 10px in and starts the text after it (`pl-8`).
-`Input` supplies the [field surface](forms.md#anatomy) and focus ring. Reserve space for
+**Anatomy.** The box is a capsule: the magnifying glass first, the words, the clear button last. The
+page box sets the glass 12px in and starts the text after it. `Input` supplies the
+[field surface](forms.md#anatomy) and focus ring. Reserve space for
 the entire press area at each end so the last character stays editable.
 
 **Sizes.** The page's box and the pane's box:
@@ -52,7 +53,7 @@ not.
 // A scan per value, applied after a pause, following the address.
 <SearchInput dense value={pattern} onApply={setPattern} debounceMs={450}
   aria-label="Key pattern" placeholder="Pattern — user:*" clearLabel="Clear the pattern"
-  className="font-mono" />
+  className="font-id" />
 ```
 
 ## useDeferredSearch

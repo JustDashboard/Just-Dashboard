@@ -736,7 +736,7 @@ function ValueForm({
   return (
     <div
       data-slot="bson-value-form"
-      className={cn("my-0.5 rounded-md bg-surface-sunken py-1.5 pr-1.5", className)}
+      className={cn("my-0.5 rounded-lg bg-surface-sunken py-1.5 pr-1.5", className)}
       style={indent(depth)}
       onKeyDown={keys}
     >
@@ -789,10 +789,10 @@ function ValueForm({
             aria-label={creating ? "Value of the new field" : `Value of ${name}`}
             className="max-w-full gap-1.5 px-2 text-xs pointer-coarse:h-11 pointer-fine:h-7"
           >
-            <SelectItem value="true" className="font-mono text-xs">
+            <SelectItem value="true" className="font-id">
               true
             </SelectItem>
-            <SelectItem value="false" className="font-mono text-xs">
+            <SelectItem value="false" className="font-id">
               false
             </SelectItem>
           </Select>

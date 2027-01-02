@@ -30,7 +30,7 @@ export function DomainChecks({ checks }: { checks: SitePreflightCheck[] }) {
         <li key={check.id} className="flex items-start gap-2 text-hint leading-relaxed">
           <StatusDot tone={CHECK_TONE[check.level]} className="mt-1.5" />
           <span className="min-w-0 text-muted-foreground">
-            <span className="font-mono text-foreground">{check.domain}</span> {check.title}.{" "}
+            <span className="font-id text-foreground">{check.domain}</span> {check.title}.{" "}
             {check.level !== "ok" && check.detail}
           </span>
         </li>
@@ -57,7 +57,7 @@ export function SiteChecks({
             <StatusDot tone={CHECK_TONE[check.level]} className="mt-1.5" />
             <span className="min-w-0 leading-relaxed">
               <span className="font-medium">
-                {check.domain && <span className="font-mono">{check.domain}: </span>}
+                {check.domain && <span className="font-id">{check.domain}: </span>}
                 {check.title}
               </span>
               {check.detail && (

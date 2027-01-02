@@ -10,7 +10,8 @@ import type { BGPPolicy, BGPRoutesView, BGPView } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
 import { useColumnWidth } from "@/hooks/use-column-width"
 
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { MissingThing } from "@/components/missing-thing"
 import { InstallHandoff, usePackageKnown } from "@/components/install-handoff"
@@ -133,6 +134,7 @@ function FrrMissing({ onInstalled }: { onInstalled: () => void }) {
     return (
       <InstallHandoff
         pkg="frr"
+        quiet
         products={[]}
         icon={RouteGlyph}
         title="FRR is not installed"
@@ -150,7 +152,7 @@ function FrrMissing({ onInstalled }: { onInstalled: () => void }) {
       title="FRR is not installed"
       step={
         known === "asking" ? (
-          <Skeleton className="h-(--control-compact) w-28 rounded-md" />
+          <Skeleton className="h-(--control-compact) w-28 rounded-full" />
         ) : (
           <Button asChild size="sm" variant="outline">
             <Link href="/packages?q=frr">Find FRR in Packages</Link>
@@ -170,8 +172,7 @@ function peerTone(state: string) {
 function Neighbours({ peers }: { peers: Peer[] }) {
   const [body, width] = useColumnWidth()
   return (
-    <Panel framed aria-label="BGP neighbours">
-      <PanelHeader title="Neighbours" count={peers.length} />
+    <Section grouped label="BGP neighbours" title="Neighbours" count={peers.length}>
       <PanelBody ref={body} flush>
         {width >= BREAKPOINTS.md ? (
           <Table
@@ -195,7 +196,7 @@ function Neighbours({ peers }: { peers: Peer[] }) {
                   <TableCell className="py-0">
                     <Named name={p.address} detail={p.description ?? p.hostname ?? p.family} />
                   </TableCell>
-                  <TableCell className="numeric py-0 font-mono whitespace-nowrap">
+                  <TableCell className="numeric py-0 font-id whitespace-nowrap">
                     {p.remoteAs} <span className="text-muted-foreground">← {p.localAs}</span>
                   </TableCell>
                   <TableCell className="py-0">
@@ -204,10 +205,10 @@ function Neighbours({ peers }: { peers: Peer[] }) {
                   <TableCell className="numeric py-0 text-right whitespace-nowrap">
                     {p.uptimeSeconds ? duration(p.uptimeSeconds) : "—"}
                   </TableCell>
-                  <TableCell className="numeric py-0 text-right font-mono">
+                  <TableCell className="numeric py-0 text-right font-id">
                     {p.prefixesReceived}
                   </TableCell>
-                  <TableCell className="numeric py-0 text-right font-mono">
+                  <TableCell className="numeric py-0 text-right font-id">
                     {p.prefixesSent}
                   </TableCell>
                   <TableCell className="py-0">
@@ -222,15 +223,13 @@ function Neighbours({ peers }: { peers: Peer[] }) {
             {peers.map((p) => (
               <li
                 key={`${p.family}:${p.address}`}
-
-                className="grid h-[4.5rem] min-w-0 grid-cols-main-end items-center gap-x-3 px-4 text-xs"
+                className="grid h-[4.5rem] min-w-0 grid-cols-main-end content-center items-center gap-x-3 gap-y-1 px-5 text-xs"
               >
                 <div className="min-w-0 space-y-1">
                   <Named name={p.address} detail={p.description ?? p.hostname ?? p.family} />
-                  <p className="numeric truncate font-mono text-muted-foreground">
+                  <p className="numeric truncate font-id text-muted-foreground">
                     AS {p.remoteAs} ← {p.localAs} · {p.prefixesReceived} in · {p.prefixesSent} out
                   </p>
-                  <PolicyNames policy={p.policy} />
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <Status tone={peerTone(p.state)} label={p.state} />
@@ -238,25 +237,28 @@ function Neighbours({ peers }: { peers: Peer[] }) {
                     {p.uptimeSeconds ? duration(p.uptimeSeconds) : "—"}
                   </span>
                 </div>
+                {/* A line of its own, so the lists' names get the whole row. */}
+                <p className="col-span-2 truncate text-muted-foreground">
+                  {policyParts(p.policy).join(" · ") || "none named"}
+                </p>
               </li>
             ))}
           </ul>
         )}
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }
 
 function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> }) {
   return (
-    <Panel framed aria-label="OSPF neighbours">
-      <PanelHeader title="OSPF neighbours" count={neighbours.length} />
+    <Section grouped label="OSPF neighbours" title="OSPF neighbours" count={neighbours.length}>
       <PanelBody flush>
         <ul aria-label="OSPF neighbours" className="divide-y divide-hairline">
           {neighbours.map((n) => (
             <li
               key={`${n.version}:${n.routerId}:${n.interface}`}
-              className="grid h-11 min-w-0 grid-cols-main-end items-center gap-x-4 px-4 text-xs sm:grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1fr)_minmax(0,1fr)_5rem] sm:px-5"
+              className="grid h-11 min-w-0 grid-cols-main-end items-center gap-x-4 px-5 text-xs sm:grid-cols-[minmax(0,1.4fr)_5rem_minmax(0,1fr)_minmax(0,1fr)_5rem]"
             >
               <Named name={n.routerId} detail={n.address} mono />
               <span className="text-muted-foreground max-sm:hidden">OSPFv{n.version}</span>
@@ -264,7 +266,7 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
                 tone={n.state === "Full" ? "running" : "warning"}
                 label={n.role ? `${n.state} · ${n.role}` : n.state}
               />
-              <span className="truncate font-mono max-sm:hidden">{n.interface ?? "—"}</span>
+              <span className="truncate font-id max-sm:hidden">{n.interface ?? "—"}</span>
               <span className="numeric text-right whitespace-nowrap max-sm:hidden">
                 {n.uptimeSeconds ? duration(n.uptimeSeconds) : "—"}
               </span>
@@ -272,7 +274,7 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
           ))}
         </ul>
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }
 
@@ -280,12 +282,12 @@ function Adjacencies({ neighbours }: { neighbours: NonNullable<BGPView["ospf"]> 
 function Named({ name, detail, mono }: { name: string; detail?: string; mono?: boolean }) {
   return (
     <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
-      <span className="font-mono">{name}</span>
+      <span className="font-id">{name}</span>
       {detail && (
         <span
           className={
             mono
-              ? "truncate font-mono text-muted-foreground"
+              ? "truncate font-id text-muted-foreground"
               : "truncate text-hint text-muted-foreground"
           }
         >
@@ -296,9 +298,9 @@ function Named({ name, detail, mono }: { name: string; detail?: string; mono?: b
   )
 }
 
-function PolicyNames({ policy }: { policy?: BGPPolicy }) {
-  if (!policy) return <span className="text-muted-foreground">none named</span>
-  const parts = [
+function policyParts(policy?: BGPPolicy) {
+  if (!policy) return []
+  return [
     policy.routeMapIn && `route-map in ${policy.routeMapIn}`,
     policy.routeMapOut && `route-map out ${policy.routeMapOut}`,
     policy.prefixListIn && `prefix-list in ${policy.prefixListIn}`,
@@ -306,13 +308,14 @@ function PolicyNames({ policy }: { policy?: BGPPolicy }) {
     policy.filterListIn && `filter-list in ${policy.filterListIn}`,
     policy.filterListOut && `filter-list out ${policy.filterListOut}`,
   ].filter(Boolean) as string[]
+}
+
+function PolicyNames({ policy }: { policy?: BGPPolicy }) {
+  if (!policy) return <span className="text-muted-foreground">none named</span>
+  const parts = policyParts(policy)
   return (
-    <span className="flex min-w-0 gap-1 overflow-hidden" title={parts.join(", ")}>
-      {parts.map((part) => (
-        <Tag key={part} mono>
-          {part}
-        </Tag>
-      ))}
+    <span className="block truncate text-hint text-muted-foreground" title={parts.join(", ")}>
+      {parts.join(" · ")}
     </span>
   )
 }
@@ -348,9 +351,12 @@ function RouteBrowser({ families }: { families: string[] }) {
     }
   }
   return (
-    <Panel framed aria-label="BGP routes">
-      <PanelHeader title="Routes" count={view && !view.error ? view.routes.length : undefined} />
-      <PanelToolbar>
+    <Section
+      grouped
+      label="BGP routes"
+      title="Routes"
+      count={view && !view.error ? view.routes.length : undefined}
+      toolbar={
         <form
           className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
           onSubmit={(event) => {
@@ -376,13 +382,14 @@ function RouteBrowser({ families }: { families: string[] }) {
             value={prefix}
             onChange={(event) => setPrefix(event.target.value)}
             placeholder="One prefix, or the whole table"
-            className="h-10 min-w-0 font-mono placeholder:font-sans max-sm:order-first max-sm:basis-full sm:h-8 sm:max-w-64 sm:flex-1"
+            className="h-10 min-w-0 font-id placeholder:font-sans max-sm:order-first max-sm:basis-full sm:h-8 sm:max-w-64 sm:flex-1"
           />
           <Button type="submit" size="sm" variant="outline" pending={busy} disabled={busy}>
             Read routes
           </Button>
         </form>
-      </PanelToolbar>
+      }
+    >
       <PanelBody flush>
         {error ? (
           <p role="alert" className="px-5 py-4 text-body text-destructive">
@@ -402,15 +409,15 @@ function RouteBrowser({ families }: { families: string[] }) {
             {view.routes.map((r, index) => (
               <li
                 key={`${r.prefix}:${r.peer}:${index}`}
-                className="flex h-14 min-w-0 flex-col justify-center gap-1 px-4 text-xs"
+                className="flex h-14 min-w-0 flex-col justify-center gap-1 px-5 text-xs"
               >
                 <span className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="font-mono">{r.prefix}</span>
+                  <span className="font-id">{r.prefix}</span>
                   {r.best && <Tag tone="success">best</Tag>}
                   {r.multipath && <Tag>multipath</Tag>}
                   {!r.valid && <Tag tone="warning">invalid</Tag>}
                 </span>
-                <span className="truncate font-mono text-muted-foreground">
+                <span className="truncate font-id text-muted-foreground">
                   via {r.nexthops.join(", ") || "—"} · path {r.path || "local"}
                   {r.localPref !== undefined && ` · pref ${r.localPref}`}
                   {r.med !== undefined && ` · MED ${r.med}`}
@@ -434,16 +441,16 @@ function RouteBrowser({ families }: { families: string[] }) {
                 <TableRow key={`${r.prefix}:${r.peer}:${index}`} className="h-11">
                   <TableCell className="py-0">
                     <span className="flex items-center gap-2 whitespace-nowrap">
-                      <span className="font-mono">{r.prefix}</span>
+                      <span className="font-id">{r.prefix}</span>
                       {r.best && <Tag tone="success">best</Tag>}
                       {r.multipath && <Tag>multipath</Tag>}
                       {!r.valid && <Tag tone="warning">invalid</Tag>}
                     </span>
                   </TableCell>
-                  <TableCell className="py-0 font-mono whitespace-nowrap">
+                  <TableCell className="py-0 font-id whitespace-nowrap">
                     {r.nexthops.join(", ") || "—"}
                   </TableCell>
-                  <TableCell className="py-0 font-mono whitespace-nowrap">
+                  <TableCell className="py-0 font-id whitespace-nowrap">
                     {r.path || "local"}
                   </TableCell>
                   <TableCell className="numeric py-0 text-right">{r.localPref ?? "—"}</TableCell>
@@ -454,6 +461,6 @@ function RouteBrowser({ families }: { families: string[] }) {
           </Table>
         )}
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }

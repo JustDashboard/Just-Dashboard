@@ -150,7 +150,7 @@ export function AlertList<
           <PanelHeader title="Firing" className={PAIRED_HEAD} actions={firingActions} />
           <PanelBody className={ALERT_CARDS}>
             {waiting ? (
-              <Skeleton className={cn(ALL_CLEAR_HEIGHT, "rounded-xl")} />
+              <Skeleton className={cn(ALL_CLEAR_HEIGHT, "rounded-group")} />
             ) : active.length === 0 ? (
               quiet
             ) : (
@@ -174,7 +174,7 @@ export function AlertList<
             {waiting ? (
               <div aria-hidden className="space-y-2">
                 {[0, 1, 2].map((index) => (
-                  <Skeleton key={index} className="h-15.5 rounded-xl" />
+                  <Skeleton key={index} className="h-15.5 rounded-group" />
                 ))}
               </div>
             ) : (

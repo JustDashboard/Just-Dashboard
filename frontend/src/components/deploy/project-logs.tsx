@@ -472,7 +472,7 @@ function LogsWorkbench({ replace }: { replace: (url: URL) => void }) {
   )
 }
 
-/** Each view's glyph on the phone's bar. */
+/** Each view's glyph on the phone's row of views. */
 const VIEW_GLYPH: Record<LogsView, React.ReactNode> = {
   requests: <Globe />,
   insights: <ChartActivity />,
@@ -510,14 +510,13 @@ function arrivalOf(search: URLSearchParams, now: number) {
 export function LogsSkeleton() {
   return (
     <div data-slot="logs-workbench" className="flex min-h-0 flex-1 flex-col bg-card">
-      <div className="h-12 shrink-0 border-b border-hairline bg-surface-header" />
       <div className="h-12 shrink-0 border-b border-hairline" />
-      <div className="flex shrink-0 flex-col gap-2 border-b border-hairline px-4 py-3">
+      <div className="h-12 shrink-0" />
+      <div className="flex shrink-0 flex-col gap-2 px-4 py-3">
         <Skeleton className="h-3.5 w-96 max-w-full" />
         <Skeleton className="h-3 w-48" />
       </div>
       <LoadingRows rows={8} className="min-h-0 flex-1 p-3" />
-      <div aria-hidden className="h-14 shrink-0 border-t border-hairline md:hidden" />
     </div>
   )
 }

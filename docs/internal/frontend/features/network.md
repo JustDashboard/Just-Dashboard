@@ -570,7 +570,7 @@ service state. The pages that moved keep their behaviour:
   On a desktop the log counts lead into the rules table, defaults, enforcement, changes and log.
   Preserved access holds the following sections in place until it settles. On a phone, only
   Rules waits for that read.
-  Below `md`, the bar at the foot switches between **Rules** (including preserved access and
+  Below `md`, the switcher under the title moves between **Rules** (including preserved access and
   enforcement), **Activity** (`?tab=activity`, log counts, recent changes for administrators and
   the log) and **Defaults** (`?tab=defaults`). Staged rules and edits to Defaults survive
   a pane change. Leaving the page through a link or Search asks once about both.
@@ -648,10 +648,10 @@ service state. The pages that moved keep their behaviour:
   its mark, what it does in one sentence and an example target as a button, which fills the field and
   sends nothing (`tools/tool-frame.tsx`); the sentence that stood under every tool's title is that
   empty pane and the title's tip. Below `sm` the mark sits beside the sentence to leave room
-  for the example above the pane bar. From `md`, the rail sits beside the form, leaving the
+  for the example. From `md`, the rail sits beside the form, leaving the
   full height for the selected diagnostic even on a rotated phone. Its touch rows are at least 44px
   high. Below `md` the rail and the pane are one full-height pane at a time
-  with a bar at the foot (`phone-panes.tsx`), opening on the tool. Other tools stay mounted while
+  with a switcher under the title (`phone-panes.tsx`), opening on the tool. Other tools stay mounted while
   hidden, preserving drafts, results and in-flight requests when switching, but only the tool in view
   has its form fields in the page. Choosing a tool replaces `?tool=` and clears input parameters
   (`tools/tool-links.ts`). Reload restores the tool. Drafts stay in memory. **Every tool** sets

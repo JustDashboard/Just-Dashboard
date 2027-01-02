@@ -97,7 +97,7 @@ export function ShellsPanel({ read }: { read: PollState<TerminalList> }) {
                   description={
                     <>
                       {session.cwd && (
-                        <span className="font-mono">{tilde(session.cwd, home)} · </span>
+                        <span className="font-id">{tilde(session.cwd, home)} · </span>
                       )}
                       {plural(session.windows, "window")}
                       {" · started "}
@@ -158,7 +158,7 @@ export function RecentWorkPanel({ drawings }: { drawings: PollState<BoardSummary
           <ul aria-hidden className="grid grid-cols-2 gap-3">
             {Array.from({ length: SHOWN_WORK }).map((_, index) => (
               <li key={index}>
-                <Skeleton className="h-40 rounded-xl" />
+                <Skeleton className="h-40 rounded-group" />
               </li>
             ))}
           </ul>
@@ -203,7 +203,7 @@ function WorkCard({ drawing, index }: { drawing: BoardSummary; index: number }) 
         media={
           <DrawingPreview
             preview={drawing.preview}
-            className="h-24 w-full overflow-hidden rounded-t-xl border-b border-hairline sm:h-28"
+            className="h-24 w-full overflow-hidden sm:h-28"
           />
         }
         subtitle={

@@ -3,7 +3,8 @@
 import { Copy } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import type { HTTPScan } from "@/lib/types"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 
@@ -20,35 +21,34 @@ export function TLSResponseHeaders({ http }: { http: HTTPScan }) {
     .join(" · ")
   const all = headers.map((header) => `${header.name}: ${header.value}`).join("\n")
   return (
-    <Panel>
-      <PanelHeader
-        title="Response headers"
-        actions={
-          headers.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => void copyText(all, "Response headers copied")}
-            >
-              <Copy className="size-3" />
-              Copy all
-            </Button>
-          )
-        }
-      />
-      <PanelBody className="space-y-3">
-        <p className="text-hint leading-relaxed wrap-anywhere text-muted-foreground">
-          <span className="font-mono">{asked}</span> answered {http.statusCode}
-          {headers.length > 0 && ` with ${headers.length} header${headers.length === 1 ? "" : "s"}`}
-          . Cookie values are replaced with &lt;redacted&gt; before the report leaves the server.
-        </p>
-        {headers.length > 0 && (
-          <dl className="divide-y divide-hairline">
+    <Section
+      title="Response headers"
+      actions={
+        headers.length > 0 && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void copyText(all, "Response headers copied")}
+          >
+            <Copy className="size-3" />
+            Copy all
+          </Button>
+        )
+      }
+    >
+      <p className="text-hint leading-relaxed wrap-anywhere text-muted-foreground">
+        <span className="font-id">{asked}</span> answered {http.statusCode}
+        {headers.length > 0 && ` with ${headers.length} header${headers.length === 1 ? "" : "s"}`}.
+        Cookie values are replaced with &lt;redacted&gt; before the report leaves the server.
+      </p>
+      {headers.length > 0 && (
+        <Panel framed>
+          <dl className="divide-y divide-hairline px-5 py-2">
             {headers.map((header, index) => (
               <div
                 key={`${header.name}-${index}`}
-                className="group flex min-w-0 items-start gap-3 py-1.5 font-mono text-hint"
+                className="group flex min-w-0 items-start gap-3 py-1.5 font-id text-hint"
               >
                 <dt className="w-2/5 shrink-0 wrap-anywhere text-muted-foreground sm:w-1/3">
                   {header.name}
@@ -67,13 +67,13 @@ export function TLSResponseHeaders({ http }: { http: HTTPScan }) {
               </div>
             ))}
           </dl>
-        )}
-        {http.headersTruncated && (
-          <p className="text-hint text-muted-foreground">
-            The list stops at the scan&apos;s cap of 150 headers.
-          </p>
-        )}
-      </PanelBody>
-    </Panel>
+        </Panel>
+      )}
+      {http.headersTruncated && (
+        <p className="text-hint text-muted-foreground">
+          The list stops at the scan&apos;s cap of 150 headers.
+        </p>
+      )}
+    </Section>
   )
 }

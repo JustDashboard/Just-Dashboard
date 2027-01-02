@@ -214,13 +214,13 @@ function Machine({ machine: p, wide }: { machine: TailscalePeer; wide: boolean }
       }
       line={
         <>
-          <span className="font-mono">{p.tailscaleIps[0] ?? "no address"}</span>
+          <span className="font-id">{p.tailscaleIps[0] ?? "no address"}</span>
           {" · "}
           {p.userLoginName ?? p.os}
           {p.primaryRoutes?.length ? (
             <>
               {" · routes "}
-              <span className="font-mono">{p.primaryRoutes.join(", ")}</span>
+              <span className="font-id">{p.primaryRoutes.join(", ")}</span>
             </>
           ) : null}
         </>
@@ -233,7 +233,7 @@ function Machine({ machine: p, wide }: { machine: TailscalePeer; wide: boolean }
             <span className={cn(!p.direct && "text-muted-foreground")}>
               {reach.word}
               {reach.detail && (
-                <span className="font-mono text-muted-foreground"> {reach.detail}</span>
+                <span className="font-id text-muted-foreground"> {reach.detail}</span>
               )}
             </span>
           ),
@@ -242,7 +242,7 @@ function Machine({ machine: p, wide }: { machine: TailscalePeer; wide: boolean }
           key: "moved",
           className: "w-40",
           node: moved ? (
-            <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" className="text-body" />
+            <InOut rx={p.rxBytes} tx={p.txBytes} unit="bytes" />
           ) : (
             <span className="text-muted-foreground">nothing moved</span>
           ),

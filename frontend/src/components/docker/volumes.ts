@@ -1,6 +1,5 @@
 import { backupPaused, coverageReading, currentBackup } from "@/components/backups/coverage-model"
 import { imageProduct } from "@/components/product-logo"
-import { hueFor, LANES } from "@/lib/hue"
 import type {
   BackupResource,
   DeploymentSummary,
@@ -220,12 +219,6 @@ export function holders(volumes: VolumeDetail[]): Holder[] {
     map.set(key, holder)
   }
   return [...map.values()].sort((a, b) => b.size - a.size || a.name.localeCompare(b.name))
-}
-
-/** A stack keeps the lane hue the Stacks and Containers pages give it; nothing is muted. */
-export function holderHue(holder: Pick<Holder, "kind" | "name">): string {
-  if (holder.kind === "none") return "color-mix(in oklab, var(--muted-foreground) 45%, transparent)"
-  return hueFor(holder.name, LANES)
 }
 
 export type Backup = {

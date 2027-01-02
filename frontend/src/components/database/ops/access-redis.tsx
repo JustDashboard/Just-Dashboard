@@ -119,8 +119,8 @@ export function RedisAccess() {
         />
         {/* The space is the box's: the strip's own padding is the room its
             chips' press boxes take under a finger (`ChipStrip`). */}
-        <div className="py-2">
-          <ChipStrip role="group" aria-label="Filter accounts" className="px-1">
+        <div className="pt-1 pb-3 pointer-coarse:pt-2">
+          <ChipStrip role="group" aria-label="Filter accounts">
             {(
               [
                 ["", "All users"],
@@ -187,7 +187,7 @@ export function RedisAccess() {
                       verb={`Open ${user.name}`}
                       leading={<AccountMark name={user.name} />}
                       title={<AccountName name={user.name} />}
-                      description={<span className="font-mono">{aclSummary(user)}</span>}
+                      description={<span className="font-id">{aclSummary(user)}</span>}
                       trailing={
                         beside ? (
                           <span className="flex items-center gap-2.5">{tagsOf(user)}</span>
@@ -340,7 +340,7 @@ function NewUser({
           onChange={(event) => setName(event.target.value)}
           autoComplete="off"
           spellCheck={false}
-          className="font-mono"
+          className="font-id"
         />
       </Field>
       <AclFields

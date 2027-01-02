@@ -504,6 +504,47 @@ test("the facts have their rows before the binding is read, and the read landing
   }
 })
 
+for (const access of [
+  { ...ACCESS, exposure: "local", firewall: { ...ACCESS.firewall, open: false } },
+  {
+    ...ACCESS,
+    exposure: "private",
+    address: "100.101.12.4",
+    firewall: { ...ACCESS.firewall, open: false },
+  },
+  LISTED,
+  ACCESS,
+]) {
+  test(`a fact is as tall while it is read as once it is said, reachable as ${access.exposure}`, async ({
+    page,
+  }) => {
+    const container = { id: "c1", name: "shop-db" }
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 1100 })
+      await page.unrouteAll({ behavior: "ignoreErrors" })
+      const read = hold()
+      await mockReach(page, { summaries: { 1: { container, exposure: access.exposure } } })
+      await page.route("**/api/v1/databases/1/access", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback()
+        await read.until
+        return route.fulfill({ json: access })
+      })
+      await visit(page, NETWORK)
+      await expect(reach(page).locator("[data-slot=reach-loading]")).toBeVisible()
+      await risen(page)
+      const rows = () =>
+        facts(page)
+          .locator("dd")
+          .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height))
+      const waiting = await rows()
+      read.release()
+      await expect(choices(page)).toBeVisible()
+      await risen(page)
+      expect(await rows(), `the rows at ${width}`).toEqual(waiting)
+    }
+  })
+}
+
 test("at a phone's width the list and its facts fit without scrolling sideways", async ({
   page,
 }) => {

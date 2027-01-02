@@ -55,7 +55,7 @@ export function ForeignKeyPeek({
           <Button type="button" size="xs" variant="ghost" className="min-w-0 text-muted-foreground">
             <Eye />
             <span className="truncate">
-              Peek at <span className="font-mono">{foreignKey.table}</span>
+              Peek at <span className="font-id">{foreignKey.table}</span>
             </span>
           </Button>
         </PopoverTrigger>
@@ -106,9 +106,9 @@ function Peek({
   const values = page?.rows[0]
   return (
     <>
-      <div className="flex items-center gap-1.5 border-b border-hairline bg-surface-header px-3 py-2">
+      <div className="flex items-center gap-1.5 px-3 pt-2.5">
         <KindGlyph kind="table" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium">
+        <span className="min-w-0 flex-1 truncate font-id text-body font-medium">
           {schema ? `${schema}.` : ""}
           {foreignKey.table}
         </span>
@@ -128,7 +128,7 @@ function Peek({
         ) : (
           <DetailList>
             {page.columns.slice(0, PEEK_COLUMNS).map((name, index) => (
-              <Detail key={name} label={<span className="font-mono">{name}</span>}>
+              <Detail key={name} label={<span className="font-id">{name}</span>}>
                 <ValueText
                   value={values[index]}
                   type={page.kinds?.[index] ?? page.types[index]}

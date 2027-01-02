@@ -13,7 +13,8 @@ import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { SearchInput } from "@/components/search-input"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ChoiceList } from "@/components/choice-row"
 import { EmptyNote, EmptyState, Notice } from "@/components/state"
@@ -36,6 +37,7 @@ import { Input } from "@/components/ui/input"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get, patch } from "@/lib/api"
@@ -141,12 +143,11 @@ function GroupMain({
             // place held, so nothing under it moves when it lands (D11).
             <IdentityHeader
               loading
-              className="border-b-0 pb-0"
               fallback={Users}
-              title={<span className="font-mono">{name}</span>}
+              title={<span className="font-id">{name}</span>}
               facts={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
               state
-              menu={false}
+              menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
             />
           }
         >
@@ -166,12 +167,9 @@ function GroupMain({
             title={`No group named ${name || "that"} on this host`}
             description="It may have been deleted or renamed. Pick another from the list."
             action={
-              <Link
-                href="/system-users/groups"
-                className="text-body font-medium text-brand hover:underline"
-              >
-                Back to the groups
-              </Link>
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/system-users/groups">Back to the groups</Link>
+              </Button>
             }
           />
         )}
@@ -305,9 +303,9 @@ function GroupViews({
       title={group.name}
       identity={
         <IdentityHeader
-          className="animate-rise border-b-0 pb-0 @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
-          logo={<GroupMark group={group} size="lg" />}
-          title={<span className="truncate font-mono">{group.name}</span>}
+          className="animate-rise @max-3xs/identity:[&_[data-slot=identity-facts]]:h-auto"
+          logo={<GroupMark group={group} size="md" />}
+          title={<span className="truncate font-id">{group.name}</span>}
           state={
             reach.label ? (
               <Status
@@ -380,7 +378,7 @@ function GroupViews({
                 <SettingSection
                   title="Name and number"
                   state={
-                    <span className="font-mono">
+                    <span className="font-id">
                       {group.name} · gid {group.gid}
                     </span>
                   }
@@ -420,7 +418,7 @@ function GroupViews({
                     >
                       <Input
                         id="group-name"
-                        className="font-mono"
+                        className="font-id"
                         autoComplete="off"
                         value={name}
                         disabled={!editable}
@@ -456,8 +454,7 @@ function GroupViews({
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
-                        className="text-destructive"
+                        variant="danger"
                         disabled={!editable}
                         onClick={remove}
                       >
@@ -522,89 +519,74 @@ function GroupOverview({
 
   return (
     <div className="flex min-w-0 animate-rise flex-col gap-8 pb-6">
-      <Panel aria-label="What it gives">
-        <PanelHeader title="What it gives" />
-        <PanelBody>
-          <DetailList size="body" labelWidth="fixed" stackOnNarrow>
-            <Detail label="Reaches">
-              {reach.label ? (
-                <>
-                  <span className={REACH_INK[reach.tone]}>{reach.label}</span>
-                  {way && <span className="text-muted-foreground"> · {way}</span>}
-                  {reach.detail && (
-                    <span className="block text-hint break-words text-muted-foreground">
-                      {reach.detail}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
-              )}
-            </Detail>
-          </DetailList>
-        </PanelBody>
-      </Panel>
+      <Section label="What it gives" title="What it gives" grouped>
+        <DetailList ruled size="body" labelWidth="fixed" stackOnNarrow className="px-5 py-2">
+          <Detail label="Reaches">
+            {reach.label ? (
+              <>
+                <span className={REACH_INK[reach.tone]}>{reach.label}</span>
+                {way && <span className="text-muted-foreground"> · {way}</span>}
+                {reach.detail && (
+                  <span className="block text-hint break-words text-muted-foreground">
+                    {reach.detail}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
+            )}
+          </Detail>
+        </DetailList>
+      </Section>
 
-      <Panel aria-label="Members">
-        <PanelHeader
-          title="Members"
-          count={people.length}
-          actions={
-            hidden > 0 && (
-              <Button size="xs" variant="outline" onClick={onMembers}>
-                {plural(hidden, "more account")}
-              </Button>
-            )
-          }
-        />
-        <PanelBody flush>
-          {people.length === 0 ? (
-            <EmptyNote>Nobody is in this group.</EmptyNote>
-          ) : (
-            <ChoiceList aria-label="Members">
-              {people.slice(0, MEMBERS_SHOWN).map((username) => (
-                <AccountCard
-                  key={username}
-                  user={face(username)}
-                  trailing={
-                    group.primary.includes(username) && (
-                      <span className="text-hint text-muted-foreground">its main group</span>
-                    )
-                  }
-                />
-              ))}
-            </ChoiceList>
-          )}
-        </PanelBody>
-      </Panel>
+      <Section
+        label="Members"
+        title="Members"
+        count={people.length}
+        actions={
+          hidden > 0 && (
+            <Button size="xs" variant="outline" onClick={onMembers}>
+              {plural(hidden, "more account")}
+            </Button>
+          )
+        }
+      >
+        {people.length === 0 ? (
+          <EmptyNote>Nobody is in this group.</EmptyNote>
+        ) : (
+          <ChoiceList aria-label="Members">
+            {people.slice(0, MEMBERS_SHOWN).map((username) => (
+              <AccountCard
+                key={username}
+                user={face(username)}
+                trailing={
+                  group.primary.includes(username) && (
+                    <span className="text-hint text-muted-foreground">its main group</span>
+                  )
+                }
+              />
+            ))}
+          </ChoiceList>
+        )}
+      </Section>
 
       {group.sudoRules.length > 0 && (
-        <Panel aria-label="Rules">
-          <PanelHeader
-            title="Rules"
-            actions={
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(group.sudoRules.length, "rule")}
-              </span>
-            }
-          />
-          <PanelBody flush>
-            <ul className="divide-y divide-hairline">
-              {group.sudoRules.map((sudoRule) => (
-                <li
-                  key={sudoRule.id}
-                  data-slot="group-rule"
-                  className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5"
-                >
-                  <span className="min-w-0 font-mono text-body break-words">{sudoRule.text}</span>
-                  <span className="min-w-0 truncate font-mono text-hint text-muted-foreground">
-                    {sudoRule.file}:{sudoRule.line}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </PanelBody>
-        </Panel>
+        <Section label="Rules" title="Rules" count={plural(group.sudoRules.length, "rule")} grouped>
+          <RowList>
+            {group.sudoRules.map((sudoRule) => (
+              <li
+                key={sudoRule.id}
+                data-slot="group-rule"
+                className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-2.5"
+              >
+                <span className="min-w-0 font-mono text-body break-words">{sudoRule.text}</span>
+                <span className="min-w-0 truncate font-id text-hint text-muted-foreground">
+                  {sudoRule.file}:{sudoRule.line}
+                </span>
+              </li>
+            ))}
+          </RowList>
+        </Section>
       )}
     </div>
   )
@@ -710,8 +692,8 @@ function MembersForm({
 function MemberName({ user }: { user: Pick<SystemUser, "username" | "system" | "uid"> }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <AccountMark user={user} size="sm" />
-      <span className="min-w-0 truncate font-mono">{user.username}</span>
+      <AccountMark user={user} />
+      <span className="min-w-0 truncate font-id">{user.username}</span>
     </span>
   )
 }

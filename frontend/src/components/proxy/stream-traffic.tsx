@@ -30,13 +30,14 @@ import { ChartPanel } from "@/components/chart-panel"
 import type { ChartRowLike, Series } from "@/components/metrics/metric-chart"
 import { HUE } from "@/components/live-figure"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Row, RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import { WireMark } from "@/components/wire/wire"
 import { ProductGlyph } from "@/components/product-logo"
+import { WireMark } from "@/components/wire/wire"
 import { lengthWords, sessionsWords, streamHref } from "@/components/proxy/stream-facts"
 
 /**
@@ -100,7 +101,7 @@ export function LogState({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span>
             Turn on <span className="font-medium">Log connections</span> in its settings, and nginx
-            writes one line per session to <code className="font-mono">{traffic.path}</code>.
+            writes one line per session to <code className="font-id">{traffic.path}</code>.
             {traffic.sessions > 0 && " What is below is from when it did."}
           </span>
           {settingsHref && (
@@ -163,11 +164,7 @@ export function StreamReadings({
   return (
     <ReadingLines aria-label={`What ${name} carried`}>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.cpu}>
-            <ChartActivity aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.cpu} glyph={ChartActivity} />}
         name="Sessions"
         hint={traffic ? words : undefined}
       >
@@ -175,13 +172,11 @@ export function StreamReadings({
       </ReadingLine>
       <ReadingLine
         mark={
-          <WireMark
-            size="md"
+          <ReadingMark
             tone={traffic && traffic.denied > 0 ? "warning" : undefined}
-            hue={traffic && traffic.denied > 0 ? undefined : HUE.load}
-          >
-            <ShieldOff aria-hidden />
-          </WireMark>
+            hue={HUE.load}
+            glyph={ShieldOff}
+          />
         }
         name="Turned away"
         hint={traffic ? `by the access list · ${share(traffic.denied)}` : undefined}
@@ -194,13 +189,11 @@ export function StreamReadings({
       </ReadingLine>
       <ReadingLine
         mark={
-          <WireMark
-            size="md"
+          <ReadingMark
             tone={traffic && traffic.failed > 0 ? "danger" : undefined}
-            hue={traffic && traffic.failed > 0 ? undefined : HUE.load}
-          >
-            <Warning aria-hidden />
-          </WireMark>
+            hue={HUE.load}
+            glyph={Warning}
+          />
         }
         name="Not forwarded"
         hint={traffic ? (traffic.failed > 0 ? "no server accepted, or a limit" : words) : undefined}
@@ -212,11 +205,7 @@ export function StreamReadings({
           : waiting}
       </ReadingLine>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.net}>
-            <ArrowLeftRight aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.net} glyph={ArrowLeftRight} />}
         name="Transferred"
         hint={
           traffic
@@ -227,11 +216,7 @@ export function StreamReadings({
         {traffic ? bytes(traffic.bytesIn + traffic.bytesOut) : waiting}
       </ReadingLine>
       <ReadingLine
-        mark={
-          <WireMark size="md" hue={HUE.disk}>
-            <Clock aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.disk} glyph={Clock} />}
         name="Session length"
         hint={length?.hint}
       >
@@ -246,11 +231,7 @@ export function StreamReadings({
       <ReadingLine
         href={streamHref(name, "clients")}
         label="Busiest clients"
-        mark={
-          <WireMark size="md" hue={HUE.mem}>
-            <Users aria-hidden />
-          </WireMark>
-        }
+        mark={<ReadingMark hue={HUE.mem} glyph={Users} />}
         name="Clients"
         hint={
           traffic?.clients[0]
@@ -267,13 +248,13 @@ export function StreamReadings({
       {engine && (
         <ReadingLine
           mark={
-            <WireMark size="md" tone="logo">
+            <WireMark tone="logo" size="md" shape="round">
               <ProductGlyph id="nginx" />
             </WireMark>
           }
           name="nginx"
           hint={
-            <span className="font-mono" title={engine.path}>
+            <span className="font-id" title={engine.path}>
               {engine.path}
             </span>
           }
@@ -475,32 +456,21 @@ export function StreamConnections({
     )
   }
   return (
-    <Panel>
-      <PanelHeader
-        title={
-          data.total === 0
-            ? "No TCP connection open"
-            : `${plural(data.total, "TCP connection")} open`
-        }
-      />
-      <PanelBody flush>
-        {data.sessions.length === 0 ? (
-          <EmptyNote className="py-6">
-            Nobody is connected to port {data.listen} right now.
-          </EmptyNote>
-        ) : (
-          <RowList>
-            {data.sessions.map((s) => (
-              <Row
-                key={`${s.client}-${s.local}`}
-                title={s.client}
-                subtitle={`to ${s.local}`}
-                mono
-              />
-            ))}
-          </RowList>
-        )}
-      </PanelBody>
-    </Panel>
+    <Section
+      title={
+        data.total === 0 ? "No TCP connection open" : `${plural(data.total, "TCP connection")} open`
+      }
+      grouped={data.sessions.length > 0}
+    >
+      {data.sessions.length === 0 ? (
+        <EmptyNote className="py-6">Nobody is connected to port {data.listen} right now.</EmptyNote>
+      ) : (
+        <RowList>
+          {data.sessions.map((s) => (
+            <Row key={`${s.client}-${s.local}`} title={s.client} subtitle={`to ${s.local}`} mono />
+          ))}
+        </RowList>
+      )}
+    </Section>
   )
 }

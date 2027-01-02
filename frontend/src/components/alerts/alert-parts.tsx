@@ -3,6 +3,7 @@
 import { type ReactNode } from "react"
 import Link from "next/link"
 import { Bell, Envelope, PaperAirplane } from "@/components/icons"
+import { GROUP } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -59,7 +60,7 @@ export function alertOutcome(event: AlertEventView) {
 }
 
 // Keep Rules in place when Firing finishes loading. Longer messages can still wrap.
-export const ALL_CLEAR_HEIGHT = "min-h-15.5"
+export const ALL_CLEAR_HEIGHT = "min-h-19"
 
 /**
  * Nothing firing, said as the good news it is rather than a grey line — and,
@@ -94,8 +95,8 @@ export function AllClear({
 }
 
 /**
- * One subject a rule follows that is firing, holding or muted: a card in the
- * colour of its state, what it is, its reading, and its mute.
+ * One subject a rule follows that is firing, holding or muted: what it is on
+ * the tint of its state, its reading, and its mute.
  */
 export function SubjectCard({
   subject,
@@ -137,7 +138,7 @@ export function SubjectCard({
   const reading = (
     <>
       <p className="min-w-0 text-body leading-snug">
-        <span className={cn("font-medium break-all", href && "underline underline-offset-2")}>
+        <span className={cn("font-medium wrap-anywhere", href && "underline underline-offset-2")}>
           {name}
         </span>{" "}
         <span className="text-muted-foreground">· {kindLabel}</span>
@@ -152,13 +153,7 @@ export function SubjectCard({
     </>
   )
   return (
-    <li
-      className={cn(
-        "flex min-h-14 min-w-0 items-center gap-3 rounded-xl border bg-choice-surface px-3 py-2.5",
-        tone === "danger" && "border-rule-danger",
-        tone === "warning" && "border-rule-warning",
-      )}
-    >
+    <li className={cn(GROUP, "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2.5")}>
       {tile(tone)}
       {href ? (
         <Link href={href} className="min-h-11 min-w-0 flex-1 rounded-sm focus-ring">
@@ -197,7 +192,7 @@ export function HistoryRow({
   ruleGone: boolean
 }) {
   return (
-    <li className="flex min-w-0 items-start gap-3 border-b border-hairline py-3 first:pt-0 last:border-b-0 last:pb-0">
+    <li className="flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0">
       {tile}
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-body">
@@ -205,7 +200,7 @@ export function HistoryRow({
             tone={event.test ? "notice" : firing ? "danger" : "running"}
             label={event.test ? "Test" : firing ? "Fired" : "Resolved"}
           />
-          <span className="min-w-0 font-medium break-all">{event.label || event.subject}</span>
+          <span className="min-w-0 font-medium wrap-anywhere">{event.label || event.subject}</span>
         </p>
         <p className="text-hint text-pretty text-muted-foreground">
           {kindLabel}
@@ -279,10 +274,7 @@ export function ChannelTests({
   return (
     <ul aria-label="Notification channels" className="space-y-2">
       {channels.map((channel) => (
-        <li
-          key={channel.id}
-          className="flex min-w-0 items-center gap-3 rounded-xl border bg-choice-surface px-3 py-2.5"
-        >
+        <li key={channel.id} className={cn(GROUP, "flex min-w-0 items-center gap-3 px-3 py-2.5")}>
           <ProductLogo
             id={channelMark(channel)}
             size="sm"
@@ -291,7 +283,7 @@ export function ChannelTests({
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-body font-medium">{channel.name}</span>
-            <span className="block truncate font-mono text-hint text-muted-foreground">
+            <span className="block truncate font-id text-hint text-muted-foreground">
               {channel.target || channel.url}
             </span>
           </span>

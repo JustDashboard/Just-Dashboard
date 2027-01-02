@@ -35,7 +35,7 @@ import {
   type AclDraft,
   type AclShow,
 } from "@/components/database/ops/access-model"
-import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
+import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import { AclFields, redisDropRequest } from "@/components/database/ops/access-redis-parts"
 import type { RedisACL, RedisACLChange, RedisACLUser } from "@/components/database/ops/access-types"
 import { accessHref } from "@/components/database/ops/account-address"
@@ -122,12 +122,12 @@ export function RedisAccount({ name }: { name: string }) {
       : []
 
   const mark = <AccountMark name={name} />
-  const title = <AccountName name={name} className={ACCOUNT_TITLE} />
+  const title = <AccountTitle name={name} />
   const identity = user ? (
     <IdentityHeader
       label={`About ${user.name}`}
       slot="account-identity"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={mark}
       title={title}
       state={
@@ -144,7 +144,7 @@ export function RedisAccount({ name }: { name: string }) {
       }
       facts={
         <AccountFacts>
-          <Fact className="min-w-0 truncate font-mono text-foreground" title={aclSummary(user)}>
+          <Fact className="min-w-0 truncate font-id text-foreground" title={aclSummary(user)}>
             {aclSummary(user)}
           </Fact>
           <Fact className="numeric shrink-0">{passwordWords(user)}</Fact>
@@ -157,7 +157,6 @@ export function RedisAccount({ name }: { name: string }) {
   ) : (
     <IdentityHeader
       slot="account-identity"
-      className="border-b-0 pb-0"
       logo={mark}
       title={title}
       state={
@@ -198,7 +197,7 @@ export function RedisAccount({ name }: { name: string }) {
               ) : (
                 <Panel aria-hidden>
                   <PanelHeader title="Rule" />
-                  <PanelBody className="space-y-2.5 pt-3">
+                  <PanelBody className="space-y-2.5">
                     {[72, 34, 28, 22].map((width) => (
                       <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
                     ))}
@@ -259,7 +258,7 @@ function RuleReading({ user }: { user: RedisACLUser }) {
   return (
     <Panel aria-label="Rule" className="animate-rise">
       <PanelHeader title="Rule" />
-      <PanelBody className="space-y-3 pt-3">
+      <PanelBody className="space-y-3">
         <Well
           aria-label="The rule as the server holds it"
           className="text-hint leading-relaxed break-words whitespace-pre-wrap"
@@ -334,7 +333,7 @@ function RuleSettings({
 
   return (
     // The room at the foot is the save bar's, so it never lies over the last field.
-    <div className="settings-column animate-rise space-y-6 pb-20">
+    <div className="settings-column animate-rise space-y-6 pb-(--form-foot)">
       <SaveBarProvider inline>
         {notice && (
           <Notice tone="warning" title="The server said">

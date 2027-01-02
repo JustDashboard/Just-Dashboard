@@ -5,18 +5,14 @@ import { API_BASE } from "@/lib/api"
 import type { DeploymentSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useProjects } from "@/hooks/use-projects"
-import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
+import { ProductGlyph, TileBadge, hasProductLogo } from "@/components/product-logo"
+import { Tile } from "@/components/tile"
 import {
   WORKLOAD_GLYPH,
   WorkloadMark,
   deploymentURL,
   projectProduct,
 } from "@/components/deploy/vocabulary"
-
-// ProductLogo's tile and artwork at each size, so the favicon and the product
-// it falls back to are one shape.
-const TILE = { sm: "size-8", md: "size-10", lg: "size-12 rounded-xl" } as const
-const ART = { sm: "size-4.5", md: "size-6", lg: "size-7" } as const
 
 /**
  * Where the dashboard serves the icon a project's website declares, or nothing
@@ -104,36 +100,16 @@ export function ProjectMark({
       ? named
       : undefined
   const tile = (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg border border-hairline bg-background",
-        TILE[size],
-        !badge && className,
-      )}
-    >
+    <Tile aria-hidden="true" size={size} className={badge ? undefined : className}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a favicon from the dashboard's own route: nothing for next/image to optimise */}
-      <img
-        src={favicon}
-        alt=""
-        loading="lazy"
-        className={cn("object-contain", ART[size])}
-        onError={() => setFailed(favicon)}
-      />
-    </span>
+      <img src={favicon} alt="" loading="lazy" onError={() => setFailed(favicon)} />
+    </Tile>
   )
   if (!badge) return tile
   return (
     <span aria-hidden="true" className={cn("relative flex shrink-0", className)}>
       {tile}
-      <span
-        className={cn(
-          "absolute -right-1 -bottom-1 flex items-center justify-center rounded-sm border border-hairline bg-background",
-          size === "lg" ? "size-5" : "size-4",
-        )}
-      >
-        <ProductGlyph id={badge} className={size === "lg" ? "size-3.5" : "size-2.5"} />
-      </span>
+      <TileBadge id={badge} large={size === "lg"} />
     </span>
   )
 }

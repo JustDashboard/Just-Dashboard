@@ -188,7 +188,7 @@ function RunRow({
         </span>
         <span id={details} className="block truncate text-hint text-muted-foreground">
           {workflow && <>{workflow} · </>}
-          <span className="font-mono">{run.branch}</span> · {run.event}
+          <span className="font-id">{run.branch}</span> · {run.event}
           {run.actor && ` · ${run.actor}`} ·{" "}
           <span className="numeric" title={timestamp(run.createdAt)}>
             {ago(Date.parse(run.createdAt), now)}
@@ -230,7 +230,7 @@ function RunControls({ run, onChanged }: { run: GitHubRun; onChanged: () => void
       confirmLabel: "Cancel run",
       description: (
         <p>
-          Stops it on <span className="font-mono">{run.branch}</span>. Finished jobs keep their
+          Stops it on <span className="font-id">{run.branch}</span>. Finished jobs keep their
           results.
         </p>
       ),

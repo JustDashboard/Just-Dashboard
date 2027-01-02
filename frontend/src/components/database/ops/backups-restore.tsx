@@ -202,7 +202,7 @@ export function RestoreDump({
       size="lg"
       subject={{
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{file.file}</span>,
+        name: <span className="font-id">{file.file}</span>,
         facts: (
           <>
             <DumpFacts file={file} compact />
@@ -239,7 +239,7 @@ export function RestoreDump({
             mark={CurrentDatabaseMark}
             verb={`Restore to ${here}`}
             title={numbered ? "Original location" : "Current database"}
-            description={<span className="font-mono wrap-anywhere">{here}</span>}
+            description={<span className="font-id wrap-anywhere">{here}</span>}
           />
           {canNew && (
             <ChoiceCard
@@ -294,7 +294,7 @@ export function RestoreDump({
             inputMode={numbered ? "numeric" : undefined}
             autoComplete="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
       ) : target === "this" ? (

@@ -98,7 +98,7 @@ export function DatabaseReady({
             autoComplete="off"
             spellCheck={false}
             value={created.url}
-            className="font-mono"
+            className="font-id"
           />
           <InputGroupAddon align="inline-end" className="gap-0 p-0">
             <InputGroupButton

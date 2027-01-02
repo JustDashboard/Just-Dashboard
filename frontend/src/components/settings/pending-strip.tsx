@@ -74,10 +74,7 @@ export function PendingStrip({
   return (
     <section
       aria-label={label}
-      className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline pb-4",
-        className,
-      )}
+      className={cn("flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2", className)}
     >
       {headline}
       {detail && <p className="min-w-0 text-body text-muted-foreground">{detail}</p>}
@@ -101,7 +98,7 @@ function PendingLine({ item }: { item: PendingItem }) {
       <span
         className={cn(
           "min-w-0 truncate @max-3xs/pending:wrap-anywhere @max-3xs/pending:whitespace-normal",
-          item.mono && "font-mono",
+          item.mono && "font-id",
         )}
       >
         {item.name}

@@ -39,7 +39,6 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
 import { IdentityFacts } from "@/components/network/identity-facts"
@@ -508,9 +507,8 @@ function Identity({
       <IdentityHeader
         fallback={Globe}
         slot="dns-engine-header"
-        className="border-b-0 pb-0"
         label="About the engine"
-        title={failed ? "DNS engine" : <TextShimmer>Reading the engine…</TextShimmer>}
+        title="DNS engine"
         state={
           failed ? (
             <Status tone="danger" label="Not read" />
@@ -534,7 +532,7 @@ function Identity({
       mark={ENGINE_PRODUCT[connection.engine]}
       fallback={Globe}
       slot="dns-engine-header"
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       label={`About ${connection.name}`}
       title={<span className="truncate">{connection.name}</span>}
       state={
@@ -560,7 +558,7 @@ function Identity({
             {snapshot?.version ? ` ${snapshot.version}` : ""}
           </Fact>
           <Fact className="hidden @3xl/engine-facts:flex" title={connection.endpoint}>
-            <span className="block truncate font-mono">{connection.endpoint}</span>
+            <span className="block truncate font-id">{connection.endpoint}</span>
           </Fact>
         </IdentityFacts>
       }

@@ -18,7 +18,7 @@ import { RecentJobs } from "@/components/job-console"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogos } from "@/components/product-logo"
+import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -30,6 +30,7 @@ import { SearchInputSkeleton } from "@/components/search-input"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { HeadMarks } from "@/components/proxy/head-marks"
 import { useProxy } from "@/components/proxy/proxy-context"
 import {
   ALL_CERTS,
@@ -282,12 +283,9 @@ export function CertificatesPage() {
               {work.providers.loading && !work.providers.data ? (
                 <LoadingRows rows={4} />
               ) : work.providers.error ? (
-                <Panel>
-                  <PanelHeader title="DNS challenge providers" />
-                  <PanelBody flush>
-                    <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
-                  </PanelBody>
-                </Panel>
+                <Section title="DNS challenge providers">
+                  <ErrorState error={work.providers.error} onRetry={work.providers.refresh} />
+                </Section>
               ) : work.providers.data ? (
                 <DnsProvidersPanel
                   providers={work.providers.data}
@@ -402,14 +400,8 @@ function CertificatesIdentity() {
 
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
-      logo={
-        marks.length > 0 ? (
-          <span className="flex h-10 shrink-0 items-center">
-            <ProductLogos ids={marks} size="md" />
-          </span>
-        ) : undefined
-      }
+      className="animate-rise"
+      logo={marks.length > 0 ? <HeadMarks ids={marks} /> : undefined}
       fallback={ShieldCheck}
       title="Certificates"
       facts={
@@ -514,13 +506,14 @@ function InventoryLoading() {
   return (
     <div className="min-w-0 space-y-4" aria-busy="true" data-slot="cert-list-loading">
       <ListToolbar
+        className="max-sm:*:w-full"
         search={<SearchInputSkeleton />}
         sort={
           // Marked as the select it stands for, so the toolbar gives it the
           // select's phone height and the list lands where this stands.
           <Skeleton
             data-slot="select-trigger"
-            className="h-8 w-44 max-w-full rounded-md max-sm:h-10"
+            className="h-8 w-44 max-w-full max-sm:h-11 max-sm:grow"
           />
         }
         chips={<Skeleton className="h-7 w-24" />}
@@ -628,34 +621,29 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
       </Panel>
 
       {certbot.data && !certbotGone && (
-        <Panel aria-label="certbot's certificates" className={COLUMN}>
-          <PanelHeader
-            title="certbot's certificates"
-            actions={
-              lineages.length > 0 && (
-                <span className="numeric text-hint text-muted-foreground">{lineages.length}</span>
-              )
+        <Section
+          label="certbot's certificates"
+          title="certbot's certificates"
+          count={lineages.length || undefined}
+          className={COLUMN}
+        >
+          <CertbotLineages
+            state={certbot.data}
+            admin={admin}
+            busy={work.renewing}
+            job={lockJob}
+            onOpenJob={work.openCertbotJob}
+            onRenew={work.renew}
+            onReplace={
+              work.testAuthority
+                ? undefined
+                : (domains) => work.issue?.({ domains, staging: false })
             }
+            onRevoke={(name) => work.revoke(name)}
+            onDelete={(name) => work.remove("certbot", name)}
+            onShowLog={onShowLog}
           />
-          <PanelBody flush>
-            <CertbotLineages
-              state={certbot.data}
-              admin={admin}
-              busy={work.renewing}
-              job={lockJob}
-              onOpenJob={work.openCertbotJob}
-              onRenew={work.renew}
-              onReplace={
-                work.testAuthority
-                  ? undefined
-                  : (domains) => work.issue?.({ domains, staging: false })
-              }
-              onRevoke={(name) => work.revoke(name)}
-              onDelete={(name) => work.remove("certbot", name)}
-              onShowLog={onShowLog}
-            />
-          </PanelBody>
-        </Panel>
+        </Section>
       )}
 
       {admin && !certbotGone && <RenewalRuns id={RUNS_ID} log={runs} />}
@@ -689,7 +677,7 @@ function CaddyRenewals() {
           </span>
         }
       />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         {!certs.data ? (
           <LoadingRows rows={2} />
         ) : held.length === 0 ? (

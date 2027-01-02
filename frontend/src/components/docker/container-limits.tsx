@@ -139,7 +139,7 @@ export function LimitsDialog({
             value={memory}
             placeholder="No limit"
             onChange={(event) => setMemory(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -156,7 +156,7 @@ export function LimitsDialog({
             value={cpus}
             placeholder="No limit"
             onChange={(event) => setCpus(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         {detail.composeStack && (

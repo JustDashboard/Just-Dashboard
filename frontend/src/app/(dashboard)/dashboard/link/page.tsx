@@ -148,7 +148,7 @@ export default function AccountLinkPage() {
           {status.state === "unlinked" && status.lastOutcome && (
             <Outcome outcome={status.lastOutcome} />
           )}
-          <div className="flex min-w-0 flex-col divide-y divide-hairline">
+          <div className="flex min-w-0 flex-col">
             {link ? (
               <>
                 <Activity link={link} site={site} className={BLOCK} />
@@ -187,8 +187,8 @@ export default function AccountLinkPage() {
   )
 }
 
-/** Each section stands alone under a hairline, at the deploy settings pages' rhythm. */
-const BLOCK = "py-8 first:pt-4 last:pb-2"
+/** Space parts the sections, the same as between any two of a page. */
+const BLOCK = "pb-8 last:pb-2"
 
 /** What the link is, after its state: the state itself is said once, beside the name. */
 function linkFacts(status: AccountLinkStatus) {

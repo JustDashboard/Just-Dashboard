@@ -167,7 +167,7 @@ function Bulk({
     if (!current) return
     const subject = {
       mark: <EngineMark engine={engine} size="sm" />,
-      name: <span className="font-mono">{target.collection}</span>,
+      name: <span className="font-id">{target.collection}</span>,
       facts: (
         <FormFacts>
           <FormFact label="Database" mono>

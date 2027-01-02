@@ -75,7 +75,7 @@ function IdentityDialogBody({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={save} disabled={busy || !valid} pending={busy}>
@@ -119,7 +119,7 @@ function IdentityDialogBody({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="12345+ada@users.noreply.github.com"
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <FormNote>Written into this repository only. Other checkouts keep their own.</FormNote>

@@ -25,7 +25,10 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { useCommandPalette } from "@/components/shell/command-palette"
+// Followed from every page, so a switch thrown in another tab moves this one's sidebar too.
+import "@/components/shell/flush-sidebar"
 import { useMotionPaused } from "@/components/shell/motion-pause"
+import { useSolidGlass } from "@/components/shell/solid-glass"
 import { KEYCAP, useLauncherKeys } from "@/components/keycaps"
 import { Logo, LogoMark } from "@/components/logo"
 import { UpdateNoticeSlot } from "@/components/update/update-notice-slot"
@@ -426,13 +429,7 @@ export function AppSidebar() {
   }
 
   return (
-    // No edge of its own from `md` up: the page's sheet has one, and the rail
-    // steps back onto the window's ground beside it.
-    <Sidebar
-      collapsible="icon"
-      className="group-data-[side=left]:border-r-0"
-      onPhoneBack={drilled ? stepOut : undefined}
-    >
+    <Sidebar collapsible="icon" onPhoneBack={drilled ? stepOut : undefined}>
       {/* Collapsed, the header's padding has to be the nav's, not its own.
           The rail is 3rem and a rail button is 2rem: at p-3 the header's
           content box is only 1.5rem, so the search button — which keeps its
@@ -441,10 +438,10 @@ export function AppSidebar() {
       {/* The product's name, its version and search are the page's banner:
           outside any landmark, the version beside the wordmark was text a
           screen reader met between regions on every page. */}
-      {/* Just Hub's head: 12px in from the rail's edge, as the list under it
-          is, and everything in it starts 8px further in again, so the
-          wordmark, the search glass, the panel's name, the group labels and
-          every row's glyph stand on one line down the rail. */}
+      {/* 12px in from the panel's edge, as the list under it is, and everything
+          in it starts 8px further in again, so the wordmark, the search glass,
+          the panel's name, the group labels and every row's glyph stand on one
+          line down the rail. */}
       <SidebarHeader
         role="banner"
         className={cn(
@@ -471,7 +468,7 @@ export function AppSidebar() {
                   stepOut()
                 }
               }}
-              className="-my-1.5 -ml-1.5 size-11 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              className="-my-1.5 -ml-1.5 size-11"
             />
           )}
           {/* On a server linked to a Just Hub the row names this server and
@@ -486,7 +483,7 @@ export function AppSidebar() {
             <Link
               href="/"
               onNavigate={() => setOpenMobile(false)}
-              className="flex h-8 min-w-0 flex-1 items-center rounded-md px-2 focus-ring group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 pointer-coarse:-my-1.5 pointer-coarse:h-11"
+              className="flex h-8 min-w-0 flex-1 items-center rounded-lg px-2 focus-ring group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 pointer-coarse:-my-1.5 pointer-coarse:h-11"
             >
               <Logo className="group-data-[collapsible=icon]:hidden" />
               <LogoMark className="hidden group-data-[collapsible=icon]:block" />
@@ -495,9 +492,19 @@ export function AppSidebar() {
           {/* A finger's box in the drawer, pulled back by its own margin so
               the glyph and the row keep the place a 32px control gave them. */}
           {isMobile && !phone && (
-            <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" />
+            <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 text-muted-foreground" />
           )}
         </div>
+
+        {/* A phone's screen opens on its own name, as every page of it does. */}
+        {/* Held to the screen's width, so a name's longest word still fits at
+            twice the text size. */}
+        {phone && (
+          <PanelTitle
+            panel={panel}
+            className="h-auto text-[length:min(var(--text-page),11vw)] leading-tight font-bold"
+          />
+        )}
 
         <div className="flex items-center gap-1">
           <SearchButton />
@@ -534,7 +541,12 @@ export function AppSidebar() {
           className={cn("animate-drill", inward ? "[--drill-from:10px]" : "[--drill-from:-10px]")}
         >
           {parent && (
-            <PanelHead panel={panel} parent={parent} onBack={drilled ? undefined : stepOut} />
+            <PanelHead
+              panel={panel}
+              parent={parent}
+              onBack={drilled ? undefined : stepOut}
+              titled={!phone}
+            />
           )}
           {onRoute && here && hidden.has(here) && <HiddenHere section={here} />}
           {groups.map((group, index) => {
@@ -580,10 +592,10 @@ export function AppSidebar() {
               : items
             const visible = expanded ? items : main
             return (
-              // A labelled group stands 20px below the one before it, as the
-              // Hub's do, so the gap says where one shelf ends before the label
-              // says what the next one is. A panel's unlabelled first shelf (a
-              // section's landing page) sits closer under the panel's name.
+              // A labelled group stands 20px below the one before it, so the gap
+              // says where one shelf ends before the label says what the next
+              // one is. A panel's unlabelled first shelf (a section's landing
+              // page) sits closer under the panel's name.
               <SidebarGroup
                 key={group.label ?? index}
                 className={cn("p-0", group.label ? "pt-5 pointer-coarse:pt-1" : "pt-3")}
@@ -591,7 +603,7 @@ export function AppSidebar() {
                 {group.label && (
                   <SidebarGroupLabel
                     asChild
-                    className="h-6 w-full gap-1.5 rounded-md text-left focus-ring hover:text-secondary-foreground pointer-coarse:h-11 pointer-coarse:items-center"
+                    className="h-6 w-full gap-1.5 rounded-lg text-left focus-ring hover:text-foreground pointer-coarse:h-11 pointer-coarse:items-center phone-screen:px-3"
                   >
                     <button type="button" aria-expanded={open} onClick={toggleGroup}>
                       {group.label}
@@ -612,7 +624,7 @@ export function AppSidebar() {
                   </SidebarGroupLabel>
                 )}
                 <SidebarGroupContent hidden={!open}>
-                  <SidebarMenu className="gap-px">
+                  <SidebarMenu className={cn("gap-px", PHONE_GROUP)}>
                     {visible.map((item) =>
                       "section" in item ? (
                         <NavRow
@@ -658,7 +670,7 @@ export function AppSidebar() {
           })}
           {panel.root && hidden.size > 0 && (
             <SidebarGroup className="p-0 pt-5">
-              <SidebarMenu>
+              <SidebarMenu className={PHONE_GROUP}>
                 <NavRow
                   item={{ title: "Add features", href: "/dashboard/features", icon: Plus }}
                   active={false}
@@ -687,9 +699,6 @@ export function AppSidebar() {
         {/* What a linked hub has to say, nearest the account card, and
             nothing at all without one. */}
         <HubNotice collapsed={collapsed} />
-        {/* A hairline, not a box, between what the rail lists and who is
-            using it: the account is a row like the ones above it. */}
-        <div aria-hidden className="mx-2 h-px bg-hairline group-data-[collapsible=icon]:hidden" />
         <UserCard collapsed={collapsed} />
       </SidebarFooter>
     </Sidebar>
@@ -697,14 +706,21 @@ export function AppSidebar() {
 }
 
 /**
+ * On a phone the navigation is a screen, and its rows stand in the groups every
+ * page is made of: one opaque surface a shelf, a hairline between two rows that
+ * starts at their names.
+ */
+const PHONE_GROUP =
+  "phone-screen:gap-0 phone-screen:rounded-group phone-screen:bg-card phone-screen:p-1 phone-screen:[&>li+li]:before:absolute phone-screen:[&>li+li]:before:inset-x-3 phone-screen:[&>li+li]:before:top-0 phone-screen:[&>li+li]:before:ml-6.5 phone-screen:[&>li+li]:before:h-px phone-screen:[&>li+li]:before:bg-hairline"
+
+/**
  * The palette's permanent affordance. It is the fastest route to any of fifty
  * pages and every container, site and database on the box, and the one thing
  * that still sees them all at once now that the rail shows one section at a
  * time — so it is drawn as the search field it opens rather than as one more
- * grey row: Just Hub's 32px control face with the lit top edge of `--edge`,
- * the glass and "Search…" in the muted ink and the shortcut in caps set into
- * it, which is what the eye looks for when it wants to type. The glass is not
- * the mark's ice: in the rail that colour says which page you are on.
+ * row: a flat capsule on the glass, with the magnifier and "Search…" in the
+ * quiet ink and the shortcut in caps set into it. The magnifier is not blue: in
+ * the rail that colour says which page you are on.
  * Collapsed, it keeps its place in the icon rail as the glass alone.
  */
 function SearchButton() {
@@ -719,18 +735,15 @@ function SearchButton() {
     // shortcut is said. The button's `::after` covers the whole well, so a
     // press anywhere on it, the caps included, is a press on Search, and the
     // well draws the ring for the button inside it.
-    <div className="group/search relative flex h-11 w-full min-w-0 items-center gap-2 rounded-md border border-transparent border-t-edge bg-control pr-1.5 text-body text-muted-foreground focus-ring-within transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 hover:bg-control-hover hover:text-secondary-foreground md:pointer-fine:h-8">
+    <div className="group/search relative flex h-11 w-full min-w-0 items-center gap-2 rounded-full bg-fill pr-1.5 text-body text-muted-foreground focus-ring-within transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 hover:bg-fill-hover hover:text-foreground forced-colors:border md:pointer-fine:h-8">
       <button
         type="button"
         onClick={(event) => palette.open(event.currentTarget)}
         aria-label="Search"
         aria-haspopup="dialog"
         aria-keyshortcuts={keys.replace("⌘", "Meta")}
-        // Stretched over the well's own border, so the button's box is the
-        // well's height: 44px under a finger, not 42.
-        // 7px of its own after the well's 1px border: the glass lands on the
-        // rows' glyph line, 8px in from the well's edge.
-        className="-my-px flex min-w-0 flex-1 items-center gap-2.5 self-stretch pl-1.75 text-left outline-hidden group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pl-0 after:absolute after:-inset-px after:rounded-md"
+        // The magnifier lands on the rows' glyph line, 8px in from the edge.
+        className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch pl-2 text-left outline-hidden group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pl-0 after:absolute after:inset-0 after:rounded-full forced-colors:border-0"
       >
         <MagnifyingGlass className="size-4 shrink-0" />
         <span className="flex-1 truncate group-data-[collapsible=icon]:hidden">Search…</span>
@@ -764,10 +777,13 @@ function PanelHead({
   panel,
   parent,
   onBack,
+  titled,
 }: {
   panel: Panel
   parent: Panel
   onBack?: () => void
+  /** Not where the screen above already says the panel's name. */
+  titled: boolean
 }) {
   const { state } = useSidebar()
   const collapsed = state === "collapsed"
@@ -780,15 +796,14 @@ function PanelHead({
       aria-label={`Back to ${label}`}
       // The same height, inset, glyph, weight and hover as the rows under it:
       // it is a row in the list, one that goes out instead of in. Muted rather
-      // than the rows' secondary ink so it does not compete with the page you
-      // are on for "where am I".
-      className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-body font-medium text-muted-foreground focus-ring transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-control hover:text-foreground md:pointer-fine:h-8"
+      // than the rows' ink so it does not compete with the page you are on for
+      // "where am I".
+      className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-body font-medium text-muted-foreground focus-ring transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-fill hover:text-foreground active:bg-fill-active md:pointer-fine:h-8"
     >
       <ChevronLeft className="size-4 shrink-0" />
       <span className="truncate group-data-[collapsible=icon]:hidden">{label}</span>
     </button>
   )
-  const Icon = panel.icon
 
   return (
     <div className="flex flex-col gap-3 pt-5 group-data-[collapsible=icon]:items-center">
@@ -806,36 +821,46 @@ function PanelHead({
         back
       )}
 
-      {/* Where you are, as a heading rather than a link: the panel under it is
-          the section, so a control here would only ever go where you already
-          are. It is drawn as Just Hub draws its Settings: the name in Title
-          semibold and the primary ink, a step above the rows, after the
-          section's glyph in the muted ink, on the rows' glyph line. Until
-          0.9.1 a section's name was an eyebrow, the voice of the group labels
-          under it, so "NETWORK" over "SETUP" and "ACTIVITY" did not say which
-          was the panel and which its shelves, and at 11px it read as a
-          caption rather than as where you are. The size is what keeps it from
-          reading as one more row to press: 16px semibold beside 14px rows.
-          A project or a connection is a name somebody typed and is printed as
-          written, after its own mark (§4). Collapsed, the icon rail is too
-          narrow for it and the section is named by the back button's tooltip
-          instead. */}
-      <div className="flex h-5.5 min-w-0 items-center gap-2.5 px-2 text-title font-semibold text-foreground group-data-[collapsible=icon]:hidden">
-        {!panel.title ? (
-          <Skeleton className="h-3.5 w-28" />
-        ) : (
-          <>
-            {panel.mark ? (
-              <span aria-hidden="true" className="flex shrink-0">
-                {panel.mark}
-              </span>
-            ) : (
-              Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />
-            )}
-            <span className="truncate">{panel.title}</span>
-          </>
-        )}
-      </div>
+      {titled && (
+        <PanelTitle
+          panel={panel}
+          className="h-5.5 text-title font-semibold group-data-[collapsible=icon]:hidden"
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Where you are, as a heading rather than a link: the panel under it is the
+ * section, so a control here would only ever go where you already are. The name
+ * is a step above the rows, after the section's glyph in the quiet ink, on the
+ * rows' glyph line; the size is what keeps it from reading as one more row to
+ * press. A project or a connection is a name somebody typed and is printed as
+ * written, after its own mark (§4). Collapsed, the icon rail is too narrow for
+ * it and the section is named by the back button's tooltip instead.
+ */
+function PanelTitle({ panel, className }: { panel: Panel; className: string }) {
+  const Icon = panel.icon
+  const title = panel.root ? "More" : panel.title
+  return (
+    <div className={cn("flex min-w-0 items-center gap-2.5 px-2 text-foreground", className)}>
+      {!title ? (
+        <Skeleton className="h-3.5 w-28" />
+      ) : (
+        <>
+          {panel.mark ? (
+            <span aria-hidden="true" className="flex shrink-0">
+              {panel.mark}
+            </span>
+          ) : (
+            Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />
+          )}
+          <span className="truncate phone-screen:wrap-break-word phone-screen:whitespace-normal">
+            {title}
+          </span>
+        </>
+      )}
     </div>
   )
 }
@@ -871,7 +896,7 @@ function HiddenHere({ section }: { section: SectionKey }) {
   return (
     <div
       data-slot="hidden-section-note"
-      className="mt-3 flex min-w-0 items-start gap-2 rounded-md border border-hairline px-2 py-1.5 text-hint leading-snug text-muted-foreground group-data-[collapsible=icon]:hidden"
+      className="mt-3 flex min-w-0 items-start gap-2 rounded-lg bg-fill px-2 py-1.5 text-hint leading-snug text-muted-foreground group-data-[collapsible=icon]:hidden"
     >
       <EyeOff aria-hidden className="mt-px size-3.5 shrink-0" />
       <p className="min-w-0 flex-1">
@@ -915,16 +940,16 @@ function NavRow({
   const current = active ? ("section" in item ? "true" : "page") : undefined
   const content = (
     <>
-      {/* The row's own glyph: muted at rest, the mark's ice on the current
-          row (`ui/sidebar.tsx` colours the first glyph only). */}
-      <Icon />
+      {/* The row's own glyph: quiet at rest, blue on the current row
+          (`ui/sidebar.tsx` colours the first glyph only). */}
+      <Icon className="size-4" />
       <span className="flex-1 truncate">{item.title}</span>
       {item.pending && <StatusDot tone="warning" role="img" aria-label="Changes pending" />}
       {"section" in item && (
-        // Faint, as the Hub's: it says the rail goes in, and the row's label
-        // is what it is. It steps up to the muted ink with the row's hover,
-        // colour only (motion.md: nothing translates on hover).
-        <ChevronRight className="-mr-0.5 text-faint transition-colors duration-fast group-hover/menu-button:text-muted-foreground" />
+        // It says the rail goes in, and the row's label is what it is. It steps
+        // up with the row's hover, colour only (motion.md: nothing translates
+        // on hover).
+        <ChevronRight className="-mr-0.5 text-muted-foreground transition-colors duration-fast group-hover/menu-button:text-foreground" />
       )}
     </>
   )
@@ -1018,9 +1043,14 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
   const twoFactor = Boolean(user?.totpEnabled)
   const entries = PERSONAL_NAV.filter((item) => !item.capability || can(item.capability))
   const [motionPaused, setMotionPaused] = useMotionPaused()
+  const [solidGlass, setSolidGlass] = useSolidGlass()
+  const settings = [
+    { label: "Pause animations", on: motionPaused, set: setMotionPaused },
+    { label: "Reduce transparency", on: solidGlass, set: setSolidGlass },
+  ]
   // Reduced motion collapses durations but not delays, so the stagger is motion-safe only.
   const stagger = "animate-rise motion-safe:[animation-delay:var(--rise-at)]"
-  const lastRow = entries.length + 2
+  const lastRow = entries.length + settings.length + 1
   const riseAt = (row: number) => ({ "--rise-at": `${(lastRow - row) * 18}ms` }) as CSSProperties
 
   return (
@@ -1032,10 +1062,10 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
           // says what they see ("click Operator") reaches it; what the card
           // opens comes after them.
           aria-label={[name, user?.role, "account menu"].filter(Boolean).join(", ")}
-          // Just Hub's account row: no frame of its own, the rows' hover, and
-          // the face, the name and the role on the rows' glyph line. 48px, so
-          // it is a finger's box on a phone as well.
-          className="group/account flex h-12 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left focus-ring transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0 hover:bg-control active:bg-control-active data-[state=open]:bg-control"
+          // No frame of its own: the rows' hover, and the face, the name and
+          // the role on the rows' glyph line. 48px, so it is a finger's box on
+          // a phone as well.
+          className="group/account flex h-12 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left focus-ring transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0 hover:bg-fill active:bg-fill-active data-[state=open]:bg-fill phone-screen:rounded-group phone-screen:bg-card phone-screen:px-3"
         >
           {user ? (
             <UserAvatar user={user} size="sm" />
@@ -1063,7 +1093,7 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
         align={collapsed ? "end" : "start"}
         aria-label="Account"
         className={cn(
-          "max-w-[calc(100vw-1rem)] rounded-lg p-1 data-[state=closed]:duration-100 data-[state=open]:duration-200 data-[state=open]:ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "max-w-[calc(100vw-1rem)]",
           collapsed ? "w-60" : "w-(--radix-dropdown-menu-trigger-width)",
         )}
         sideOffset={6}
@@ -1084,20 +1114,20 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
             <Tag className="shrink-0">{user.role}</Tag>
           </div>
         )}
-        <DropdownMenuSeparator className="mx-2 bg-hairline" />
+        <DropdownMenuSeparator />
         {entries.map((item, index) => (
           <DropdownMenuItem
             key={item.href}
             asChild
             style={riseAt(index + 1)}
-            className={cn("gap-2.5 rounded-md px-2 font-normal focus-ring-inset", stagger)}
+            className={cn("gap-2.5 px-2 focus-ring-inset", stagger)}
           >
             <Link
               href={item.href}
               onNavigate={() => setOpenMobile(false)}
               data-active={item.href === pathname || undefined}
               aria-current={item.href === pathname ? "page" : undefined}
-              className="data-[active]:bg-accent data-[active]:font-medium"
+              className="data-[active]:font-semibold data-[active]:glass-chosen"
             >
               <span className="flex-1">{item.title}</span>
               {item.href === "/account/security" && (
@@ -1110,24 +1140,27 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
             </Link>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuSeparator className="mx-2 bg-hairline" />
-        {/* This browser's, not the account's, so it stands apart from the
-            account's pages: the same request as the system's reduced-motion
-            setting, for this product alone. The menu stays open on a press,
-            so the mark is seen to change. */}
-        <DropdownMenuCheckboxItem
-          checked={motionPaused}
-          onCheckedChange={setMotionPaused}
-          onSelect={(event) => event.preventDefault()}
-          style={riseAt(entries.length + 1)}
-          className={cn("gap-2.5 rounded-md pl-2 font-normal focus-ring-inset", stagger)}
-        >
-          Pause animations
-        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        {/* This browser's, not the account's, so they stand apart from the
+            account's pages: the same requests as the system's reduced motion
+            and reduced transparency, for this product alone. The menu stays
+            open on a press, so the mark is seen to change. */}
+        {settings.map(({ label, on, set }, index) => (
+          <DropdownMenuCheckboxItem
+            key={label}
+            checked={on}
+            onCheckedChange={set}
+            onSelect={(event) => event.preventDefault()}
+            style={riseAt(entries.length + 1 + index)}
+            className={cn("gap-2.5 pl-2 focus-ring-inset", stagger)}
+          >
+            {label}
+          </DropdownMenuCheckboxItem>
+        ))}
         <DropdownMenuItem
           onSelect={() => logout()}
-          style={riseAt(entries.length + 2)}
-          className={cn("gap-2.5 rounded-md px-2 font-normal focus-ring-inset", stagger)}
+          style={riseAt(lastRow)}
+          className={cn("gap-2.5 px-2 focus-ring-inset", stagger)}
         >
           Sign out
         </DropdownMenuItem>

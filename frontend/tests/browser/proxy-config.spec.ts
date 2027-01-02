@@ -8,6 +8,7 @@ import { choosePageView } from "./page-views"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { expectTextFits } from "./text-fit"
+import { navigationButton } from "./navigation-button"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -627,7 +628,7 @@ test("a phone opens the evidence on its own screen from a direct link", async ({
 test("device Back returns to the same finding before leaving Configuration", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, "/proxy")
-  await page.getByRole("button", { name: "Toggle the sidebar" }).click()
+  await navigationButton(page).click()
   await page
     .getByRole("dialog", { name: "Sidebar" })
     .getByRole("link", { name: "Configuration" })
@@ -755,10 +756,7 @@ test("behind the Caddy ingress the page names who writes its routes, not a Caddy
   const missing = page.locator("[data-slot='missing-thing']")
   await expect(missing).toContainText("Deployments write the Caddy ingress's routes")
   await expect(missing.getByRole("link", { name: "Sites" })).toHaveAttribute("href", "/proxy/sites")
-  await expect(missing.getByRole("link", { name: "Deployments" })).toHaveAttribute(
-    "href",
-    "/deploy",
-  )
+  await expect(missing.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/deploy")
   // The ingress has no Caddyfile on the server, though the status says caddy.
   await expect(page.getByText("Its one Caddyfile opens from Sites")).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Install nginx/ })).toHaveCount(0)

@@ -254,7 +254,9 @@ export function MediaViewer({
             <span>
               {entry.owner}:{entry.group}
             </span>
-            <span className="min-w-0 flex-1 truncate font-mono" title={entry.path}>
+            {/* On a phone the path takes the second line with Copy path, or
+                the facts before it leave room for its first letters only. */}
+            <span className="min-w-0 flex-1 truncate font-id max-sm:basis-3/5" title={entry.path}>
               {entry.path}
             </span>
             <Button
