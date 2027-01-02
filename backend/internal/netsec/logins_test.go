@@ -72,9 +72,9 @@ func TestParseLastWithoutTheYear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// The same yearless August entry belongs to last year in January
 		// and to this year in September. Exercise both sides on every run.
-		check := func(want string) {
+		check := func(printed, want string) {
 			t.Helper()
-			got := parseLast("root     pts/0        10.0.0.2         Wed Aug 20 03:15 - 04:02  (00:46)\n", 10)
+			got := parseLast("root     pts/0        10.0.0.2         "+printed+" - 04:02  (00:46)\n", 10)
 			if len(got) != 1 || got[0].LoginTime == nil {
 				t.Fatalf("missing yearless login: %+v", got)
 			}
@@ -83,9 +83,12 @@ func TestParseLastWithoutTheYear(t *testing.T) {
 			}
 		}
 		// synctest starts at midnight UTC on January 1, 2000.
-		check("1999-08-20 03:15")
+		check("Wed Aug 20 03:15", "1999-08-20 03:15")
+		// The days on either side of the year boundary.
+		check("Fri Dec 31 03:15", "1999-12-31 03:15")
+		check("Sat Jan  1 00:00", "2000-01-01 00:00")
 		time.Sleep(250 * 24 * time.Hour)
-		check("2000-08-20 03:15")
+		check("Wed Aug 20 03:15", "2000-08-20 03:15")
 	})
 }
 
