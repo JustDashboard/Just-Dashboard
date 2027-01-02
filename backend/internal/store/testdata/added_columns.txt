@@ -68,6 +68,7 @@ deploy_preview_refs title
 deploy_preview_refs variables_copied_revision
 deploy_projects archived_at
 deploy_projects archived_name
+deploy_projects group_name
 deploy_projects profile
 deploy_projects updated_at
 deploy_release_artifacts pruned_at

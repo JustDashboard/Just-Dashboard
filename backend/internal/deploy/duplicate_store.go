@@ -14,10 +14,10 @@ import (
 // Duplicate builds a fresh, resumable draft pre-filled from projectID's own
 // production environment: the same source and desired build/runtime/
 // dependency/check configuration an operator would see on the Settings
-// pages, so the new-project wizard opens already configured instead of
-// blank. It never touches the source project — a duplicate is additive, not
-// destructive, and needs no capability beyond the one the route already
-// requires.
+// pages, and the same group, so the new-project wizard opens already
+// configured instead of blank. It never touches the source project — a
+// duplicate is additive, not destructive, and needs no capability beyond the
+// one the route already requires.
 //
 // Three things are deliberately not copied byte for byte:
 //
@@ -52,16 +52,20 @@ func (s *PlanningStore) DuplicateForKey(
 ) (*Draft, error) {
 	intent := DraftIntentConfig{Name: strings.TrimSpace(name)}
 	var environmentID int64
+	var group string
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT e.id, p.profile
+		SELECT e.id, p.profile, p.group_name
 		  FROM deploy_environments e
 		  JOIN deploy_projects p ON p.id = e.project_id
 		 WHERE e.project_id = ? AND e.slug = 'production' AND e.archived_at = 0`, sourceProjectID).
-		Scan(&environmentID, &intent.Profile); err != nil {
+		Scan(&environmentID, &intent.Profile, &group); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	if group != "" {
+		intent.Group = &group
 	}
 	if err := intent.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidPlan, err)

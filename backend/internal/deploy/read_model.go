@@ -18,6 +18,7 @@ import (
 type DeploymentSummary struct {
 	ID               int64           `json:"id"`
 	Name             string          `json:"name"`
+	Group            string          `json:"group,omitempty"`
 	Profile          WorkloadProfile `json:"profile"`
 	EnvironmentID    int64           `json:"environmentId"`
 	EnvironmentName  string          `json:"environmentName"`
@@ -229,7 +230,7 @@ func (s *OrchestrationStore) fleetFor(ctx context.Context, budget QueueBudget, p
 		environmentFilter, environmentArgs = "e.id = ?", []any{environmentID}
 	}
 	rows, err := s.reader().QueryContext(ctx, `
-		SELECT p.id, CASE WHEN p.archived_name != '' THEN p.archived_name ELSE p.name END, p.profile, p.updated_at,
+		SELECT p.id, CASE WHEN p.archived_name != '' THEN p.archived_name ELSE p.name END, p.group_name, p.profile, p.updated_at,
 		       e.id, e.name, e.kind, e.desired_revision, e.live_release_id,
 		       e.strategy, e.expected_downtime,
 		       COALESCE(l.plan_revision, 0),
@@ -274,7 +275,7 @@ func (s *OrchestrationStore) fleetFor(ctx context.Context, budget QueueBudget, p
 		var identityJSON, buildJSON, runtimeJSON, liveRuntimeState string
 		var asleepSince int64
 		if err := rows.Scan(
-			&summary.ID, &summary.Name, &summary.Profile, &updated,
+			&summary.ID, &summary.Name, &summary.Group, &summary.Profile, &updated,
 			&summary.EnvironmentID, &summary.EnvironmentName, &summary.EnvironmentKind,
 			&summary.DesiredRevision, &summary.LiveReleaseID, &summary.Strategy,
 			&expectedDowntime, &summary.LivePlanRevision, &summary.SourceKind,

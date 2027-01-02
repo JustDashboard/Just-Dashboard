@@ -770,6 +770,9 @@
           "framework": {
             "type": "string"
           },
+          "group": {
+            "type": "string"
+          },
           "hookId": {
             "type": "string"
           },
@@ -1178,6 +1181,9 @@
           "enabled": {
             "type": "boolean"
           },
+          "group": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -1211,6 +1217,12 @@
           "enabled": {
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -7028,6 +7040,9 @@
           "framework": {
             "type": "string"
           },
+          "group": {
+            "type": "string"
+          },
           "health": {
             "type": "string"
           },
@@ -9790,6 +9805,12 @@
       },
       "deploy.DraftIntentConfig": {
         "properties": {
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -12262,6 +12283,9 @@
           "envVarCount": {
             "format": "int64",
             "type": "integer"
+          },
+          "group": {
+            "type": "string"
           },
           "hookId": {
             "type": "string"
@@ -21091,6 +21115,7 @@
         }
       ],
       "put": {
+        "description": "Answers 409 project_archived for an archived deployment, which keeps everything it has, and 404 for one that does not exist.",
         "operationId": "deployUpdate",
         "requestBody": {
           "content": {
@@ -21125,7 +21150,7 @@
             "apiKey": []
           }
         ],
-        "summary": "Update a legacy project's settings.",
+        "summary": "Rename a deployment or change its group, or replace a legacy project's settings. A body with only name, group or both changes those alone; an empty group clears it and an omitted one keeps it.",
         "tags": [
           "fleet"
         ],

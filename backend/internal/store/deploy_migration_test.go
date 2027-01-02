@@ -26,6 +26,8 @@ func TestOpenMigratesPopulated066DeploymentsIdempotently(t *testing.T) {
 	}
 
 	assertCount(t, st.DB, "deploy_projects", 2)
+	// A project saved before groups is in none.
+	assertCount(t, st.DB, "deploy_projects WHERE group_name = ''", 2)
 	assertCount(t, st.DB, "deploy_environments", 2)
 	assertCount(t, st.DB, "deploy_sources", 2)
 	assertCount(t, st.DB, "deploy_build_plans", 2)

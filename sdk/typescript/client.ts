@@ -952,7 +952,12 @@ export function deployRuns(
 }
 
 /**
- * deployUpdate is PUT /deploy/{id}: update a legacy project's settings.
+ * deployUpdate is PUT /deploy/{id}: rename a deployment or change its group, or replace a legacy
+ * project's settings. A body with only name, group or both changes those alone; an empty group
+ * clears it and an omitted one keeps it.
+ *
+ * Answers 409 project_archived for an archived deployment, which keeps everything it has, and 404
+ * for one that does not exist.
  *
  * A deploy key: refused (key_scope): a legacy project's settings are commands that run on this
  * server; use a draft and its environment instead.

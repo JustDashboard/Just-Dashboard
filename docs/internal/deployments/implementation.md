@@ -106,13 +106,31 @@ only renderer/executor/validation authority for their feature.
   migration retain legacy route/hook/env/history behavior while the persistent engine and UI replace it.
   `PUT /deploy/{id}` keeps its legacy Compose contract byte for byte for a full body — every field
   present replaces `repoPath`/`branch`/`composeFile`/`preCommand`/`postCommand`/`enabled` exactly as
-  before — but a body naming only `name` instead renames a project (legacy or normalized) without
-  touching any other column: the same name rule draft intent validation uses, uniqueness enforced by
+  before — but a body naming only `name`, `group` or both relabels a project (legacy or normalized)
+  without touching any other column (`Store.Relabel`). A new name is held to the same
+  name rule draft intent validation uses, with uniqueness enforced by
   the existing unique index on `deploy_projects.name` (archived projects hold only an internal
-  tombstone there, never their display name), and a taken name answers `409 name_taken`. The rename shape
-  refuses an archived project outright with `409 project_archived` rather than writing the requested name
-  over that tombstone — a project's display name comes back only through `POST /deploy/{id}/unarchive`.
-  Both shapes audit as `deploy.project.update`.
+  tombstone there, never their display name), and a taken name answers `409 name_taken`. Both shapes
+  refuse an archived project outright with `409 project_archived` rather than writing the requested name
+  over that tombstone — a project's display name comes back only through `POST /deploy/{id}/unarchive` —
+  and a missing one answers `404`. The check is the write's own `archived_at = 0`, so an archive that
+  commits while the request is under way is not written over, and a form left open from before the
+  archive does not enable the project again. Both shapes audit as `deploy.project.update`.
+- A deployment's **group** is the operator's own name for the deployments it is listed with: additive
+  `deploy_projects.group_name`, empty (none) by default, and answered as `group` — left out when there is
+  none — on the project record (`GET /deploy/{id}`, the archived and legacy lists), on every
+  `DeploymentSummary`, so the fleet read can be grouped beside the `health`, `stopped` and `lastRun` it
+  already carries, and in the MCP `list_deployments`. There is no table of groups: a group is the
+  deployments that name it, and is gone with the last of them. `NormalizeGroup` is the rule on every path:
+  trimmed, at most 64 characters, one line without control characters, otherwise any text. Case is kept
+  and tells groups apart, as it does deployment names: `Media` and `media` are two groups. It is set by
+  `POST /deploy/`, by a draft's intent step (`intent.group`, written at commit) and by `PUT /deploy/{id}`,
+  where an omitted `group` keeps the saved one — in a full legacy body too — and an empty one clears it.
+  Saving a draft's intent without `group` keeps the draft's for the same reason: the new-project page
+  saves the name and profile alone. A duplicate starts in the group of the deployment it was made from;
+  archiving and unarchiving keep it. It is no part of an environment's desired configuration, so a change
+  moves no revision, leaves no pending changes and queues no run. A template saved from a deployment and
+  the Hub's app export do not carry it: both describe the app, not where one server lists it.
 - `Deployer.Inspect` reads a legacy checkout's commit, branch and working tree changes with one
   `git status`. It shares `gitx.StatusContext` with checkout summaries so a slow scan leaves time to
   read the commit and branch with `rev-parse`. A cancelled inspection or failure of all three commands
@@ -2780,7 +2798,8 @@ only renderer/executor/validation authority for their feature.
   a draft pre-filled from the project's current desired source and configuration — the same draft the
   new-project page resumes with `?draft=`, landing at the `configuration` step with no `detection` yet, so
   the operator still runs detect/preflight/commit like any other draft. `PlanningStore.Duplicate` copies the
-  source and the build/runtime/dependency/check rows verbatim and changes exactly three things: domains are
+  source, the group and the build/runtime/dependency/check rows verbatim and changes exactly three
+  things: domains are
   dropped (a hostname belongs to one project), variables are flattened to name/sensitivity/scopes with every
   value cleared and `required` set (a secret's plaintext is never available to copy, and a reference names
   something scoped to the source project), and a managed Docker volume's literal name is re-derived with the

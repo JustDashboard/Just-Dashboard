@@ -118,6 +118,10 @@ func draftSourceSummary(source *DraftSourceConfig) string {
 type DraftIntentConfig struct {
 	Name    string          `json:"name"`
 	Profile WorkloadProfile `json:"profile"`
+	// Group is the group the deployment is created in (Project.Group). Saving
+	// the step without it keeps the one the draft has, so a page that does not
+	// know of groups does not drop a duplicate's; an empty one clears it.
+	Group *string `json:"group,omitempty"`
 }
 
 type ComposeDocument struct {
@@ -1165,7 +1169,20 @@ func (c DraftIntentConfig) Validate() error {
 	if !validProfile(c.Profile) {
 		return fmt.Errorf("invalid workload profile %q", c.Profile)
 	}
+	if c.Group != nil {
+		if _, err := NormalizeGroup(*c.Group); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// groupName is the intent's group as a project stores it.
+func (c DraftIntentConfig) groupName() string {
+	if c.Group == nil {
+		return ""
+	}
+	return strings.TrimSpace(*c.Group)
 }
 
 func validProfile(profile WorkloadProfile) bool {
