@@ -2,14 +2,9 @@
 
 import dynamic from "next/dynamic"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import {
-  DetailFrame,
-  DetailHead,
-  READING,
-  READING_SCROLL,
-  WORKBENCH_PANE,
-} from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING, READING_SCROLL } from "@/components/detail-frame"
 import { useDetailTab } from "@/components/detail-page"
+import { DOCKER_TOOL } from "@/components/docker/detail-views"
 import { Fact } from "@/components/fact-line"
 import { Layers, RefreshClockwise } from "@/components/icons"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -172,7 +167,12 @@ function MachineDetail({ provider, id }: { provider: string; id: string }) {
                 value="console"
                 forceMount
                 hidden={tab !== "console"}
-                className={cn(WORKBENCH_PANE, tab !== "console" && "hidden")}
+                // The form that opens a session is a reading, on the page's own ground.
+                className={cn(
+                  DOCKER_TOOL,
+                  "has-data-[slot=console-setup]:bg-transparent",
+                  tab !== "console" && "hidden",
+                )}
               >
                 <VMConsole machine={machine} active={tab === "console"} />
               </TabsContent>

@@ -410,7 +410,7 @@ test("a row's wash stays while its menu is open, and a press in the menu on a ph
   await phoneRow.getByRole("button", { name: "More actions" }).click()
   const menu = page.getByRole("menu")
   await expect(menu).toBeVisible()
-  await menu.click({ position: { x: 2, y: 2 } })
+  await menu.click({ position: { x: 40, y: 2 } })
   await expect(page).toHaveURL(/\/docker\/containers$/)
 })
 

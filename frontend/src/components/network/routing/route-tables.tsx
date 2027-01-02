@@ -15,6 +15,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { EmptyNote } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -136,7 +137,7 @@ export function RoutesTable({
       confirmLabel: "Remove",
       description: (
         <p>
-          Traffic for <span className="font-mono">{route.destination}</span> falls back to the next
+          Traffic for <span className="font-id">{route.destination}</span> falls back to the next
           route that covers it, and the route is not made again at boot.
         </p>
       ),
@@ -172,8 +173,9 @@ export function RoutesTable({
   )
 
   return (
-    <Panel framed aria-label={title} data-routing="routes">
+    <section aria-label={title} className="flex min-w-0 flex-col">
       <PanelHeader
+        plain
         title={
           target ? (
             title
@@ -232,96 +234,103 @@ export function RoutesTable({
           </Select>
         )}
       </PanelHeader>
-      <PanelBody ref={body} flush>
-        {rows.length === 0 ? (
-          <EmptyNote>
-            {target
-              ? scope === undefined
-                ? `No route covers ${target.text}.`
-                : `No route in this table covers ${target.text}.`
-              : scope === undefined
-                ? "No routes."
-                : "This table holds no routes; a rule sending here falls through to the next."}
-          </EmptyNote>
-        ) : wide ? (
-          <Table
-            className="table-fixed @max-4xl/routes:[&_td]:px-2 @max-4xl/routes:[&_th]:px-2"
-            containerClassName="@container/routes max-h-[calc(100svh-12rem)]"
-          >
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-[22%]">Destination</TableHead>
-                <TableHead className="w-[14%]">Via</TableHead>
-                <TableHead>Device</TableHead>
-                <TableHead className="w-[10%]">Table</TableHead>
-                <TableHead className="w-[13%]">From</TableHead>
-                <TableHead className="w-16 text-right">Metric</TableHead>
-                <TableHead className="w-[4.5rem] pointer-coarse:w-28">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+      <Panel framed>
+        <PanelBody ref={body} flush>
+          {rows.length === 0 ? (
+            <EmptyNote>
+              {target
+                ? scope === undefined
+                  ? `No route covers ${target.text}.`
+                  : `No route in this table covers ${target.text}.`
+                : scope === undefined
+                  ? "No routes."
+                  : "This table holds no routes; a rule sending here falls through to the next."}
+            </EmptyNote>
+          ) : wide ? (
+            <Table
+              className="table-fixed @max-4xl/routes:[&_td]:px-2 @max-4xl/routes:[&_th]:px-2"
+              containerClassName="@container/routes max-h-[calc(100svh-12rem)]"
+            >
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-[20%]">Destination</TableHead>
+                  <TableHead className="w-[13%]">Via</TableHead>
+                  <TableHead>Device</TableHead>
+                  <TableHead className="w-[12%]">Table</TableHead>
+                  <TableHead className="w-[19%]">From</TableHead>
+                  <TableHead className="w-16 text-right">Metric</TableHead>
+                  <TableHead className="w-[4.5rem] pointer-coarse:w-28">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow
+                    key={row.key}
+                    data-routing-row="route"
+                    data-selected={answers(row) ? "" : undefined}
+                    data-state={answers(row) ? "selected" : undefined}
+                    className="h-11"
+                  >
+                    <TableCell className="py-0">
+                      <RouteReading row={row} selected={selected(row)} />
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <Via route={row.route} />
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <Device route={row.route} />
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <TableName table={row.table} />
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <Owner route={row.route} />
+                    </TableCell>
+                    <TableCell className="numeric py-0 text-right font-id">
+                      {row.route.metric || "—"}
+                    </TableCell>
+                    <TableCell className="py-0">{verbs(row)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <ul aria-label={title} className="@container/routing divide-y divide-hairline">
               {rows.map((row) => (
-                <TableRow
+                <li
                   key={row.key}
                   data-routing-row="route"
                   data-selected={answers(row) ? "" : undefined}
-                  className={cn("h-11", answers(row) && "bg-wash-brand")}
+                  className="flex h-16 min-w-0 px-2 text-xs @max-3xs/routing:h-auto"
                 >
-                  <TableCell className="py-0">
-                    <RouteReading row={row} selected={selected(row)} lit={answers(row)} />
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <Via route={row.route} />
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <Device route={row.route} />
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <TableName table={row.table} />
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <Owner route={row.route} />
-                  </TableCell>
-                  <TableCell className="numeric py-0 text-right font-mono">
-                    {row.route.metric || "—"}
-                  </TableCell>
-                  <TableCell className="py-0">{verbs(row)}</TableCell>
-                </TableRow>
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-x-3 rounded-lg px-3",
+                      "@max-3xs/routing:grid @max-3xs/routing:grid-cols-main-end @max-3xs/routing:gap-2 @max-3xs/routing:px-0 @max-3xs/routing:py-2",
+                      answers(row) && rowChosen,
+                    )}
+                  >
+                    <RouteReading compact row={row} selected={selected(row)} />
+                    <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1 @max-3xs/routing:max-w-full @max-3xs/routing:items-start">
+                      <TableName table={row.table} />
+                      <Owner route={row.route} short />
+                    </div>
+                    {verbs(row)}
+                  </div>
+                </li>
               ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <ul aria-label={title} className="@container/routing divide-y divide-hairline">
-            {rows.map((row) => (
-              <li
-                key={row.key}
-                data-routing-row="route"
-                data-selected={answers(row) ? "" : undefined}
-                className={cn(
-                  "flex h-16 min-w-0 items-center gap-x-3 px-4 text-xs",
-                  "@max-3xs/routing:grid @max-3xs/routing:h-auto @max-3xs/routing:grid-cols-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
-                  answers(row) && "bg-wash-brand",
-                )}
-              >
-                <RouteReading compact row={row} selected={selected(row)} lit={answers(row)} />
-                <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1 @max-3xs/routing:max-w-full @max-3xs/routing:items-start">
-                  <TableName table={row.table} />
-                  <Owner route={row.route} short />
-                </div>
-                {verbs(row)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </PanelBody>
+            </ul>
+          )}
+        </PanelBody>
+      </Panel>
       {dialog}
-    </Panel>
+    </section>
   )
 }
 
-type DestinationProps = { row: RouteRow; selected: boolean; lit: boolean; compact?: boolean }
+type DestinationProps = { row: RouteRow; selected: boolean; compact?: boolean }
 
 /** Even the widest table can clip an IPv6 prefix. Open the same full
  * reading from its destination as from both lines of a compact route. */
@@ -337,7 +346,7 @@ function RouteReading(props: DestinationProps) {
       )}
       label={`Route to ${route.destination}`}
       entry={{
-        title: <span className="font-mono">{route.destination}</span>,
+        title: <span className="font-id">{route.destination}</span>,
         body: (
           <DetailList>
             {route.type !== "unicast" && <Detail label="Type">{route.type}</Detail>}
@@ -374,7 +383,7 @@ function RouteReading(props: DestinationProps) {
     >
       <Destination {...props} />
       {props.compact && (
-        <span className="flex w-full min-w-0 items-center gap-x-2 overflow-hidden font-mono">
+        <span className="flex w-full min-w-0 items-center gap-x-2 overflow-hidden font-id">
           {via && <span className="max-w-[42%] shrink-0 truncate">{via}</span>}
           <Device route={route} compact />
         </span>
@@ -383,19 +392,19 @@ function RouteReading(props: DestinationProps) {
   )
 }
 
-function Destination({ row, selected, lit, compact }: DestinationProps) {
+function Destination({ row, selected, compact }: DestinationProps) {
   const route = row.route
   const term = "truncate underline decoration-dotted underline-offset-2"
   return (
     <span className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
       {route.destination === "default" ? (
-        <span className={cn("font-mono font-medium", term)}>default</span>
+        <span className={cn("font-id font-medium", term)}>default</span>
       ) : (
         <Cidr cidr={route.destination} className={term} />
       )}
       {compact && <HopKind route={route} />}
       {route.family === "inet6" && <Tag>IPv6</Tag>}
-      {selected && <Tag className={lit ? "text-brand" : undefined}>selected</Tag>}
+      {selected && <Tag>selected</Tag>}
       {route.comment && (
         <span
           className="min-w-0 flex-1 truncate text-hint text-muted-foreground"
@@ -421,9 +430,9 @@ function Via({ route }: { route: NetworkRoute }) {
     <span className="flex min-w-0 items-center gap-1.5" title={via}>
       <HopKind route={route} />
       {via ? (
-        <span className="truncate font-mono">{via}</span>
+        <span className="truncate font-id">{via}</span>
       ) : (
-        route.type === "unicast" && <span className="font-mono text-muted-foreground">on-link</span>
+        route.type === "unicast" && <span className="font-id text-muted-foreground">on-link</span>
       )}
     </span>
   )
@@ -434,12 +443,19 @@ function Device({ route, compact }: { route: NetworkRoute; compact?: boolean }) 
   return (
     <span
       className={cn(
-        "flex min-w-0 flex-1 items-baseline gap-x-2 font-mono whitespace-nowrap",
-        compact ? "@max-lg/routing:flex-col" : "@max-5xl/routes:flex-col",
+        "flex min-w-0 flex-1 items-baseline gap-x-2 font-id whitespace-nowrap",
+        compact ? "@max-3xs/routing:flex-col" : "@max-5xl/routes:flex-col",
       )}
       title={[route.device, route.source && `source ${route.source}`].filter(Boolean).join(" · ")}
     >
-      <span className="max-w-full shrink-0 truncate">{route.device ?? "—"}</span>
+      <span
+        className={cn(
+          "shrink-0 truncate",
+          compact && route.source ? "max-w-2/3 @max-3xs/routing:max-w-full" : "max-w-full",
+        )}
+      >
+        {route.device ?? "—"}
+      </span>
       {route.source && (
         <span className="max-w-full min-w-0 truncate text-muted-foreground">
           <span className={compact ? "sr-only" : undefined}>source </span>
@@ -469,7 +485,7 @@ function Owner({ route, short }: { route: NetworkRoute; short?: boolean }) {
       {route.owner === "just-dashboard" && (
         <LogoGlyph small className="h-3.5 w-auto shrink-0 text-brand" />
       )}
-      <span className={cn("truncate", route.managed ? "text-brand" : "text-muted-foreground")}>
+      <span className={cn("truncate", !route.managed && "text-muted-foreground")}>
         {OWNER_WORD[route.owner]}
       </span>
       {!short && <span className="text-faint">· {route.protocol}</span>}
@@ -580,15 +596,14 @@ export function RulesTable({
     />
   )
   return (
-    <Panel
-      framed
+    <section
       id="policy-rules"
       tabIndex={-1}
-      className="scroll-mt-4 focus-ring"
+      className="flex min-w-0 scroll-mt-4 flex-col rounded-lg focus-ring"
       aria-label={title}
-      data-routing="rules"
     >
       <PanelHeader
+        plain
         title={title}
         count={rows.length}
         actions={
@@ -600,86 +615,95 @@ export function RulesTable({
           )
         }
       />
-      <PanelBody ref={body} flush>
-        {!rows.some(({ rule }) => rule.family === family) && (
-          <EmptyNote>No visible {family === "inet6" ? "IPv6" : "IPv4"} policy rules.</EmptyNote>
-        )}
-        {wide ? (
-          <Table className="table-fixed">
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead className="w-24 text-right">Priority</TableHead>
-                <TableHead>Matches</TableHead>
-                <TableHead className="w-[30%]">Then</TableHead>
-                <TableHead className="w-[16%]">Whose</TableHead>
-                <TableHead className="w-[4.5rem]">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+      <Panel framed>
+        <PanelBody ref={body} flush>
+          {!rows.some(({ rule }) => rule.family === family) && (
+            <EmptyNote>No visible {family === "inet6" ? "IPv6" : "IPv4"} policy rules.</EmptyNote>
+          )}
+          {wide ? (
+            <Table className="table-fixed">
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead className="w-24 text-right">Priority</TableHead>
+                  <TableHead>Matches</TableHead>
+                  <TableHead className="w-[30%]">Then</TableHead>
+                  <TableHead className="w-[16%]">Whose</TableHead>
+                  <TableHead className="w-[4.5rem]">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map(({ rule, table, answer }) => (
+                  <TableRow
+                    key={ruleKey(rule)}
+                    data-routing-row="rule"
+                    data-answers={answer ? "" : undefined}
+                    data-state={answer ? "selected" : undefined}
+                    className="h-11"
+                  >
+                    <TableCell className="numeric py-0 text-right font-id">
+                      {rule.priority}
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <Matches rule={rule} />
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <Then rule={rule} table={table} answer={answer} />
+                      {answer && (
+                        <span className="block truncate text-hint text-muted-foreground">
+                          {answer}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-0">
+                      <Whose rule={rule} />
+                    </TableCell>
+                    <TableCell className="py-0">{verbs(rule)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <ul aria-label={title} className="@container/routing divide-y divide-hairline">
               {rows.map(({ rule, table, answer }) => (
-                <TableRow
+                <li
                   key={ruleKey(rule)}
                   data-routing-row="rule"
                   data-answers={answer ? "" : undefined}
-                  className={cn("h-11", answer && "bg-wash-brand")}
+                  className="flex h-14 min-w-0 px-2 text-xs @max-3xs/routing:h-auto"
                 >
-                  <TableCell className="numeric py-0 text-right font-mono">
-                    {rule.priority}
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <Matches rule={rule} />
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <Then rule={rule} table={table} answer={answer} />
-                    {answer && (
-                      <span className="block truncate text-hint text-brand">{answer}</span>
+                  <div
+                    className={cn(
+                      "grid min-w-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 rounded-lg px-3",
+                      "@max-3xs/routing:grid-cols-start-main-end @max-3xs/routing:gap-2 @max-3xs/routing:px-0 @max-3xs/routing:py-2",
+                      answer && rowChosen,
                     )}
-                  </TableCell>
-                  <TableCell className="py-0">
-                    <Whose rule={rule} />
-                  </TableCell>
-                  <TableCell className="py-0">{verbs(rule)}</TableCell>
-                </TableRow>
+                  >
+                    <span className="numeric text-right font-id">{rule.priority}</span>
+                    <div className="min-w-0 space-y-1 @max-3xs/routing:col-span-2">
+                      <Matches rule={rule} />
+                      <Then rule={rule} table={table} answer={answer} />
+                    </div>
+                    <div className="flex flex-col items-end gap-1 @max-3xs/routing:col-span-2 @max-3xs/routing:min-h-9 @max-3xs/routing:items-start">
+                      <Whose rule={rule} />
+                      {answer && (
+                        <span className="text-hint text-muted-foreground">
+                          <span aria-hidden>{asked ? "Target" : "Your replies"}</span>
+                          <span className="sr-only">{answer}</span>
+                        </span>
+                      )}
+                    </div>
+                    {verbs(rule)}
+                  </div>
+                </li>
               ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <ul aria-label={title} className="@container/routing divide-y divide-hairline">
-            {rows.map(({ rule, table, answer }) => (
-              <li
-                key={ruleKey(rule)}
-                data-routing-row="rule"
-                data-answers={answer ? "" : undefined}
-                className={cn(
-                  "grid h-14 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 px-4 text-xs",
-                  "@max-3xs/routing:h-auto @max-3xs/routing:grid-cols-start-main-end @max-3xs/routing:gap-2 @max-3xs/routing:p-2",
-                  answer && "bg-wash-brand",
-                )}
-              >
-                <span className="numeric text-right font-mono">{rule.priority}</span>
-                <div className="min-w-0 space-y-1 @max-3xs/routing:col-span-2">
-                  <Matches rule={rule} />
-                  <Then rule={rule} table={table} answer={answer} />
-                </div>
-                <div className="flex flex-col items-end gap-1 @max-3xs/routing:col-span-2 @max-3xs/routing:min-h-9 @max-3xs/routing:items-start">
-                  <Whose rule={rule} />
-                  {answer && (
-                    <span className="text-hint text-brand">
-                      <span aria-hidden>{asked ? "Target" : "Your replies"}</span>
-                      <span className="sr-only">{answer}</span>
-                    </span>
-                  )}
-                </div>
-                {verbs(rule)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </PanelBody>
+            </ul>
+          )}
+        </PanelBody>
+      </Panel>
       {dialog}
-    </Panel>
+    </section>
   )
 }
 
@@ -690,7 +714,7 @@ function Matches({ rule }: { rule: NetworkRule }) {
   const selectors = ruleSelectors(rule).join(" ")
   return (
     <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">
-      <span className="min-w-0 truncate font-mono" title={selectors || undefined}>
+      <span className="min-w-0 truncate font-id" title={selectors || undefined}>
         {selectors || <span className="text-muted-foreground">everything</span>}
       </span>
       {rule.family === "inet6" && <Tag>IPv6</Tag>}
@@ -744,7 +768,7 @@ function Whose({ rule }: { rule: NetworkRule }) {
       {rule.owner === "just-dashboard" && (
         <LogoGlyph small className="h-3.5 w-auto shrink-0 text-brand" />
       )}
-      <span className={cn("truncate", rule.managed ? "text-brand" : "text-muted-foreground")}>
+      <span className={cn("truncate", !rule.managed && "text-muted-foreground")}>
         {rule.owner === "just-dashboard" ? "made here" : rule.owner}
       </span>
     </span>
@@ -758,28 +782,38 @@ function Whose({ rule }: { rule: NetworkRule }) {
 export function TableWaiting({ kind, rows }: { kind: keyof typeof TABLES; rows: number }) {
   const { body, title, wide } = useTableLayout(kind)
   return (
-    <Panel framed aria-label={title} aria-busy>
-      <PanelHeader title={title} className={kind === "routes" ? ROUTES_HEADER_GAP : undefined}>
-        <span aria-hidden className={kind === "routes" && !wide ? "h-11 basis-full" : "h-7"} />
+    <section aria-label={title} aria-busy className="flex min-w-0 flex-col">
+      <PanelHeader
+        plain
+        title={title}
+        className={kind === "routes" ? ROUTES_HEADER_GAP : undefined}
+      >
+        {/* The picker or chips over the routes, the command over the rules. */}
+        <span
+          aria-hidden
+          className={kind === "rules" ? "h-6 pointer-coarse:h-8" : wide ? "h-7" : "h-11 basis-full"}
+        />
       </PanelHeader>
-      <PanelBody ref={body} flush>
-        {wide && <div className="h-10 border-b" />}
-        <ul className="divide-y divide-hairline">
-          {Array.from({ length: rows }, (_, i) => (
-            <li
-              key={i}
-              className={cn(
-                "flex items-center gap-4 px-4",
-                wide ? "h-11" : kind === "routes" ? "h-16" : "h-14",
-              )}
-            >
-              <Skeleton className="h-3 w-40 max-w-[40%]" />
-              <Skeleton className="h-3 w-24 max-sm:hidden" />
-              <Skeleton className="ml-auto h-3 w-20" />
-            </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+      <Panel framed>
+        <PanelBody ref={body} flush>
+          {wide && <div className="h-10 border-b" />}
+          <ul className="divide-y divide-hairline">
+            {Array.from({ length: rows }, (_, i) => (
+              <li
+                key={i}
+                className={cn(
+                  "flex items-center gap-4 px-5",
+                  wide ? "h-11" : kind === "routes" ? "h-16" : "h-14",
+                )}
+              >
+                <Skeleton className="h-3 w-40 max-w-[40%]" />
+                <Skeleton className="h-3 w-24 max-sm:hidden" />
+                <Skeleton className="ml-auto h-3 w-20" />
+              </li>
+            ))}
+          </ul>
+        </PanelBody>
+      </Panel>
+    </section>
   )
 }

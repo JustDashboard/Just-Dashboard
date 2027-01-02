@@ -24,6 +24,7 @@ import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Detail, DetailList } from "@/components/detail-list"
+import { SETTING_FACTS } from "@/components/database/ops/fact-columns"
 import { Segments } from "@/components/segments"
 import { FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
@@ -57,6 +58,7 @@ import {
   type DbUpgradeReport,
 } from "@/components/database/ops/settings-version-model"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The server's release, and moving it to a newer one.
@@ -188,6 +190,7 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
     confirm({
       title: `Upgrade to ${label} ${to}`,
       confirmLabel: "Upgrade",
+      tone: "command",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
         name,
@@ -223,7 +226,7 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
       confirmLabel: `Remove ${label} ${record.fromVersion}`,
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{record.previous}</span>,
+        name: <span className="font-id">{record.previous}</span>,
         facts: (
           <>
             <FormFact label="Release">
@@ -240,11 +243,11 @@ export function VersionSections({ confirm }: { confirm: (request: ConfirmRequest
       description: (
         <>
           <p>
-            Removes <span className="font-mono">{record.previous}</span> and its data volume
+            Removes <span className="font-id">{record.previous}</span> and its data volume
             {record.previousVolume ? (
               <>
                 {" "}
-                <span className="font-mono">{record.previousVolume}</span>
+                <span className="font-id">{record.previousVolume}</span>
               </>
             ) : null}
             . {label} {record.toVersion} keeps running as {record.container}, and nothing that
@@ -398,9 +401,9 @@ function ContainerLink({ name }: { name: string }) {
   return (
     <TextLink
       href={`/docker/containers/${encodeURIComponent(name)}`}
-      className="inline-block max-w-full align-bottom font-mono wrap-anywhere"
+      className="inline-block max-w-full align-bottom font-id wrap-anywhere"
     >
-      {name}
+      <MonoValue value={name} />
     </TextLink>
   )
 }
@@ -410,7 +413,7 @@ function Named({ word, children }: { word: string; children: React.ReactNode }) 
   return (
     <span>
       {" · "}
-      {word} <span className="font-mono wrap-anywhere">{children}</span>
+      {word} <span className="font-id wrap-anywhere">{children}</span>
     </span>
   )
 }
@@ -463,7 +466,7 @@ function VersionFacts({
 
   return (
     <div data-slot="version-facts" className="space-y-4">
-      <DetailList stackOnNarrow aria-label="The server and its releases" className="gap-y-2.5">
+      <DetailList stackOnNarrow aria-label="The server and its releases" className={SETTING_FACTS}>
         {kept && (
           <Detail label="Kept, stopped">
             <span data-slot="kept-server">
@@ -472,7 +475,7 @@ function VersionFacts({
                 <span>
                   {" · "}
                   {gone ? (
-                    <span className="font-mono wrap-anywhere">{kept.previous}</span>
+                    <MonoValue value={kept.previous} />
                   ) : (
                     <ContainerLink name={kept.previous} />
                   )}
@@ -694,7 +697,7 @@ function CheckReport({ report }: { report: DbUpgradeReport }) {
     <ul
       aria-label="What the checks found"
       data-slot="upgrade-report"
-      className="animate-rise divide-y divide-hairline border-y border-hairline"
+      className="animate-rise divide-y divide-hairline"
     >
       {report.checks.map((check) => {
         const mark = VERDICT[check.verdict]
@@ -716,8 +719,8 @@ function CheckReport({ report }: { report: DbUpgradeReport }) {
                 {check.detail}
               </p>
               {check.items && check.items.length > 0 && (
-                <p className="font-mono text-hint leading-relaxed wrap-anywhere text-muted-foreground">
-                  {check.items.join(" · ")}
+                <p className="font-id text-hint leading-relaxed wrap-anywhere text-muted-foreground">
+                  <MonoValue value={check.items.join(" · ")} />
                 </p>
               )}
             </div>
@@ -776,8 +779,8 @@ function KeptSection({
           <>
             {" "}
             The safety dump is{" "}
-            <TextLink href={href("backups")} className="font-mono wrap-anywhere">
-              {record.safetyDump}
+            <TextLink href={href("backups")} className="font-id wrap-anywhere">
+              <MonoValue value={record.safetyDump} />
             </TextLink>
             .
           </>

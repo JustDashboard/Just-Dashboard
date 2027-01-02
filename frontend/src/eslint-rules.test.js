@@ -40,6 +40,21 @@ const jsx = (body) => `export function X() { return (${body}) }`
 /** [id, refused, allowed, file of both] */
 const TOKENS = [
   [
+    "type-step",
+    jsx(`<h2 className="text-2xl font-semibold">a</h2>`),
+    jsx(`<h2 className="text-title font-semibold">a</h2>`),
+  ],
+  [
+    "type-step",
+    jsx(`<p className="text-sm tracking-tight">a</p>`),
+    jsx(`<p className="text-sm tracking-wide">a</p>`),
+  ],
+  [
+    "type-step",
+    jsx(`<p className="text-base">a</p>`),
+    jsx(`<input className="text-body max-sm:text-base pointer-coarse:text-base" />`),
+  ],
+  [
     "ink-opacity",
     jsx(`<span className="text-muted-foreground/60">a</span>`),
     jsx(`<svg className="text-muted-foreground/60" />`),

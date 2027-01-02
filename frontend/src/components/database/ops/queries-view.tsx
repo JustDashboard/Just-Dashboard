@@ -32,6 +32,7 @@ import type { ServiceLogsContext, ServiceLogsView } from "@/components/logs/serv
 import { laneStyle } from "@/components/logs/log-text"
 import { Address } from "@/components/deploy/request-marks"
 import { PaneFooter, Well } from "@/components/panel"
+import { rowChosen } from "@/components/row-list"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ChipStrip, FilterChip } from "@/components/chips"
@@ -259,7 +260,7 @@ export function DatabaseQueries({
           aria-label="Which statements"
           bleed={false}
           oneLine
-          className="scroll-affordance min-w-0 flex-1 px-2 py-1 [--strip-edge:0.5rem] @max-sm/queries:flex-none pointer-coarse:min-h-[44px]"
+          className="scroll-affordance min-w-0 flex-1 px-(--strip-edge) py-1 [--strip-edge:var(--tool-inset,0.75rem)] @max-sm/queries:flex-none pointer-coarse:min-h-[44px]"
         >
           <FilterChip selected={shown === "latest"} onClick={() => setReading("latest")}>
             Latest
@@ -278,7 +279,7 @@ export function DatabaseQueries({
             aria-label="Window"
             bleed={false}
             oneLine
-            className="shrink-0 border-l border-hairline px-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:px-2 @max-sm/queries:[--strip-edge:0.5rem] pointer-coarse:min-h-[44px]"
+            className="shrink-0 border-l border-hairline pr-[var(--tool-inset,0.75rem)] pl-1 [--strip-edge:0.25rem] [--strip-gap:0.125rem] @max-sm/queries:border-l-0 @max-sm/queries:pl-(--strip-edge) @max-sm/queries:[--strip-edge:var(--tool-inset,0.75rem)] pointer-coarse:min-h-[44px]"
           >
             {QUERY_RANGES.map((r) => (
               <FilterChip
@@ -541,7 +542,7 @@ function EnableNotice({
         )}
         <div className="flex flex-wrap gap-1.5">
           {turnOn ? (
-            <Button size="xs" onClick={() => void turnOn()} pending={busy}>
+            <Button size="xs" variant="outline" onClick={() => void turnOn()} pending={busy}>
               <Play className="size-3" />
               Turn on
             </Button>
@@ -617,10 +618,10 @@ function QueryRows({
         const key = keys[i]
         const slow = latencyTone(entry.durationMs) === "warning"
         const face = cn(
-          "flex min-h-6 w-full cursor-default text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-[44px]",
+          "flex min-h-6 w-full cursor-default rounded-lg text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-[44px]",
           wide && "scroll-mt-6",
           entry.error && !plain && "bg-wash-danger",
-          selected === i && "bg-accent hover:bg-accent",
+          selected === i && rowChosen,
         )
         const took = (
           <span
@@ -633,13 +634,16 @@ function QueryRows({
           </span>
         )
         return (
-          <div key={key} className="[contain-intrinsic-size:auto_22px] [content-visibility:auto]">
+          <div
+            key={key}
+            className="px-1.5 [contain-intrinsic-size:auto_22px] [content-visibility:auto]"
+          >
             <button
               type="button"
               data-inspect-row={i}
               aria-pressed={selected === i}
               onClick={() => select(i)}
-              className={cn(face, wide ? "items-center gap-3 py-px pr-4 pl-3" : "gap-3 pr-3 pl-3")}
+              className={cn(face, wide ? "items-center gap-3 py-px pr-2.5 pl-1.5" : "gap-3 px-1.5")}
             >
               {wide ? (
                 <>
@@ -807,7 +811,7 @@ function QueryDetail({
   ]
 
   const action =
-    "h-auto min-h-8 w-full justify-start py-1.5 text-left font-sans whitespace-normal pointer-coarse:min-h-[44px]"
+    "h-auto min-h-8 w-full py-1.5 font-sans whitespace-normal sm:w-auto pointer-coarse:min-h-[44px]"
 
   return (
     <section
@@ -841,10 +845,10 @@ function QueryDetail({
             </div>
           ))}
         </dl>
-        <div className="mt-3 flex flex-col gap-1.5">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {ctx && (
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               className={action}
               data-inspection-action="context"
@@ -853,19 +857,19 @@ function QueryDetail({
                 ctx.openHistory({ ...around(entry.at), fields: {}, levels: [], q: "" })
               }}
             >
-              <ClockRewind className="size-3" />
+              <ClockRewind />
               Server log around this
             </Button>
           )}
           {onQuery && (
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               className={action}
               data-inspection-action="query"
               onClick={() => onQuery(entry.query, () => controls.remember("query"))}
             >
-              <CodeBracket className="size-3" />
+              <CodeBracket />
               Open in Query
             </Button>
           )}
@@ -875,13 +879,13 @@ function QueryDetail({
             label={`More actions for this ${noun.one}`}
             trigger={
               <Button
-                size="xs"
+                size="sm"
                 variant="outline"
                 className={action}
                 data-inspection-action="more"
                 aria-label={`More actions for this ${noun.one}`}
               >
-                <MoreHorizontal className="size-3" />
+                <MoreHorizontal />
                 More actions
               </Button>
             }

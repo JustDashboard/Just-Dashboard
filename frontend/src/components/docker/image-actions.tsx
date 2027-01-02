@@ -86,7 +86,7 @@ export function useImageActions({
               <>
                 {" "}
                 and its other {others.length === 1 ? "name" : "names"},{" "}
-                <span className="font-mono">{others.join(", ")}</span>
+                <span className="font-id">{others.join(", ")}</span>
               </>
             )}
             .

@@ -1,4 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
+import { expectPane } from "./phone-frame"
+import { expectGlassBudget } from "./live-glass"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
 import { choosePageView, openPageViews } from "./page-views"
@@ -6,6 +8,7 @@ import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectTextFits } from "./text-fit"
 import { stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The schema browser (`/databases/<id>/schema`) and the diagram
@@ -714,7 +717,7 @@ test("on a phone the tree lies over the schema, and has a way off it with nothin
   await expect(page.getByRole("menuitem", { name: "Drop schema…" })).toBeVisible()
   await page.keyboard.press("Escape")
 
-  // The bar at the foot is the way off the tree: to the schema with nothing
+  // The bar is the way off the tree: to the schema with nothing
   // chosen, and back to the tree again.
   await expect(paneBar(page).getByRole("button")).toHaveText(["Objects", "Schema"])
   await showPane(page, "Schema")
@@ -2406,23 +2409,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      if (filled && (el.textContent ?? "").trim().length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -2465,7 +2451,7 @@ async function keepsTheRules(page: Page, what: string) {
   await page.waitForLoadState("networkidle")
   expect(await unnamedControls(page), `unlabelled icon-only controls: ${what}`).toEqual([])
   expect(await offCentreText(page), `text off its row's centre line: ${what}`).toEqual([])
-  expect(await filledPills(page), `a filled pill on the page: ${what}`).toEqual([])
+  expect(await colouredPills(page), `a coloured pill on the page: ${what}`).toEqual([])
   const registers = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot='page']")].map(
       (el) => el.dataset.register,
@@ -2502,7 +2488,7 @@ for (const [label, viewport] of [
       "statistics",
     ]) {
       await page.goto(`${TABLE}&view=${view}`)
-      // The table's own reading: a phone's bar at the foot has a selected stop too.
+      // The table's own reading: a phone's bar of panes has a selected stop too.
       const workbench = page.locator("[data-slot=workbench-columns]")
       const reading =
         viewport.width === 390
@@ -2616,6 +2602,7 @@ test("the diagram is zoomed and fitted from one bar at its foot, as the maps are
   // One bar: out, the size as a figure, in, Fit, tidy. No minimap.
   const bar = page.locator("[data-slot=diagram-zoom]")
   await expect(bar.getByRole("button")).toHaveCount(5)
+  await expectGlassBudget(page, "the populated diagram with zoom and view controls")
   await expect(page.locator(".react-flow__minimap")).toHaveCount(0)
   const before = (await diagramView(page)).zoom
   await bar.getByRole("button", { name: "Zoom in" }).click()
@@ -2660,8 +2647,6 @@ test("on a phone the diagram and its inspector are two panes of one frame", asyn
   await expect(tableNode(page, "public.orders")).toBeVisible()
   const inspector = page.getByRole("complementary", { name: "Diagram inspector" })
   await expect(paneBar(page).getByRole("button")).toHaveText(["Diagram", "Tables"])
-  const foot = (await paneBar(page).boundingBox())!
-  expect(Math.round(foot.y + foot.height)).toBe(844)
 
   // The inspector is the whole pane, not the lower part of the canvas.
   await showPane(page, "Tables")
@@ -2672,9 +2657,8 @@ test("on a phone the diagram and its inspector are two panes of one frame", asyn
   await expect(tableNode(page, "public.orders")).toBeAttached()
   await expect(tableNode(page, "public.orders")).toBeHidden()
   // It had 42% of what the canvas had; it has the pane now.
-  const panel = (await inspector.boundingBox())!
-  expect(panel.height).toBeGreaterThan(500)
-  expect(Math.round(panel.y + panel.height)).toBe(Math.round(foot.y))
+  await expectPane(paneBar(page), inspector)
+  expect((await inspector.boundingBox())!.height).toBeGreaterThan(500)
   await showPane(page, "Diagram")
   await expect(inspector).toBeHidden()
   await expect(tableNode(page, "public.orders")).toBeVisible()
@@ -2748,7 +2732,8 @@ test.describe("touch schema actions", () => {
 
     // The wrapped action used to reach into the bottom right of the last tab.
     const box = (await statistics.boundingBox())!
-    const x = Math.floor(box.x + box.width) - 10
+    // A tab is a capsule: twenty pixels in is where its bottom edge is still the tab.
+    const x = Math.floor(box.x + box.width) - 20
     await page.touchscreen.tap(x, Math.floor(box.y + box.height) - 1)
     await expect(statistics).toHaveAttribute("aria-selected", "true")
     await expect(page.getByRole("dialog", { name: "Add column" })).toHaveCount(0)
@@ -2844,6 +2829,7 @@ test.describe("touch schema actions", () => {
       await page.setViewportSize({ width, height })
       await stillFrame(page)
       await expectPressBoxes(controls)
+      await expectGlassBudget(page, `the locked diagram at ${width} × ${height}`)
       const exportButton = diagram.getByRole("button", { name: "Export the diagram" })
       await expectPressBox(exportButton)
       await expectPressBox(diagram.getByRole("button", { name: "Diagram options" }))

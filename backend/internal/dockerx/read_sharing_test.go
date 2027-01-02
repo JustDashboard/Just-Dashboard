@@ -151,7 +151,10 @@ func TestInventorySharesOnlyOverlappingDisplayReads(t *testing.T) {
 	first, cancel := context.WithCancel(ctx)
 	defer cancel()
 	left := make(chan error, 1)
-	go func() { _, err := c.ListContainers(c.WithInventorySnapshot(first), true); left <- err }()
+	go func() {
+		_, err := c.ListContainers(c.WithInventorySnapshot(ReadToShow(first, true)), true)
+		left <- err
+	}()
 	awaitCacheSignal(t, entered)
 	other := make(chan []Container, 1)
 	go func() {

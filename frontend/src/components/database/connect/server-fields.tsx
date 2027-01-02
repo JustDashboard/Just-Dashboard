@@ -32,7 +32,7 @@ export function ServerFields({
             value={fields.host}
             onChange={(event) => set({ host: event.target.value })}
             placeholder="db.example.com"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -43,7 +43,7 @@ export function ServerFields({
             value={fields.port}
             onChange={(event) => set({ port: event.target.value.replace(/[^0-9]/g, "") })}
             placeholder={engine.defaultPort}
-            className="font-mono"
+            className="font-id"
             inputMode="numeric"
             autoComplete="off"
           />
@@ -55,7 +55,7 @@ export function ServerFields({
             id={`${id}-user`}
             value={fields.user}
             onChange={(event) => set({ user: event.target.value })}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -66,7 +66,7 @@ export function ServerFields({
             type="password"
             value={fields.password}
             onChange={(event) => set({ password: event.target.value })}
-            className="font-mono"
+            className="font-id"
             autoComplete="new-password"
           />
         </Field>
@@ -77,7 +77,7 @@ export function ServerFields({
             id={`${id}-database`}
             value={fields.database}
             onChange={(event) => set({ database: event.target.value })}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -93,7 +93,7 @@ export function ServerFields({
               value={fields.authSource}
               onChange={(event) => set({ authSource: event.target.value })}
               placeholder="admin"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />

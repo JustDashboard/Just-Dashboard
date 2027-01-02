@@ -261,7 +261,7 @@ export function GridColumnsMenu({
               }
             >
               {/* A column as its header names it: the name, then its type. */}
-              <span className="min-w-0 truncate font-mono text-xs">{column.name}</span>
+              <span className="min-w-0 truncate font-id">{column.name}</span>
               {column.typeName && (
                 <Tag mono className="min-w-0 shrink-[999]">
                   <span className="truncate">{column.typeName}</span>

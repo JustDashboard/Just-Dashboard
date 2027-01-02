@@ -303,7 +303,7 @@ function SettingsForm({
           >
             <Input
               id="repo-name"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
               value={draft.name}
@@ -317,10 +317,10 @@ function SettingsForm({
               onValueChange={(defaultBranch) => set({ defaultBranch })}
               disabled={!canEdit}
               id="repo-default-branch"
-              className="w-full font-mono"
+              className="w-full font-id"
             >
               {branchNames.map((name) => (
-                <SelectItem key={name} value={name} className="font-mono">
+                <SelectItem key={name} value={name} className="font-id">
                   {name}
                 </SelectItem>
               ))}
@@ -339,7 +339,7 @@ function SettingsForm({
           <Field label="Homepage" htmlFor="repo-homepage">
             <Input
               id="repo-homepage"
-              className="font-mono"
+              className="font-id"
               inputMode="url"
               value={draft.homepage}
               disabled={!canEdit}
@@ -475,7 +475,7 @@ function DangerZone() {
           }
           action={
             !remove && (
-              <Button variant="destructive" size="sm" onClick={acts.remove}>
+              <Button variant="danger" size="sm" onClick={acts.remove}>
                 Delete
               </Button>
             )

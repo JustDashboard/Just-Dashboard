@@ -24,8 +24,9 @@ import { Address } from "@/components/security/marks"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { platformProduct, ProductGlyph } from "@/components/product-logo"
+import { rowChosen } from "@/components/row-list"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceList, GroupRule } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, GroupRule } from "@/components/choice-row"
 import { DimActions } from "@/components/icon-action"
 import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -38,7 +39,6 @@ import {
   signInSummary,
   type RootSummary,
 } from "@/components/system-users/access"
-import { ChoiceRowsWaiting } from "@/components/system-users/group-parts"
 import { AccountCard } from "@/components/system-users/account-card"
 import { FaceRun, groupProduct } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
@@ -333,7 +333,9 @@ function SystemUsers() {
                 className="max-w-full font-medium wrap-anywhere whitespace-normal"
               />
               {finding.detail && (
-                <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
+                // It yields to the way on beside it: on a phone the link was
+                // left alone on a line of its own.
+                <span className="min-w-0 flex-1 basis-48 text-hint wrap-anywhere text-muted-foreground">
                   {finding.detail}
                 </span>
               )}
@@ -384,13 +386,7 @@ function SystemUsers() {
                 <Button size="xs" variant="outline" disabled={acting} onClick={bulkEnd}>
                   End sessions
                 </Button>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="text-destructive"
-                  disabled={acting}
-                  onClick={bulkDelete}
-                >
+                <Button size="xs" variant="danger" disabled={acting} onClick={bulkDelete}>
                   <Trash className="size-3" />
                   Delete
                 </Button>
@@ -438,8 +434,8 @@ function SystemUsers() {
               </>
             )}
           </PanelToolbar>
-          <PanelBody ref={measure} flush className="pt-3">
-            {loading && !data && <ChoiceRowsWaiting rows={5} />}
+          <PanelBody ref={measure} flush>
+            {loading && !data && <ChoiceListSkeleton rows={5} lines={2} band={2} />}
             {data && rows.length === 0 && (
               <EmptyState
                 mark={<FaceRun names={["ada", "lin", "sam"]} max={3} />}
@@ -621,7 +617,7 @@ function AccountRow({
   return (
     <AccountCard
       user={user}
-      className={cn(selected && "bg-accent/40")}
+      className={cn(selected && rowChosen)}
       selection={
         selecting && (
           <span className="flex w-4 justify-center">

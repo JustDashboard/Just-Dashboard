@@ -23,7 +23,6 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, get, post } from "@/lib/api"
 import type { Job, VMCloudChoices, VMInventory, VMProvider } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import {
   forgetMemoryState,
   forgetSessionState,
@@ -360,11 +359,7 @@ function CreateFlow({
           steps={<FlowSteps steps={VM_STEPS} current={at} />}
           actions={<WorkspaceHelp />}
         />
-        <FlowPanel
-          className={cn(
-            "max-sm:-mx-(--page-inset) max-sm:rounded-none max-sm:border-0 max-sm:bg-background max-sm:shadow-none xl:max-h-full xl:min-h-0",
-          )}
-        >
+        <FlowPanel className="xl:max-h-full xl:min-h-0">
           {provider && at > 0 && (
             <FlowPanelHeader
               title={

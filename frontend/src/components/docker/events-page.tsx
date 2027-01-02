@@ -26,10 +26,11 @@ import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
 import { socketReading } from "@/components/deploy/request-marks"
 
-import { Fact } from "@/components/fact-line"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { ListToolbar } from "@/components/toolbar"
 import { SearchInput } from "@/components/search-input"
+import { Section } from "@/components/section"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -401,35 +402,36 @@ export function EventsPage() {
           <EmptyState {...quietReading(since, to, listening)} />
         ) : (
           <>
-            {/* Framed, because it is a table: the grid owns a scroll region and
-                the edge is what says so (§2). */}
-            <Panel
-              // Framed: a table: the frame is the edge of its scroll (§2).
-              framed
+            <Section
+              grouped
               ref={timelineRef}
-              aria-label="Containers"
-            >
-              <PanelHeader
-                title="Containers"
-                count={rows.length}
-                link={
-                  !wide && rows.length >= 4
-                    ? { href: "#docker-events", label: "Jump to events" }
-                    : undefined
-                }
-                actions={
-                  <WindowPicker
-                    label="Window"
-                    windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
-                    value={win.value}
-                    onChange={setRange}
+              label="Containers"
+              title="Containers"
+              count={wide && rows.length}
+              link={
+                !wide && rows.length >= 4
+                  ? { href: "#docker-events", label: "Jump to events" }
+                  : undefined
+              }
+              actions={
+                <WindowPicker
+                  label="Window"
+                  windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
+                  value={win.value}
+                  onChange={setRange}
+                />
+              }
+              toolbar={
+                <PanelToolbar className="gap-x-4 p-0 max-md:has-[ul:only-child]:hidden">
+                  <ReadingChips
+                    counts={readingCounts}
+                    reading={reading}
+                    onReading={toggleReading}
                   />
-                }
-              />
-              <PanelToolbar className="gap-x-4 px-5 max-md:has-[ul:only-child]:hidden">
-                <ReadingChips counts={readingCounts} reading={reading} onReading={toggleReading} />
-                <OutcomeKey className="max-md:hidden" />
-              </PanelToolbar>
+                  <OutcomeKey className="max-md:hidden" />
+                </PanelToolbar>
+              }
+            >
               <PanelBody flush>
                 {rows.length === 0 ? (
                   <EmptyState
@@ -437,7 +439,7 @@ export function EventsPage() {
                     title={
                       reading ? "No matching containers" : `No container events in ${win.words}`
                     }
-                    className="border-0 py-6"
+                    className="py-6"
                   />
                 ) : (
                   <ActivityTable
@@ -452,7 +454,7 @@ export function EventsPage() {
                   />
                 )}
               </PanelBody>
-            </Panel>
+            </Section>
 
             {/* The feed scrolls with the page, so only its rows need dividers. */}
             <Panel aria-label="Events" id="docker-events" tabIndex={-1} className="scroll-mt-4">
@@ -461,7 +463,6 @@ export function EventsPage() {
                 count={eventCount < inWindow.length && plural(eventCount, "event")}
               />
               <ListToolbar
-                className="border-b border-hairline py-2.5"
                 search={
                   <SearchInput
                     role="searchbox"
@@ -567,28 +568,30 @@ export function EventsPage() {
                   </div>
                 )}
               </PanelBody>
-              <PanelFooter className="gap-x-2 gap-y-1 text-hint text-muted-foreground">
-                <Status {...socketReading(socket.state)} className="text-hint" />
-                <span className="text-faint">·</span>
-                <span className="numeric">{win.words}</span>
-                {meta?.since && (
-                  <>
-                    <span className="text-faint">·</span>
-                    <span className="whitespace-nowrap" title={timestamp(meta.since)}>
+              <PanelFooter className="text-hint text-muted-foreground">
+                {/* Clipped at its sides alone, so the button in it keeps its full press height. */}
+                <FactLine className="overflow-visible overflow-x-clip [&>span]:gap-y-1">
+                  <Fact>
+                    <Status {...socketReading(socket.state)} className="text-hint" />
+                  </Fact>
+                  <Fact className="numeric">{win.words}</Fact>
+                  {meta?.since && (
+                    <Fact className="whitespace-nowrap" title={timestamp(meta.since)}>
                       kept since <span className="numeric">{clock(meta.since)}</span>
+                    </Fact>
+                  )}
+                  <Fact className="whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1">
+                      in memory
+                      <Explain label="How long this record is kept">
+                        Docker keeps no record of what it did. The dashboard listens and keeps the
+                        newest 2,000 events in its own memory, so a restart of the dashboard starts
+                        the record again. Everything the dashboard itself did is also in the audit
+                        log, which survives a restart.
+                      </Explain>
                     </span>
-                  </>
-                )}
-                <span className="text-faint">·</span>
-                <span className="flex items-center gap-1 whitespace-nowrap">
-                  in memory
-                  <Explain label="How long this record is kept">
-                    Docker keeps no record of what it did. The dashboard listens and keeps the
-                    newest 2,000 events in its own memory, so a restart of the dashboard starts the
-                    record again. Everything the dashboard itself did is also in the audit log,
-                    which survives a restart.
-                  </Explain>
-                </span>
+                  </Fact>
+                </FactLine>
               </PanelFooter>
             </Panel>
           </>

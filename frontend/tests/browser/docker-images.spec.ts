@@ -689,7 +689,7 @@ test("a press inside a row's menu, or the dialog it opened, does not open the ro
     .getByRole("button", { name: "More actions for nginx:1.27-alpine" })
     .click()
   const menu = page.getByRole("menu")
-  await menu.click({ position: { x: 2, y: 2 } })
+  await menu.click({ position: { x: 40, y: 2 } })
   await expect(page).toHaveURL(/\/docker\/images$/)
   await page.getByRole("menuitem", { name: "Tag…" }).click()
   const dialog = page.getByRole("dialog", { name: "Tag nginx:1.27-alpine" })

@@ -236,15 +236,16 @@ function CommitRow({
         >
           <span className="block truncate">{subject}</span>
         </a>
-        <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          <span className="truncate">{who}</span>
+        {/* One line high: a when that does not fit beside the name leaves with its dot. */}
+        <span className="flex max-h-lh min-w-0 flex-wrap items-center gap-x-1.5 overflow-hidden text-hint text-muted-foreground">
+          <span className="max-w-full truncate">{who}</span>
           {at && (
-            <>
+            <span className="flex shrink-0 items-center gap-1.5">
               <span className="text-faint">·</span>
-              <time dateTime={at} title={timestamp(at)} className="numeric shrink-0">
+              <time dateTime={at} title={timestamp(at)} className="numeric">
                 {ago(new Date(at).getTime(), now)}
               </time>
-            </>
+            </span>
           )}
         </span>
       </span>
@@ -311,7 +312,7 @@ function OpenPulls({ read }: { read: PollState<GitHubPullPage> }) {
                   description={
                     <>
                       {pull.author} ·{" "}
-                      <span className="font-mono">
+                      <span className="font-id">
                         {pull.head.ref} → {pull.base.ref}
                       </span>{" "}
                       ·{" "}
@@ -366,7 +367,7 @@ function Readme({ read }: { read: PollState<GitHubReadme> }) {
     "on GitHub"
   )
   return (
-    <Section title={<span className="font-mono">{name}</span>} className="animate-rise">
+    <Section title={<span className="font-id">{name}</span>} className="animate-rise">
       <div
         aria-label="README"
         data-slot="github-readme"

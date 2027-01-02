@@ -148,7 +148,7 @@ export function RepoCard({
             title={repo.fullName}
           >
             <ForgeFace login={repo.owner.login} provider="github" size="xs" />
-            <span className="min-w-0 truncate font-mono">{repo.owner.login}</span>
+            <span className="min-w-0 truncate font-id">{repo.owner.login}</span>
             {tags.map((tag) => (
               <Tag key={tag} tone={tag === "Archived" ? "warning" : "default"} className="shrink-0">
                 {tag}
@@ -157,7 +157,7 @@ export function RepoCard({
           </span>
         }
         foot={
-          <div className="flex h-9 min-w-0 items-center gap-3.5 border-t border-hairline px-3.5 text-hint whitespace-nowrap text-muted-foreground @max-3xs/open-card:h-auto @max-3xs/open-card:flex-wrap @max-3xs/open-card:gap-x-2 @max-3xs/open-card:gap-y-1 @max-3xs/open-card:p-2">
+          <div className="flex h-9 min-w-0 items-center gap-3.5 px-3.5 text-hint whitespace-nowrap text-muted-foreground @max-3xs/open-card:h-auto @max-3xs/open-card:flex-wrap @max-3xs/open-card:gap-x-2 @max-3xs/open-card:gap-y-1 @max-3xs/open-card:p-2">
             {repo.language && (
               <span className="flex min-w-0 shrink items-center text-foreground">
                 <LanguageMark language={repo.language} />
@@ -177,7 +177,7 @@ export function RepoCard({
                   title={`On this server: ${checkout.path}`}
                   className="flex shrink-0"
                 >
-                  <Servers aria-hidden className="size-3.5 text-brand" />
+                  <Servers aria-hidden className="size-3.5 text-foreground" />
                 </span>
               )}
               {pushed && (
@@ -240,7 +240,7 @@ export function RepoCardSkeleton({ count = 6, className }: { count?: number; cla
     <ul aria-hidden className={cn(REPO_CARD_GRID, className)}>
       {Array.from({ length: count }, (_, index) => (
         <li key={index} className={REPO_CARD_HEIGHT}>
-          <Skeleton className="h-full rounded-xl" />
+          <Skeleton className="h-full rounded-group" />
         </li>
       ))}
     </ul>

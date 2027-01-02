@@ -86,20 +86,20 @@ export function StackLogin({
           )
         }
       />
-      <PanelBody className="space-y-3 pt-3">
+      <PanelBody className="space-y-3">
         {/* Two lines in the column beside the apps, side by side below them. */}
         <dl
           aria-label="The login"
           className="@container/login grid min-w-0 md:grid-cols-2 md:gap-x-8 2xl:grid-cols-1"
         >
-          <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
+          <div className="flex h-11 min-w-0 items-center gap-3 @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
             <dt className="w-24 shrink-0 text-hint text-muted-foreground">User name</dt>
             <dd className="flex min-w-0 flex-1 items-center gap-1">
-              <span className="truncate font-mono text-body">{login.username}</span>
+              <span className="truncate font-id text-body">{login.username}</span>
               <CopyAction text={login.username} label="Copy the user name" className="shrink-0" />
             </dd>
           </div>
-          <div className="flex h-11 min-w-0 items-center gap-3 border-b border-hairline @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
+          <div className="flex h-11 min-w-0 items-center gap-3 @max-3xs/login:grid @max-3xs/login:h-auto @max-3xs/login:gap-0">
             <dt className="w-24 shrink-0 text-hint text-muted-foreground">Password</dt>
             <dd className="flex min-w-0 flex-1 items-center gap-1">
               <span className="min-w-0 flex-1 text-body">
@@ -136,7 +136,7 @@ export function StackLogin({
             </dd>
           </div>
         </dl>
-        <p className="text-hint leading-relaxed text-muted-foreground">
+        <p className="text-hint text-muted-foreground">
           {[
             apps.length > 0 && `${listWords(apps.map((app) => app.title))} all sign in with it.`,
             login.stored &&

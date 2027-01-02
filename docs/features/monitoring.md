@@ -28,7 +28,7 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
   When zoomed out, select a system in the sidebar and use **⋯** in the inspector to fold or customise the frame.
 - Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
 - Arranged however you like, remembered against your account, and the map says when it is saved
-- On a phone, tap a box and choose **Zoom to node** to read it. **Fit** brings its system back into view. Open **Systems** or **Inspector** from the bottom bar. **Map** or browser Back returns to your selection at the same zoom and position.
+- On a phone, tap a box and choose **Zoom to node** to read it. **Fit** brings its system back into view. Open **Systems** or **Inspector** from the row under the title. **Map** or browser Back returns to your selection at the same zoom and position.
 
 <a href="../readme/map.png"><img src="../readme/map.png" alt="The server map with a project selected, its containers, domains and databases wired together"></a>
 
@@ -57,7 +57,7 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
 - One log viewer for files, containers, stacks, PM2 and the journal, with insights
 - A server with no systemd, Docker or PM2 says so in one sentence with the next step, on Services, Scheduled, the logs and the map
 - **Stream** shows **Live** once the source responds. If the source ends, the viewer shows any lines held during a pause and offers **Reconnect**. It retries a dropped connection automatically.
-- On a phone, switch between **Log** and **Sources** at the foot. Tap the source name for details or **Filters** to narrow the log.
+- On a phone, switch between **Log** and **Sources** under the title. Tap the source name for details or **Filters** to narrow the log.
 - Open a request or database statement to inspect it beside the list. On a phone, tap **Back** or use the phone’s Back gesture where supported to return to the same row and scroll position. In **Runs**, tap the count of identical runs to choose one and read its journal.
 - Every service shows its own logs on its own page
 

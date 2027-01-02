@@ -334,7 +334,7 @@ export function OriginFact({ origin, className }: { origin?: string; className?:
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)} title={origin}>
       {product && <ProductGlyph id={product} />}
-      <span className="truncate font-mono">{text}</span>
+      <span className="truncate font-id">{text}</span>
     </span>
   )
 }
@@ -378,7 +378,7 @@ export function VersionTo({
 }) {
   const { kept, changed } = versionChange(from, to)
   return (
-    <span className={cn("font-mono", className)}>
+    <span className={cn("font-id", className)}>
       <span className="text-muted-foreground">{kept}</span>
       <span className={cn("font-medium", security ? "text-warning" : "text-foreground")}>
         {changed}
@@ -401,7 +401,7 @@ export function PackageVersions({
 }) {
   return (
     <span data-slot="package-versions" className={cn("wrap-anywhere whitespace-normal", className)}>
-      {from && <span className="font-mono">{from}</span>}
+      {from && <span className="font-id">{from}</span>}
       {from && to && (
         <>
           <span aria-hidden> → </span>

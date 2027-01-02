@@ -19,6 +19,7 @@ import { copyText } from "@/lib/clipboard"
 import { calendarDate, clockMinute } from "@/lib/format"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
+import { rowChosen } from "@/components/row-list"
 import type { StackDeployment } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
@@ -41,7 +42,7 @@ import { doneWord, lineDiff, sameFile, shortDigest } from "@/components/docker/s
 
 /** Each action's mark, in the ink of what it costs: the run console's verbs. */
 const MARK: Record<string, { icon: React.ComponentType<{ className?: string }>; text: string }> = {
-  up: { icon: Play, text: "text-brand" },
+  up: { icon: Play, text: "text-foreground" },
   update: { icon: ArrowCircleUp, text: "text-chart-2" },
   restart: { icon: RotateClockwise, text: "text-tag-cyan" },
   recreate: { icon: RefreshClockwise, text: "text-warning" },
@@ -56,6 +57,14 @@ type CurrentFile = Pick<ComposeFileState, "stack" | "disk" | "loadError" | "retr
 
 type Stop = "list" | "record"
 const SIDE = { base: 320, min: 240, max: 480 }
+
+/**
+ * One fact of the record's line, with the dot that parts it from the one
+ * before. The dot stands in the room the line steps out by and is cut off
+ * there, so no line starts with one.
+ */
+const FACT =
+  "relative flex items-center gap-1.5 pl-4 before:absolute before:left-1.5 before:text-faint before:content-['·']"
 
 /**
  * What this dashboard wrote down each time it changed the stack — which
@@ -210,6 +219,7 @@ export function StackHistoryView({
         </Pane>
       </div>
       <PaneBar
+        className="px-2 pt-2"
         until="tool"
         label="History"
         stops={[
@@ -254,8 +264,8 @@ function Rail({
               aria-current={here || undefined}
               onClick={() => onPick(record.id)}
               className={cn(
-                "flex h-14 w-full min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left focus-ring-inset transition-colors",
-                here ? "bg-accent" : "hover:bg-row-hover",
+                "flex h-14 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left focus-ring-inset transition-colors",
+                here ? rowChosen : "hover:bg-row-hover",
               )}
             >
               <Icon aria-hidden className={cn("size-4 shrink-0", text)} />
@@ -370,50 +380,52 @@ function Detail({
       </PaneHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" aria-label="The deployment" role="region">
         <div className="flex min-w-0 flex-col gap-6 px-4 py-4 md:px-5">
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-hint wrap-anywhere text-muted-foreground">
-            <span className="numeric">
-              {calendarDate(record.createdAt)} {clockMinute(record.createdAt)}
-            </span>
-            {record.actor && (
-              <span className="flex items-center gap-1.5">
-                <span className="text-faint">·</span>
-                <AuthorMark name={record.actor} />
-                <span className="text-foreground">{record.actor}</span>
+          <p className="overflow-x-clip text-hint wrap-anywhere text-muted-foreground">
+            <span className="-ml-4 flex min-w-0 flex-wrap items-center gap-y-1">
+              <span className={cn(FACT, "numeric")}>
+                {calendarDate(record.createdAt)} {clockMinute(record.createdAt)}
               </span>
-            )}
-            {record.gitCommit && (
-              <span className="flex items-center gap-1.5">
-                <span className="text-faint">·</span>
-                <span>
-                  {record.gitBranch && `${record.gitBranch} @ `}
-                  <span className="font-mono text-foreground">{record.gitCommit.slice(0, 7)}</span>
+              {record.actor && (
+                <span className={FACT}>
+                  <AuthorMark name={record.actor} />
+                  <span className="text-foreground">{record.actor}</span>
                 </span>
-                {record.gitDirty && <span className="text-warning">uncommitted</span>}
-              </span>
-            )}
-            <span className="flex items-center gap-1.5">
-              <span className="text-faint">·</span>
-              <span className="font-mono">file {record.configHash.slice(0, 7)}</span>
-            </span>
-            {full && full.restorable !== undefined && (
-              <span className="flex items-center gap-1.5">
-                <span className="text-faint">·</span>
-                {full.restorable ? (
-                  <span className="text-success">every image still here</span>
-                ) : (
-                  <span
-                    className="text-warning"
-                    title="Bringing this back pulls whatever those tags point at now."
-                  >
-                    {full.missing?.length === 1
-                      ? `${full.missing[0].split(" ")[0]} is no longer on this server`
-                      : full.missing?.length
-                        ? `${full.missing.length} images are no longer on this server`
-                        : "Some images are unavailable"}
+              )}
+              {record.gitCommit && (
+                <span className={FACT}>
+                  <span>
+                    {record.gitBranch && `${record.gitBranch} @ `}
+                    <span className="font-mono text-foreground">
+                      {record.gitCommit.slice(0, 7)}
+                    </span>
                   </span>
-                )}
+                  {record.gitDirty && <span className="text-warning">uncommitted</span>}
+                </span>
+              )}
+              <span className={FACT}>
+                <span>
+                  file <span className="font-mono">{record.configHash.slice(0, 7)}</span>
+                </span>
               </span>
-            )}
+              {full && full.restorable !== undefined && (
+                <span className={FACT}>
+                  {full.restorable ? (
+                    <span className="text-success">every image still here</span>
+                  ) : (
+                    <span
+                      className="text-warning"
+                      title="Bringing this back pulls whatever those tags point at now."
+                    >
+                      {full.missing?.length === 1
+                        ? `${full.missing[0].split(" ")[0]} is no longer on this server`
+                        : full.missing?.length
+                          ? `${full.missing.length} images are no longer on this server`
+                          : "Some images are unavailable"}
+                    </span>
+                  )}
+                </span>
+              )}
+            </span>
           </p>
 
           {detail.error && (

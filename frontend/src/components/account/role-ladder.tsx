@@ -37,14 +37,14 @@ export function RoleLadder({ role, can }: { role: Role; can: (key: Capability) =
               <Explained tip={ROLE_SUMMARY[rung]}>
                 <span
                   className={cn(
-                    "min-w-0 truncate text-body font-semibold",
+                    "min-w-0 truncate text-body font-medium",
                     !lit && "text-muted-foreground",
                   )}
                 >
                   {ROLE_NAME[rung]}
                 </span>
               </Explained>
-              {rung === role && <Tag className="text-brand">your role</Tag>}
+              {rung === role && <Tag>your role</Tag>}
             </div>
             <ul className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
               {adds.map((cap) => {

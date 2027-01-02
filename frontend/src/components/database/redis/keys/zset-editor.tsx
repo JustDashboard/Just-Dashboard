@@ -4,7 +4,7 @@ import { useId, useState } from "react"
 import { Pencil } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import { Field, FieldRow, FormFact, FormNote } from "@/components/form"
-import { FilterChip } from "@/components/chips"
+import { Segments } from "@/components/segments"
 import { Input } from "@/components/ui/input"
 import { redisDelete, redisWrite } from "@/components/database/redis/api"
 import { bytesLabel, lineSafe, sameBytes } from "@/components/database/redis/bytes"
@@ -156,24 +156,17 @@ export function ZsetEditor(context: KeyEditorProps) {
             : undefined
         }
       >
-        <div role="group" aria-label="Order by score" className="flex gap-0.5">
-          <FilterChip
-            className="pointer-coarse:min-h-11"
-            selected={order === "asc" && !ranged}
-            disabled={ranged}
-            onClick={() => setOrder("asc")}
-          >
-            Lowest first
-          </FilterChip>
-          <FilterChip
-            className="pointer-coarse:min-h-11"
-            selected={order === "desc" && !ranged}
-            disabled={ranged}
-            onClick={() => setOrder("desc")}
-          >
-            Highest first
-          </FilterChip>
-        </div>
+        <Segments
+          label="Order by score"
+          size="inline"
+          value={ranged ? "" : order}
+          disabled={ranged}
+          onChange={setOrder}
+          options={[
+            { value: "asc", label: "Lowest first" },
+            { value: "desc", label: "Highest first" },
+          ]}
+        />
         <form
           className="flex max-w-full min-w-0 flex-wrap items-center gap-1 text-hint text-muted-foreground"
           onSubmit={(event) => {
@@ -189,7 +182,7 @@ export function ZsetEditor(context: KeyEditorProps) {
             value={range.min}
             onChange={(event) => setRange({ ...range, min: event.target.value })}
             onBlur={applyRange}
-            className="h-7 w-20 min-w-0 px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+            className="h-7 w-20 min-w-0 px-2 font-id text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
           />
           <span>to</span>
           <Input
@@ -200,7 +193,7 @@ export function ZsetEditor(context: KeyEditorProps) {
             value={range.max}
             onChange={(event) => setRange({ ...range, max: event.target.value })}
             onBlur={applyRange}
-            className="h-7 w-20 min-w-0 px-2 font-mono text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
+            className="h-7 w-20 min-w-0 px-2 font-id text-xs sm:h-7 sm:text-xs pointer-coarse:min-h-11"
           />
           {(invalidMin || invalidMax) && (
             <FormNote id={help} role="alert" tone="danger" className="basis-full">
@@ -229,7 +222,7 @@ export function ZsetEditor(context: KeyEditorProps) {
                 value={draft.member}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => setDraft({ ...draft, member: event.target.value })}
               />
             </Field>
@@ -247,7 +240,7 @@ export function ZsetEditor(context: KeyEditorProps) {
                 value={draft.score}
                 inputMode="decimal"
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 onChange={(event) => setDraft({ ...draft, score: event.target.value })}
               />
             </Field>

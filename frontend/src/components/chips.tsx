@@ -3,23 +3,16 @@ import { cn } from "@/lib/utils"
 /**
  * A filter chip: which subset of the rows is shown.
  *
- * Squared rather than fully rounded, because a pill is the shape this product
- * reserves for nothing at all — see `components/tag.tsx`.
+ * A small capsule on the flat fill every neutral button has. Chosen, the
+ * chosen fill lies over that one and the label takes the foreground ink, as a
+ * chosen segment lies on its track, so a row of filters and a segmented
+ * control beside it agree on what "chosen" looks like. No outline and no
+ * tint: blue is the page's command, and a line round a filter was louder than
+ * the filter.
  *
- * Chosen, it trades its line for the chosen fill (`bg-chosen`) and the
- * foreground ink: the face a chosen segment has, so a row of filters and a
- * segmented control beside it agree on what "chosen" looks like. It used to
- * be a primary tint, the one thing on the page reserved for a *command*, and
- * then the accent ground under the strong line, which was louder than the
- * filter it marked (Just Hub dropped that line on 24 Nov 2026, and so did
- * this on the 25th).
- *
- * At rest it has an edge, the outline every other control in the row has. A
- * chip that was bare text until it was chosen sat in the log pane's filter row
- * beside bordered fields and buttons, and read as a caption: "Errors 238" was
- * a word with a number, not a thing to press. So a row of them reads chosen
- * against unchosen at a glance: a line round the ones you could pick, a soft
- * face on the one you did.
+ * At rest it has a face, as every other control in the row does. A chip that
+ * was bare text until it was chosen read as a caption: "Errors 238" was a word
+ * with a number, not a thing to press.
  *
  * It is drawn 28px tall at every pointer, so a row of filters keeps its
  * proportions, and presses as 44px under a finger (`hit-area`).
@@ -44,16 +37,17 @@ export function FilterChip({
       aria-pressed={selected}
       data-selected={selected || undefined}
       className={cn(
-        "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-hint font-medium whitespace-nowrap transition-colors duration-fast",
+        "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-fill px-2.5 text-hint font-medium whitespace-nowrap transition-colors duration-fast contrast-more:border-border",
         // Short labels such as All and 1h need a whole slot, including outside a strip.
         "focus-ring pointer-coarse:min-w-11 pointer-coarse:justify-center",
         selected
           ? // A count inside the chosen chip takes the label's ink.
             cn(
-              "border-transparent bg-chosen text-foreground [--count-ink:currentColor]",
+              "bg-[linear-gradient(var(--chosen)_0_0)] text-foreground [--count-ink:currentColor] contrast-more:border-foreground",
               CHOSEN_FORCED,
             )
-          : "border-input text-muted-foreground hover:border-border-strong hover:bg-row-hover hover:text-foreground",
+          : // The faint ink of a count is too dim for the fill on a group.
+            "text-secondary-foreground [--count-ink:var(--muted-foreground)] hover:bg-fill-hover hover:text-foreground",
         className,
       )}
       {...props}
@@ -123,6 +117,14 @@ export function ChipStrip({
   return (
     <div
       data-chip-strip=""
+      // A chip cut off at the edge, once pressed, is the one in force: all of it shows. The chip is
+      // the control and answers the key too; the strip only watches the press go by.
+      onClickCapture={(event) => {
+        const strip = event.currentTarget
+        const chip = (event.target as Element).closest("button, a")
+        if (chip && strip.contains(chip) && strip.scrollWidth > strip.clientWidth)
+          chip.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }}
       role={props["aria-label"] || props["aria-labelledby"] ? "group" : undefined}
       className={cn(
         "flex min-w-0 scroll-px-(--strip-edge) [scrollbar-width:none] items-center gap-x-(--strip-gap) gap-y-1.5 overflow-x-auto overflow-y-hidden [--strip-gap:0.375rem] [&::-webkit-scrollbar]:hidden",

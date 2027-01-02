@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { expectSaved, json, mockProject, saveBar, saveSettings } from "./deploy-fixture"
 import { risen } from "./risen"
+import { navigationButton } from "./navigation-button"
 
 /**
  * Project settings, part A: General, Build, Runtime, Environment variables,
@@ -834,7 +835,7 @@ test.describe("Environment variables", () => {
     )
     await page.goto("/deploy/7/settings/general")
     await expect(page.getByRole("form", { name: "Source" })).toBeVisible()
-    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    await navigationButton(page).click()
     await page.getByRole("link", { name: /^Variables/ }).click()
   }
 
@@ -941,7 +942,11 @@ test.describe("Environment variables", () => {
 
     const row = variableRow(page, "API_TOKEN")
     const edit = row.getByRole("button", { name: "Edit API_TOKEN" })
-    await row.getByRole("button", { name: "Reveal", exact: true }).click()
+    // On a phone a row's verbs are all in its one menu.
+    const actions = row.getByRole("button", { name: "Actions for API_TOKEN" })
+    const reveal = page.getByRole("menuitem", { name: "Reveal", exact: true })
+    await actions.click()
+    await reveal.click()
     await expect(row).toContainText("revealed-browser-secret")
     await edit.click()
     const sheet = page.getByRole("dialog", { name: "Edit variable" })
@@ -955,8 +960,11 @@ test.describe("Environment variables", () => {
     await page.getByLabel("Dotenv values").fill("API_TOKEN=replacement")
     await page.getByRole("button", { name: "Import variables" }).click()
     await expect(page.getByText("Variables imported")).toBeVisible()
-    await expect(row.getByRole("button", { name: "Reveal", exact: true })).toBeVisible()
     await expect(row).not.toContainText("revealed-browser-secret")
+    await actions.click()
+    await expect(reveal).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
     await edit.click()
     await expect(input).toHaveValue("")
   })
@@ -1065,7 +1073,14 @@ test.describe("Environment variables", () => {
       // One line wide and two on a phone, with nothing hanging under the mark.
       expect(box?.height).toBeLessThanOrEqual(width === 390 ? 60 : 48)
 
-      await row.getByRole("button", { name: "Reveal" }).click()
+      // A phone's row keeps its verbs in its one menu.
+      const press = async (verb: string) => {
+        if (width !== 390) return row.getByRole("button", { name: verb }).click()
+        await row.getByRole("button", { name: "Actions for API_TOKEN" }).click()
+        await page.getByRole("menuitem", { name: verb }).click()
+        await expect(page.getByRole("menu")).toHaveCount(0)
+      }
+      await press("Reveal")
       const value = row.getByLabel("Value of API_TOKEN")
       await expect(value).toBeVisible()
       // A row's height alone would pass with the value clipped out of sight, so
@@ -1076,7 +1091,7 @@ test.describe("Environment variables", () => {
       expect(await next.boundingBox()).toEqual(nextBox)
       expect(await overflow(page)).toBeLessThanOrEqual(1)
 
-      await row.getByRole("button", { name: "Copy API_TOKEN" }).click()
+      await press("Copy API_TOKEN")
       // One line on screen, and every line of it on the clipboard.
       await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(long)
     })
@@ -1350,7 +1365,7 @@ test.describe("Danger zone", () => {
       })
     })
     let reads = 0
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() === "GET") reads += 1
       await route.fallback()
     })
@@ -1625,9 +1640,15 @@ test.describe("Settings lists are one line each, and a line opens its small form
         width,
       )
 
-      // The order they run in is changed on the line, and the keyboard
-      // follows the task.
-      await rows.nth(1).getByRole("button", { name: "Move up" }).click()
+      // The order they run in is changed on the line, by the row's menu where
+      // two arrows have no room beside the name.
+      if (width === 390) {
+        await rows.nth(1).getByRole("button", { name: "Order of 2 Warm the cache" }).click()
+        await page.getByRole("menuitem", { name: "Move up" }).click()
+        await expect(page.getByRole("menu")).toHaveCount(0)
+      } else {
+        await rows.nth(1).getByRole("button", { name: "Move up" }).click()
+      }
       await expect(rows.nth(0)).toContainText("Warm the cache")
       await expect(rows.nth(1)).toContainText("Migrate the database")
       await risen(page)

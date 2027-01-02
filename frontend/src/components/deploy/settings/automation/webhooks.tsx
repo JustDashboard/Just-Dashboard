@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useGitHubApp } from "@/hooks/use-github"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import type {
   DeploymentDraftSource,
@@ -75,7 +76,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { humanize, isActiveRun } from "@/components/deploy/vocabulary"
+import { humanize, isActiveRun, MENU_ROW, rowVerbs } from "@/components/deploy/vocabulary"
 import { useProject } from "@/components/deploy/project-context"
 import type { Automation } from "@/components/deploy/settings/automation/use-automation"
 import {
@@ -398,7 +399,7 @@ export function Webhooks({
         {triggers.loading && !triggers.data ? (
           <ChoiceListSkeleton rows={2} />
         ) : triggers.error && !triggers.data ? (
-          <ErrorState error={triggers.error} onRetry={triggers.refresh} />
+          <ErrorState what="the webhooks" error={triggers.error} onRetry={triggers.refresh} />
         ) : list.length === 0 ? (
           canAdmin ? (
             <ProviderStarters onPick={(provider) => sheet.openAdd({ provider })} />
@@ -487,7 +488,7 @@ function ProviderStarters({ onPick }: { onPick: (provider: Provider) => void }) 
             key={provider.key}
             product={provider.key === "generic_hook" ? "webhook" : provider.key}
             label={provider.label}
-            detail={provider.key === "generic_hook" ? "anything that signs" : "push · pull request"}
+            detail={provider.key === "generic_hook" ? "signed requests" : "push · pull request"}
             onClick={() => onPick(provider.key)}
           />
         ))}
@@ -523,12 +524,13 @@ function DeliveryFact({ trigger }: { trigger: DeploymentTrigger }) {
 
 /**
  * One webhook as a card that opens its deliveries, on one line: drawn as the
- * forge that sends to it, named, with what it listens to under the name — the
- * repository and branch, the paths it is narrowed to, whether it opens
- * previews, and how deliveries arrive. At its other end are how the last
- * delivery went, in the colour of what happened, whether it is on, and its
- * last fourteen deliveries as a strip. Each reading rises into its new state
- * when it changes: a delivery arriving, the run it started, the switch.
+ * forge that sends to it, named, with whether it is on beside the name and
+ * what it listens to under it — the repository and branch, the paths it is
+ * narrowed to, whether it opens previews, and how deliveries arrive. At its
+ * other end are how the last delivery went, in the colour of what happened,
+ * and its last fourteen deliveries as a strip. Each reading rises into its
+ * new state when it changes: a delivery arriving, the run it started, the
+ * switch.
  *
  * One line, so the verbs stand on the card's middle: the strip, the paths and
  * the preview address were a second band under the name, which left the verbs
@@ -565,24 +567,14 @@ function WebhookCard({
     runId === undefined
       ? undefined
       : project.runs.find((run) => run.id === runId && isActiveRun(run.state))
-  const readings = (
-    <>
-      {deploying ? (
-        <span key={`deploying-${deploying.id}`} className="flex animate-rise">
-          <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
-            {`deploying #${deploying.runNumber}`}
-          </TextShimmer>
-        </span>
-      ) : (
-        <LastDelivery trigger={trigger} />
-      )}
-      <Status
-        key={trigger.enabled ? "enabled" : "disabled"}
-        tone={trigger.enabled ? "running" : "stopped"}
-        label={trigger.enabled ? "Enabled" : "Disabled"}
-        className="animate-rise"
-      />
-    </>
+  const reading = deploying ? (
+    <span key={`deploying-${deploying.id}`} className="flex animate-rise">
+      <TextShimmer className="pr-0.5 text-xs font-medium whitespace-nowrap">
+        {`Deploying #${deploying.runNumber}`}
+      </TextShimmer>
+    </span>
+  ) : (
+    <LastDelivery trigger={trigger} />
   )
   const strip = <DeliveryStrip recent={trigger.recent} />
   const include = trigger.config.watchInclude ?? []
@@ -590,6 +582,7 @@ function WebhookCard({
   return (
     <ChoiceRow
       verb={`Open ${trigger.name}`}
+      className={MENU_ROW}
       index={index}
       onSelect={onOpen}
       disabled={!onOpen}
@@ -597,25 +590,35 @@ function WebhookCard({
       // Disabled is said by its status and the name's muted ink (FND-07).
       leading={<TriggerMark trigger={trigger} />}
       title={
-        <span className={cn(!trigger.enabled && "text-muted-foreground")}>{trigger.name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn("min-w-0 truncate", !trigger.enabled && "text-muted-foreground")}>
+            {trigger.name}
+          </span>
+          <Status
+            key={trigger.enabled ? "enabled" : "disabled"}
+            tone={trigger.enabled ? "running" : "stopped"}
+            label={trigger.enabled ? "Enabled" : "Disabled"}
+            className="shrink-0 animate-rise font-normal"
+          />
+        </span>
       }
       description={
         <span className={cn(!wide && "whitespace-normal")}>
           {trigger.config.repository ? (
-            <span className="font-mono">{trigger.config.repository}</span>
+            <span className="font-id">{trigger.config.repository}</span>
           ) : (
             providerLabel(trigger)
           )}
           {trigger.config.ref && (
             <>
               <SourceBranch aria-hidden className="mx-1 glyph-inline size-3" />
-              <span className="font-mono">{trigger.config.ref}</span>
+              <span className="font-id">{trigger.config.ref}</span>
             </>
           )}
           {forge && include.length > 0 && (
             <>
               {" · "}
-              <span className="font-mono">{include[0]}</span>
+              <span className="font-id">{include[0]}</span>
               {include.length > 1 && <span className="numeric">{` +${include.length - 1}`}</span>}
             </>
           )}
@@ -626,7 +629,7 @@ function WebhookCard({
       trailing={
         wide && (
           <span className="flex items-center gap-4">
-            {readings}
+            {reading}
             {/* Only an administrator's list carries deliveries, so only theirs
                 keeps a column for them: anyone else's would be an empty one
                 on every card. */}
@@ -634,11 +637,19 @@ function WebhookCard({
           </span>
         )
       }
-      actions={verbs && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${trigger.name}`} />}
+      actions={
+        verbs && (
+          <VerbActions
+            dim
+            verbs={rowVerbs(verbs, wide)}
+            menuLabel={`Actions for ${trigger.name}`}
+          />
+        )
+      }
     >
       {!wide && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-11">
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{readings}</span>
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{reading}</span>
           {strip}
         </div>
       )}
@@ -647,9 +658,9 @@ function WebhookCard({
 }
 
 const LAST_WORD: Record<string, string> = {
-  accepted: "accepted",
-  suppressed: "ignored",
-  rejected: "refused",
+  accepted: "Accepted",
+  suppressed: "Ignored",
+  rejected: "Refused",
 }
 
 /**
@@ -663,9 +674,9 @@ function LastDelivery({ trigger }: { trigger: DeploymentTrigger }) {
   const at = trigger.lastDelivery?.receivedAt ?? trigger.lastDeliveryAt
   if (!decision)
     return (
-      <span className="text-xs whitespace-nowrap text-muted-foreground">no deliveries yet</span>
+      <span className="text-xs whitespace-nowrap text-muted-foreground">No deliveries yet</span>
     )
-  const word = LAST_WORD[decision] ?? humanize(decision).toLowerCase()
+  const word = LAST_WORD[decision] ?? humanize(decision)
   return (
     <Status
       key={`${decision}-${at}`}
@@ -801,7 +812,7 @@ function DeliveriesSheet({
           <div className="flex min-w-0 items-start gap-3">
             <TriggerMark trigger={trigger} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{providerLabel(trigger)}</p>
+              <p className="text-title font-semibold">{providerLabel(trigger)}</p>
               <FormFacts>
                 <SenderFacts trigger={trigger} />
               </FormFacts>
@@ -843,6 +854,7 @@ function DeliveriesSheet({
  */
 function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTriggerDelivery[] }) {
   const project = useProject()
+  const phone = useIsPhone()
   const [filter, setFilter] = useState<DecisionFilter>("all")
   const arrived = useArrivals(log.map((delivery) => delivery.deliveryId))
   const zone = browserZone()
@@ -874,6 +886,7 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
           {(delivery) => {
             const event = eventOf(delivery.event)
             const decision = deliveryDecision(delivery.decision)
+            const state = <Status tone={decision.tone} label={decision.label} />
             const run = project.runs.find((one) => one.id === delivery.runId)
             const ref = shortRef(delivery.ref)
             return (
@@ -883,21 +896,20 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
                 leading={<ProductLogo size="sm" fallback={event.glyph} />}
                 title={ref ? `${event.word} · ${ref}` : event.word}
                 subtitle={
-                  <span className="block wrap-anywhere whitespace-normal">
-                    {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-3 wrap-anywhere whitespace-normal">
+                    {/* Beside a phone's button the decision took the end of
+                        the event's name, so there it stands under it. */}
+                    {phone && state}
+                    <span>
+                      {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
                 }
                 trailing={
                   <>
-                    {/* On a phone the decision is the row's last word,
-                              so every one ends at the same edge. */}
-                    <Status
-                      tone={decision.tone}
-                      label={decision.label}
-                      className="max-sm:order-last"
-                    />
+                    {!phone && state}
                     {/* From sm, a slot of its own whether or not there is a
                               run, so the decisions stand in one column. */}
                     <span className="flex w-28 justify-end max-sm:w-auto">
@@ -1172,7 +1184,7 @@ export function WebhookSheet({
                     label={provider.label}
                     detail={
                       provider.key === "generic_hook"
-                        ? "anything that signs"
+                        ? "signed requests"
                         : (provider.host ??
                           (source.provider === "gitea" ? source.host : "self-hosted"))
                     }
@@ -1233,7 +1245,7 @@ export function WebhookSheet({
                       placeholder="owner/repository"
                       value={draft.repository}
                       onChange={(event) => patch({ repository: event.target.value })}
-                      className="font-mono sm:text-xs"
+                      className="font-id"
                       spellCheck={false}
                       autoComplete="off"
                     />
@@ -1249,7 +1261,7 @@ export function WebhookSheet({
                       placeholder="main"
                       value={draft.branch}
                       onChange={(event) => patch({ branch: event.target.value })}
-                      className="font-mono sm:text-xs"
+                      className="font-id"
                       spellCheck={false}
                       autoComplete="off"
                     />
@@ -1325,7 +1337,7 @@ export function WebhookSheet({
                         placeholder="pr-{number}.example.com"
                         value={draft.previewDomain}
                         onChange={(event) => patch({ previewDomain: event.target.value })}
-                        className="font-mono sm:text-xs"
+                        className="font-id"
                         spellCheck={false}
                         autoComplete="off"
                       />

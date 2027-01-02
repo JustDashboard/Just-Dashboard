@@ -218,7 +218,9 @@ site's page (`/proxy/sites/<name>`, `site-page.tsx`) keeps its views in the addr
 On Overview the enabled state belongs to the proxy. `upstreamProblem` in `site-overview.ts`
 reports a confirmed failed connection separately from a missing local listener or a dynamic
 address, which leave reachability unknown. Errors and log files remain accessible when
-the site's own access log is off. `site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
+the site's own access log is off. On a Caddy route, the **Errors** tab and **All** chip include
+certificate failures found by domain even when the host search finds no failures.
+`site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
 features beyond the first two (six from `xl`). Below 16rem each step in the request path
 puts its reading under its label. Domains, file paths and upstream addresses can wrap to keep
 the final port or file name visible.

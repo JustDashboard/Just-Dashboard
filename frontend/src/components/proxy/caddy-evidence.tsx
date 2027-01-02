@@ -10,6 +10,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { Notice } from "@/components/state"
 import { Hold } from "@/components/loading"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The copies of Caddy's certificates that deployments left: kept when one was
@@ -54,10 +55,10 @@ export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
           <ul className="space-y-1">
             {list.map((copy) => (
               <li key={copy.name} className="min-w-0">
-                <span className="break-all">{copy.domains.join(", ") || "No names reported"}</span>
-                <span className="block font-mono text-hint break-all text-muted-foreground">
-                  {copy.path}
+                <span className="wrap-anywhere">
+                  {copy.domains.join(", ") || "No names reported"}
                 </span>
+                <MonoValue value={copy.path} className="block text-hint text-muted-foreground" />
               </li>
             ))}
           </ul>
@@ -85,7 +86,7 @@ export function CaddyEvidencePrune({ onPruned }: { onPruned: () => void }) {
         data-slot="leftover-copies"
         title={`${list.length} leftover certificate ${list.length === 1 ? "copy" : "copies"}`}
       >
-        <Button size="xs" variant="outline" onClick={prune}>
+        <Button size="xs" variant="danger" onClick={prune}>
           <Trash className="size-3.5" />
           Remove
         </Button>

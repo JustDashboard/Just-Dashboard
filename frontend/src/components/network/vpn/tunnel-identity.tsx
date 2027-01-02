@@ -16,6 +16,7 @@ import { del, post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { WGInterface } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -120,6 +121,20 @@ export function useTunnelControl(tunnel: WGInterface, onChanged: () => void) {
 export type TunnelControl = ReturnType<typeof useTunnelControl>
 
 /**
+ * An identity line that opens a section of the VPN page rather than a page:
+ * its name is a section head's size, because the page's own name is above it.
+ * The size is given as the line's own step rather than laid over it, because
+ * the line measures the name at that step to decide what a phone's row holds:
+ * measured at the page's size, a name that had room gave its row's state to
+ * the facts, and the facts then had none.
+ */
+export const SECTION_IDENTITY = cn(
+  "[--text-page--line-height:var(--text-title--line-height)] [--text-page:var(--text-title)]",
+  "[--text-name--line-height:var(--text-title--line-height)] [--text-name:var(--text-title)]",
+  "[&_.text-page]:font-semibold",
+)
+
+/**
  * The line a tunnel opens on, laid out as a project's header: WireGuard's
  * mark, the tunnel's name with who is online after it, then its network, its
  * port and what it has moved. Adding a device is the one command; joining a
@@ -202,12 +217,12 @@ export function TunnelIdentity({
         linked ? (
           <Link
             href={tunnelHref(tunnel.name)}
-            className="truncate rounded-sm font-mono focus-ring hover:underline"
+            className="truncate rounded-sm font-id focus-ring hover:underline"
           >
             {tunnel.name}
           </Link>
         ) : (
-          <span className="truncate font-mono">{tunnel.name}</span>
+          <span className="truncate font-id">{tunnel.name}</span>
         )
       }
       state={
@@ -240,8 +255,17 @@ export function TunnelIdentity({
 }
 
 /** The line's place while the tunnels are read: WireGuard's mark and bones in the line's boxes. */
-export function IdentitySkeleton({ mark }: { mark: string }) {
+export function IdentitySkeleton({ mark, className }: { mark: string; className?: string }) {
   // `menu={false}`: the tunnel's verbs land at the line's foot on a phone, and
   // their place is kept while it is read.
-  return <IdentityHeader loading mark={mark} fallback={LockClosed} state menu={false} />
+  return (
+    <IdentityHeader
+      loading
+      mark={mark}
+      fallback={LockClosed}
+      state
+      menu={false}
+      className={className}
+    />
+  )
 }

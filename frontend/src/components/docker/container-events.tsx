@@ -181,7 +181,7 @@ export function ContainerEvents({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-5">
+      <div className="min-h-0 flex-1 overflow-auto px-[var(--tool-inset,1rem)] py-3">
         <Stale error={feed.error} form="strip" subject="events" onRetry={feed.refresh} />
         {health && <HealthProbes health={health} />}
         {data && !data.listening && entries.length > 0 && (
@@ -244,7 +244,7 @@ export function ContainerEvents({
       {/* Drawn while the feed is read too, so the list above it does not
           lose its foot when the answer lands. Taller under a finger, to hold
           the help's 44px press box. */}
-      <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2 pointer-coarse:py-3.5">
+      <PaneFooter className="gap-x-3 gap-y-1 px-[var(--tool-inset,0.75rem)] text-hint text-muted-foreground sm:gap-x-2 pointer-coarse:py-3.5">
         {feed.error || !data?.listening ? (
           <Status
             tone="notice"
@@ -435,7 +435,7 @@ function EventItem({
             <div className="flex h-6 min-w-0 items-center gap-x-2" data-slot="event-facts">
               <FactLine nowrap className="text-hint text-muted-foreground">
                 {named && name && (
-                  <Fact className="font-mono" style={laneStyle(name)} title={name}>
+                  <Fact className="font-id" style={laneStyle(name)} title={name}>
                     {name}
                   </Fact>
                 )}
@@ -662,7 +662,7 @@ function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop
         aria-label={`Last lines, ${before}`}
         className="w-[min(44rem,calc(100vw-2rem))] p-0"
       >
-        <p className="border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
+        <p className="px-3 pt-2 text-hint text-muted-foreground">
           {before.charAt(0).toUpperCase() + before.slice(1)}
         </p>
         {opened && <LastLinesBody state={held?.output} before={before} />}

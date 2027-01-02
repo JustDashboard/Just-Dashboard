@@ -7,7 +7,7 @@ import { LANES, hueFor } from "@/lib/hue"
 import type { PollState } from "@/hooks/use-poll"
 import { Detail } from "@/components/detail-list"
 import { VerbMenu } from "@/components/verbs"
-import { useAsk, RETURNS_FOCUS } from "@/components/database/ops/performance-parts"
+import { FILTER_HEAD, RETURNS_FOCUS, useAsk } from "@/components/database/ops/performance-parts"
 import { CompactReading, PerformanceReadings } from "@/components/database/ops/performance-readings"
 import { Stale } from "@/components/stale"
 import { FormFact } from "@/components/form"
@@ -93,7 +93,7 @@ export function ClientsView({
       title: "Disconnect client",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{client.name || client.addr}</span>,
+        name: <span className="font-id">{client.name || client.addr}</span>,
         facts: (
           <>
             <FormFact label="From" mono>
@@ -139,6 +139,7 @@ export function ClientsView({
       {dialog}
       <PanelHeader
         title="Connected clients"
+        className={FILTER_HEAD}
         actions={
           <SearchInput
             dense
@@ -194,7 +195,7 @@ export function ClientsView({
                       <Detail label="As" mono>
                         {client.user ?? "—"}
                       </Detail>
-                      <Detail label="Last command" mono>
+                      <Detail label="Last command" code>
                         {client.command || "—"}
                       </Detail>
                       <Detail label="Database" mono>
@@ -208,7 +209,7 @@ export function ClientsView({
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
                     {mark(client)}
-                    <span className="min-w-0 font-mono font-medium">{client.addr}</span>
+                    <span className="min-w-0 font-id font-medium">{client.addr}</span>
                   </span>
                   <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                     {badges(client)}
@@ -241,7 +242,7 @@ export function ClientsView({
                       <TableCell className="py-1.5 whitespace-normal">
                         <span className="flex flex-wrap items-center gap-2 wrap-anywhere">
                           {mark(client)}
-                          <span className="font-mono">{client.addr}</span>
+                          <span className="font-id">{client.addr}</span>
                           {client.name && (
                             <span
                               className="font-medium"
@@ -253,7 +254,7 @@ export function ClientsView({
                           {badges(client)}
                         </span>
                       </TableCell>
-                      <TableCell className="min-w-24 font-mono wrap-anywhere whitespace-normal text-muted-foreground">
+                      <TableCell className="min-w-24 font-id wrap-anywhere whitespace-normal text-muted-foreground">
                         {client.user ?? "—"}
                       </TableCell>
                       <TableCell className="font-mono wrap-anywhere whitespace-normal">

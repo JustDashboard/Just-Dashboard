@@ -103,7 +103,7 @@ shows a system on an editable map, its **⋯** menu offers the frame actions at 
 at every zoom. The canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
 mouse drags open ground). Names and states scale with their boxes, including when the reader
 enlarges the surrounding text. The inspector and controls still follow the reader's text size.
-Below `lg`, or with less than 56rem of available workspace, a bar at the foot offers
+Below `lg`, or with less than 56rem of available workspace, a switcher under the title offers
 **Systems**, **Map** and **Inspector**. The desktop keeps editing controls in this layout.
 On phones, **Fit** frames the current system. A tap on a box offers **Zoom to node** to read
 its labels and **Open** for its page. Systems and Inspector share one history step above the mounted
@@ -131,7 +131,10 @@ an import's origin. A paused schedule still shows a running or failed attempt. O
 multiple actions, including **Resume schedule**, share one menu. For an rclone target the saved
 remote type identifies Azure Blob Storage or Files, Backblaze B2 and Google Cloud Storage
 (`rcloneProduct`). S3 and WebDAV alone cannot identify a provider. Open the job for its history,
-full schedule and archive totals.
+full schedule and archive totals. An open job reads its history every five seconds without the
+runs' logs. Once the selected run ends, `RunOutput` reads its log separately every fifteen seconds.
+A failed first read offers a retry. If a later read fails, `StaleNotice` shows when the retained log
+was last read and offers **Retry backup log** until a refresh succeeds.
 
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 
@@ -1307,7 +1310,7 @@ radio group with arrow-key navigation. From `xl`, with at least 55rem available,
 compact cards fit across. Otherwise they share one surface with a check on the chosen row. Built-in templates describe the initial
 access, including what membership in the Docker group allows. Saved templates list their
 groups or say **No extra groups**. The flow then asks
-for the name, sign-in method, root access, groups and shell in the one focused surface, ending
+for the name, sign-in method, root access, groups and shell in one group, ending
 in **Create account** with **Save as template** beside it. The column beside the form (`NewAccountSummary`; under it
 when the cards stack) says what the answers add up to as a record: the way in, the account, how far it will
 reach, so an account that could become root with nothing asked, or one nobody can sign in to, is

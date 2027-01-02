@@ -54,7 +54,7 @@ export function JobTakes({
             <span
               className={cn(
                 "block text-hint wrap-anywhere text-muted-foreground",
-                source.mono && "font-mono",
+                source.mono && "font-id",
               )}
             >
               {source.detail}

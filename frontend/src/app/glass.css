@@ -1,0 +1,510 @@
+/* The glass: what floats, and nothing else.
+ *
+ * Six surfaces are glass: the sidebar, a floating bar, a menu, a dialog, a
+ * toast, and a panel over a canvas. Everything in the page is opaque, and
+ * nothing glass stands in glass (docs/internal/frontend/foundations/surfaces.md).
+ *
+ * Every live surface is one linear map of what is under it:
+ *     pixel = brightness * (1 - tintAlpha) * backdrop + tintAlpha * tint
+ * so `brightness` sets the ceiling over white and the tint sets the floor over
+ * black. The inks below are chosen for the worst of the two; change either and
+ * measure the text again on pixels, over a white picture and over black.
+ *
+ * Three rules of the browsers, each learnt from a bug:
+ * - Filter values are literal. Safari on macOS 14 drops a `backdrop-filter`
+ *   that contains `var()` (WebKit 297620).
+ * - An ancestor below full opacity, or with a mask or a filter, is a backdrop
+ *   root: the blur sees nothing behind it. So a bar blurs on `::before`, where
+ *   a menu inside the bar still blurs the page, and a menu, which fades in and
+ *   scrolls itself, blurs on its own element.
+ * - A fixed child of an element with a `backdrop-filter` is fixed to that
+ *   element. Portal it. */
+
+:root {
+  /* Ink on glass. The page's secondary grey and its blue need a backdrop no
+     lighter than #393939, which glass over arbitrary content cannot promise. */
+  --glass-ink: var(--foreground);
+  --glass-ink-2: #b8b8c0; /* menus, dialogs */
+  --glass-panel-ink-2: #c2c2ca; /* the sidebar, whose Search stands on a fill in the light */
+  --glass-bar-ink-2: #e8e8ec; /* bars, which let more light through */
+  --glass-accent: #6cb6ff;
+  --glass-danger: #ff948c;
+
+  --glass-bar-tint: linear-gradient(180deg, rgb(70 70 78 / 0.42), rgb(34 34 40 / 0.5));
+  --glass-menu-tint: linear-gradient(170deg, rgb(62 62 70 / 0.72), rgb(38 38 44 / 0.78));
+  --glass-panel-tint: linear-gradient(
+    165deg,
+    rgb(255 255 255 / 0.115),
+    rgb(255 255 255 / 0.055) 45%,
+    rgb(255 255 255 / 0.07)
+  );
+  /* Where you are, and the row under the pointer. Dense enough to carry blue,
+     grey and red text whatever is under the glass. */
+  --glass-chosen: rgb(60 60 66 / 0.84);
+  --glass-hover: rgb(66 66 73 / 0.84);
+
+  /* What each surface becomes when it may not be see-through. */
+  --glass-bar-solid: #242428;
+  --glass-menu-solid: #29292e;
+  --glass-panel-solid: #18181b;
+
+  /* One light, from the top left. A browser that can paint only the border
+     takes the gradient; the others take the four inset lines. */
+  --glass-rim: linear-gradient(
+    150deg,
+    rgb(255 255 255 / 0.55),
+    rgb(255 255 255 / 0.12) 22%,
+    rgb(255 255 255 / 0.06) 60%,
+    rgb(255 255 255 / 0.28)
+  );
+  --glass-rim-inset:
+    inset 0 1px 0 rgb(255 255 255 / 0.26), inset 1px 0 0 rgb(255 255 255 / 0.07),
+    inset -1px 0 0 rgb(255 255 255 / 0.07), inset 0 -1px 0 rgb(255 255 255 / 0.1);
+  --glass-glow: inset 0 0 18px rgb(255 255 255 / 0.035);
+  /* The dark half pixel parts glass from something bright, the drop parts it
+     from something dark. */
+  --glass-lift: 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 14px 34px -8px rgb(0 0 0 / 0.85);
+  --glass-lift-high: 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 24px 60px -16px rgb(0 0 0 / 0.8);
+  --glass-lift-panel: 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+
+  /* The page's one command. White on it is at least 4.55:1 from edge to edge,
+     and hover goes deeper: a lighter one would take the label under 4.5:1. */
+  --command-face: linear-gradient(180deg, #1573e5, #0a5fcf);
+  --command-face-hover: linear-gradient(180deg, #0f69d6, #0855bb);
+  --face-light: inset 0 1px 0 rgb(255 255 255 / 0.32), inset 0 -1px 0 rgb(255 255 255 / 0.1);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --glass-ink-2: #d6d6dc;
+    --glass-panel-ink-2: #d6d6dc;
+    --glass-accent: #8cc8ff;
+    --glass-danger: #ffa8a2;
+    --glass-chosen: #4a4a52;
+    --glass-hover: #4a4a52;
+    --glass-rim: linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.6));
+    --glass-rim-inset: inset 0 0 0 1px rgb(255 255 255 / 0.6);
+    --glass-glow: 0 0 #0000;
+    --command-face: linear-gradient(180deg, #0954b8, #0954b8);
+    --command-face-hover: linear-gradient(180deg, #084ca6, #084ca6);
+  }
+}
+
+/* Solid: the reader asked for it, the browser cannot blur, or the shell's own
+ * "Reduce transparency" says so (`data-glass="solid"` on <html>). Safari has no
+ * `prefers-reduced-transparency` (WebKit 175497), so the switch is not optional. */
+@custom-variant glass-solid {
+  @media (prefers-reduced-transparency: reduce) {
+    @slot;
+  }
+  @media (prefers-contrast: more) {
+    @slot;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    @slot;
+  }
+  &:where([data-glass="solid"], [data-glass="solid"] *) {
+    @slot;
+  }
+}
+
+/* The window: one dark surface with a soft light at two corners, which is what
+ * the sidebar's glass has to bend. */
+@utility glass-ground {
+  background:
+    radial-gradient(30rem 26rem at 2rem -4rem, oklch(0.5 0.07 255 / 0.5), transparent 70%),
+    radial-gradient(26rem 30rem at 0 104%, oklch(0.42 0.06 270 / 0.45), transparent 70%),
+    var(--ground);
+  @variant glass-solid {
+    background: var(--ground);
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+  }
+  @media print {
+    background: none;
+  }
+}
+
+/* The docked sidebar. Nothing scrolls under it, so it has no live blur: the
+ * light is soft already. Over content (a drawer, a narrow window) use
+ * `glass-menu`. */
+@utility glass-panel {
+  --surface-radius: var(--radius-panel);
+  border-radius: var(--surface-radius);
+  border: 1px solid transparent;
+  background: var(--glass-panel-tint) border-box;
+  color: var(--glass-ink);
+  --panel-ground: var(--card);
+  --muted-foreground: var(--glass-panel-ink-2);
+  --faint: var(--glass-panel-ink-2);
+  --brand: var(--glass-accent);
+  --destructive: var(--glass-danger);
+  box-shadow: var(--glass-rim-inset), var(--glass-lift-panel);
+  @supports (background-clip: border-area) {
+    background:
+      var(--glass-rim) border-box border-area,
+      var(--glass-panel-tint) border-box;
+    box-shadow: var(--glass-lift-panel);
+  }
+  @variant glass-solid {
+    background: var(--glass-panel-solid) border-box;
+    box-shadow: var(--glass-rim-inset);
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  @media print {
+    display: none;
+  }
+}
+
+/* A floating bar: the save bar, the bar for picked rows, a phone's tabs, a
+ * canvas's tools. */
+@utility glass-bar {
+  --surface-radius: 1.75rem;
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--surface-radius);
+  color: var(--glass-ink);
+  box-shadow: var(--glass-lift);
+  --panel-ground: var(--glass-bar-solid);
+  --muted-foreground: var(--glass-bar-ink-2);
+  --faint: var(--glass-bar-ink-2);
+  --brand: var(--glass-accent);
+  --destructive: var(--glass-danger);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    border: 1px solid transparent;
+    background: var(--glass-bar-tint) border-box;
+    box-shadow: var(--glass-rim-inset), var(--glass-glow);
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(20px) saturate(1.9) brightness(0.5);
+    backdrop-filter: blur(20px) saturate(1.9) brightness(0.5);
+    @supports (background-clip: border-area) {
+      background:
+        var(--glass-rim) border-box border-area,
+        var(--glass-bar-tint) border-box;
+      box-shadow: var(--glass-glow);
+    }
+  }
+  @variant glass-solid {
+    &::before {
+      background: var(--glass-bar-solid) border-box;
+      box-shadow: var(--glass-rim-inset);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  @media (forced-colors: active) {
+    &::before {
+      background: Canvas;
+      border-color: CanvasText;
+      backdrop-filter: none;
+    }
+  }
+  @media print {
+    display: none;
+  }
+}
+
+/* Menus, popovers, selects and toasts: leaves, drawn in a portal. */
+@utility glass-menu {
+  --surface-radius: var(--radius-menu);
+  border-radius: var(--surface-radius);
+  border: 1px solid transparent;
+  background: var(--glass-menu-tint) border-box;
+  color: var(--glass-ink);
+  box-shadow: var(--glass-rim-inset), var(--glass-lift-high);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(0.3);
+  backdrop-filter: blur(28px) saturate(1.8) brightness(0.3);
+  --panel-ground: var(--glass-menu-solid);
+  --muted-foreground: var(--glass-ink-2);
+  --faint: var(--glass-ink-2);
+  --brand: var(--glass-accent);
+  --destructive: var(--glass-danger);
+  @supports (background-clip: border-area) {
+    background:
+      var(--glass-rim) border-box border-area,
+      var(--glass-menu-tint) border-box;
+    box-shadow: var(--glass-glow), var(--glass-lift-high);
+  }
+  @variant glass-solid {
+    background: var(--glass-menu-solid) border-box;
+    box-shadow: var(--glass-rim-inset), var(--glass-lift-high);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+    border-color: CanvasText;
+    backdrop-filter: none;
+  }
+  @media print {
+    background: none;
+    color: #000;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
+
+/* A dialog, a sheet, the command palette. The same leaf, but its scrim has
+ * already dimmed the page, so the filter lets more through for the same
+ * ceiling. Only over that scrim. */
+@utility glass-sheet {
+  @apply glass-menu;
+  -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(0.5);
+  backdrop-filter: blur(28px) saturate(1.8) brightness(0.5);
+  @variant glass-solid {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @media (forced-colors: active) {
+    backdrop-filter: none;
+  }
+  @media print {
+    backdrop-filter: none;
+  }
+}
+
+/* Where you are, inside a bar, the sidebar or a menu. */
+@utility glass-chosen {
+  background: var(--glass-chosen);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.22);
+  /* Without the adjust, the browser paints a Canvas box behind the label. */
+  @media (forced-colors: active) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* The highlighted row of a menu. */
+@utility glass-hover {
+  background: var(--glass-hover);
+  @media (forced-colors: active) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
+/* The page's one command. A face, not glass: a table may hold two hundred. */
+@utility command-face {
+  background: var(--command-face);
+  color: var(--brand-foreground);
+  box-shadow: var(--face-light);
+  @variant hover {
+    background: var(--command-face-hover);
+  }
+  &:active {
+    background: var(--command-active);
+  }
+  @media (forced-colors: active) {
+    background: Highlight;
+    color: HighlightText;
+    border: 1px solid Highlight;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+}
+
+/* Content dissolves into the ground before it reaches a floating bar: a sticky
+ * last (or first) child of the scroller, there only while something is under
+ * the bar. Where scroll-driven animations are missing it is always there,
+ * which over the ground's own colour cannot be seen. */
+@utility scroll-edge-top-* {
+  --edge-size: --value([length]);
+  --edge-size: --spacing(--value(number));
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--edge-size);
+  margin-bottom: calc(-1 * var(--edge-size));
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--ground) 94%, transparent),
+    color-mix(in oklab, var(--ground) 90%, transparent) 40%,
+    color-mix(in oklab, var(--ground) 76%, transparent) 62%,
+    color-mix(in oklab, var(--ground) 32%, transparent) 84%,
+    transparent
+  );
+  @supports (animation-timeline: scroll()) {
+    animation: scroll-edge-in linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 2rem;
+  }
+  @variant glass-solid {
+    background: linear-gradient(to bottom, var(--ground) 82%, transparent);
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+  }
+  @media print {
+    display: none;
+  }
+}
+@utility scroll-edge-bottom-* {
+  --edge-size: --value([length]);
+  --edge-size: --spacing(--value(number));
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  height: var(--edge-size);
+  margin-top: calc(-1 * var(--edge-size));
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--ground) 90%, transparent),
+    color-mix(in oklab, var(--ground) 78%, transparent) 30%,
+    color-mix(in oklab, var(--ground) 50%, transparent) 62%,
+    color-mix(in oklab, var(--ground) 18%, transparent) 85%,
+    transparent
+  );
+  @supports (animation-timeline: scroll()) {
+    animation: scroll-edge-in linear both reverse;
+    animation-timeline: scroll(nearest block);
+    animation-range: calc(100% - 3rem) 100%;
+  }
+  @variant glass-solid {
+    background: linear-gradient(to top, var(--ground) 82%, transparent);
+  }
+  @media (forced-colors: active) {
+    background: Canvas;
+  }
+  @media print {
+    display: none;
+  }
+}
+@keyframes scroll-edge-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* What scrolls between a title and its commands dissolves before it reaches
+ * them, where no floating bar covers the edge. The fade is cut from the box's
+ * own padding (8px above, 12px below, so the box needs at least that), and
+ * nothing at rest is ever dimmed by it. A mask, because the ground under a
+ * sheet is glass and has no one colour to fade to. `scroll-fade-foot` is for a
+ * list that starts at its box's very top. */
+@utility scroll-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 0.5rem,
+    black calc(100% - 0.75rem),
+    transparent
+  );
+  @variant glass-solid {
+    mask-image: none;
+  }
+  @media (forced-colors: active) {
+    mask-image: none;
+  }
+  @media print {
+    mask-image: none;
+  }
+}
+@utility scroll-fade-foot {
+  mask-image: linear-gradient(to top, transparent, black 0.75rem);
+  @variant glass-solid {
+    mask-image: none;
+  }
+  @media (forced-colors: active) {
+    mask-image: none;
+  }
+  @media print {
+    mask-image: none;
+  }
+}
+
+/* Concentric corners: the outer says how far in its children sit, and a child
+ * takes what is left of the radius.
+ *     <div class="glass-menu p-1.5 concentric-1.5"><a class="rounded-concentric"> */
+@utility concentric-* {
+  --concentric: max(calc(var(--surface-radius) - --value([length])), 0.375rem);
+  --concentric: max(calc(var(--surface-radius) - --spacing(--value(number))), 0.375rem);
+}
+@utility rounded-concentric {
+  border-radius: calc(var(--concentric, var(--radius)) * var(--corner-k));
+  corner-shape: var(--corner-bend);
+}
+
+/* Apple's corner (`--corner-bend`, in globals.css) on every opaque box of 12px
+ * and up. Under that nobody can see it, and a plain corner is cheaper to draw.
+ * The theme's own utilities carry the radius; these only add the shape, and
+ * say what `concentric-*` counts from inside the box. Never on a capsule, and
+ * never beside a `backdrop-filter` (WebKit 336500). */
+@utility rounded-lg {
+  --surface-radius: var(--radius);
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-xl {
+  --surface-radius: var(--radius-group);
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-group {
+  --surface-radius: var(--radius-group);
+  border-radius: calc(var(--radius-group) * var(--corner-k));
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-choice {
+  --surface-radius: 1rem;
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-tile-md {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-tile-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-t-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-r-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-b-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-l-lg {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-t-xl {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-r-xl {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-b-xl {
+  corner-shape: var(--corner-bend);
+}
+@utility rounded-l-xl {
+  corner-shape: var(--corner-bend);
+}
+/* What squares or rounds a corner on the way (`sm:rounded-full`) must take the
+ * bend away with the radius. */
+@utility rounded-full {
+  corner-shape: round;
+}
+@utility rounded-md {
+  corner-shape: round;
+}
+@utility rounded-sm {
+  corner-shape: round;
+}
+/* A frame laid over a box, or a child that fills it, takes the box's corner. */
+@utility rounded-inherit {
+  border-radius: inherit;
+  corner-shape: inherit;
+}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 import { LoaderCircle } from "@/components/icons"
+import { GROUP, useGrouped } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -182,13 +183,13 @@ export function Hold({ until, children }: { until: boolean; children?: ReactNode
  * The skeleton for a panel that is about to hold a table.
  *
  * Its first row is heavier than the rest so the placeholder has the same
- * silhouette as the thing arriving — a header strip over rows — rather than
- * an undifferentiated stack of grey bars that jumps when the data lands.
+ * silhouette as the thing arriving — a title over rows — rather than an
+ * undifferentiated stack of grey bars that jumps when the data lands.
  *
- * `plain` is the same silhouette with no frame, for a page whose blocks arrive
- * as plain panels (§2): a framed box that gives way to unframed rows is the
- * jump this placeholder exists to prevent, one edge later. Its title and rows
- * start on the page's own edge, where the plain block's will.
+ * `plain` is the same silhouette with no ground, for a page whose blocks arrive
+ * as plain panels (§2): a group that gives way to rows on the page is the jump
+ * this placeholder exists to prevent. Its title and rows start on the page's
+ * own edge, where the plain block's will. In a group it is plain by itself.
  *
  * `hold` and `label` are `LoadingRows`' own: what is under the panel waits for
  * it, and what it stands for is said to a screen reader.
@@ -206,16 +207,17 @@ export function LoadingPanel({
   hold?: boolean
   label?: string
 }) {
+  const group = !useGrouped() && !plain
   const gutter = plain ? "px-0" : "px-5"
   return (
     <>
       <div
         data-slot="loading-panel"
         aria-busy={label ? true : undefined}
-        className={cn("min-w-0 overflow-hidden", !plain && "rounded-xl border bg-card", className)}
+        className={cn("min-w-0 overflow-hidden", group && GROUP, className)}
       >
         {label && <Said label={label} />}
-        <div className={cn("flex min-h-12 items-center py-3", gutter)}>
+        <div className={cn("flex min-h-12 items-center", plain ? "py-3" : "pt-4 pb-2", gutter)}>
           <Skeleton className="h-4 w-40" />
         </div>
         <div className="divide-y divide-hairline">

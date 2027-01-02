@@ -89,6 +89,7 @@ function ownsSlash(id: string) {
 export function FilterBar({
   mode,
   short,
+  joined,
   phoneFilters,
   filter,
   onFilterChange,
@@ -115,6 +116,8 @@ export function FilterBar({
   mode: LogMode
   /** Share one line with the mode and time window on a rotated phone. */
   short?: boolean
+  /** The pane's views stand at the end of the same line. */
+  joined?: boolean
   /** On the full phone workbench the lens choices and Options share one sheet. */
   phoneFilters?: React.ReactElement
   filter: LogFilterState
@@ -274,7 +277,7 @@ export function FilterBar({
       )}
 
       {!inlineMatch || (windowed && hasArchives) || isJournal ? (
-        <OptionList className="border-t border-hairline pt-3">
+        <OptionList>
           {!inlineMatch && (
             <>
               <OptionRow
@@ -314,8 +317,14 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "scroll-affordance flex shrink-0 items-center gap-2 border-b border-hairline px-3 @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto",
-        short ? "min-w-0 flex-1 border-b-0 px-0" : phoneFilters ? "py-1.5" : "flex-wrap py-2",
+        "scroll-affordance flex shrink-0 items-center gap-2 px-[var(--tool-inset,0.75rem)] @max-3xs/logs:compact-toolbar @max-3xs/logs:flex-nowrap @max-3xs/logs:overflow-x-auto",
+        short
+          ? "min-w-0 flex-1 px-0"
+          : phoneFilters
+            ? "py-1.5"
+            : joined
+              ? "min-w-0 flex-1 py-2"
+              : "flex-wrap py-2",
       )}
     >
       <form
@@ -331,9 +340,9 @@ export function FilterBar({
         }}
       >
         {measure}
-        <InputGroup className={phoneFilters ? "sm:h-11" : "sm:h-8"}>
+        <InputGroup className={cn("rounded-full", phoneFilters ? "sm:h-11" : "sm:h-8")}>
           {!((phoneFilters || width < 22) && windowed) && (
-            <InputGroupAddon className="border-r-0 pr-0">
+            <InputGroupAddon className="border-r-0 pr-0 pl-3">
               <MagnifyingGlass />
             </InputGroupAddon>
           )}
@@ -385,9 +394,10 @@ export function FilterBar({
                 </>
               )}
               {windowed && (
+                // Grey: the page this log is on has its own blue command, and Return
+                // runs the search as well.
                 <InputGroupButton
                   type="submit"
-                  variant="default"
                   pending={searching}
                   className="gap-1.5 px-3 font-medium pointer-coarse:min-w-11"
                 >
@@ -588,7 +598,7 @@ function MatchToggle({
       tooltip={hint}
       aria-pressed={active}
       onClick={onClick}
-      className="h-full rounded-none font-mono text-hint text-muted-foreground focus-ring-inset hover:text-foreground aria-pressed:text-brand aria-[pressed=false]:hover:bg-accent"
+      className="h-full rounded-none font-id text-hint text-muted-foreground focus-ring-inset hover:text-foreground aria-pressed:text-foreground"
     >
       {glyph}
     </IconAction>

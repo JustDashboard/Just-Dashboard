@@ -775,7 +775,7 @@ of a host's logs.
 ## Frontend
 
 `ProjectLogs` is a workbench (`docs/internal/frontend/recipes/workbench.md`) since 27 Nov 2026: the
-window's height and the sheet's edges, with no project header over it. The project shell draws no
+window's height and edges, with no project header over it. The project shell draws no
 `IdentityHeader` on `/logs` (`project-shell.tsx`, `<Page fill="workspace">`); the page opens on one
 strip of its own (`logs-strip.tsx`, the shared `WorkbenchHeader`): the way back to the Overview, the
 project's mark, name, address and state, the four views as tabs (`ViewTabList` inside a Radix `Tabs`

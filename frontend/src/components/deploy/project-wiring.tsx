@@ -95,6 +95,7 @@ export function ProjectWiring({
   runtimeProduct,
   product,
   liveRelease,
+  releaseUnread,
   liveRun,
   runs,
   runtime,
@@ -119,6 +120,8 @@ export function ProjectWiring({
   /** What the project is, which a container of its own build is drawn as (`serviceProduct`). */
   product?: string
   liveRelease?: DeploymentRelease
+  /** The project has a live release whose record could not be read. */
+  releaseUnread?: boolean
   liveRun?: DeploymentEngineRun
   /** This environment's runs, newest first. */
   runs: DeploymentEngineRun[]
@@ -223,7 +226,7 @@ export function ProjectWiring({
               </WireMark>
             }
             eyebrow="Source"
-            title={<span className={cn("block truncate", git && "font-mono")}>{title}</span>}
+            title={<span className={cn("block truncate", git && "font-id")}>{title}</span>}
             hint={
               git ? (
                 <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -241,7 +244,7 @@ export function ProjectWiring({
                   )}
                 </span>
               ) : (
-                sourceDetail && <span className="block truncate font-mono">{sourceDetail}</span>
+                sourceDetail && <span className="block truncate font-id">{sourceDetail}</span>
               )
             }
           />
@@ -266,7 +269,13 @@ export function ProjectWiring({
               liveRelease ? (
                 <span className="numeric">Release #{liveRelease.number}</span>
               ) : (
-                <span className="text-muted-foreground">No release yet</span>
+                <span className="text-muted-foreground">
+                  {!deployment.liveReleaseId
+                    ? "No release yet"
+                    : releaseUnread
+                      ? "Could not be read"
+                      : "Reading…"}
+                </span>
               )
             }
             // The strip is the release's reading, so it sits after the words
@@ -274,7 +283,7 @@ export function ProjectWiring({
             hint={
               <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
                 {!liveRelease ? (
-                  <span>The first deployment records it here</span>
+                  !deployment.liveReleaseId && <span>The first deployment records it here</span>
                 ) : liveRun ? (
                   <span className="numeric" data-slot="live-release-origin">
                     {liveRun.operation === "rollback" ? (
@@ -363,7 +372,7 @@ export function ProjectWiring({
                       <span
                         key={service.containerId}
                         title={service.name}
-                        className="inline-flex min-w-0 items-center gap-1 font-mono"
+                        className="inline-flex min-w-0 items-center gap-1 font-id"
                       >
                         {/* A stack's app is drawn as itself where its image
                             names nothing more than Docker. */}
@@ -453,7 +462,7 @@ function AddressLink({ href, name }: { href: string; name: string }) {
       rel="noopener noreferrer"
       className="hit-area inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
     >
-      <span className="truncate font-mono">{name}</span>
+      <span className="truncate font-id">{name}</span>
       <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
     </a>
   )

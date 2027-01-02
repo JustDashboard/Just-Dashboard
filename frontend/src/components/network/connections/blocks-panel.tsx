@@ -9,7 +9,7 @@ import { plural, relativeTime } from "@/lib/format"
 import { blockStanding, type AddressBlock } from "@/lib/network/traffic"
 import { useAuth } from "@/hooks/use-auth"
 import { useNow } from "@/hooks/use-now"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { Row, RowList } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { ErrorState } from "@/components/state"
@@ -63,86 +63,87 @@ export function BlocksPanel({
       },
     })
   return (
-    <Panel aria-label="Blocks from this page">
-      <PanelHeader
-        title="Blocks"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {plural(active.length, "active block")}
-          </span>
-        }
-      />
-      <PanelBody flush>
-        {blocks && (
+    <GroupSection
+      aria-label="Blocks from this page"
+      title="Blocks"
+      actions={
+        <span className="numeric text-hint text-muted-foreground">
+          {plural(active.length, "active block")}
+        </span>
+      }
+      flush
+      notice={
+        blocks && (
           <StaleNotice error={error} refresh={refresh} lastSuccess={lastSuccess} reading="blocks" />
-        )}
-        {!blocks && error ? (
-          <ErrorState error={error} onRetry={refresh} />
-        ) : (
-          <RowList className="@container/rows @max-3xs/rows:[&_a]:inline-flex @max-3xs/rows:[&_a]:min-h-[44px] @max-3xs/rows:[&_a]:items-center">
-            {(blocks ?? []).slice(0, 20).map((b) => (
-              <Row
-                key={b.id}
-                className={NETWORK_ROW}
-                title={
-                  <Link
-                    href={addressHref(b.address)}
-                    aria-label={`Open ${b.address}`}
-                    className="rounded-sm focus-ring hover:underline @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
-                  >
-                    <AddressName address={b.address} />
-                  </Link>
-                }
-                subtitle={
-                  <span className="@max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
-                    {b.state === "active" && b.rulePresent === false && (
-                      <span className="text-warning">its rule is no longer in the firewall · </span>
-                    )}
-                    {b.endError && (
-                      <span className="text-warning">could not be lifted yet: {b.endError} · </span>
-                    )}
-                    {/* The link first: the line is cut at its end on a phone. */}
-                    {b.incidentRunId && (
-                      <>
-                        <TextLink href={runHref(b.incidentRunId)}>incident</TextLink>
-                        {" · "}
-                      </>
-                    )}
-                    {b.reason} · {b.createdBy ? `by ${b.createdBy} ` : ""}
-                    {relativeTime(b.createdAt)}
-                  </span>
-                }
-                trailing={
-                  <span className="flex items-center gap-3 @max-3xs/rows:flex-wrap">
-                    <Status
-                      className="@max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
-                      tone={
-                        b.state === "active"
-                          ? b.endError || b.rulePresent === false
-                            ? "warning"
-                            : "danger"
-                          : "stopped"
-                      }
-                      label={blockStanding(b, now)}
-                    />
-                    {b.state === "active" && can("destructive") && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        aria-label={`Lift the block on ${b.address}`}
-                        onClick={() => lift(b)}
-                      >
-                        Lift
-                      </Button>
-                    )}
-                  </span>
-                }
-              />
-            ))}
-          </RowList>
-        )}
-      </PanelBody>
+        )
+      }
+    >
+      {!blocks && error ? (
+        <ErrorState error={error} onRetry={refresh} />
+      ) : (
+        <RowList className="@container/rows @max-3xs/rows:[&_a]:inline-flex @max-3xs/rows:[&_a]:min-h-[44px] @max-3xs/rows:[&_a]:items-center">
+          {(blocks ?? []).slice(0, 20).map((b) => (
+            <Row
+              key={b.id}
+              className={NETWORK_ROW}
+              title={
+                <Link
+                  href={addressHref(b.address)}
+                  aria-label={`Open ${b.address}`}
+                  className="rounded-sm focus-ring hover:underline @max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
+                >
+                  <AddressName address={b.address} />
+                </Link>
+              }
+              subtitle={
+                <span className="@max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal">
+                  {b.state === "active" && b.rulePresent === false && (
+                    <span className="text-warning">its rule is no longer in the firewall · </span>
+                  )}
+                  {b.endError && (
+                    <span className="text-warning">could not be lifted yet: {b.endError} · </span>
+                  )}
+                  {/* The link first: the line is cut at its end on a phone. */}
+                  {b.incidentRunId && (
+                    <>
+                      <TextLink href={runHref(b.incidentRunId)}>incident</TextLink>
+                      {" · "}
+                    </>
+                  )}
+                  {b.reason} · {b.createdBy ? `by ${b.createdBy} ` : ""}
+                  {relativeTime(b.createdAt)}
+                </span>
+              }
+              trailing={
+                <span className="flex items-center gap-3 @max-3xs/rows:flex-wrap">
+                  <Status
+                    className="@max-3xs/rows:wrap-anywhere @max-3xs/rows:whitespace-normal"
+                    tone={
+                      b.state === "active"
+                        ? b.endError || b.rulePresent === false
+                          ? "warning"
+                          : "danger"
+                        : "stopped"
+                    }
+                    label={blockStanding(b, now)}
+                  />
+                  {b.state === "active" && can("destructive") && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      aria-label={`Lift the block on ${b.address}`}
+                      onClick={() => lift(b)}
+                    >
+                      Lift
+                    </Button>
+                  )}
+                </span>
+              }
+            />
+          ))}
+        </RowList>
+      )}
       {dialog}
-    </Panel>
+    </GroupSection>
   )
 }

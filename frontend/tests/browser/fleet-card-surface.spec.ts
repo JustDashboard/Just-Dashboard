@@ -122,19 +122,38 @@ for (const fleet of fleets) {
     )
     await page.evaluate(() => window.getSelection()?.removeAllRanges())
 
-    // Middle-clicked links can open a tab without an opener. Only its destination matters.
-    await page
-      .context()
-      .route(destination, (route) =>
-        route.fulfill({ contentType: "text/html", body: "<title>Detail</title>" }),
-      )
+    // A background tab can finish loading before Playwright attaches. As on the repository
+    // cards, have the document report its address and count navigations to catch double opens.
+    const visits: string[] = []
+    await page.context().route(destination, (route) => {
+      if (route.request().isNavigationRequest()) visits.push(route.request().url())
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>
+          new BroadcastChannel("fleet-card").postMessage(location.href)
+          window.close()
+        </script>`,
+      })
+    })
     for (const open of [
       () => surface.dispatchEvent("click", { ctrlKey: true }),
       () => name.click({ button: "middle" }),
     ]) {
-      const [tab] = await Promise.all([page.context().waitForEvent("page"), open()])
-      await expect(tab).toHaveURL(destination)
-      await tab.close()
+      const arrival = page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            const channel = new BroadcastChannel("fleet-card")
+            channel.onmessage = ({ data }) => {
+              channel.close()
+              resolve(data)
+            }
+          }),
+      )
+      await open()
+      expect(await arrival).toBe(destination)
+      expect(visits.splice(0)).toEqual([destination])
+      await expect.poll(() => page.context().pages().length).toBe(1)
+      await expect(page).toHaveURL(list)
     }
 
     await page.context().unroute(destination)

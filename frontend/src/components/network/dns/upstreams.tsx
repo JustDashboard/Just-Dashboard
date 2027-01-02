@@ -294,7 +294,7 @@ export function ResolverSettings({
               certificate renewals and this dashboard included. A wrong one breaks all of them at
               once.
             </p>
-            <p className="font-mono text-xs break-all text-muted-foreground">
+            <p className="font-id text-xs wrap-anywhere text-muted-foreground">
               {servers.length > 0
                 ? servers.join("  ")
                 : clear.includes("servers")
@@ -402,7 +402,7 @@ export function ResolverSettings({
           state={
             view.managed.exists ? (
               <>
-                set here in <span className="font-mono">{view.managed.path}</span>
+                set here in <span className="font-id">{view.managed.path}</span>
               </>
             ) : (
               "the host's own settings"
@@ -421,7 +421,7 @@ export function ResolverSettings({
           {canEdit && (
             <div>
               <p className="mb-2 text-body font-medium">Ask a public resolver</p>
-              <ChoiceGrid columns="compact" className="xl:grid-cols-3">
+              <ChoiceGrid columns="compact" className="max-sm:grid-cols-1 xl:grid-cols-3">
                 {view.presets.map((preset) => (
                   <ProductCard
                     key={preset.id}
@@ -457,7 +457,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               aria-invalid={Boolean(serversError)}
               onChange={(event) => edit({ servers: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder={"1.1.1.1#cloudflare-dns.com\n1.0.0.1#cloudflare-dns.com"}
             />
           </Field>
@@ -483,7 +483,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               aria-invalid={Boolean(fallbackError)}
               onChange={(event) => edit({ fallback: event.target.value })}
-              className="font-mono"
+              className="font-id"
               placeholder="192.168.1.53#resolver.home.arpa"
             />
           </Field>
@@ -506,7 +506,7 @@ export function ResolverSettings({
               disabled={!canEdit}
               spellCheck={false}
               autoComplete="off"
-              className="font-mono"
+              className="font-id"
               placeholder="~. lan.example.net"
             />
           </Field>
@@ -590,7 +590,7 @@ export function ResolverSettings({
                   setPlanError(undefined)
                 }}
                 placeholder={"nas.home.arpa\ngit.corp.example"}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </SettingSection>
@@ -632,7 +632,8 @@ function Choice({
         options={options}
         onChange={onChange}
         disabled={disabled}
-        fill
+        // "When supported" is three times "Off": even shares ran it into its neighbour on a phone.
+        fill="auto"
         className="sm:max-w-md"
       />
       {/* The one line changes its words, never its height. */}
@@ -704,7 +705,7 @@ export function ResolverOutcomeNote({ outcome }: { outcome: ResolverOutcome }) {
           className="text-body"
           label={
             <>
-              Verified: <span className="font-mono">{applied.via}</span> resolved in{" "}
+              Verified: <span className="font-id">{applied.via}</span> resolved in{" "}
               <span className="numeric">{Math.round(applied.millis ?? 0)}</span> ms
             </>
           }

@@ -17,6 +17,7 @@ import { useColumnRoom } from "@/hooks/use-column-width"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
+import { WholeScreen } from "@/components/shell/whole-screen"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -68,7 +69,7 @@ type Chrome = {
 
 const ChromeContext = createContext<Chrome | null>(null)
 
-/** The workbench's frame: the head, the columns under it, and a phone's bar at the foot. */
+/** The workbench's frame: the head, a phone's row of panes, and the columns under them. */
 export function WorkbenchFrame({
   ref,
   section,
@@ -106,21 +107,24 @@ export function WorkbenchFrame({
         ref={ref}
         data-slot={slot}
         style={style}
-        // Edge to edge at every width, as the Git workspace is: the sheet is
-        // its frame from `md` up, and a phone's bar at the foot is the
-        // screen's, not a card's.
+        // Edge to edge at every width, as the Git workspace is: the panes
+        // are the page, and one hairline is all that stands between two.
         className={cn(
           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
           // A rotated phone can still fit one row of commands when large text
           // puts it below the head's usual 28rem breakpoint. Measure only
           // these short workbenches so the strips can keep their touch sizes.
           shortTouch && "sm:@container/short-db",
-          // When the columns fit side by side the pane bar no longer owns the
-          // home indicator. Diagram keeps its own bar inside the canvas.
-          !bar && section !== "diagram" && "pb-(--safe-bottom)",
+          // At twice the text size the panes' words grow and the room around
+          // them does not, so each still shows a finger's width of itself.
+          "[&_[data-slot=pane-bar]]:[--spacing:4px]",
           className,
         )}
       >
+        {/* A phone on its side has a finger's height for each strip and two rows
+            of work under them: the head's arrow is the way out, and the tabs
+            step aside. */}
+        {shortTouch && <WholeScreen />}
         <FrameHead
           onSlot={setSlot}
           compact={shortTouch && (section === "data" || section === "schema")}
@@ -138,8 +142,8 @@ export function WorkbenchFrame({
 
 /**
  * The class list of a `Notice` standing above a `WorkbenchFrame`: in from the
- * sheet's edges, on its ground. The page has no gutter, so a notice with none
- * of its own laid its border along the sheet's edge, a frame in a frame.
+ * page's edges. The page has no gutter, and a rounded group needs ground on
+ * every side of it.
  */
 export const NOTICE_ON_A_WORKBENCH = "m-3 shrink-0"
 
@@ -191,7 +195,7 @@ function FrameHead({
     <div
       data-slot="database-strip"
       data-head="workbench"
-      className="@container shrink-0 border-b border-hairline bg-surface-header"
+      className="@container shrink-0 border-b border-hairline"
     >
       {/* Narrower than one row holds it folds on purpose, as the Git head
           does: who, with the menu at its end, then the page's verbs on a line
@@ -230,7 +234,8 @@ function FrameHead({
             engine={engine}
             size="sm"
             className={cn(
-              "@max-2xs:row-start-2 @max-2xs:justify-self-center",
+              // On the narrowest phones the name needs this room more.
+              "@max-2xs:row-start-2 @max-2xs:justify-self-center @2xs:@max-sm:hidden",
               compact && "@max-md/short-db:hidden @md:@max-3xl:hidden",
             )}
           />
@@ -304,7 +309,7 @@ function FrameHead({
           ref={onSlot}
           data-slot="workbench-verbs"
           className={cn(
-            "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap",
+            "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden max-sm:pl-1 @4xl:order-none @4xl:flex-nowrap",
             // Enlarged text would otherwise stack one command per row,
             // consuming the entire workbench before the first record.
             "@max-2xs:flex-nowrap @max-2xs:overflow-x-auto @max-2xs:[&_[data-verb-label]]:sr-only",
@@ -492,11 +497,11 @@ export function WorkbenchSide({
 /* ------------------------------------------------------------ object head */
 
 /**
- * The object head's band alone — its ground, hairline and 40px — for a strip
+ * The object head's band alone — its hairline and 40px — for a strip
  * that lays out its own contents (`WorkbenchHead`, a pipeline's head).
  */
 export const OBJECT_HEAD =
-  "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline bg-surface-header px-3 py-1"
+  "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-3 py-1"
 
 /**
  * The strip at the top of the work: the object that is open — a table, a
@@ -505,9 +510,9 @@ export const OBJECT_HEAD =
  * Six of these were built by hand across Data, Schema, MongoDB and Redis, the
  * same 40px band with three grounds (the pipeline's and the key's had none),
  * two name sizes and two ways of offering the views (a tablist on SQL, a row
- * of pressed buttons on MongoDB). One band: the header ground with a hairline
- * under it, 40px with the hairline so it lines up with the rail's head beside
- * it; the kind's mark, the name in mono at the body size (the schema before
+ * of pressed buttons on MongoDB). One band: the pane's own ground with a
+ * hairline under it, 40px with the hairline so it lines up with the rail's
+ * head beside it; the kind's mark, the name at the body size (the schema before
  * it giving way by truncating, never leaving), one kind tag, the views as a
  * tablist (`ViewTabList` inside the caller's `Tabs`), then the verbs at the
  * end. `facts` is a second line under it, for an object whose facts are what
@@ -546,15 +551,12 @@ export function ObjectHead({
   return (
     <div
       data-slot="object-head"
-      className={cn(
-        "@container/object shrink-0 border-b border-hairline bg-surface-header",
-        className,
-      )}
+      className={cn("@container/object shrink-0 border-b border-hairline", className)}
       {...props}
     >
       {/* Match the rail beside it: 40px including its hairline for a mouse,
           or a full 44px tap target above the hairline for a finger. */}
-      <div className="flex min-h-[39px] items-stretch px-1.5 @max-xl/object:flex-wrap @max-2xs/object:compact-toolbar pointer-coarse:min-h-11">
+      <div className="flex min-h-[2.4375rem] items-stretch px-1.5 max-sm:pr-3 @max-xl/object:flex-wrap @max-2xs/object:compact-toolbar pointer-coarse:min-h-11">
         <div
           className={cn(
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",
@@ -570,7 +572,7 @@ export function ObjectHead({
           <h2
             aria-label={prefix ? full : undefined}
             title={title ?? full}
-            className="flex min-w-0 items-baseline font-mono text-body font-medium @max-2xs/object:[scrollbar-width:none] @max-2xs/object:overflow-x-auto @max-2xs/object:[&>span]:shrink-0"
+            className="flex min-w-0 items-baseline font-id text-body font-medium @max-2xs/object:[scrollbar-width:none] @max-2xs/object:overflow-x-auto @max-2xs/object:[&>span]:shrink-0"
           >
             {prefix && (
               <>
@@ -585,7 +587,7 @@ export function ObjectHead({
           {kind && <span className="flex shrink-0 items-center">{kind}</span>}
         </div>
         {views && (
-          <div className="flex max-w-full min-w-0 shrink-0 items-stretch [&_[data-slot=view-tabs]]:max-w-full [&_[role=tab]]:h-[39px] pointer-coarse:[&_[role=tab]]:h-11">
+          <div className="flex max-w-full min-w-0 shrink-0 items-stretch [&_[data-slot=view-tabs]]:max-w-full [&_[role=tab]]:h-[2.4375rem] pointer-coarse:[&_[role=tab]]:h-11">
             {views}
           </div>
         )}

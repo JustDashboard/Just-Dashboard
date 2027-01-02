@@ -31,10 +31,10 @@ export function avatarSrc(
 }
 
 const SIZES = {
-  xs: "size-4 rounded-sm",
-  sm: "size-7 rounded-md",
+  xs: "size-4 rounded-check",
+  sm: "size-7 rounded-sm",
   md: "size-9 rounded-md",
-  lg: "size-12 rounded-xl",
+  lg: "size-12 rounded-tile-lg",
   xl: "size-18 rounded-xl",
 } as const
 

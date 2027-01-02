@@ -22,6 +22,7 @@ import { FilterChip } from "@/components/chips"
 import { DiffView } from "@/components/diff-view"
 import { Modal } from "@/components/modal"
 import { Select, SelectItem } from "@/components/ui/select"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Config = {
   configured: boolean
@@ -142,7 +143,7 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
             />
           ) : (
             <>
-              <div className="flex flex-wrap gap-1 border-y border-hairline px-3 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
+              <div className="flex flex-wrap gap-1 px-3 py-1.5 pointer-coarse:gap-y-4 pointer-coarse:py-2">
                 {["open", "closed", "all"].map((v) => (
                   <FilterChip
                     key={v}
@@ -158,17 +159,18 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               </div>
               {list.error && <ErrorState error={list.error} className="m-3" />}
               {list.loading && <LoadingRows className="p-3" rows={3} />}
-              <ul className="divide-y divide-hairline">
+              <ul className="divide-y divide-hairline px-1.5">
                 {list.data?.requests.map((r) => (
                   <li key={r.number}>
                     <button
                       type="button"
-                      className="w-full space-y-1 px-3 py-2 text-left wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
+                      className="w-full space-y-1 rounded-lg px-1.5 py-2 text-left wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
                       onClick={() => setNumber(r.number)}
                     >
                       <span className="block text-xs">{r.title}</span>
                       <span className="block text-hint text-muted-foreground">
-                        #{r.number} · {r.head} → {r.base} · {r.state} · {r.author}
+                        #{r.number} · {r.head} → {r.base} · {r.state}
+                        {r.author && ` · ${r.author}`}
                       </span>
                     </button>
                   </li>
@@ -176,16 +178,19 @@ export function ForgePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: (
               </ul>
               {list.data && (
                 <>
-                  <HistoryPaging
-                    start={(page - 1) * 50}
-                    count={list.data.requests.length}
-                    hasMore={list.data.hasMore}
-                    busy={list.loading}
-                    onPrevious={() => setPage(page - 1)}
-                    onNext={() => setPage(page + 1)}
-                  />
                   {list.data.requests.length === 0 && (
                     <EmptyNote dense>No requests in this view.</EmptyNote>
+                  )}
+                  {/* Nothing to page through: the note has said so. */}
+                  {(list.data.requests.length > 0 || page > 1) && (
+                    <HistoryPaging
+                      start={(page - 1) * 50}
+                      count={list.data.requests.length}
+                      hasMore={list.data.hasMore}
+                      busy={list.loading}
+                      onPrevious={() => setPage(page - 1)}
+                      onNext={() => setPage(page + 1)}
+                    />
                   )}
                 </>
               )}
@@ -247,7 +252,7 @@ function ForgeSetup({
       title="Connect GitLab or Gitea"
       footer={
         <>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button form={form} type="submit" disabled={busy || !ready} pending={busy}>
@@ -282,7 +287,7 @@ function ForgeSetup({
       >
         <p className="text-hint wrap-anywhere text-muted-foreground">
           The encrypted token is scoped to{" "}
-          <span className="font-mono text-foreground">{ctx.repoPath}</span> and its Linux owner.
+          <span className="font-id text-foreground">{ctx.repoPath}</span> and its Linux owner.
         </p>
         <Field label="Provider">
           <Select
@@ -373,8 +378,8 @@ function ForgeCreate({
       }}
     >
       <p className="text-hint wrap-anywhere text-muted-foreground">
-        Open on <span className="font-mono text-foreground">{config.project}</span> as @
-        {config.login}. Push the source branch first. This form uses the branches already on{" "}
+        Open on <span className="font-id text-foreground">{config.project}</span> as @{config.login}
+        . Push the source branch first. This form uses the branches already on{" "}
         {config.kind === "gitlab" ? "GitLab" : "Gitea"}.
       </p>
       <Field label="Source branch" error={headError}>
@@ -474,9 +479,9 @@ function ForgeRequest({
   )
   const selected = files.data?.files.find((f) => f.path === file)
   return (
-    <div className="border-t border-hairline">
+    <div>
       <div className="flex flex-wrap gap-2 p-3 pointer-coarse:gap-y-4">
-        <Button size="xs" variant="ghost" onClick={onBack}>
+        <Button size="xs" variant="ghost" className="-ml-2" onClick={onBack}>
           Back to requests
         </Button>
         <Button
@@ -505,7 +510,8 @@ function ForgeRequest({
           <div className="space-y-2 px-3 pb-3 wrap-anywhere">
             <p className="text-sm font-medium">{r.title}</p>
             <p className="text-hint text-muted-foreground">
-              #{number} · {r.head} → {r.base} · {r.state} · {r.sha.slice(0, 7)}
+              #{number} · {r.head} → {r.base} · {r.state} ·{" "}
+              <span className="font-mono">{r.sha.slice(0, 7)}</span>
             </p>
             <CommentCard
               provider={config.kind}
@@ -520,7 +526,7 @@ function ForgeRequest({
             value={tab}
             onValueChange={setTab}
             size="sm"
-            className="px-1"
+            className="px-2.5"
             views={[
               { key: "files", label: "Changed files" },
               { key: "conversation", label: "Conversation" },
@@ -546,11 +552,11 @@ function ForgeRequest({
                       <li key={f.path}>
                         <button
                           type="button"
-                          className="w-full px-3 py-2 text-left font-mono text-hint wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
+                          className="w-full px-3 py-2 text-left font-id text-hint wrap-anywhere focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
                           aria-pressed={file === f.path}
                           onClick={() => setFile(file === f.path ? null : f.path)}
                         >
-                          {f.path}
+                          <MonoValue value={f.path} />
                         </button>
                       </li>
                     ))}
@@ -615,7 +621,7 @@ function ForgeRequest({
             </TabsPrimitive.Content>
           </ViewTabs>
           {ctx.canControl && ["open", "opened"].includes(r.state) && (
-            <div className="space-y-3 border-t border-hairline p-3">
+            <div className="space-y-3 p-3">
               <p className="text-hint wrap-anywhere text-muted-foreground">
                 {provider} · {config.project} #{number} · as @{config.login}
               </p>
@@ -680,13 +686,14 @@ function ForgeRequest({
                           {decision} · {r.title}
                         </span>
                         {provider} · {config.project} #{number} · as @{config.login}
-                        <span className="block font-mono">
+                        <span className="block font-id">
                           {r.head} into {r.base}
                         </span>
                         <span className="block font-mono select-all">{r.sha}</span>
                       </span>
                     ),
                     confirmLabel: action === "merge" ? "Merge request" : "Publish review",
+                    tone: "command",
                     action: async () => {
                       await ctx.run("Request updated", () =>
                         post(

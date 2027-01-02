@@ -2,6 +2,7 @@ import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { stillFrame } from "./risen"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * The Network section against a mocked API (`network-fixture.ts`): every page
@@ -78,28 +79,17 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels: the pill the design system removed (§4). */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || parseFloat(s.borderTopLeftRadius) < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      if (filled && (el.textContent ?? "").trim()) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
-/** A framed panel that is not a table: everything but a table stays plain (§2). */
-function framedNonTables(page: Page) {
+/**
+ * A box in a box says the same thing twice: whatever paints the group's ground
+ * and corner stands on the page, and nothing in it paints them again.
+ */
+function groupsInGroups(page: Page) {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll("[data-slot=page] [data-slot=panel]:not([data-plain])"))
-      .filter((el) => !el.querySelector("[data-slot=table-container]"))
-      .map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(
+      document.querySelectorAll(
+        "[data-slot=page] :is([data-framed], .rounded-group) :is([data-framed], .rounded-group)",
+      ),
+    ).map((el) => el.outerHTML.slice(0, 120)),
   )
 }
 
@@ -109,8 +99,8 @@ for (const path of PAGES) {
     await page.goto(path)
     await loaded(page)
     expect(await unnamedControls(page), "icon-only controls without a name").toEqual([])
-    expect(await filledPills(page), "filled pills").toEqual([])
-    expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
+    expect(await colouredPills(page), "coloured pills").toEqual([])
+    expect(await groupsInGroups(page), "a group inside a group").toEqual([])
   })
 }
 

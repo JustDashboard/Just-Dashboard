@@ -73,7 +73,7 @@ export function DeviceEnds({
         name={described.eyebrow}
         hint={described.hint}
       >
-        {described.mono ? <span className="font-mono">{described.title}</span> : described.title}
+        {described.mono ? <span className="font-id">{described.title}</span> : described.title}
       </ReadingLine>
     )
   }

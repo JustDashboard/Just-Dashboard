@@ -68,7 +68,8 @@ export function StatusDot({
   /** The state in words, for a screen reader, where the row does not say it. */
   label?: string
 }) {
-  const fill = DOT_TONE[tone ?? toneFor(state)]
+  // Forced colours paint no ground of ours, so there the dot takes the ink.
+  const fill = cn(DOT_TONE[tone ?? toneFor(state)], "forced-colors:bg-[CanvasText]")
   const size = corner ? CORNER[corner === true ? "sm" : corner] : undefined
   const words = label ? <span className="sr-only">{label}</span> : null
   // The dot alone is one element: most callers place it in a flex line that
@@ -100,7 +101,7 @@ export function StatusDot({
           data-slot="status-dot"
           aria-hidden
           className={cn(
-            "absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-background",
+            "absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-[var(--panel-ground,var(--background))]",
             size.ring,
             className,
           )}
@@ -193,9 +194,17 @@ export function Status({
         <StatusDot tone={tone} live={live} />
       )}
       {/* With `announce` the word a screen reader reads is the live one, so
-          the drawn word is hidden from it rather than read twice. */}
+          the drawn word is hidden from it rather than read twice. The words
+          come from Docker, systemd and here in every spelling, and are drawn as
+          one: a capital first. A name or a value (`font-id`) keeps its own. */}
       <span
-        className={cn(TEXT_TONE[tone], truncate && "min-w-0 truncate")}
+        className={cn(
+          "not-has-[>.font-id:first-child]:first-letter:uppercase",
+          // The shimmer is a box of its own, whose letters the word's rule does not reach.
+          "[&>[data-slot=text-shimmer]:first-child]:first-letter:uppercase",
+          TEXT_TONE[tone],
+          truncate && "min-w-0 truncate",
+        )}
         aria-hidden={announce ? true : undefined}
       >
         {word}

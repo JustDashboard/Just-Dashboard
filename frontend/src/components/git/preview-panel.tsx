@@ -45,6 +45,7 @@ import { AuthorMark } from "@/components/git/marks"
 import { RefTags } from "@/components/git/ref-tags"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Tag } from "@/components/tag"
 import { VerbBar, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -385,7 +386,7 @@ function CommitPreview({
         {detail.loading && !c && <LoadingRows className="p-3" rows={5} />}
         {c && (
           <div className="animate-rise">
-            <div className="space-y-2 border-b border-hairline px-3 py-2.5">
+            <div className="space-y-2 px-3 py-2.5">
               {c.refs && <RefTags refs={c.refs} />}
               {c.body && (
                 <p className="text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
@@ -396,7 +397,7 @@ function CommitPreview({
                 <span className="numeric">
                   {c.changes.length} file{c.changes.length === 1 ? "" : "s"}
                 </span>
-                <span className="numeric font-mono">
+                <span className="numeric font-id">
                   <span className="text-git-added">+{c.insertions}</span>{" "}
                   <span className="text-git-deleted">−{c.deletions}</span>
                 </span>
@@ -421,24 +422,19 @@ function CommitPreview({
               <VerbBar verbs={verbs} />
             </div>
 
-            <div className="sticky top-0 z-raised flex min-h-8 items-center gap-2 border-b border-hairline bg-card px-3 pointer-coarse:min-h-11">
+            <div className="sticky top-0 z-raised flex min-h-8 items-center gap-2 bg-card px-3 pointer-coarse:min-h-11">
               <span className="eyebrow">Files</span>
               <span className="flex-1" />
-              <button
-                type="button"
+              <Button
+                size="xs"
+                variant="ghost"
                 aria-pressed={file === ""}
                 onClick={() => setFile(file === "" ? null : "")}
-                className={cn(
-                  "min-h-6 rounded-sm px-1.5 py-0.5 text-hint focus-ring-inset transition-colors pointer-coarse:min-h-11",
-                  file === ""
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
               >
                 All files
-              </button>
+              </Button>
             </div>
-            <ul className="divide-y divide-hairline">
+            <ul className="divide-y divide-hairline px-1.5">
               {c.changes.map((f) => (
                 <ChangedFileRow
                   key={f.path}
@@ -456,7 +452,8 @@ function CommitPreview({
             </ul>
 
             {file !== null && (
-              <div className="border-t border-hairline">
+              // Its own stack, so the pinned line numbers pass under the pinned "Files".
+              <div className="isolate pt-2">
                 {!current && <LoadingRows className="p-3" rows={4} />}
                 {current?.error && <p className="p-3 text-xs text-destructive">{current.error}</p>}
                 {current?.body !== undefined && (
@@ -499,58 +496,60 @@ function ChangedFileRow({
 }) {
   const tone = CHANGE_TONE[file.status] ?? "modified"
   return (
-    <li
-      className={cn(
-        "group flex min-w-0 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-row-hover pointer-coarse:py-0",
-        active && "bg-accent",
-      )}
-      style={gitStyle(tone)}
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="w-3 shrink-0 text-center font-mono text-micro font-medium text-(--git-colour)">
-            {CHANGE_LETTER[file.status] ?? "M"}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>
-          {file.status}
-          {file.from ? ` from ${file.from}` : ""}
-        </TooltipContent>
-      </Tooltip>
-      <button
-        type="button"
-        onClick={onClick}
-        aria-pressed={active}
+    <li className="min-w-0">
+      <div
         className={cn(
-          "min-h-6 min-w-0 flex-1 truncate text-left font-mono text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11",
-          file.status === "deleted" && "text-muted-foreground line-through",
+          "group flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-row-hover pointer-coarse:py-0",
+          active && rowChosen,
         )}
+        style={gitStyle(tone)}
       >
-        {file.path}
-      </button>
-      {file.binary ? (
-        <Tag>binary</Tag>
-      ) : (
-        <span className="numeric shrink-0 font-mono text-micro">
-          <span className="text-git-added">+{file.insertions}</span>{" "}
-          <span className="text-git-deleted">−{file.deletions}</span>
-        </span>
-      )}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label={`History of ${file.path}`}
-            className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
-            onClick={onHistory}
-          >
-            <ClockRewind className="size-3.5" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Every commit that touched this file</TooltipContent>
-      </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="w-3 shrink-0 text-center font-id text-micro font-medium text-(--git-colour)">
+              {CHANGE_LETTER[file.status] ?? "M"}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>
+            {file.status}
+            {file.from ? ` from ${file.from}` : ""}
+          </TooltipContent>
+        </Tooltip>
+        <button
+          type="button"
+          onClick={onClick}
+          aria-pressed={active}
+          className={cn(
+            "min-h-6 min-w-0 flex-1 truncate text-left font-id text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11",
+            file.status === "deleted" && "text-muted-foreground line-through",
+          )}
+        >
+          {file.path}
+        </button>
+        {file.binary ? (
+          <Tag>binary</Tag>
+        ) : (
+          <span className="numeric shrink-0 font-id text-micro">
+            <span className="text-git-added">+{file.insertions}</span>{" "}
+            <span className="text-git-deleted">−{file.deletions}</span>
+          </span>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={`History of ${file.path}`}
+              className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+              onClick={onHistory}
+            >
+              <ClockRewind className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Every commit that touched this file</TooltipContent>
+        </Tooltip>
+      </div>
     </li>
   )
 }
@@ -645,7 +644,7 @@ function StashPreview({
         onClose={onClose}
       />
       {verbs.length > 0 && (
-        <div className="shrink-0 space-y-2 border-b border-hairline px-3 py-2">
+        <div className="shrink-0 space-y-2 px-3 py-2">
           {ctx.canControl && (
             <p className="text-hint text-muted-foreground">
               Apply keeps the stash. Pop removes it after a successful apply.
@@ -712,7 +711,7 @@ function ComparePreview({
               <span className="numeric">{d.ahead}</span> commit{d.ahead === 1 ? "" : "s"} to bring
               in{d.behind > 0 ? ` · ${base} is ${d.behind} ahead of ${head}` : ""} ·{" "}
               <span className="numeric">{d.files}</span> file{d.files === 1 ? "" : "s"} ·{" "}
-              <span className="numeric font-mono">
+              <span className="numeric font-id">
                 <span className="text-git-added">+{d.insertions}</span>{" "}
                 <span className="text-git-deleted">−{d.deletions}</span>
               </span>
@@ -728,7 +727,7 @@ function ComparePreview({
         {cmp.loading && !d && <LoadingRows className="p-3" rows={5} />}
         {d && (d.changes?.length ?? 0) > 0 && (
           <>
-            <div className="flex min-h-8 items-center gap-2 border-b border-hairline px-3 pointer-coarse:min-h-11">
+            <div className="flex min-h-8 items-center gap-2 px-3 pointer-coarse:min-h-11">
               <span className="eyebrow min-w-0 flex-1">Files</span>
               <Button
                 size="xs"
@@ -739,7 +738,7 @@ function ComparePreview({
                 All files
               </Button>
             </div>
-            <ul className="divide-y divide-hairline">
+            <ul className="divide-y divide-hairline px-1.5">
               {d.changes?.map((f) => (
                 <ChangedFileRow
                   key={f.path}
@@ -751,7 +750,7 @@ function ComparePreview({
               ))}
             </ul>
             {file !== null && (
-              <div className="border-y border-hairline">
+              <div className="py-2">
                 {diff.error && <ErrorState error={diff.error} className="m-3" />}
                 {diff.loading && <LoadingRows className="p-3" rows={4} />}
                 {diff.data && <DiffView lineNumbers body={diff.data.diff} singleFile={!!file} />}
@@ -767,7 +766,7 @@ function ComparePreview({
           />
         )}
         {d && d.commits.length > 0 && (
-          <ul className="animate-rise divide-y divide-hairline">
+          <ul className="animate-rise divide-y divide-hairline px-1.5">
             {d.commits.map((c) => (
               <CommitRow
                 key={c.sha}
@@ -789,7 +788,7 @@ export function CommitRow({ commit: c, onClick }: { commit: GitCommit; onClick: 
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full min-w-0 items-start gap-3 px-3 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+        className="flex w-full min-w-0 items-start gap-3 rounded-lg px-1.5 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs">{c.subject}</span>
@@ -798,7 +797,7 @@ export function CommitRow({ commit: c, onClick }: { commit: GitCommit; onClick: 
           </span>
         </span>
         {(c.insertions > 0 || c.deletions > 0) && (
-          <span className="numeric mt-px shrink-0 font-mono text-micro">
+          <span className="numeric mt-px shrink-0 font-id text-micro">
             <span className="text-git-added">+{c.insertions}</span>{" "}
             <span className="text-git-deleted">−{c.deletions}</span>
           </span>

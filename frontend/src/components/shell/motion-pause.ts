@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 import { hasReducedMotionListener, prefersReducedMotion } from "motion/react"
+import { rootSwitch } from "@/components/shell/root-switch"
 import { reducedMotion } from "@/lib/motion"
 import { MOTION_PAUSED, MOTION_STORAGE_KEY } from "@/lib/themes"
 
@@ -27,80 +28,53 @@ import { MOTION_PAUSED, MOTION_STORAGE_KEY } from "@/lib/themes"
  *   paused, or the system's setting. Each element reads it when it mounts, so
  *   a layout or exit glide of one already on screen keeps what it read.
  *
- * It is kept per browser (`MOTION_STORAGE_KEY`), and the document's bootstrap
- * script puts the attribute back before the first paint
- * (`themeBootstrapScript`), so a paused page never starts moving.
+ * It is kept per browser, and a paused page never starts moving
+ * (`root-switch.ts`).
  */
 
 const REDUCED = "(prefers-reduced-motion: reduce)"
 
-const listeners = new Set<() => void>()
-
-function paused() {
-  return document.documentElement.dataset.motion === MOTION_PAUSED
-}
+const pause = rootSwitch({
+  attribute: "data-motion",
+  value: MOTION_PAUSED,
+  storageKey: MOTION_STORAGE_KEY,
+})
 
 /**
  * The library's lazy start would overwrite the answer with the media query's
  * alone, so it is told it has started; the listener it would have added is
- * the one in `follow` below.
+ * the one in `subscribe` below.
  */
 function tellMotion() {
   hasReducedMotionListener.current = true
-  prefersReducedMotion.current = paused() || window.matchMedia(REDUCED).matches
+  prefersReducedMotion.current = pause.on() || window.matchMedia(REDUCED).matches
 }
 
-function apply(next: boolean) {
-  const root = document.documentElement
-  if (next) root.dataset.motion = MOTION_PAUSED
-  else delete root.dataset.motion
-}
-
-/**
- * Once per document, when this module is first evaluated: before the shell
- * renders, so the first `useReducedMotion` under it already reads a paused
- * page as one. The attribute is followed rather than the setter, so whatever
- * writes it (the bootstrap script, the switch, another tab's switch through
- * the storage event) reaches the library and the switch's own reading.
- */
-function follow() {
-  tellMotion()
-  const changed = () => {
-    tellMotion()
-    for (const listener of listeners) listener()
-  }
-  new MutationObserver(changed).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-motion"],
-  })
-  window.matchMedia(REDUCED).addEventListener("change", changed)
-  window.addEventListener("storage", (event) => {
-    if (event.key === MOTION_STORAGE_KEY) apply(event.newValue === MOTION_PAUSED)
-  })
-}
-
-if (typeof window !== "undefined") follow()
-
+/** The reader's answer and the system's, together. */
 function subscribe(changed: () => void) {
-  listeners.add(changed)
+  const query = window.matchMedia(REDUCED)
+  const unsubscribe = pause.subscribe(changed)
+  query.addEventListener("change", changed)
   return () => {
-    listeners.delete(changed)
+    unsubscribe()
+    query.removeEventListener("change", changed)
   }
+}
+
+// Before the shell renders, so the first `useReducedMotion` under it already
+// reads a paused page as one.
+if (typeof window !== "undefined") {
+  pause.follow()
+  tellMotion()
+  subscribe(tellMotion)
 }
 
 /** Pause or resume the product's animations, here and on the next load. */
-export function setMotionPaused(next: boolean) {
-  apply(next)
-  // A browser that refuses storage is paused until the page is left.
-  try {
-    if (next) localStorage.setItem(MOTION_STORAGE_KEY, MOTION_PAUSED)
-    else localStorage.removeItem(MOTION_STORAGE_KEY)
-  } catch {}
-}
+export const setMotionPaused = pause.set
 
 /** Whether the reader has paused the product's animations, and the switch for it. */
 export function useMotionPaused(): [boolean, (next: boolean) => void] {
-  return [useSyncExternalStore(subscribe, paused, () => false), setMotionPaused]
+  return [useSyncExternalStore(pause.subscribe, pause.on, () => false), setMotionPaused]
 }
 
 /**

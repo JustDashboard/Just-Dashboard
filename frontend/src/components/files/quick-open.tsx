@@ -258,7 +258,7 @@ function SearchBody({
         <PaletteCancel />
       </div>
 
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3 @max-3xs/finder:flex-wrap @max-3xs/finder:gap-y-0 @max-3xs/finder:px-1">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 @max-3xs/finder:flex-wrap @max-3xs/finder:gap-y-0 @max-3xs/finder:px-1">
         <ViewTabs
           mode="buttons"
           size="sm"
@@ -327,8 +327,8 @@ function SearchBody({
                   aria-selected={i === cursor}
                   tabIndex={-1}
                   className={cn(
-                    "flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors pointer-coarse:min-h-11",
-                    i === cursor ? "bg-accent text-accent-foreground" : "hover:bg-menu-hover",
+                    "flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left pointer-coarse:min-h-11",
+                    i === cursor && "glass-hover",
                   )}
                   onMouseMove={() => setSelected(hit.path + ":" + (hit.line ?? 0))}
                   onClick={() => onChoose(hit)}
@@ -342,7 +342,7 @@ function SearchBody({
                       <Highlighted text={hit.name} matches={hit.matches} />
                     </span>
                     <span
-                      className="block truncate font-mono text-hint text-muted-foreground"
+                      className="block truncate font-id text-hint text-muted-foreground"
                       title={hit.path}
                     >
                       {within
@@ -442,7 +442,7 @@ function SearchBody({
           )}
           <span className="flex min-w-0 items-center gap-1.5">
             <FolderOpen aria-hidden className="size-3 shrink-0" />
-            <span className="min-w-0 truncate font-mono" title={scope}>
+            <span className="min-w-0 truncate font-id" title={scope}>
               {scope}
             </span>
           </span>
@@ -530,7 +530,7 @@ function Highlighted({ text, matches }: { text: string; matches?: number[] }) {
         const index = offset
         offset += char.length
         return positions.has(index) ? (
-          <b key={index} className="font-semibold text-brand">
+          <b key={index} className="font-semibold text-foreground">
             {char}
           </b>
         ) : (
@@ -560,7 +560,7 @@ function Snippet({
     ranges.forEach(([start, end], index) => {
       parts.push(<span key={"plain" + index}>{text.slice(offset, start)}</span>)
       parts.push(
-        <mark key={"match" + index} className="bg-wash-brand text-brand">
+        <mark key={"match" + index} className="bg-mark text-foreground">
           {text.slice(start, end)}
         </mark>,
       )
@@ -577,7 +577,7 @@ function Snippet({
   return (
     <>
       {text.slice(0, index)}
-      <mark className="bg-wash-brand text-brand">{text.slice(index, index + query.length)}</mark>
+      <mark className="bg-mark text-foreground">{text.slice(index, index + query.length)}</mark>
       {text.slice(index + query.length)}
     </>
   )

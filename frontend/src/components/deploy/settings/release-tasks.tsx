@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Key, Plus, Terminal, Trash } from "@/components/ico
 import { get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useArrivals } from "@/hooks/use-arrivals"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { usePoll } from "@/hooks/use-poll"
 import type {
   DeploymentBuildMethod,
@@ -19,6 +20,7 @@ import { DimActions, IconAction } from "@/components/icon-action"
 import { ProductGlyph, ProductLogo, programProduct } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
+import { VerbMenu } from "@/components/verbs"
 import { FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -132,6 +134,7 @@ export function ReleaseTasks({
   rowError?: (index: number) => string | undefined
 }) {
   const project = useProject()
+  const phone = useIsPhone()
   const id = useId()
   const releaseVariables = variables.filter((variable) => variable.scopes.includes("release_task"))
   const liveRun = project.liveRun
@@ -297,22 +300,46 @@ export function ReleaseTasks({
                   !disabled &&
                   tasks.length > 1 && (
                     <DimActions>
-                      <IconAction
-                        id={`${id}-task-${index}-up`}
-                        label="Move up"
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp />
-                      </IconAction>
-                      <IconAction
-                        id={`${id}-task-${index}-down`}
-                        label="Move down"
-                        disabled={index === tasks.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown />
-                      </IconAction>
+                      {phone ? (
+                        // Beside a name of three words two arrows need a line
+                        // of their own here, and only that task would grow.
+                        <VerbMenu
+                          label={`Order of ${name}`}
+                          verbs={[
+                            {
+                              key: "up",
+                              label: "Move up",
+                              disabled: index === 0,
+                              run: () => move(index, -1),
+                            },
+                            {
+                              key: "down",
+                              label: "Move down",
+                              disabled: index === tasks.length - 1,
+                              run: () => move(index, 1),
+                            },
+                          ]}
+                        />
+                      ) : (
+                        <>
+                          <IconAction
+                            id={`${id}-task-${index}-up`}
+                            label="Move up"
+                            disabled={index === 0}
+                            onClick={() => move(index, -1)}
+                          >
+                            <ArrowUp />
+                          </IconAction>
+                          <IconAction
+                            id={`${id}-task-${index}-down`}
+                            label="Move down"
+                            disabled={index === tasks.length - 1}
+                            onClick={() => move(index, 1)}
+                          >
+                            <ArrowDown />
+                          </IconAction>
+                        </>
+                      )}
                     </DimActions>
                   )
                 }
@@ -341,8 +368,8 @@ export function ReleaseTasks({
             {!disabled && open !== undefined && (
               <Button
                 type="button"
-                variant="ghost"
-                className="mr-auto text-destructive"
+                variant="danger"
+                className="mr-auto"
                 onClick={() => remove(open)}
               >
                 <Trash className="size-3.5" />
@@ -539,7 +566,7 @@ function TaskEditor({
           onChange={(event) => update(index, { workingDirectory: event.target.value })}
           placeholder={workdir}
           readOnly={disabled}
-          className="font-mono sm:text-xs"
+          className="font-id"
           spellCheck={false}
         />
       </Disclosure>
@@ -570,17 +597,9 @@ function TaskEditor({
                         : [...new Set([...task.env, variable.name])],
                     })
                   }
-                  // In a form an unpressed chip keeps an edge, or a
-                  // lone one reads as a caption rather than a control.
-                  className={cn(
-                    "h-8 font-mono font-normal disabled:opacity-60 sm:h-7",
-                    !on && "border-border",
-                  )}
+                  className="font-id font-normal disabled:opacity-60"
                 >
-                  <Key
-                    aria-hidden
-                    className={cn("size-3 shrink-0 transition-colors", on && "text-brand")}
-                  />
+                  <Key aria-hidden className="size-3 shrink-0" />
                   {variable.name}
                 </FilterChip>
               )

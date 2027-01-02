@@ -184,6 +184,7 @@ async function mockStaging(
       )
     }
     if (path === "/deploy/7" && url.searchParams.get("environment") === "13") {
+      expect(url.searchParams.get("log")).toBe("false")
       return json(route, {
         project,
         running: false,
@@ -308,7 +309,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       return route.fallback()
     })
     const projectRead = page.waitForResponse((response) =>
-      response.url().endsWith("/api/v1/deploy/7"),
+      response.url().endsWith("/api/v1/deploy/7?log=false"),
     )
     await page.goto("/deploy/7", { waitUntil: "domcontentloaded" })
     await projectRead
@@ -403,14 +404,13 @@ test("environment arrows keep separate drafts for the same hosted response", asy
 })
 
 for (const width of [390, 1440]) {
-  test(`project links, Back and a deliberate environment switch agree at ${width}px`, async ({
-    page,
-  }) => {
+  const stagingLink = "/deploy/7?env=staging&range=1h#project-environment"
+  const productionLink = "/deploy/7?env=production&range=1h#project-environment"
+
+  async function openStagingProject(page: Page) {
     await page.setViewportSize({ width, height: 900 })
     await mockProject(page)
     await mockStaging(page)
-    const stagingLink = "/deploy/7?env=staging&range=1h#project-environment"
-    const productionLink = "/deploy/7?env=production&range=1h#project-environment"
     await page.goto(stagingLink)
     const group = page.getByRole("radiogroup", { name: "Environment" })
     const stage = group.getByRole("radio", { name: "Staging" })
@@ -418,6 +418,13 @@ for (const width of [390, 1440]) {
     const domain = page.getByText("staging.api.example.test").first()
     await expect(stage).toBeChecked()
     await expect(domain).toBeVisible()
+    return { stage, prod, domain }
+  }
+
+  test(`project links, Back and a deliberate environment switch agree at ${width}px`, async ({
+    page,
+  }) => {
+    const { stage, prod, domain } = await openStagingProject(page)
     await page.evaluate((url) => window.history.pushState(null, "", url), productionLink)
     await expect(prod).toBeChecked()
     await expect(domain).not.toBeVisible()
@@ -431,9 +438,34 @@ for (const width of [390, 1440]) {
     await page.reload()
     await expect(prod).toBeChecked()
     await expect(domain).not.toBeVisible()
-    // An in-project link with no explicit environment inherits this tab's choice.
-    await page.evaluate(() => window.history.pushState(null, "", "/deploy/7"))
+  })
+
+  test(`a bare project link honours a switch from staging to production at ${width}px`, async ({
+    page,
+  }) => {
+    const { prod, domain } = await openStagingProject(page)
+    await prod.click()
+    await expect(page).toHaveURL(productionLink)
+    // Load a fresh document so the preceding page's checked radio cannot satisfy the assertion.
+    await page.goto("/deploy/7")
     await expect(prod).toBeChecked()
+    await expect(prod).toBeEnabled()
+    await expect(domain).not.toBeVisible()
+  })
+
+  test(`a bare project link inherits staging and remembers a switch at ${width}px`, async ({
+    page,
+  }) => {
+    const { stage, prod, domain } = await openStagingProject(page)
+    // Starting on staging distinguishes the remembered choice from the production default.
+    await page.evaluate(() => window.history.pushState(null, "", "/deploy/7"))
+    await page.reload()
+    await expect(stage).toBeChecked()
+    await expect(domain).toBeVisible()
+    await prod.click()
+    await expect(prod).toBeChecked()
+    await expect(domain).not.toBeVisible()
+    await expect(page).toHaveURL("/deploy/7")
     await stage.click()
     await expect(stage).toBeChecked()
     await expect(page).toHaveURL("/deploy/7")

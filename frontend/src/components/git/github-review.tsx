@@ -6,6 +6,7 @@ import {
   ChatBubble,
   CheckCircle,
   CrossCircle,
+  External,
   FileText,
   PaperAirplane,
   RefreshClockwise,
@@ -21,6 +22,7 @@ import { DiffView } from "@/components/diff-view"
 import { FileIcon } from "@/components/file-icon"
 import { ErrorState, Notice } from "@/components/state"
 import { Hold, LoadingRows } from "@/components/loading"
+import { rowChosen } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { ViewTabList } from "@/components/tabs"
@@ -101,8 +103,8 @@ export function CommentCard({
 }) {
   const text = body?.trim()
   return (
-    <article className="overflow-hidden rounded-lg border border-hairline">
-      <header className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-hairline bg-surface-header px-2.5 py-1.5 text-hint text-muted-foreground">
+    <article className="space-y-2 rounded-lg border border-transparent bg-row-hover px-3 py-2.5">
+      <header className="flex min-w-0 flex-wrap items-center gap-1.5 text-hint text-muted-foreground">
         <ForgeFace login={author} provider={provider} size="xs" />
         <span className="min-w-0 font-medium wrap-anywhere text-foreground">
           {author || "unknown"}
@@ -111,19 +113,15 @@ export function CommentCard({
         <span className="truncate">{action}</span>
         {at && <span className="ml-auto shrink-0">{relativeTime(at)}</span>}
       </header>
-      {location && (
-        <p className="truncate border-b border-hairline bg-surface-sunken px-2.5 py-1 font-mono text-micro text-muted-foreground">
-          {location}
-        </p>
-      )}
+      {location && <p className="truncate font-id text-micro text-muted-foreground">{location}</p>}
       {text ? (
         provider === "github" ? (
-          <Markdown source={text} repoUrl={repoUrl} className="px-3 py-2.5" />
+          <Markdown source={text} repoUrl={repoUrl} />
         ) : (
-          <p className="px-3 py-2.5 text-xs wrap-anywhere whitespace-pre-wrap">{body}</p>
+          <p className="text-xs wrap-anywhere whitespace-pre-wrap">{body}</p>
         )
       ) : empty ? (
-        <p className="px-3 py-2.5 text-hint text-muted-foreground italic">{empty}</p>
+        <p className="text-hint text-muted-foreground">{empty}</p>
       ) : null}
     </article>
   )
@@ -288,19 +286,18 @@ export function PullReview({
       onValueChange={(next) => {
         setTab(next as "conversation" | "files")
       }}
-      className="border-t border-hairline"
     >
       <ViewTabList
         label={`Views of #${pull.number}`}
         size="sm"
         value={tab}
-        className="px-1"
+        className="px-3"
         views={[
           {
             key: "conversation",
             label: (
               <>
-                <ChatBubble aria-hidden className="size-3.5" />
+                <ChatBubble aria-hidden className="size-3.5 max-sm:hidden" />
                 Conversation
               </>
             ),
@@ -311,12 +308,12 @@ export function PullReview({
             key: "files",
             label: (
               <>
-                <FileText aria-hidden className="size-3.5" />
+                <FileText aria-hidden className="size-3.5 max-sm:hidden" />
                 Files changed
               </>
             ),
             count: pull.files ?? undefined,
-            countRoom: 3,
+            countRoom: 2,
           },
         ]}
         trailing={
@@ -357,7 +354,7 @@ export function PullReview({
                     remaining changes.
                   </p>
                 )}
-                <ul className="divide-y divide-hairline pointer-coarse:pt-2">
+                <ul className="divide-y divide-hairline px-1.5 pointer-coarse:pt-2">
                   {files.data.files.map((f) => {
                     const status = FILE_STATUS[f.status] ?? FILE_STATUS.modified
                     return (
@@ -366,14 +363,14 @@ export function PullReview({
                           type="button"
                           aria-pressed={file === f.filename}
                           className={cn(
-                            "flex w-full items-center gap-2 px-3 py-1.5 text-left focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11",
-                            file === f.filename && "bg-accent",
+                            "flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11",
+                            file === f.filename && rowChosen,
                           )}
                           onClick={() => setFile(file === f.filename ? null : f.filename)}
                         >
                           <span
                             aria-label={f.status}
-                            className="w-3 shrink-0 font-mono text-hint font-semibold"
+                            className="w-3 shrink-0 font-id text-hint font-semibold"
                             style={{ color: status.colour }}
                           >
                             {status.letter}
@@ -386,11 +383,11 @@ export function PullReview({
                             }}
                             className="size-4 shrink-0"
                           />
-                          <span className="min-w-0 flex-1 font-mono text-hint wrap-anywhere">
+                          <span className="min-w-0 flex-1 font-id text-hint wrap-anywhere">
                             {f.previous_filename ? `${f.previous_filename} → ` : ""}
                             {f.filename}
                           </span>
-                          <span className="numeric shrink-0 font-mono text-hint">
+                          <span className="numeric shrink-0 font-id text-hint">
                             <span className="text-git-added">+{f.additions}</span>{" "}
                             <span className="text-git-deleted">−{f.deletions}</span>
                           </span>
@@ -421,7 +418,7 @@ export function PullReview({
               ))}
           </>
         ) : (
-          <div className="space-y-2.5 px-4 py-3">
+          <div className="space-y-2.5 p-3">
             {conversation.error && <ErrorState error={conversation.error} />}
             {conversation.loading && <LoadingRows rows={3} label="Reading comments" />}
             {conversation.data && entries.length === 0 && (
@@ -473,7 +470,7 @@ export function PullReview({
       {ctx.canControl && (
         <form
           aria-label={`Comment on #${pull.number}`}
-          className="space-y-2.5 border-t border-hairline px-4 py-3"
+          className="space-y-2.5 p-3"
           onSubmit={(event) => {
             event.preventDefault()
             if (!blocked) void send()
@@ -489,7 +486,7 @@ export function PullReview({
                 className="mt-0.5 max-sm:hidden"
               />
             ) : null}
-            <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-input bg-control focus-ring-within">
+            <div className="min-w-0 flex-1 overflow-hidden rounded-lg border border-field-edge bg-field focus-ring-within transition-colors duration-fast hover:border-field-edge-hover">
               <TabsPrimitive.Root
                 value={writing}
                 onValueChange={(next) => setWriting(next as "write" | "preview")}
@@ -535,18 +532,18 @@ export function PullReview({
                       placeholder={
                         open ? "Leave a comment, or review the changes" : "Leave a comment"
                       }
-                      className="min-h-24 resize-y rounded-none border-0 bg-transparent text-body shadow-none outline-none dark:bg-transparent"
+                      className="min-h-24 resize-y rounded-none border-0 bg-transparent text-body outline-none pointer-coarse:resize-none"
                     />
                   ) : body.trim() ? (
                     <Markdown source={body} repoUrl={repoUrl} className="min-h-24 px-3 py-2.5" />
                   ) : (
-                    <p className="min-h-24 px-3 py-2.5 text-hint text-muted-foreground italic">
+                    <p className="min-h-24 px-3 py-2.5 text-hint text-muted-foreground">
                       Nothing to preview.
                     </p>
                   )}
                 </TabsPrimitive.Content>
               </TabsPrimitive.Root>
-              <p className="flex items-center gap-1.5 border-t border-hairline px-2.5 py-1 text-micro text-muted-foreground">
+              <p className="flex items-center gap-1.5 px-3 pb-2 text-micro text-muted-foreground">
                 <AcronymMarkdown aria-hidden className="size-3.5" />
                 Markdown works · Ctrl/⌘+Enter to send
               </p>
@@ -571,7 +568,7 @@ export function PullReview({
                 ]}
               />
             )}
-            <Button size="sm" type="submit" disabled={blocked} pending={sending}>
+            <Button size="sm" variant="outline" type="submit" disabled={blocked} pending={sending}>
               {verdict === "APPROVE" ? (
                 <CheckCircle />
               ) : verdict === "REQUEST_CHANGES" ? (
@@ -648,19 +645,23 @@ export function WorkflowPreview({
         {run.data && (
           <>
             <div className="px-3 py-2">
-              <Button size="xs" variant="ghost" asChild>
+              <Button size="xs" variant="ghost" className="-ml-1.5" asChild>
                 <a href={run.data.url} target="_blank" rel="noreferrer">
+                  <External />
                   Open on GitHub
                 </a>
               </Button>
             </div>
-            <ul className="divide-y divide-hairline">
+            <ul className="divide-y divide-hairline px-1.5">
               {run.data.jobs.map((j) => (
                 <li key={j.databaseId}>
                   <button
                     type="button"
                     aria-pressed={j.databaseId === jobID}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11"
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-lg px-1.5 py-2 text-left text-xs focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-11",
+                      j.databaseId === jobID && rowChosen,
+                    )}
                     onClick={() => {
                       setJobID(j.databaseId)
                       setStep("")
@@ -682,7 +683,7 @@ export function WorkflowPreview({
         )}
         {job && (
           <>
-            <div className="flex flex-wrap items-center gap-2 border-y border-hairline p-3 pointer-coarse:gap-y-4">
+            <div className="flex flex-wrap items-center gap-2 p-3 pointer-coarse:gap-y-4">
               <p className="basis-full text-body font-medium wrap-anywhere">{job.name}</p>
               <Select
                 value={step || "all"}

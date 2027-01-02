@@ -31,7 +31,7 @@ export function useRepoActs() {
   const reasons = repoActReasons(repo, { controlReason, destructiveReason, hub })
   const subject = {
     mark: <ForgeFace login={repo.owner.login} provider="github" />,
-    name: <span className="font-mono">{repo.fullName}</span>,
+    name: <span className="font-id">{repo.fullName}</span>,
     facts: (
       <>
         <FormFact label="Visibility">{repo.visibility}</FormFact>
@@ -44,6 +44,7 @@ export function useRepoActs() {
     confirm({
       title: repo.archived ? `Unarchive ${repo.name}` : `Archive ${repo.name}`,
       confirmLabel: repo.archived ? "Unarchive" : "Archive",
+      tone: repo.archived ? "command" : undefined,
       subject,
       description: repo.archived ? (
         <p>It takes pushes, issues, pull requests and settings changes again.</p>

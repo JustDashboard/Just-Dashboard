@@ -64,6 +64,7 @@ import { WorktreesDialog } from "@/components/git/worktrees-dialog"
 import { PullBlockedDialog, pullBlocked } from "@/components/git/pull-blocked"
 import { useGitRun } from "@/components/git/run"
 import { ProductGlyph, hostProduct } from "@/components/product-logo"
+import { JOINED_PART, JoinedBar } from "@/components/joined-bar"
 import { ResizeHandle } from "@/components/resize-handle"
 import { Page } from "@/components/page"
 import { WorkbenchHeader } from "@/components/workbench-header"
@@ -89,8 +90,21 @@ const REMOTE_LINK =
 const DRAFT_HEADER =
   "pointer-coarse:[&_[data-slot=workbench-name]]:grid pointer-coarse:[&_[data-slot=workbench-name]]:grid-cols-main-end pointer-coarse:[&_[data-slot=workbench-name]]:gap-x-2 pointer-coarse:[&_[data-slot=workbench-name]>:first-child]:contents pointer-coarse:[&_[data-slot=workbench-state]]:row-span-2"
 
-// The group's border clips the usual hit-area, so each button needs its own width.
-const SYNC_BUTTON = "h-full rounded-none px-2.5 @max-3xs:grow pointer-coarse:min-w-11"
+const SYNC_BUTTON = cn(JOINED_PART, "px-2.5 @max-3xs:grow")
+
+// What opens with a command of its own: merge it, resolve it, save it.
+const OWN_COMMAND: ReadonlySet<GitPreview["kind"]> = new Set(["pull", "conflict", "file"])
+
+/**
+ * The one command drawn in blue, which is the next step: what the open pane is
+ * for, then the operation to continue, then the commit while there are changes,
+ * then the push.
+ */
+function nextStep(preview: GitPreview | null, operation: string | undefined, changes: boolean) {
+  if (preview && OWN_COMMAND.has(preview.kind)) return "pane"
+  if (operation && operation !== "bisect") return "continue"
+  return changes ? "commit" : "push"
+}
 
 /**
  * One repository, as a place to work rather than a report to read.
@@ -437,6 +451,7 @@ export function RepoWorkspace({
   })
 
   const operation = status.data?.operation
+  const next = nextStep(preview, operation, tab === "changes" && changeCount > 0)
   // On a phone the one pane shown: a page opened from a list covers the rest.
   const reading = Boolean(preview)
 
@@ -483,6 +498,7 @@ export function RepoWorkspace({
                 {operation !== "bisect" && canControl && (
                   <Button
                     size="xs"
+                    variant={next === "continue" ? "default" : "outline"}
                     disabled={
                       !!busy ||
                       (status.data?.files.some((file) => file.label === "conflicted") ?? true)
@@ -535,8 +551,8 @@ export function RepoWorkspace({
             </Notice>
           )}
 
-          {/* One working surface on the sheet, which is its frame: a strip
-          across the top, then the three columns separated by hairlines. */}
+          {/* One surface: the workbench's bar, then the three columns, parted by
+          the hairline each pane is dragged by. */}
           <div
             style={
               {
@@ -615,7 +631,7 @@ export function RepoWorkspace({
                       type="button"
                       onClick={() => router.push(`/git?repo=${encodeURIComponent(repo.main!)}`)}
                       className={cn(
-                        "truncate font-mono hover:text-foreground hover:underline",
+                        "truncate font-id hover:text-foreground hover:underline",
                         REMOTE_LINK,
                       )}
                       title={`Open the main checkout at ${repo.main}`}
@@ -624,7 +640,7 @@ export function RepoWorkspace({
                     </button>
                   ) : (
                     <span
-                      className={cn("truncate font-mono", forge && forgeMark && "hidden")}
+                      className={cn("truncate font-id", forge && forgeMark && "hidden")}
                       title={repo.path}
                     >
                       {repo.path}
@@ -654,7 +670,7 @@ export function RepoWorkspace({
                             head.detached ? "text-destructive" : "text-muted-foreground",
                           )}
                         />
-                        <span className="min-w-0 truncate font-mono text-xs">
+                        <span className="min-w-0 truncate font-id text-xs">
                           {branchLabel(head.branch, head.detached)}
                         </span>
                         {head.detached && <Tag tone="danger">detached</Tag>}
@@ -694,12 +710,7 @@ export function RepoWorkspace({
                     aria-pressed={graphOpen}
                     label="Branch graph"
                     tooltip="See every branch and where it forked"
-                    className={cn(
-                      "shrink-0 max-lg:hidden",
-                      graphOpen
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
+                    className="shrink-0 max-lg:hidden"
                     onClick={() => (graphOpen ? back() : setPreview({ kind: "graph" }))}
                   >
                     <SourceFork className="size-3.5" />
@@ -708,11 +719,7 @@ export function RepoWorkspace({
                   {/* Fetch, pull and push as one control: three verbs on one
                 remote, read as a set. Push keeps the command face — it is
                 the one that sends anything anywhere. */}
-                  <div
-                    role="group"
-                    aria-label="Sync with the remote"
-                    className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-input bg-control @max-3xs:grow pointer-coarse:h-11.5"
-                  >
+                  <JoinedBar label="Sync with the remote" className="@max-3xs:grow">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -739,7 +746,6 @@ export function RepoWorkspace({
                     </Tooltip>
                     {canControl && (
                       <>
-                        <span aria-hidden className="w-px bg-input" />
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
@@ -769,6 +775,7 @@ export function RepoWorkspace({
                           <TooltipTrigger asChild>
                             <Button
                               size="sm"
+                              variant={next === "push" ? "default" : "ghost"}
                               className={SYNC_BUTTON}
                               disabled={!!busy}
                               pending={busy === "Pushed"}
@@ -789,7 +796,7 @@ export function RepoWorkspace({
                         </Tooltip>
                       </>
                     )}
-                  </div>
+                  </JoinedBar>
                 </>
               }
               menu={
@@ -803,8 +810,6 @@ export function RepoWorkspace({
                       </Button>
                     }
                   />
-
-                  <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline @4xl:block" />
 
                   <GitHubAccountControl repoPath={repo.path} status={github} compact="fit" />
                 </>
@@ -930,6 +935,7 @@ export function RepoWorkspace({
                     busy={busy}
                     canControl={canControl}
                     canDestruct={canDestruct}
+                    commitNext={next === "commit"}
                     run={run}
                     confirm={confirm}
                     onSelect={setPreview}

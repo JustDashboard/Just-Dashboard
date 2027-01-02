@@ -362,7 +362,7 @@ export function EditBackup() {
               state={
                 <span className="wrap-anywhere">
                   {saved} ·{" "}
-                  <span className={opened.targetKind === "local" ? "font-mono" : undefined}>
+                  <span className={opened.targetKind === "local" ? "font-id" : undefined}>
                     {targetLabel(opened, { includePrefix: true })}
                   </span>
                 </span>

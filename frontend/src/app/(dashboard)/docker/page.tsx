@@ -29,6 +29,7 @@ import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
+import { Section } from "@/components/section"
 import { Status } from "@/components/status-dot"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { TextLink } from "@/components/inline-link"
@@ -355,7 +356,7 @@ export default function DockerOverviewPage() {
               <Button size="sm" asChild>
                 <Link href="/deploy">
                   <Rocket className="size-3.5" />
-                  Open Deployments
+                  Open Projects
                 </Link>
               </Button>
             )
@@ -415,20 +416,18 @@ export default function DockerOverviewPage() {
             />
             <PanelBody flush>
               {!stacks.data && stacks.error ? (
-                <ErrorState error={stacks.error} onRetry={stacks.refresh} className="mt-3" />
+                <ErrorState error={stacks.error} onRetry={stacks.refresh} />
               ) : !stacks.data ? (
                 // The cards' own shape and as many as last time, so the list
                 // lands where it waited.
-                <ChoiceListSkeleton rows={projectsWaiting} lines={2} className="pt-3" />
+                <ChoiceListSkeleton rows={projectsWaiting} lines={2} />
               ) : detected.length === 0 ? (
-                <div className="pt-3">
-                  {/* One card's box, which is what it waits as next time. */}
-                  <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
-                    No compose projects on this server.
-                  </EmptyNote>
-                </div>
+                // One card's box, which is what it waits as next time.
+                <EmptyNote as="div" className="flex min-h-14.5 items-center justify-center py-0">
+                  No compose projects on this server.
+                </EmptyNote>
               ) : (
-                <ChoiceList aria-label="Compose projects" className="animate-rise pt-3">
+                <ChoiceList aria-label="Compose projects" className="animate-rise">
                   {lines.map((line) => (
                     <StackChoiceRow key={line.stack.name} line={line} />
                   ))}
@@ -452,10 +451,15 @@ export default function DockerOverviewPage() {
             />
           ) : (
             disk.data && (
-              // Plain, like everything around it: a bar and a legend are a reading.
-              <Panel className="animate-rise">
-                <PanelHeader title="Disk" link={{ href: "/docker/images", label: "Images" }} />
-                <PanelBody className="space-y-3">
+              // A group, as the server's own disks are on its Overview.
+              <Section
+                grouped
+                className="animate-rise"
+                label="Disk"
+                title="Disk"
+                link={{ href: "/docker/images", label: "Images" }}
+              >
+                <PanelBody className="space-y-3 px-5 py-4">
                   <DiskSummary usage={disk.data} />
                   <p className="text-hint text-muted-foreground">
                     {/* Images and build cache, which a sweep takes back: the
@@ -483,7 +487,7 @@ export default function DockerOverviewPage() {
                     </p>
                   )}
                 </PanelBody>
-              </Panel>
+              </Section>
             )
           )}
         </div>
@@ -511,7 +515,7 @@ function FirstRun({ canDeploy }: { canDeploy: boolean }) {
         actions={
           canDeploy && (
             <Button size="sm" asChild>
-              <Link href="/deploy">Open Deployments</Link>
+              <Link href="/deploy">Open Projects</Link>
             </Button>
           )
         }
@@ -556,7 +560,7 @@ function Route({
 }) {
   return (
     <Row
-      leading={<Icon className="size-3.5 text-brand" />}
+      leading={<Icon className="size-4 text-muted-foreground" />}
       title={title}
       subtitle={detail}
       className="py-2.5"

@@ -149,11 +149,7 @@ export function DeviceSettings({
               onChanged={onChanged}
             />
           )}
-          {link.role !== "loopback" && (
-            <div className="py-8 last:pb-0">
-              <DeviceDriver detail={detail} />
-            </div>
-          )}
+          {link.role !== "loopback" && <DeviceDriver detail={detail} />}
         </FormSections>
       </div>
       {dialog}
@@ -210,26 +206,26 @@ function DeviceForm({
           <Detail label="Kept by">{OWNER_LABEL[link.owner]}</Detail>
           {link.mac && (
             <Detail label="MAC">
-              <span className="font-mono">{link.mac}</span>
+              <span className="font-id">{link.mac}</span>
             </Detail>
           )}
           {!canEdit && (
             <Detail label="MTU">
-              <span className="numeric font-mono">{link.mtu}</span>
+              <span className="numeric font-id">{link.mtu}</span>
             </Detail>
           )}
           {link.qdisc && <Detail label="Queue">{link.qdisc}</Detail>}
           {link.speedMbps ? <Detail label="Speed">{link.speedMbps} Mb/s</Detail> : null}
           {link.parent && (
             <Detail label="Rides on">
-              <span className="font-mono">{link.parent}</span>
+              <span className="font-id">{link.parent}</span>
             </Detail>
           )}
           {link.vlanId ? <Detail label="VLAN">{link.vlanId}</Detail> : null}
           {link.vni ? <Detail label="VNI">{link.vni}</Detail> : null}
           {(link.local || link.remote) && (
             <Detail label="Ends">
-              <span className="font-mono">
+              <span className="font-id">
                 {link.local ?? "any"} → {link.remote ?? "any"}
                 {link.port ? `:${link.port}` : ""}
               </span>
@@ -237,14 +233,14 @@ function DeviceForm({
           )}
           {link.master && (
             <Detail label="Port of">
-              <span className="font-mono">{link.master}</span>
+              <span className="font-id">{link.master}</span>
             </Detail>
           )}
           {link.container && <Detail label="Container">{link.container}</Detail>}
           {link.dockerNetwork && <Detail label="Docker network">{link.dockerNetwork}</Detail>}
           {link.xdp && (
             <Detail label="XDP program">
-              <span className="font-mono">{link.xdp}</span>
+              <span className="font-id">{link.xdp}</span>
             </Detail>
           )}
         </DetailList>
@@ -261,7 +257,7 @@ function DeviceForm({
               value={text}
               onChange={(event) => setDraft(event.target.value)}
               aria-invalid={invalid}
-              className="numeric font-mono"
+              className="numeric font-id"
             />
           </Field>
         )}
@@ -369,7 +365,7 @@ function BridgeForm({
         state={
           link.master ? (
             <>
-              A port of <span className="font-mono">{link.master}</span>
+              A port of <span className="font-id">{link.master}</span>
             </>
           ) : (
             "Not a bridge port"
@@ -468,7 +464,7 @@ function VlanForm({
         description: (
           <p>
             Frames of VLAN {removed.join(", ")} stop crossing{" "}
-            <span className="font-mono">{device}</span>. The server refuses the change if it would
+            <span className="font-id">{device}</span>. The server refuses the change if it would
             move your connection, and puts it back if the path moves after it.
           </p>
         ),
@@ -509,7 +505,7 @@ function VlanForm({
                 value={native}
                 placeholder="1"
                 onChange={(event) => set({ native: event.target.value })}
-                className="numeric font-mono"
+                className="numeric font-id"
               />
             </Field>
             <Field
@@ -524,7 +520,7 @@ function VlanForm({
                 placeholder="20, 30-32"
                 onChange={(event) => set({ tagged: event.target.value })}
                 aria-invalid={!!policy.error}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </FieldRow>
@@ -582,7 +578,7 @@ function FloodForm({
         confirmLabel: "Remove",
         description: (
           <p>
-            Broadcast and unknown frames on <span className="font-mono">{link.name}</span> stop
+            Broadcast and unknown frames on <span className="font-id">{link.name}</span> stop
             reaching {removed.join(", ")}; machines behind it lose the segment until it is added
             back.
           </p>
@@ -612,11 +608,11 @@ function FloodForm({
         title="Flood ends"
         state={
           <>
-            Floods to <span className="font-mono">{link.remote}</span>
+            Floods to <span className="font-id">{link.remote}</span>
             {remotes.length > 0 && (
               <>
                 {" "}
-                and <span className="font-mono">{remotes.join(", ")}</span>
+                and <span className="font-id">{remotes.join(", ")}</span>
               </>
             )}
           </>
@@ -636,7 +632,7 @@ function FloodForm({
               placeholder="198.51.100.8, 198.51.100.9"
               onChange={(event) => setDraft(event.target.value)}
               aria-invalid={Boolean(parsed.error)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         )}

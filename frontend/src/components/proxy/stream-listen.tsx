@@ -144,7 +144,7 @@ export function StreamListen({
               inputMode="numeric"
               onChange={(e) => onChange({ listenEnd: Number(e.target.value) || 0 }, "spec.listen")}
               placeholder={spec.listen ? String(spec.listen + 15) : "27030"}
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
         </OptionRow>
@@ -188,7 +188,7 @@ export function StreamListen({
               onChange={(e) => onChange({ trustedProxies: e.target.value.split("\n") })}
               rows={3}
               placeholder="10.0.0.2"
-              className="font-mono text-xs"
+              className="font-id text-xs"
             />
           </Field>
           {proxyBlocker && <FormNote>{proxyBlocker}</FormNote>}

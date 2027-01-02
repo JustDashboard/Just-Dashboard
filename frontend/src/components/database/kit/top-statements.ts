@@ -88,14 +88,13 @@ export function opening(line: string, length = 60): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), length / 2))}…`
 }
 
-/** A statement with its first word in the hue of what it does, as `StatementLine` draws it. */
+/** A statement in the code face, its first word in the hue of what it does, as `StatementLine` draws it. */
 function statementWords(line: string): React.ReactNode {
   const verb = statementVerb(line)
-  if (!verb) return line
   return createElement(
-    Fragment,
-    null,
-    createElement("span", { style: { color: verb.color } }, verb.word),
-    verb.rest,
+    "span",
+    { className: "font-mono" },
+    verb ? createElement("span", { style: { color: verb.color } }, verb.word) : line,
+    verb?.rest,
   )
 }

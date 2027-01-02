@@ -1,7 +1,7 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import type { DriftReport } from "@/lib/network/drift"
 import { ShortDigest } from "@/components/network/drift/marks"
 
@@ -13,35 +13,36 @@ import { ShortDigest } from "@/components/network/drift/marks"
  */
 export function DriftIdentities({ report }: { report: DriftReport }) {
   return (
-    <Panel aria-label="Configuration identities">
-      <PanelHeader title="Configuration identities" />
-      <PanelBody className="@container/identities">
-        <dl className="grid grid-cols-start-main gap-x-6 gap-y-2 text-body @max-3xs/identities:grid-cols-1 @max-3xs/identities:gap-y-1 @max-3xs/identities:[&_dt:not(:first-child)]:mt-2">
-          <dt className="text-muted-foreground">Saved file</dt>
-          <dd>
-            <ShortDigest value={report.savedGeneration} />
-          </dd>
-          <dt className="text-muted-foreground">Normalized configuration</dt>
-          <dd>
-            <ShortDigest value={report.canonicalGeneration} />
-          </dd>
-          <dt className="text-muted-foreground">Journal candidate</dt>
-          <dd>
-            <ShortDigest value={report.change?.generation} against={report.savedGeneration} />
-          </dd>
-          {report.change && (
-            <>
-              <dt className="text-muted-foreground">Journal phase</dt>
-              <dd className="flex items-center gap-1.5">
-                {report.change.phase.replaceAll("_", " ")}
-                <Explain label="Why a candidate can differ">
-                  A recovered candidate can differ from the restored saved configuration.
-                </Explain>
-              </dd>
-            </>
-          )}
-        </dl>
-      </PanelBody>
-    </Panel>
+    <GroupSection
+      aria-label="Configuration identities"
+      title="Configuration identities"
+      bodyClassName="@container/identities"
+    >
+      <dl className="grid grid-cols-start-main gap-x-6 gap-y-2 text-body @max-3xs/identities:grid-cols-1 @max-3xs/identities:gap-y-1 @max-3xs/identities:[&_dt:not(:first-child)]:mt-2">
+        <dt className="text-muted-foreground">Saved file</dt>
+        <dd>
+          <ShortDigest value={report.savedGeneration} />
+        </dd>
+        <dt className="text-muted-foreground">Normalized configuration</dt>
+        <dd>
+          <ShortDigest value={report.canonicalGeneration} />
+        </dd>
+        <dt className="text-muted-foreground">Journal candidate</dt>
+        <dd>
+          <ShortDigest value={report.change?.generation} against={report.savedGeneration} />
+        </dd>
+        {report.change && (
+          <>
+            <dt className="text-muted-foreground">Journal phase</dt>
+            <dd className="flex items-center gap-1.5">
+              {report.change.phase.replaceAll("_", " ")}
+              <Explain label="Why a candidate can differ">
+                A recovered candidate can differ from the restored saved configuration.
+              </Explain>
+            </dd>
+          </>
+        )}
+      </dl>
+    </GroupSection>
   )
 }

@@ -296,7 +296,7 @@ export function CreateDevice({
               value={name}
               placeholder={suggested}
               onChange={(event) => setName(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           {needsParent || kind === "vxlan" ? (
@@ -407,7 +407,7 @@ export function CreateDevice({
                   placeholder="239.1.1.1 or ff05::42"
                   aria-invalid={Boolean(problems.group)}
                   onChange={(event) => setGroup(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             ) : (
@@ -423,7 +423,7 @@ export function CreateDevice({
                   value={remote}
                   placeholder={kind.startsWith("ip6") ? "2001:db8::7" : "198.51.100.7"}
                   onChange={(event) => setRemote(event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             )}
@@ -439,7 +439,7 @@ export function CreateDevice({
                 value={local}
                 placeholder="any"
                 onChange={(event) => setLocal(event.target.value)}
-                className="font-mono"
+                className="font-id"
               />
             </Field>
           </FieldRow>
@@ -497,7 +497,7 @@ export function CreateDevice({
               value={address}
               placeholder={kind === "bridge" ? "192.168.50.1/24" : "10.20.0.1/24"}
               onChange={(event) => setAddress(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           {kind === "bridge" && (

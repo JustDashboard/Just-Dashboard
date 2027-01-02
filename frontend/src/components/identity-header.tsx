@@ -64,7 +64,7 @@ type IdentityHeaderProps = {
    * it (`IdentityVerbs` gives it). While `loading`, `true` holds its place.
    */
   command?: React.ReactNode
-  /** The `⋯` menu after the command, holding the rest of the verbs. */
+  /** The `⋯` menu after the command, holding the rest of the verbs. While `loading`, `true` holds its place. */
   menu?: React.ReactNode
   /**
    * In a project's layout, the command on a row of its own at the line's
@@ -112,6 +112,9 @@ type IdentityHeaderProps = {
  * An account's profile opens on the same line, with its own picture where the
  * tile would be.
  *
+ * The name is the loudest thing on the page and nothing is ruled off under it:
+ * the space before the first group is what parts them.
+ *
  * With a `state`, a `command` or a `menu`, the line is a project's header
  * (`ProjectLine` below). Its verbs come from `IdentityVerbs`: one brand-faced
  * command and the rest behind `⋯`, never a row of equal buttons over the name.
@@ -142,17 +145,14 @@ export function IdentityHeader({
     logo ??
     (loading && mark === undefined ? (
       <Skeleton
-        className={compact ? "size-10 shrink-0 rounded-lg" : "size-12 shrink-0 rounded-xl"}
+        className={cn("shrink-0", compact ? "size-10 rounded-tile-md" : "size-12 rounded-tile-lg")}
       />
     ) : (
       <ProductLogo
         id={mark}
         fallback={fallback}
         size={compact ? "md" : "lg"}
-        className={cn(
-          "has-[>svg]:border-transparent [&>svg]:text-brand",
-          compact ? "[&>svg]:size-7" : "[&>svg]:size-8",
-        )}
+        className={compact ? "[&>svg]:size-5.5" : "[&>svg]:size-6.5"}
       />
     ))
   // Adding a region name replaces the div with a section. The footer
@@ -168,12 +168,18 @@ export function IdentityHeader({
         state={loading && state === true ? <Bone className="w-24 text-xs" /> : state}
         command={
           loading && command === true ? (
-            <Skeleton className="h-(--control-compact) w-28 rounded-md max-sm:size-[32px]" />
+            <Skeleton className="h-(--control-compact) w-28 rounded-full max-sm:size-[32px]" />
           ) : (
             command
           )
         }
-        menu={menu}
+        menu={
+          loading && menu === true ? (
+            <Skeleton className="size-(--control-compact) rounded-full max-sm:size-[32px]" />
+          ) : (
+            menu
+          )
+        }
         aside={aside}
         foot={foot}
         oneLine={oneLine}
@@ -186,11 +192,12 @@ export function IdentityHeader({
   return (
     <div
       data-slot={slot}
+      data-identity=""
       aria-label={label}
       aria-busy={loading || undefined}
       role={label ? "region" : undefined}
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 border-b border-hairline pb-6",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 pb-1",
         className,
       )}
     >
@@ -209,7 +216,7 @@ export function IdentityHeader({
           {/* A title that takes the focus (`data-ring-room`, the exposure
               grade after a Retry) is clipped 4px out, so its ring has room
               round the words while the line is still cut at its end. */}
-          <p className="min-w-0 truncate text-lg/6 font-semibold tracking-tight has-[[data-ring-room]]:overflow-clip has-[[data-ring-room]]:[overflow-clip-margin:4px]">
+          <p className="min-w-0 truncate text-page font-bold has-[[data-ring-room]]:overflow-clip has-[[data-ring-room]]:[overflow-clip-margin:4px]">
             {lineTitle}
           </p>
           <p className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -259,7 +266,9 @@ function FactsBone() {
  * name and said in a tooltip, then `⋯`. Every verb keeps its 44px press box
  * (`hit-area`) without growing the row. The state stands after the name when
  * both fit; when they do not, it leads the facts line, so the name is the
- * last thing to give way. The facts are one line that never wraps: what does
+ * last thing to give way. A name too long for the row steps down to a title's
+ * size and takes a second line rather than being cut. The facts are one line
+ * that never wraps: what does
  * not fit is left off whole, at a fact's edge, never cut inside a word.
  *
  * The row has a control's height and the facts a line's whatever is in
@@ -301,8 +310,14 @@ function ProjectLine({
   const nameRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLParagraphElement>(null)
   const stateRef = useRef<HTMLDivElement>(null)
-  const stateLeadsFacts = useStateLeadsFacts(nameRef, titleRef, stateRef)
   const factsRef = useRef<HTMLDivElement>(null)
+  const { stateLeadsFacts, long, ownRow } = usePhoneName(
+    nameRef,
+    titleRef,
+    stateRef,
+    factsRef,
+    state !== undefined,
+  )
   useFactsLeftOff(factsRef, oneLine)
   const stateBox = state !== undefined && (
     <div
@@ -322,9 +337,10 @@ function ProjectLine({
       aria-label={label}
       aria-busy={loading || undefined}
       data-slot={slot}
+      data-identity=""
       data-layout="project"
       className={cn(
-        "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 border-b border-hairline max-sm:@container/identity max-sm:gap-x-[12px]",
+        "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 pb-1 max-sm:@container/identity max-sm:gap-x-[12px]",
         className,
       )}
     >
@@ -336,6 +352,7 @@ function ProjectLine({
         ref={nameRef}
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap max-sm:gap-x-[12px] @max-3xs/identity:min-h-10",
+          ownRow && "max-sm:col-span-3 max-sm:row-start-2 max-sm:pt-1",
           foot && "sm:@max-2xl:col-span-2",
         )}
       >
@@ -345,7 +362,12 @@ function ProjectLine({
             name and reserves both before the data arrives (§D11). */}
         <p
           ref={titleRef}
-          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible @max-3xs/identity:text-base/5 @max-3xs/identity:wrap-anywhere @max-3xs/identity:text-clip @max-3xs/identity:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:not-has-[:is(a,button)]:whitespace-normal @max-3xs/identity:[&>span.truncate]:whitespace-normal"
+          data-long={long || undefined}
+          className={cn(
+            "flex max-w-full min-w-0 text-page font-bold max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible max-sm:has-[:is(a,button)]:[overflow-clip-margin:4px]",
+            long &&
+              "max-sm:text-name max-sm:wrap-break-word max-sm:text-clip max-sm:whitespace-normal max-sm:not-has-[:is(a,button)]:line-clamp-2 @max-3xs/identity:text-sm @max-3xs/identity:wrap-anywhere max-sm:[&_.truncate]:whitespace-normal",
+          )}
         >
           {title}
         </p>
@@ -353,12 +375,15 @@ function ProjectLine({
       </div>
       <div
         className={cn(
-          // On a phone a verb's 32px even with no verb in it, so the row is a
-          // control's height whatever the line holds: a loading line has no
-          // verbs yet, and a tile smaller than 32px (an account's mark) left
-          // its row 3px short of the loaded one's.
-          "flex shrink-0 items-center gap-2 max-sm:min-h-[32px] sm:row-span-2",
+          // On a phone the name's own 34px even with no verb in it, so the row
+          // is one height whatever the line holds: a loading line has no
+          // verbs yet, a tile smaller than that (an account's mark) left its
+          // row short of the loaded one's, and a long name that steps down a
+          // size moved the page by two.
+          "flex shrink-0 items-center gap-2 max-sm:min-h-[34px] sm:row-span-2",
+          COMMAND_ROW,
           PHONE_VERBS,
+          ownRow && "max-sm:col-start-3 max-sm:row-start-1",
           // Important, so the row of its own wins over the line's place for it
           // whichever of the two rules the sheet happens to write last. From
           // `sm` only: on a phone the verbs keep the name's row.
@@ -383,8 +408,8 @@ function ProjectLine({
           // A fact wider than the line is cut at its end, as on a phone,
           // rather than wrapping its own words under the clip.
           oneLine
-            ? "h-4 overflow-x-clip [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
-            : "max-sm:h-4 max-sm:overflow-x-clip max-sm:[&>[data-slot=fact-line]]:h-4",
+            ? "h-lh overflow-x-clip [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-lh"
+            : "max-sm:h-lh max-sm:overflow-x-clip max-sm:[&>[data-slot=fact-line]]:h-lh",
         )}
       >
         {stateLeadsFacts && stateBox}
@@ -396,6 +421,18 @@ function ProjectLine({
   // column of its own, so a laptop's worth of window is a tablet's of line.
   return foot ? <div className="@container min-w-0">{line}</div> : line
 }
+
+/**
+ * The page's own command row: the one place in a page where a control's face
+ * carries a thin light edge, so its two or three buttons read as the page's
+ * rather than as one more pair in the content. A glyph alone here, the `⋯`
+ * among them, has a face like the button beside it. In a row or a section's
+ * head it has none until the pointer is on it.
+ */
+export const COMMAND_ROW = cn(
+  "[--control-rim:inset_0_0.5px_0_var(--line-strong),inset_0_0_0_0.5px_var(--line-strong)]",
+  "[&_[data-variant=ghost]:is([data-size=icon],[data-size=icon-sm])]:shadow-rim [&_[data-variant=ghost]:is([data-size=icon],[data-size=icon-sm]):not(:hover,:active,[aria-expanded=true])]:bg-fill",
+)
 
 /**
  * The verbs on a phone: every button a 32px square on the name's row, its
@@ -413,31 +450,60 @@ const PHONE_VERBS = cn(
   "max-sm:[&_[data-size]:has(:is(svg,img))]:w-(--control-h) max-sm:[&_[data-size]:has(:is(svg,img))]:gap-0 max-sm:[&_[data-size]:has(:is(svg,img))]:px-0 max-sm:[&_[data-size]:has(:is(svg,img))]:[font-size:0]",
 )
 
+const widthOf = (element: Element | null | undefined) => element?.getBoundingClientRect().width ?? 0
+
+/** The step the browser lays boxes out in, so equal widths are never told apart by it. */
+const LAYOUT_UNIT = 1 / 64
+
 /**
- * Whether, on a phone, the state leads the facts line rather than following
- * the name: when the name at its full width, the gap and the state together
- * are wider than the name's cell. Measured before paint, on every render and
- * whenever the cell or the state changes size, so the name is only ever cut
- * when it is too long for the row on its own. Off a phone it is always
- * beside the name.
+ * How a phone's row holds the name: whether the state leads the facts line
+ * rather than following it (the name at its full size, the gap and the state
+ * are together wider than the name's cell), and whether the name is too long
+ * for the cell on its own and steps down. A name with a word that does not fit
+ * beside the verbs even so (an address on a narrow phone) takes the row under
+ * them, the whole width of it, rather than being broken inside the word.
+ * Measured before paint, on every render and whenever the cell or the state
+ * changes size. Off a phone the state is always beside a name at its full size.
  */
-function useStateLeadsFacts(
+function usePhoneName(
   nameRef: React.RefObject<HTMLDivElement | null>,
   titleRef: React.RefObject<HTMLParagraphElement | null>,
   stateRef: React.RefObject<HTMLDivElement | null>,
+  factsRef: React.RefObject<HTMLDivElement | null>,
+  /** A state that arrives after the name is a new element to watch. */
+  hasState: boolean,
 ) {
   const phone = useIsPhone()
-  const [leads, setLeads] = useState(false)
+  const [stateLeadsFacts, setLeads] = useState(false)
+  const [long, setLong] = useState(false)
+  const [ownRow, setOwnRow] = useState(false)
   const measure = useCallback(() => {
     const cell = nameRef.current
     const words = titleRef.current
-    const mark = stateRef.current
-    if (!phone || !cell || !words || !mark) return setLeads(false)
-    const room = cell.clientWidth
-    const stateWidth = mark.getBoundingClientRect().width
-    const need = naturalWidth(words) + (stateWidth > 0 ? STATE_GAP : 0) + stateWidth
-    setLeads(need > room + 0.5)
-  }, [phone, nameRef, titleRef, stateRef])
+    if (!phone || !cell || !words) {
+      setLong(false)
+      setLeads(false)
+      setOwnRow(false)
+      return
+    }
+    // The facts are always the whole line, so what is left between the tile and
+    // the verbs is the same answer whichever row the name is on now. A short
+    // screen does not draw them, and there the row itself is the line.
+    // Read to the fraction: a name a quarter of a pixel wider than its room is
+    // cut with an ellipsis, three letters short, and has to count as too long.
+    const line = widthOf(factsRef.current) || widthOf(cell.parentElement)
+    const beside = [cell.previousElementSibling, cell.nextElementSibling].reduce(
+      (room, side) => room - PHONE_GAP - widthOf(side),
+      line,
+    )
+    const own = naturalWidth(words, "min-content", "var(--text-name)") > beside + LAYOUT_UNIT
+    const room = (own ? line : beside) + LAYOUT_UNIT
+    const name = naturalWidth(words)
+    const state = widthOf(stateRef.current)
+    setOwnRow(own)
+    setLong(name > room)
+    setLeads(name > 0 && state > 0 && name + PHONE_GAP + state > room)
+  }, [phone, nameRef, titleRef, stateRef, factsRef])
   // Every render: a new title or state changes what is needed without
   // changing a size the observer sees.
   useLayoutEffect(measure)
@@ -461,8 +527,8 @@ function useStateLeadsFacts(
       observer.disconnect()
       words.disconnect()
     }
-  }, [phone, measure, nameRef, stateRef, titleRef, leads])
-  return leads
+  }, [phone, measure, nameRef, stateRef, titleRef, stateLeadsFacts, hasState])
+  return { stateLeadsFacts, long, ownRow }
 }
 
 /**
@@ -530,19 +596,28 @@ function factsOf(box: HTMLElement): HTMLElement[] {
   )
 }
 
-/** The fixed phone gap between the name and its state. */
-const STATE_GAP = 12
+/** The fixed phone gap between the parts of the line, and the name and its state. */
+const PHONE_GAP = 12
 
 /**
- * An element's width at its content's full length, however its box is held
- * now. Read off a hidden copy laid beside it, out of the flow: the element
+ * The name's width at its full length and size, however its box is held now, or
+ * with `min-content` the width of its longest word.
+ * Read off a hidden copy laid beside it, out of the flow: the element
  * itself, asked for `max-content` in place, answered with the width its
  * content had already been squeezed to whenever that content held a
  * `max-w-full` (a database's switcher), so a name the state had cut to
  * nothing measured as nothing and the state never gave the row back
  * (reduced motion, where no animation measured again before the cut).
+ * Every property the name's state changes and its width depends on is set
+ * here, the letter spacing with the size: a copy that kept the spacing of the
+ * size it is drawn at now gave each state a width that asked for the other,
+ * and the two took turns until React stopped the page.
  */
-function naturalWidth(element: HTMLElement) {
+function naturalWidth(
+  element: HTMLElement,
+  width: "max-content" | "min-content" = "max-content",
+  fontSize = "var(--text-page)",
+) {
   const parent = element.parentElement
   if (!parent) return element.getBoundingClientRect().width
   const copy = element.cloneNode(true) as HTMLElement
@@ -555,9 +630,15 @@ function naturalWidth(element: HTMLElement) {
     left: "0",
     top: "0",
     flex: "none",
-    width: "max-content",
+    width,
     maxWidth: "none",
+    fontSize,
+    letterSpacing: "var(--track-page)",
+    overflowWrap: "normal",
   })
+  if (width === "min-content")
+    for (const part of [copy, ...copy.querySelectorAll<HTMLElement>(".truncate")])
+      part.style.whiteSpace = "normal"
   parent.appendChild(copy)
   const natural = copy.getBoundingClientRect().width
   copy.remove()

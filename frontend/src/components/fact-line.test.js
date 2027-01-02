@@ -35,7 +35,7 @@ describe("FactLine", () => {
   test("the dot is hidden from assistive technology and drawn in the faint ink", () => {
     const html = draw(h(Fact, null, "a"), h(Fact, null, "b"))
     expect(html).toContain(
-      'aria-hidden="true" class="absolute inset-y-0 left-0 w-4 text-center text-faint"',
+      'aria-hidden="true" class="absolute inset-y-0 left-0 flex w-4 items-center justify-center text-faint"',
     )
     expect(html).not.toMatch(/muted-foreground\/\d+/)
   })

@@ -7,7 +7,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import { clockLabel, describeTimer, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { SystemdTimer, SystemdUnit } from "@/lib/types"
-import { SCHEDULE_SCROLL, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
+import { SCHEDULE_SCROLL, SCHEDULE_STATE, SCHEDULE_TABLE } from "@/components/procs/reading-layout"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
@@ -97,16 +97,13 @@ export function TimersPanel({
   const arrived = useArrivals(list.map((timer) => timer.unit))
 
   return (
-    // The timers table has its own scroll area below the jobs.
-    <Panel framed={list.length > 0} {...inspection.bindings}>
+    <section className="flex min-w-0 flex-col gap-3">
       <PanelHeader
+        plain
+        className="pb-0"
         title="Timers"
         advanced
-        actions={
-          list.length > 0 && (
-            <span className="numeric text-hint text-muted-foreground">{onBoot} start on boot</span>
-          )
-        }
+        count={list.length > 0 && `${onBoot} start on boot`}
       >
         {list.length > 0 && (
           <ChipStrip aria-label="Timer state" className="mr-auto">
@@ -135,54 +132,59 @@ export function TimersPanel({
           </ChipStrip>
         )}
       </PanelHeader>
-      <PanelBody flush>
-        {timers.loading && !timers.data && <LoadingRows rows={3} className="pt-3" />}
-        {timers.error && !timers.data && (
-          <NoSystemdOrError
-            error={timers.error}
-            reader="timers"
-            size="block"
-            errorClassName="mt-3"
-          />
-        )}
-        {timers.data && !timers.data.available && <NoSystemd reader="timers" size="block" />}
-        {timers.data?.available && list.length === 0 && <EmptyNote>No timers.</EmptyNote>}
-        {list.length > 0 && shown.length === 0 && <EmptyNote>No timer is {state}.</EmptyNote>}
-        {shown.length > 0 && (
-          <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
-            <TableHeader className={stickyTableHeader}>
-              <TableRow>
-                <TableHead>Timer</TableHead>
-                <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">Schedule</TableHead>
-                <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
-                <TableHead className="hidden w-28 @5xl/schedules:table-cell">Last run</TableHead>
-                <TableHead className="w-24 @2xl/schedules:w-32">State</TableHead>
-                {/* Two 40px targets under a finger, so the ⋯ is not cut off. */}
-                <TableHead
-                  label="Actions"
-                  className="w-20 @2xl/schedules:w-24 pointer-coarse:w-32"
-                />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((timer) => (
-                <TimerRow
-                  key={timer.unit}
-                  timer={timer}
-                  zone={zone}
-                  arrived={arrived.has(timer.unit)}
-                  busy={pending[timer.unit] ?? pending[timer.activates]}
-                  confirm={confirm}
-                  act={act}
-                  onChanged={timers.refresh}
-                  onOpen={() => onOpen(timer.unit)}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </PanelBody>
-    </Panel>
+      {/* The timers table has its own scroll area below the jobs. */}
+      <Panel framed={list.length > 0} {...inspection.bindings}>
+        <PanelBody flush>
+          {timers.loading && !timers.data && <LoadingRows rows={3} className="pt-3" />}
+          {timers.error && !timers.data && (
+            <NoSystemdOrError
+              error={timers.error}
+              reader="timers"
+              size="block"
+              errorClassName="mt-3"
+            />
+          )}
+          {timers.data && !timers.data.available && <NoSystemd reader="timers" size="block" />}
+          {timers.data?.available && list.length === 0 && <EmptyNote>No timers.</EmptyNote>}
+          {list.length > 0 && shown.length === 0 && <EmptyNote>No timer is {state}.</EmptyNote>}
+          {shown.length > 0 && (
+            <Table className={SCHEDULE_TABLE} containerClassName={SCHEDULE_SCROLL}>
+              <TableHeader className={stickyTableHeader}>
+                <TableRow>
+                  <TableHead>Timer</TableHead>
+                  <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">
+                    Schedule
+                  </TableHead>
+                  <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
+                  <TableHead className="hidden w-28 @5xl/schedules:table-cell">Last run</TableHead>
+                  <TableHead className="w-24 @2xl/schedules:w-32">State</TableHead>
+                  {/* Two 40px targets under a finger, so the ⋯ is not cut off. */}
+                  <TableHead
+                    label="Actions"
+                    className="w-20 @2xl/schedules:w-24 pointer-coarse:w-32"
+                  />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((timer) => (
+                  <TimerRow
+                    key={timer.unit}
+                    timer={timer}
+                    zone={zone}
+                    arrived={arrived.has(timer.unit)}
+                    busy={pending[timer.unit] ?? pending[timer.activates]}
+                    confirm={confirm}
+                    act={act}
+                    onChanged={timers.refresh}
+                    onOpen={() => onOpen(timer.unit)}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </PanelBody>
+      </Panel>
+    </section>
   )
 }
 
@@ -387,9 +389,7 @@ function TimerRow({
       >
         {timer.last ? relativeTime(timer.last) : "never"}
       </TableCell>
-      {/* On a compact row this becomes the first cell on the actions line.
-          Match the panel gutter even when toolbar spacing stays fixed. */}
-      <TableCell className="@max-lg/schedules:self-center @max-lg/schedules:pr-0 @max-lg/schedules:pl-[1.25rem]">
+      <TableCell className={SCHEDULE_STATE}>
         <div className="space-y-0.5">
           <TimerState timer={timer} busy={busy} />
           {/* Armed again at boot is what a timer is expected to be; only
@@ -415,7 +415,10 @@ export function RunAt({ at, zone }: { at: number; zone?: string }) {
   const now = useNow(1000)
   const label = clockLabel(at, now, zone)
   return (
-    <div title={longClock(at, zone)}>
+    <div
+      title={longClock(at, zone)}
+      className="@max-2xl/schedules:flex @max-2xl/schedules:flex-wrap @max-2xl/schedules:items-baseline @max-2xl/schedules:gap-x-1.5"
+    >
       <p className="numeric">
         <Countdown at={at} />
       </p>

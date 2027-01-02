@@ -174,7 +174,7 @@ function Console({ machine, active }: { machine: VMMachine; active: boolean }) {
         headerContent={
           <>
             <Terminal aria-hidden className="mx-1 size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs" title={label}>
+            <span className="min-w-0 flex-1 truncate font-id text-xs" title={label}>
               {label}
             </span>
             <Button
@@ -218,7 +218,10 @@ function Console({ machine, active }: { machine: VMMachine; active: boolean }) {
   if (provider) methods.push({ value: provider, label: providerMode })
   if (addresses.length) methods.push({ value: "ssh", label: "SSH" })
   return (
-    <div className={cn(READING, "min-h-0 flex-1 overflow-y-auto pt-6")}>
+    <div
+      data-slot="console-setup"
+      className={cn(READING, "min-h-0 flex-1 overflow-y-auto pt-1 max-md:px-(--page-inset)")}
+    >
       {problem ? (
         <EmptyState icon={Terminal} title="Console unavailable" description={problem} />
       ) : (

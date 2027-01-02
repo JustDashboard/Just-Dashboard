@@ -144,13 +144,7 @@ export default function HubLinkPage() {
         onRetry={retry}
         skeleton={
           <>
-            <IdentityHeader
-              loading
-              logo={<LinkTile />}
-              state
-              menu={verbs ? false : undefined}
-              className={auth?.hub?.linked ? "border-b-0 pb-0" : undefined}
-            />
+            <IdentityHeader loading logo={<LinkTile />} state menu={verbs ? false : undefined} />
             {auth?.hub?.linked && <PageViewsWaiting />}
           </>
         }
@@ -195,7 +189,6 @@ export default function HubLinkPage() {
       <PageContext title="Hub" />
 
       <IdentityHeader
-        className={linked ? "border-b-0 pb-0" : undefined}
         logo={<LinkTile />}
         title={
           // Only a hub this server is connected to, or asking to be, is a destination; an idle
@@ -226,7 +219,13 @@ export default function HubLinkPage() {
           ) : (
             <Status
               tone={reading.tone}
-              label={pending ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
+              label={
+                pending ? (
+                  <TextShimmer className="first-letter:uppercase">{reading.label}</TextShimmer>
+                ) : (
+                  reading.label
+                )
+              }
             />
           )
         }
@@ -287,7 +286,7 @@ export default function HubLinkPage() {
               administrator role on this server.
             </Notice>
           )}
-          <div className="flex min-w-0 flex-col divide-y divide-hairline">
+          <div className="flex min-w-0 flex-col">
             {linked ? (
               <ViewTabs
                 pageViews
@@ -432,9 +431,9 @@ export default function HubLinkPage() {
   )
 }
 
-/** Each section stands alone under a hairline, at the deploy settings pages' rhythm. */
-const PANES = "min-w-0 divide-y divide-hairline"
-const BLOCK = "py-8 first:pt-0 last:pb-2"
+/** Space parts the sections, the same as between any two of a page. */
+const PANES = "min-w-0"
+const BLOCK = "pb-8 last:pb-2"
 
 /**
  * The identity line's facts: what the link is, never its state, which the line's far end says

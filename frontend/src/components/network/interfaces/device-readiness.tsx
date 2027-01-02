@@ -86,24 +86,31 @@ export function DeviceReadiness({ link }: { link: NetworkLink }) {
               {readiness.error.message}
             </Notice>
           ) : (
-            <LoadingRows rows={3} />
+            <Panel framed>
+              <LoadingRows rows={3} className="p-5" />
+            </Panel>
           )
         ) : (
           <div className="flex flex-col gap-4">
-            <ul className="flex flex-col divide-y divide-hairline" aria-label="Readiness checks">
-              {r.checks.map((c) => (
-                <li
-                  key={c.id}
-                  className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 py-2 text-body first:pt-0"
-                >
-                  <Status tone={TONE[c.state]} label={WORD[c.state]} className="h-5" />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{c.label}</span>
-                    <span className="block text-hint text-muted-foreground">{c.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <Panel framed>
+              <ul
+                className="flex flex-col divide-y divide-hairline px-5 py-2"
+                aria-label="Readiness checks"
+              >
+                {r.checks.map((c) => (
+                  <li
+                    key={c.id}
+                    className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-3 py-2 text-body"
+                  >
+                    <Status tone={TONE[c.state]} label={WORD[c.state]} className="h-5" />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{c.label}</span>
+                      <span className="block text-hint text-muted-foreground">{c.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
             {r.limits.length > 0 && (
               <ul className="flex list-disc flex-col gap-1 pl-5 text-hint text-muted-foreground">
                 {r.limits.map((limit) => (

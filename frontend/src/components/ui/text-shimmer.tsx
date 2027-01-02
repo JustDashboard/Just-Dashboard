@@ -30,6 +30,7 @@ export function TextShimmer({
   const band = children.length * spread
   return (
     <span
+      data-slot="text-shimmer"
       className={cn(
         // Reduced motion: no band, the word in its resting ink.
         "relative inline-block bg-[length:250%_100%,auto] bg-clip-text [background-repeat:no-repeat,padding-box] text-transparent motion-reduce:bg-none motion-reduce:text-muted-foreground",

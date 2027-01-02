@@ -14,10 +14,11 @@ import { branchLabel } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
+import { MonoValue } from "@/components/wire/mono-value"
 
 function CheckoutFacts({ checkout }: { checkout: GitRepo }) {
   return (
-    <span className="min-w-0 font-mono wrap-anywhere text-foreground">
+    <span className="min-w-0 font-id wrap-anywhere text-foreground">
       {checkout.path}
       <span className="block">{branchLabel(checkout.branch, checkout.detached)}</span>
     </span>
@@ -122,8 +123,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
         <p>
           The folder is removed from the server.{" "}
           {worktree.detached ? "Its commits stay" : <>The branch and its commits stay</>} in the
-          repository at <span className="font-mono break-all">{main}</span>, so nothing committed is
-          lost.
+          repository at <MonoValue value={main} />, so nothing committed is lost.
         </p>
       ),
       confirmLabel: "Remove worktree",
@@ -155,8 +155,8 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
           {blocked.removal.nested.length > 0 && (
             <ul className="space-y-1">
               {blocked.removal.nested.map((path) => (
-                <li key={path} className="font-mono text-hint wrap-anywhere text-muted-foreground">
-                  {path}
+                <li key={path} className="font-id text-hint wrap-anywhere text-muted-foreground">
+                  <MonoValue value={path} />
                 </li>
               ))}
             </ul>
@@ -169,15 +169,15 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
             {blocked.removal.worktrees.length === 1 ? "points" : "point"} into this folder. Remove
             them first — each one&apos;s branch stays in this repository.
           </p>
-          <ul className="divide-y divide-hairline rounded-lg border border-hairline">
+          <ul className="divide-y divide-hairline rounded-lg border border-transparent bg-row-hover px-3">
             {blocked.removal.worktrees.map((tree) => (
-              <li key={tree.path} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
+              <li key={tree.path} className="flex min-w-0 flex-wrap items-center gap-2 py-2">
                 <div className="min-w-0 basis-full space-y-0.5 sm:flex-1">
-                  <p className="font-mono text-body wrap-anywhere">
+                  <p className="font-id text-body wrap-anywhere">
                     {tree.branch || "detached HEAD"}
                   </p>
-                  <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
-                    {tree.path}
+                  <p className="font-id text-hint wrap-anywhere text-muted-foreground">
+                    <MonoValue value={tree.path} />
                   </p>
                 </div>
                 {tree.dirty && <span className="shrink-0 text-hint text-warning">changes</span>}
@@ -256,7 +256,7 @@ function Losses({ removal }: { removal: GitRemoval }) {
               {names.slice(0, 3).map((name, i) => (
                 <span key={name}>
                   {i > 0 && ", "}
-                  <span className="font-mono">{name}</span>
+                  <span className="font-id">{name}</span>
                 </span>
               ))}
               {names.length > 3 && <> and {names.length - 3} more</>}
@@ -299,8 +299,8 @@ function Losses({ removal }: { removal: GitRemoval }) {
         </p>
       )}
       <p className="text-hint text-muted-foreground">
-        Ignored files — <span className="font-mono">.env</span>, build output, local data — are
-        never on a remote and go with the folder.
+        Ignored files — <span className="font-id">.env</span>, build output, local data — are never
+        on a remote and go with the folder.
       </p>
     </div>
   )

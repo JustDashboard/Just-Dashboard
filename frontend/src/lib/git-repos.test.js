@@ -3,6 +3,7 @@ import {
   assignPulls,
   forgeRepository,
   parseRemote,
+  repositoryFolders,
   shelve,
   splitWorktrees,
   worktreePlace,
@@ -196,6 +197,25 @@ describe("worktrees in a section of their own", () => {
       ".worktrees/fix",
     )
     expect(worktreePlace(repo({ path: "/srv/fix" }), "/srv/app")).toBe("/srv/fix")
+  })
+})
+
+describe("where the repositories are kept", () => {
+  const under = (...paths) => repositoryFolders(paths.map((path) => ({ path })))
+
+  test("a folder inside another is said once, as the outer one", () => {
+    expect(under("/srv/app", "/srv/lib", "/srv/team/web")).toEqual(["/srv"])
+    expect(under("/srv/app", "/home/ada/notes")).toEqual(["/home/ada", "/srv"])
+  })
+
+  test("a name that only starts alike is another folder", () => {
+    expect(under("/srv/app", "/srv-old/app")).toEqual(["/srv", "/srv-old"])
+  })
+
+  test("a repository at the top, and none at all", () => {
+    expect(under("/app")).toEqual(["/"])
+    expect(under("/app", "/srv/lib")).toEqual(["/"])
+    expect(under()).toEqual([])
   })
 })
 

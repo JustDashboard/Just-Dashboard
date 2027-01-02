@@ -291,13 +291,13 @@ The 15rem rail and 20rem inspector move into the pane switcher when the availabl
 falls below 56rem, including when the reader enlarges text. The map refits after the columns
 move. A desktop keeps its frame menu, Move and Size controls in the inspector.
 
-Below `lg` (1024 px) the map opens on the edge-to-edge canvas. A bar at the foot switches between
+Below `lg` (1024 px) the map opens on the edge-to-edge canvas. A switcher under the title moves between
 *Systems*, *Map* and *Inspector* (`components/phone-panes.tsx`). Here *Fit* frames the current
 system between the source notices and the actions. The same space holds a linked or remembered
 system when the map opens. With a box selected, *Zoom to node* brings it to at least its full
 size. Without a selection, the map starts at the head of the dashboard's own system at half
 size or larger so names remain readable. A finger pans and pinches. Moving boxes is disabled.
-Tapping a box or system header shows *Open …* above the pane bar. The bar clears the home
+Tapping a box or system header shows *Open …* above the tab bar. The bar clears the home
 indicator and the button reserves space below notifications and docks. Tapping open ground
 dismisses the button.
 A phone writes nothing to the account's arrangement. Picking a system from the list shows it on

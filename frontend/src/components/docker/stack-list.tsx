@@ -21,6 +21,7 @@ import {
   RUN_FACTS,
   RUN_NAME,
   RUN_ROW,
+  rowGround,
   MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
@@ -94,9 +95,9 @@ export type StackListProps = {
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1fr)_clamp(11rem,18%,13.5rem)_clamp(6.5rem,11.5%,8.5rem)_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_clamp(11rem,12.5%,13.5rem)_clamp(7rem,8%,8.5rem)_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
+    "xl:grid-cols-[minmax(0,1fr)_clamp(11rem,18%,13.5rem)_clamp(6.5rem,11.5%,8.5rem)_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_clamp(11rem,12.5%,13.5rem)_clamp(7rem,8%,8.5rem)_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
 }
 
 /** A fixed box for a stack's marks, so every name starts on one edge whether it is one product or four. */
@@ -302,7 +303,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         columns,
         "group cursor-pointer transition-colors",
         INVENTORY_FOCUS,
-        chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        rowGround(chosen),
         arrived && "animate-rise",
       )}
     >
@@ -383,7 +384,8 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
       data-workspace-item={`stack:${name}`}
       data-workspace-name={row.name}
       className={cn(
-        "group transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group transition-colors",
+        rowGround(false),
         RUN_ROW,
         arrived && "animate-rise",
       )}
@@ -403,7 +405,7 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
           {running && line.memory !== undefined && <span>{bytes(line.memory)}</span>}
         </p>
         <div className="flex h-5 min-w-0 items-center">
-          <Ports line={line} max={maxPorts} />
+          <Ports line={line} max={maxPorts} inline />
         </div>
       </div>
     </li>
@@ -450,15 +452,17 @@ function Identity({
           <ProductLogo id={stackProducts(stack)[0]} size="sm" fallback={Layers} />
         ) : (
           // The ring cuts each tile from the one under it in the row's own
-          // ground, which a hover washes and a choice fills; in the page's
-          // ground it drew a dark ring round each tile on a marked row.
+          // ground, which a hover washes and a choice fills. Both are thin
+          // whites, so the ring lays them over the page's ground as the row
+          // does: alone they let the tile under show through the cut.
           <ProductLogos
             ids={stackProducts(stack)}
-            ring={
+            ring={cn(
+              "shadow-[0_0_0_2px_var(--background)]",
               filled
-                ? "ring-accent"
-                : "ring-background group-hover:ring-row-hover group-has-aria-expanded:ring-row-hover"
-            }
+                ? "ring-chosen"
+                : "ring-transparent group-hover:ring-row-hover group-has-aria-expanded:ring-row-hover",
+            )}
             room={3}
           />
         )}
@@ -479,7 +483,7 @@ function Identity({
                 {owner.preview ? "Preview" : "Deployment"}
               </span>
               <span aria-hidden>·</span>
-              {matches || <span className="min-w-0 truncate font-mono">{stack.name}</span>}
+              {matches || <span className="min-w-0 truncate font-id">{stack.name}</span>}
             </>
           )}
           {owner.kind === "dashboard" && (
@@ -487,7 +491,7 @@ function Identity({
               <span className="shrink-0 text-foreground">This dashboard</span>
               <span aria-hidden>·</span>
               {matches || (
-                <span className="min-w-0 truncate font-mono" title={where}>
+                <span className="min-w-0 truncate font-id" title={where}>
                   {where}
                 </span>
               )}
@@ -498,7 +502,7 @@ function Identity({
               {!stack.managed && <span className="shrink-0 text-foreground">read-only</span>}
               {!stack.managed && <span aria-hidden>·</span>}
               {matches || (
-                <span className="min-w-0 truncate font-mono" title={where}>
+                <span className="min-w-0 truncate font-id" title={where}>
                   {where}
                 </span>
               )}
@@ -620,7 +624,7 @@ function CpuCell({ line }: { line: StackLine }) {
   return (
     <span
       className={cn(
-        "numeric block text-right font-mono text-body leading-5",
+        "numeric block text-right font-id text-body leading-5",
         used === "idle" ? "text-muted-foreground" : "text-foreground",
       )}
       title={`${percent(line.cpu)} of one core, summed over its containers`}
@@ -640,7 +644,7 @@ function MemoryCell({ line, hostMemory }: { line: StackLine; hostMemory?: number
   const share = hostMemory ? (line.memory / hostMemory) * 100 : undefined
   return (
     <div className="flex flex-col items-end" title="Memory, summed over its containers">
-      <span className="numeric h-5 font-mono text-body leading-5">{bytes(line.memory)}</span>
+      <span className="numeric h-5 font-id text-body leading-5">{bytes(line.memory)}</span>
       <span className="numeric text-hint leading-4 text-muted-foreground">
         {share === undefined ? " " : `${percent(share)} of host`}
       </span>
@@ -658,12 +662,17 @@ function NetworkCell({ line, rate: net }: { line: StackLine; rate?: NetRate }) {
  * many more. The tailnet offer on a loopback port is a container's, so it is
  * made only where one container publishes them all.
  */
-function Ports({ line, max }: { line: StackLine; max: number }) {
+function Ports({ line, max, inline }: { line: StackLine; max: number; inline?: boolean }) {
   const running = stackContainers(line).filter((c) => c.state === "running")
   const ports: PortExposure[] = running.flatMap((c) => c.exposure ?? [])
   const publishers = running.filter((c) => (c.exposure ?? []).some((p) => p.hostPort))
   if (line.stack.running === 0) {
-    return <span className="text-hint text-faint">—</span>
+    // Under no heading a dash alone says nothing, so there it is in words.
+    return (
+      <span className={cn("text-hint", inline ? "text-muted-foreground" : "text-faint")}>
+        {inline ? "No ports while stopped" : "—"}
+      </span>
+    )
   }
   return (
     <PortList

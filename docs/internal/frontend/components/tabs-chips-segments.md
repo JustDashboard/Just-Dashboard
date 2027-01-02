@@ -1,7 +1,7 @@
 # Tabs, chips and segments
 
 Views of one page, filters over a list, a closed set of short words, a chart's window, and the
-phone's bar between panes. Five controls that look alike in a screenshot and do different jobs.
+phone's switch between panes. Five controls that look alike in a screenshot and do different jobs.
 
 **Members:** `PageViewLinks`, `ViewTabs`, `ViewTabList`, `useViewTab` (`components/tabs.tsx`,
 `hooks/use-view-tab.ts`); `FilterChip`, `ChipStrip`, `ChipCount` (`components/chips.tsx`);
@@ -22,67 +22,36 @@ phone's bar between panes. Five controls that look alike in a screenshot and do 
 
 Editor tabs that close and rename (the query editor's `TabStrip`) and the segmented switcher inside a
 form (`ui/tabs` `TabsList`, in the rule and site forms) are their own controls and stay apart. All of
-them are drawn the way Just Hub draws them (its `.stitch/DESIGN.md` 4, Tabs and chips, and Segmented
-control); see *The look, from Just Hub* below.
+them share one look, below.
 
-## The look, from Just Hub
+## The look
 
-Since 0.9.1 the product's tabs and segments are Just Hub's. Selection, hover and focus stay three
-marks ([`../foundations/states.md`](../foundations/states.md)), and none of them is an underline: the
-blue strip under the chosen tab was a colour bar, the mark the product draws nowhere else.
+A switcher has one look wherever it stands. The choices stand on a **track**, a capsule of white at 8%
+(`bg-track`). The chosen one stands on a lighter fill, white at 16% (`bg-chosen`), with no outline and
+no underline. Where one answer is given, that fill is a single element that slides to the next choice.
+Selection, hover and focus stay three marks ([`../foundations/states.md`](../foundations/states.md)).
 
 | Control | At rest | Hover | Chosen | Focus |
 | --- | --- | --- | --- | --- |
-| A quiet tab (`ViewTabs`, `ViewControl`, `ui/tabs` `line`) | muted ink, no ground | `--accent` face, foreground ink | `--control` face, foreground ink | the ring, 2px clear of the face |
-| A segment (`Segments`, a joined outline `ToggleGroup`, `ui/tabs` `default`) | muted ink on the track | foreground ink | the chosen fill (`--chosen`, white 7%) with the lit edge (`shadow-edge`), no outline | the ring, inset in the segment |
-| A filter chip (`FilterChip`, and the chips drawn by hand on a site's Settings and the log window's presets) | muted ink inside an `--input` line | the row's wash | the chosen fill in place of the line, foreground ink | the ring, outside the chip |
+| A view tab (`ViewTabs`, `ViewControl`, `ui/tabs` `line`) | muted ink | a faint fill, foreground ink | the chosen fill, foreground ink | the ring, 2px clear of the fill |
+| A segment (`Segments`, a joined `ToggleGroup`, `ui/tabs` `default`) | muted ink on the track | foreground ink | the chosen fill that slides, foreground ink | the ring, inside the segment |
+| A filter chip (`FilterChip`, and the chips drawn by hand on a site's Settings and the log window's presets) | muted ink on the fill of a grey button (`bg-fill`) | a step up | the chosen fill over it, foreground ink | the ring, outside the chip |
 
-**The quiet tab's face is inside the tab.** With a fine pointer a tab keeps its strip's height
-(40px, 36 in a pane, 44 in a flow's source picker). Horizontal tabs and mode strips on touch
-need 44px, including the results of a SQL query. Let their parent row grow with them. A
-transparent 4px border with the fill clipped inside it (`bg-clip-padding`) draws the face 4px
-in from every side. On a desk the face in a page's strip is therefore 32px high.
-The inset ring (`focus-ring-inset`) lands in that border, 2px clear of the face. That is the
-Hub's ring, and a scroller cannot clip it, which an outside ring on a scrolling strip would be. The
-face takes the control's corner (`--radius-md`), so the tab's corner is that plus the border. The tab's
-padding is `px-2`, so the label sits 12px from the tab's edge, where the underline left it, and a
-strip is as wide as it was.
-Under forced colours (Windows High Contrast) the transparent border would be painted in the text's
-colour, so there it is `Canvas`, the page's own: the gap stays a gap. Forced colours also repaint
-every fill as the page and every ink as the text, which took the chosen face away, so there the
-chosen tab (`ViewTabs` and `ViewControl` alike) is the system's selection: Highlight under
-HighlightText, kept from that repaint with `forced-color-adjust: none`. The ring stays an outline
-in the `Canvas` gap, in Highlight, so selection is still a face and focus a line round it; normal
-colours are untouched and keep the face with no outline. On a raised
-sheet (the command palette's scopes) the chosen tab takes `--control-hover`, one step up, as the
-Hub's palette does: on `--popover` the control face sat a shade off the hover face.
+- **Everything here is a capsule**, except the views of a page in their side list, which are rows with a
+  12px corner.
+- **At most seven choices in a track**, five on a phone. More choices scroll in the track, or are a
+  `Select`.
+- **On a menu or in a dialog the track is darker than the glass**, not lighter. White under grey labels
+  would take them below 4.5:1.
+- **The press box is larger than the fill.** A tab keeps the height of its strip, 40px, and 44px under a
+  finger. A transparent 4px border keeps the fill inside it, and the ring lands in that gap, where a
+  scroller cannot clip it.
+- **Several answers at once** (`type="multiple"`) draw one fill each, and nothing slides.
+- **Under forced colours the chosen one takes the system's selection colours**, and focus is a line round
+  it. With *Increase contrast* the track gets an edge. `components/chosen-forced.test.js` and
+  `forced-colours.spec.ts` hold it.
 
-**The segmented control is one track.** A control-filled track under the subtle line
-(`--hairline`) with 3px of padding; the segments sit in it and the chosen one is the chosen fill. With
-one answer the face is a single
-element measured onto the chosen segment, and it slides to the next one (`duration-base`,
-`ease-arrive`; reduced motion makes it a jump). With several answers (`type="multiple"`), or until it
-is measured, each chosen segment draws its own face. The whole track is the old control's height:
-`sm` is 32/40 round a 24/32 segment, `default` 36/44 round 28/36, and `Segments`' `inline` keeps 24/32
-with a 2px track round an 18/26 segment.
-
-**The chosen face has no outline.** A chosen segment or chip is `--chosen`, white at 7%: one soft step
-up from whatever it sits on (the track, a card, a sheet), the same in each. Until 25 Nov 2026 a chosen
-segment was a `--popover` face, darker than its track, under `--border-strong`, and a chosen chip the
-accent ground under the same line. The bright line round the answer was louder than the answer, and
-the Hub took it off the day before. A segment keeps the lit top edge; a chip has none, since the chip
-at rest is a line and no face.
-
-**Under forced colours the chosen one is the system's selection.** Forced colours (Windows High
-Contrast) repaint every fill as the page and every ink as the text, so a chosen chip, segment or tab of
-the shared kit (`ui/tabs`) read as any other. There each takes Highlight under HighlightText, kept from
-that repaint with `forced-color-adjust: none`: the chip's face, a segment's own face and the face that
-slides under the segments, and a `TabsTrigger` in either look. A chip's ring is drawn outside it, on
-the page, so it is Highlight; a segment's and a kit tab's ring is inset, inside the Highlight face, so
-it is HighlightText. Normal colours are untouched. `components/chosen-forced.test.js` and
-`forced-colours.spec.ts` hold it. The two strips drawn by hand as chips take the same classes: a
-site's Settings parts (`proxy/site-settings.tsx`, whose count takes HighlightText there too) and the
-log window's presets (`logs/time-window.tsx`), each with its own case in `forced-colours.spec.ts`.
+The track's heights are `inline` 24, `sm` 32 and `default` 36, and 32, 40 and 44 under a finger.
 
 ## Page views
 
@@ -91,7 +60,7 @@ For two or more addressable page views of the same resource, set `pageViews` on 
 beside it. See the package detail in `components/packages/package-page.tsx`. A view that owns
 its own route uses `PageViewLinks` with native anchors and `aria-current`. Tab moves between
 those links and Enter follows one. TLS tools and Assistant use this form. The phone chat's
-pane bar already includes Settings. Below `lg` the chat passes `hideControls` to unmount
+own switch already includes Settings. Below `lg` the chat passes `hideControls` to unmount
 the chooser and its open popover together, leaving the conversation mounted.
 
 A compact page picker can share its line with a related control in `trailing`, as Traffic
@@ -102,7 +71,7 @@ The prefix stays in the accessible name. A workbench keeps its own compact contr
 Keep a workbench's full width. When page-level choices belong in an existing 40px header,
 use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and
 Aggregations and the Redis console. Its 36px button uses `hit-area` for a 44px touch
-target. The Redis console reserves the whole 44px above the 1px divider on touch and
+target. The Redis console reserves the whole 44px on touch and
 keeps the 40px header with a fine pointer. Inside a pane, keep document strips, log modes and
 field choices with the content they affect. The local switch inventory in
 `src/page-navigation.test.js` checks the labels and call sites, including custom switches.
@@ -120,6 +89,8 @@ assistive activation go through the same page checks.
 The active name, count and attention dot stay
 visible when closed. `PageViewContext` carries this decision only as far as the next tabs
 root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
+Its choices are rows with the sidebar's corner (`rounded-lg`): a capsule is for choices side by side in a
+track.
 
 For tabs, Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
 Escape dismisses the picker and restores focus to its button. When resizing replaces a
@@ -139,6 +110,8 @@ screen the back arrow sits beside the identity and retains the parent link's acc
 Keep 16px after the identity. A link in its last line of facts reaches 14px below that line
 on touch and needs to clear the view picker.
 The frame can scroll when a warning or the keyboard takes room from the active panel.
+On a short touch screen it always leaves a tool its toolbar, its keys and three whole lines
+above what floats at the foot, and scrolls for the rest.
 Use `DETAIL_SCROLL` on the scrolling panel to keep the page inset available to its rows.
 For Docker and VM readings, `READING_SCROLL` limits that space to 0.75rem from `sm` up
 so rows in a plain panel can extend into the gutter without adding a horizontal scrollbar.
@@ -172,8 +145,8 @@ keeps Overview, Logs, Configuration and Shell when available. Smaller pane strip
 The strip of a page's views, on Radix Tabs: the arrow keys move along it, Home and End reach its
 ends, the focus roves, and each tab names the panel it shows.
 
-**Inline anatomy.** A strip with a bottom hairline. Each tab is the label at the body size (14px), medium,
-the muted ink at rest and the foreground on a control face when chosen. A count sits after the label
+**Inline anatomy.** One capsule track with the views in it and no line under it. Each tab is the label
+at the body size, medium, in the muted ink at rest and in the foreground on the chosen fill. A count sits after the label
 (`ChipCount`) and a dot marks a view that wants a look. A `trailing` slot at the right end holds a
 search or a verb, outside the tab list.
 
@@ -197,27 +170,29 @@ const [view, setView] = useViewTab(VIEWS)
 | Prop | What it does |
 | --- | --- |
 | `label` | The tab list's name, required: "Views of nginx.service". Keep the `Views of <name>` form. |
-| `views` | `{ key, label, count?, countRoom?, dot?, disabled? }[]`. A count of 0 is not drawn. `countRoom` (1, 2 or 3 figures) is for a count the page reads after it draws the strip: its room is held from the first paint, empty while the count is undefined or 0 and holding the figure once known, so the tabs after it stand still as it lands (D11); a page opts in with `count: data ? n : undefined, countRoom: 2`. Without it a count takes its room only once drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
+| `views` | `{ key, label, count?, countRoom?, dot?, disabled? }[]`. A count of 0 is not drawn. `countRoom` (1, 2 or 3 figures) is for a count the page reads after it draws the strip: its room is held from the first paint, empty while the count is undefined and holding the figure once known, so the tabs after it stand still as it lands (D11); a count known to be 0 leaves half of the room on either side of the label, which keeps the tab's width and the label's middle; a page opts in with `count: data ? n : undefined, countRoom: 2`. Without it a count takes its room only once drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
 | `value` | The view on screen. |
 | `pageViews` | Places the chooser alongside the panel or above it when space is tight. Use `"focus"` for an expandable tool and `"workbench"` for a toolbar picker. |
 | `onValueChange` | Given, `ViewTabs` holds the `Tabs` and its `children` are the panels (`TabsContent` from `ui/tabs`). Left out, it is the strip alone and stands inside the caller's `Tabs` (`ViewTabList` is that strip by name). |
 | `size` | `md` for a page (40px by default) or `sm` for a pane or workbench (36px). Both reach 44px on touch. |
-| `mono` | The labels are names a machine wrote: units, keys, files. |
+| `mono` | The labels are names a machine wrote: units, keys, files. They take `font-id`. |
 | `sticky` | Holds the strip at the top of its scroller, on the panel's ground. |
 | `trailing` | Controls at the right end, outside the tab list. |
 | `hideWhenSingle` | With `onValueChange` only. Draws no strip with one view or none: one tab is a title, not a choice. The panel then has no tab to be labelled by, so it is a plain box, not a tab panel pointing at a trigger that is not there and not a tab stop. What the view holds names itself (an account's view is a region named for it); a second region of the same name round it would be one landmark twice. A `Tabs` inside that panel is tabs again. |
 | `className`, `rootClassName` | The strip's box; the `Tabs` it holds. |
 
-**States.** Chosen: the foreground ink on the `--control` face, a count in the label's ink. At rest:
-the muted ink, a count in `--faint`. Hover: the `--accent` face and the foreground. Focus: the ring,
-inset in the tab so the scrolling strip cannot clip it, 2px clear of the face. Disabled: `--faint`, no
+**States.** Chosen: the foreground ink on the chosen fill, a count in the label's ink. At rest: the
+muted ink, a count in `--faint`. Hover: a faint fill and the foreground. Focus: the ring, inset in the
+tab so the scrolling strip cannot clip it, 2px clear of the fill. Disabled: `--faint`, no
 hover.
 
 **Inline controls on a phone.** The strip never wraps. When the views run past the edge it scrolls sideways with no
 scrollbar, and the edge they run under is shaded (a mask on the list, 32px), so the cut tab reads as
 more rather than as a word cut short. The chosen tab is scrolled into view, clear of the shade, when
 the strip mounts and whenever the view changes, so a `?tab=` link to the fifth view opens with it on
-screen. The strip scrolls sideways only: a strip below the fold does not move the page.
+screen. The strip scrolls sideways only: a strip below the fold does not move the page. Its track
+starts and ends on the column's edge; the box around it, which holds the press targets, stands 2px
+further out on each side.
 
 **The address.** `useViewTab(views, { param, remember })` returns `[view, setView]`:
 
@@ -232,8 +207,8 @@ screen. The strip scrolls sideways only: a strip below the fold does not move th
 `pickView` and `viewSearch`, the hook's two rules as pure functions, are held by
 `hooks/use-view-tab.test.js`.
 
-**Not this.** A strip whose tabs change the route is links in a `nav` with `aria-current="page"`;
-since 0.6.7 the rail lists a section's pages and the product has no route-level strip. Use `Segments` for a form choice.
+**Not this.** A strip whose tabs change the route is links in a `nav` with `aria-current="page"`. The
+sidebar lists a section's pages, so the product has no strip between routes. Use `Segments` for a form choice.
 
 For an in-place mode switch without a separate panel, `ViewTabs` takes `mode="buttons"`
 (or `mode="navigation"` for a named navigation region). It exposes the chosen button as pressed,
@@ -270,17 +245,15 @@ choices (the Containers page's project) keeps the chosen face while one is chose
 `aria-pressed={undefined}`: it is a menu button (`aria-haspopup`, `aria-expanded`), and the choice
 is in its name ("Project: shop").
 
-**Anatomy.** 28px, squared (`rounded-lg`), the hint size (12px), an edge at rest
-(`--input`) and, chosen, the chosen fill (`bg-chosen`) in place of the edge, the face a chosen segment
-has. Under a finger each chip reserves at least 44px of width, even for a short label such as
+**Anatomy.** A capsule of 28px at the hint size, on the flat fill of a grey button. Chosen, the chosen
+fill lies over it, as a chosen segment lies on its track. No outline and no tint. Under a finger each chip reserves at least 44px of width, even for a short label such as
 *All* or *1h*. The `hit-area` extends the face vertically to 44px. A single row still takes
 28px in the layout. Keep the first 8px below the last row clear. For example, API keys uses
 top margin on the following list. Padding on that list would intercept the bottoms of the chips.
 
 `ChipCount` is the count after a chip's or a tab's label: tabular, the micro size, in `--faint`
 (4.5:1 on every ground a chip sits on) and in the label's own ink inside a chosen chip, tab or
-segment, which set `--count-ink`. It used to be the label's ink at 80% opacity, which the one-mode
-rule forbids. A legend chip can colour its count (`text-warning`). The fleet omits a filter
+segment, which set `--count-ink`. A legend chip can colour its count (`text-warning`). The fleet omits a filter
 with no matches and uses danger ink for a non-zero failed count. Use `<ChipCount menu>` in a
 menu to keep the count clear of the check mark as a long name wraps.
 
@@ -386,7 +359,7 @@ the only single-choice `ToggleGroup`. Pressing the selected segment keeps it sel
 
 Inside a `Field` it is also described by the field's hint and error. Labels are `text-xs`; the
 segments not chosen step back to the muted ink, and the choice is the chosen fill that slides (*The
-look, from Just Hub*). A caller that pinned a segment's height for a dense header (the ER diagram's
+look*). A caller that pinned a segment's height for a dense header (the ER diagram's
 detail, the Data editor's boolean and JSON switches) pins the segment inside the track, so the whole
 control keeps the height it had.
 
@@ -427,34 +400,31 @@ console's `TimeWindow` is a popover form, not this.
 
 ## PaneBar
 
-Each stop at the foot of a phone's frame is normally 56px tall, with the glyph above its
-label at the hint size. Below 18rem of bar width the stops can grow to fit enlarged labels.
-On a touch screen under 30rem tall, a bar at least 512px wide (`@pane-row/panes`) puts the
-glyph beside the label. Enlarging the text keeps this layout. Each stop is then
-`max(44px, 1.5rem)` tall, with room for the count beside the glyph.
-The bar clears the home indicator and hides from the break up.
-A press shows the menu hover wash immediately. The frame and its panes are in
+The switch between the panes of a page on a phone. It stands directly under the page's title: a segmented
+control when the names fit, and a row of capsules that scrolls sideways when they do not. It is never at
+the foot of the screen, because the app's tab bar is there
+([`../foundations/layout-phone.md`](../foundations/layout-phone.md#the-tab-bar)). It hides from the width
+at which the page shows its panes side by side. The frame and its panes are in
 [`workbench.md`](workbench.md).
 
-It is a `nav` of buttons, and the stop on screen is `aria-current="page"`: each pane is a page of its
-own on a phone, the way an app's bottom bar moves between them. Each stop is a Tab stop. It is not a
-tab list: it used to claim `role=tablist` with `aria-selected` and had no arrow keys and no panels it
-named, so a screen reader announced keys it did not answer (PRM-37). A spec finds a stop with
-`getByRole("navigation", { name }).getByRole("button", { name })` and asks which is shown with
-`toHaveAttribute("aria-current", "page")`. A count is the stop's `aria-description`, not part of its
+It is a `nav` of buttons, and the pane on screen is `aria-current="page"`: each pane is a page of its own
+on a phone. Each one is a Tab stop. It is not a tab list, because the arrow keys do not move along it. A
+spec finds a pane with `getByRole("navigation", { name }).getByRole("button", { name })` and asks which
+is shown with `toHaveAttribute("aria-current", "page")`. A count is the button's `aria-description`, not
+part of its name.
+
+Each choice is at least 44px to press. Larger text makes the row scroll. It never wraps and never cuts a
 name.
 
 ## What enforces it
 
-- `components/tabs.test.js`: the chosen quiet tab is a control face with no underline, the face sits
-  inside a tab that keeps its height and an inset ring, every panel is labelled by a tab that is
-  there and a lone view's panel is no tab panel, under forced colours the chosen tab is the
-  system's selection and only there, a segmented control is one track with the
-  chosen fill and no outline (24px at `inline`, separate controls with `spacing`), and a chosen chip
-  trades its line for the same fill.
+- `components/tabs.test.js`: the chosen tab is the chosen fill with no underline and no outline, inside a
+  tab that keeps its height and an inset ring. Every panel is labelled by a tab that is there, and a
+  lone view's panel is no tab panel. A segmented control is one track. A chosen chip takes the same
+  fill.
 - `hooks/use-view-tab.test.js`: the address parameter, the remembered view, the fallback to the first.
-- `components/phone-panes.test.js`: no page draws a foot bar by hand; the bar is a nav of buttons
-  with the shown stop current and its words at the hint size.
+- `components/phone-panes.test.js`: no page draws the switch by hand, and it is a nav of buttons with
+  the shown pane current.
 - Browser specs that drive these controls: `phone-panes`, `logs-views`, `database-performance`,
   `proxy-site-page`, `network-device-page`, `deploy-settings-a`. `proxy-site-page` also holds the forced-colours
   selection and ring apart.

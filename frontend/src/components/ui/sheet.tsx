@@ -5,7 +5,8 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { OverlayClose } from "@/components/ui/overlay-close"
-import { OVERLAY_GROUND } from "@/components/ui/overlay-styles"
+import { OVERLAY_GROUND, overlaySurface } from "@/components/ui/overlay-styles"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { usePortalContainer } from "@/lib/portal-container"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -48,11 +49,12 @@ function SheetContent({
   backLabel,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
-  side?: "top" | "right" | "bottom" | "left"
+  side?: "right" | "left"
   showCloseButton?: boolean
   onBack?: () => void
   backLabel?: string
 }) {
+  const phone = usePhoneScreen()
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -60,18 +62,14 @@ function SheetContent({
         data-slot="sheet-content"
         data-phone-screen="task"
         className={cn(
-          // One length each way, the sheet's slide (`--duration-slow`): it
-          // arrived in 500ms and left in 300, so it felt slower to open than
-          // the dialog beside it by more than its longer travel explains.
-          "fixed z-overlay flex flex-col gap-4 bg-background shadow-lg transition duration-slow ease-in-out data-[state=closed]:animate-out data-[state=open]:animate-in",
+          overlaySurface(phone),
+          // It stands off the window's edges by as much as the sidebar does,
+          // with the sidebar's corner, and slides in from its own side.
+          "fixed inset-y-(--panel-inset) z-overlay flex w-3/4 flex-col gap-4 overflow-hidden rounded-(--panel-corner) duration-slow ease-snappy data-[state=closed]:animate-out data-[state=closed]:duration-fast data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 sm:max-w-sm",
           side === "right" &&
-            "inset-y-0 right-0 h-full w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
+            "right-(--panel-inset) data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           side === "left" &&
-            "inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
-          side === "top" &&
-            "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
-          side === "bottom" &&
-            "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+            "left-(--panel-inset) data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
           className,
         )}
         {...props}

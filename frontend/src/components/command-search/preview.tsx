@@ -133,7 +133,7 @@ export function Preview({
                 <dd
                   className={cn(
                     "min-w-0 whitespace-pre-line text-foreground",
-                    fact.mono ? "font-mono text-hint leading-5 break-all" : "break-words",
+                    fact.mono ? "font-id wrap-anywhere" : "break-words",
                   )}
                 >
                   {fact.value}
@@ -198,7 +198,7 @@ export function Preview({
         )}
       </div>
       <div className="flex shrink-0 items-center justify-between gap-3 border-t border-hairline px-5 py-2.5 text-hint text-muted-foreground">
-        <span className="min-w-0 truncate font-mono">{item.href}</span>
+        <span className="min-w-0 truncate font-id">{item.href}</span>
         <span className="inline-flex shrink-0 items-center gap-1.5">
           <kbd className={KEYCAP}>↵</kbd>
           {verb}
@@ -237,7 +237,7 @@ function RelatedLink({
           type="button"
           tabIndex={-1}
           onClick={onClick}
-          className={cn(row, "transition-colors hover:bg-menu-hover")}
+          className={cn(row, "transition-colors hover:bg-fill")}
         >
           {children}
         </button>

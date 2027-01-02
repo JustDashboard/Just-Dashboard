@@ -19,7 +19,6 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 
 import { useHubSession } from "@/components/network/hub-session"
@@ -346,7 +345,7 @@ function Identity({
       <IdentityHeader
         fallback={Globe}
         label="About the resolver"
-        title={failed ? "DNS" : <TextShimmer>Reading the resolver…</TextShimmer>}
+        title="DNS"
         state={
           failed ? (
             <Status tone="danger" label="Not read" />
@@ -360,7 +359,7 @@ function Identity({
           ) : (
             <span className={FACTS}>
               {/* On a line of the facts' own height, so the read fills it rather than growing it. */}
-              <span className="inline-flex h-4 items-center">
+              <span className="inline-flex h-lh items-center">
                 <Bar className="w-56" />
               </span>
             </span>
@@ -379,13 +378,11 @@ function Identity({
       mark={resolver.product}
       fallback={Globe}
       label="About the resolver"
-      title={resolver.path ? <span className="font-mono">{resolver.name}</span> : resolver.name}
+      title={resolver.path ? <span className="font-id">{resolver.name}</span> : resolver.name}
       state={<Status tone={resolver.state.tone} label={resolver.state.label} />}
       facts={
         <FactLine className={FACT_LINE}>
-          {resolver.address && (
-            <Fact className="font-mono text-foreground">{resolver.address}</Fact>
-          )}
+          {resolver.address && <Fact className="font-id text-foreground">{resolver.address}</Fact>}
           <Fact product={upstream.product}>{upstream.words}</Fact>
           {stats && <Fact className="numeric">{Math.round(stats.hitPercent)}% from cache</Fact>}
         </FactLine>

@@ -240,20 +240,19 @@ test.describe("on a phone", () => {
     for (const name of ["Changes", "History", "Branches", "GitHub", "Files"]) {
       await expect(bar.getByRole("button", { name, exact: true })).toBeVisible()
     }
-    const box = await bar.boundingBox()
-    expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(844)
-    // The shared bar (`phone-panes.tsx`) is the one this page drew by hand:
-    // five stops of one width, 56px under a hairline.
-    expect(Math.round(box?.height ?? 0)).toBe(57)
-    const stops = await bar
-      .getByRole("button")
-      .evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().width)))
-    expect(stops).toEqual([78, 78, 78, 78, 78])
+    const box = (await bar.boundingBox())!
+    expect(Math.round(box.height)).toBe(56)
+    expect(box.y + box.height).toBeLessThan((await message.boundingBox())!.y)
+    // Five words do not fit across a phone: they scroll in the bar, and the last
+    // is brought into it when it is picked.
+    const files = bar.getByRole("button", { name: "Files", exact: true })
+    await expect(files).not.toBeInViewport({ ratio: 1 })
     await expect(page.locator("html")).toHaveJSProperty("scrollWidth", 390)
 
-    await bar.getByRole("button", { name: "Files" }).click()
+    await files.click()
     await expect(page.getByText("README.md")).toBeVisible()
     await expect(message).toBeHidden()
+    await expect(files).toBeInViewport({ ratio: 1 })
 
     await bar.getByRole("button", { name: "History" }).click()
     await expect(page.getByText("README.md")).toBeHidden()

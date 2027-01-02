@@ -3,7 +3,7 @@
 import { useMemo } from "react"
 import Link from "next/link"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { ArrowCircleUp, ChevronDown, ShieldCheck } from "@/components/icons"
+import { ChevronDown, ShieldCheck } from "@/components/icons"
 import { packageHref } from "@/components/packages/inventory"
 import { OriginFact, PackageMark, PackageVersions } from "@/components/packages/marks"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -23,6 +23,7 @@ import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
 import { relativeTime } from "@/lib/format"
 import type { InstalledPackage, UpdateReport } from "@/lib/types"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /** The verdict itself opens the explanation. A long list of kernels never
  * pushes the inventory down or hides the other views. */
@@ -52,17 +53,14 @@ export function RebootStatus({ packages = [] }: { packages?: string[] }) {
           </PopoverDescription>
         </PopoverHeader>
         {packages.length > 0 && (
-          <ul
-            aria-label="Packages awaiting reboot"
-            className="divide-y divide-hairline border-y border-hairline"
-          >
+          <ul aria-label="Packages awaiting reboot" className="divide-y divide-hairline">
             {packages.map((name) => (
               <li key={name}>
                 <Link
                   href={packageHref(name)}
-                  className="block rounded-sm py-2 font-mono text-hint break-all focus-ring hover:underline pointer-coarse:py-3.5"
+                  className="block rounded-sm py-2 font-id text-hint wrap-anywhere focus-ring hover:underline pointer-coarse:py-3.5"
                 >
-                  {name}
+                  <MonoValue value={name} />
                 </Link>
               </li>
             ))}
@@ -124,7 +122,7 @@ export function UpdatesView({
                   disabled={applying}
                   onClick={() => onUpgrade(true)}
                 >
-                  <ShieldCheck className="size-4" /> Install security updates
+                  Install security updates
                 </Button>
               )}
               <Button
@@ -133,7 +131,7 @@ export function UpdatesView({
                 disabled={applying}
                 onClick={() => onUpgrade(false)}
               >
-                <ArrowCircleUp className="size-4" /> Upgrade all {count}
+                Upgrade all {count}
               </Button>
             </>
           )
@@ -161,7 +159,7 @@ export function UpdatesView({
                 leading={<PackageMark name={p.name} section={sections.get(p.name)} />}
                 title={
                   <span className="flex min-w-0 items-center justify-between gap-2">
-                    <span className="truncate font-mono">{p.name}</span>
+                    <span className="truncate">{p.name}</span>
                     {p.security && <Status verdict="warning" label="Security" />}
                   </span>
                 }

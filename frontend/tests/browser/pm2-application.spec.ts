@@ -91,7 +91,7 @@ test("an application's page opens on what it is and lists where it runs", async 
   ).toHaveAttribute("href", "/processes/4021?tab=network")
   await expect(picture.getByRole("button", { name: "Read its log" })).toBeVisible()
   await expect(picture.getByText(":3000")).toBeVisible()
-  await expect(picture.getByText(/every interface · 12 open connections/)).toBeVisible()
+  await expect(picture.getByText(/every interface · 12 connections/)).toBeVisible()
   await expect(picture.getByRole("link", { name: "Open /srv/api in Files" })).toHaveAttribute(
     "href",
     "/files?path=%2Fsrv%2Fapi",
@@ -106,7 +106,7 @@ test("an application's page opens on what it is and lists where it runs", async 
   // A figure counts up once it is on screen.
   await readings.nth(3).scrollIntoViewIfNeeded()
   await expect(readings.nth(1)).toContainText("448.0 MB in use")
-  await expect(readings.nth(1)).toContainText("fullest worker at 85% of the 300 MB")
+  await expect(readings.nth(1)).toContainText("fullest at 85% of its 300 MB limit")
   await expect(readings.nth(2)).toContainText("36.0 KB/s")
   await expect(readings.nth(3)).toContainText("Restarted 6 times")
 
@@ -563,11 +563,22 @@ for (const width of [1280, 390]) {
       const hold = new Promise<void>((resolve) => (release = resolve))
       await mockPM2(page, { hold })
       await page.goto("/processes/pm2/queue")
-      await expect(identity(page)).toContainText("Reading queue…")
+      // It has its own name from the address, and nothing the list tells: its
+      // facts and views are bones on screen, and the page says that it reads.
+      await expect(identity(page)).toContainText("queue")
+      await expect(identity(page)).not.toContainText("fork")
+      await expect(identity(page)).toHaveAttribute("aria-busy", "true")
+      await expect(identity(page).locator("[data-slot=skeleton]").first()).toBeVisible()
+      await expect(
+        page.locator("[data-slot=loading-rows] [data-slot=skeleton]").first(),
+      ).toBeVisible()
+      const status = page.getByRole("status").filter({ hasText: "Reading queue" })
+      await expect(status).toBeAttached()
       await risen(page)
       const loading = await box(identity(page))
       release()
       await expect(identity(page)).toContainText("fork")
+      await expect(status).toHaveCount(0)
       await risen(page)
       const loaded = await box(identity(page))
       expect(Math.round(loaded.y)).toBe(Math.round(loading.y))

@@ -6,7 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { Plus, Trash, Users } from "@/components/icons"
 import { InitialsMark } from "@/components/user-avatar"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { DimActions } from "@/components/icon-action"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
@@ -16,7 +16,6 @@ import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { VerdictButton } from "@/components/verdict-button"
 import {
-  ChoiceRowsWaiting,
   GroupMark,
   NewGroupDialog,
   REACH_INK,
@@ -202,8 +201,8 @@ function SystemGroups() {
               System groups
             </FilterChip>
           </PanelToolbar>
-          <PanelBody ref={measure} flush className="pt-3">
-            {loading && !data && <ChoiceRowsWaiting />}
+          <PanelBody ref={measure} flush>
+            {loading && !data && <ChoiceListSkeleton rows={4} lines={2} />}
             {data && rows.length === 0 && (
               <EmptyState
                 mark={<GroupFaces />}
@@ -269,13 +268,20 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
       href={groupHref(group.name)}
       verb={`Open ${group.name}`}
       leading={<GroupMark group={group} />}
-      title={<span className="font-mono">{group.name}</span>}
+      title={<span className="font-id">{group.name}</span>}
       description={
         // A block each, so the line is one height whichever face it is set in.
         wide || !reach.label ? (
-          <span className="numeric block truncate font-mono">gid {group.gid}</span>
+          <span className="numeric block truncate">gid {group.gid}</span>
         ) : (
-          <span className={cn("block wrap-anywhere", REACH_INK[reach.tone])}>{reach.label}</span>
+          <span
+            className={cn(
+              "block truncate @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal",
+              REACH_INK[reach.tone],
+            )}
+          >
+            {reach.label}
+          </span>
         )
       }
       trailing={
@@ -284,7 +290,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
             <span
               data-slot="group-gives"
               title={reach.text || undefined}
-              className={cn("w-88 truncate", REACH_INK[reach.tone])}
+              className={cn("w-102 truncate", REACH_INK[reach.tone])}
             >
               {reach.text || <span className="text-faint">Nothing by itself</span>}
             </span>
@@ -297,10 +303,7 @@ function GroupRow({ group, wide, verbs }: { group: SystemGroup; wide: boolean; v
               ) : (
                 <>
                   {people.slice(0, 3).map((member) => (
-                    <span
-                      key={member}
-                      className="inline-flex shrink-0 items-center gap-1 font-mono"
-                    >
+                    <span key={member} className="inline-flex shrink-0 items-center gap-1 font-id">
                       <InitialsMark name={member} size="xs" />
                       {member}
                     </span>

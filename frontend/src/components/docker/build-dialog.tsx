@@ -115,7 +115,7 @@ export function BuildDialog({
             spellCheck={false}
             disabled={runner.running}
             list="build-repos"
-            className="font-mono text-xs"
+            className="font-id text-xs"
             placeholder="/srv/my-app"
             onChange={(e) => setDir(e.target.value)}
           />
@@ -135,7 +135,7 @@ export function BuildDialog({
               value={tag}
               spellCheck={false}
               disabled={runner.running}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               placeholder="my-app:latest"
               onChange={(e) => setTag(e.target.value)}
             />
@@ -146,7 +146,7 @@ export function BuildDialog({
               value={dockerfile}
               spellCheck={false}
               disabled={runner.running}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               placeholder="Dockerfile"
               onChange={(e) => setDockerfile(e.target.value)}
             />

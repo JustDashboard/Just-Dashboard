@@ -67,8 +67,12 @@ export function senderOf(entry: RequestEntry): Sender {
 }
 
 function mono(value: string) {
-  return <span className="font-mono">{value}</span>
+  return <span className="font-id">{value}</span>
 }
+
+/** One question to press in the pane's list: the whole row, with its glyph under the facts' edge. */
+const FOLLOW_ROW =
+  "h-auto min-h-9 w-full justify-start gap-2.5 rounded-none px-4 py-2 text-left font-normal whitespace-normal focus-visible:-outline-offset-2 has-[>svg]:px-4 motion-safe:pointer-coarse:active:scale-100 pointer-coarse:min-h-11 [&_svg]:text-muted-foreground"
 
 const SENDER: Record<Sender, { label: string; tone: "default" | "warning" | "success" }> = {
   person: { label: "Person", tone: "success" },
@@ -222,7 +226,7 @@ export function RequestInspector({
           ],
         ] as Fact[])
       : []),
-    ["Host", entry.host ? <span className="font-mono">{entry.host}</span> : "—", entry.host],
+    ["Host", entry.host ? <span className="font-id">{entry.host}</span> : "—", entry.host],
     [
       "Over",
       <span key="p" className="inline-flex min-w-0 items-center gap-1.5">
@@ -248,7 +252,7 @@ export function RequestInspector({
   if (entry.release)
     facts.push([
       "Release",
-      <span key="release" className="font-mono">
+      <span key="release" className="font-id">
         {entry.release}
       </span>,
     ])
@@ -297,7 +301,7 @@ export function RequestInspector({
         {/* What it was and how it went: the answer in its family's colour
             and words, the time it took against the window, then the request
             line whole — the one place a long path is not cut. */}
-        <div className="flex flex-col gap-2.5 border-b border-hairline px-4 py-4">
+        <div className="flex flex-col gap-2.5 px-4 py-4">
           <div className="flex items-baseline justify-between gap-3">
             <StatusCode status={entry.status} className="text-title" />
             {latencyKnown && entry.durationMs !== undefined && (
@@ -316,7 +320,7 @@ export function RequestInspector({
             {bracket && <span className="text-right">{bracket}</span>}
           </p>
           <p
-            className="font-mono text-xs leading-5 break-all"
+            className="font-id text-xs leading-5 wrap-anywhere"
             title={`${entry.method} ${requestURI(entry)}`}
           >
             <MethodWord method={entry.method} className="mr-2" />
@@ -391,7 +395,7 @@ export function RequestInspector({
             </div>
           )}
           {entry.userAgent && (
-            <p className="font-mono text-hint leading-4 break-all text-muted-foreground">
+            <p className="font-id text-hint leading-4 wrap-anywhere text-muted-foreground">
               {entry.userAgent}
             </p>
           )}
@@ -404,16 +408,15 @@ export function RequestInspector({
         <AddressSection entry={entry} url={url} />
 
         <PaneSection title="Follow it">
-          <div className="flex flex-col gap-1.5 [&_button]:h-auto [&_button]:min-h-8 [&_button]:py-1.5 [&_button]:text-left [&_button]:whitespace-normal pointer-coarse:[&_button]:min-h-[44px]">
-            {/* The questions a request raises, each one press, all on this
-                page: what the container printed then, what happened to it
-                then, and everything else to the same path or from the same
-                address. */}
+          {/* The questions a request raises, each one press, all on this
+              page: what the container printed then, what happened to it
+              then, and everything else to the same path or from the same
+              address. One list from edge to edge of the pane. */}
+          <div className="-mx-4 flex flex-col divide-y divide-hairline">
             {onOutput && (
               <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
+                variant="ghost"
+                className={FOLLOW_ROW}
                 data-inspection-action="output"
                 onClick={() => {
                   controls.remember("output")
@@ -426,9 +429,8 @@ export function RequestInspector({
             )}
             {onEventsAround && (
               <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
+                variant="ghost"
+                className={FOLLOW_ROW}
                 data-inspection-action="events"
                 onClick={() => {
                   controls.remember("events")
@@ -441,9 +443,8 @@ export function RequestInspector({
             )}
             {onFilterPath && (
               <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
+                variant="ghost"
+                className={FOLLOW_ROW}
                 onClick={() => onFilterPath(entry.path)}
               >
                 <Filter className="size-3.5" />
@@ -451,12 +452,7 @@ export function RequestInspector({
               </Button>
             )}
             {ip && onFilterClient && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="justify-start"
-                onClick={() => onFilterClient(ip)}
-              >
+              <Button variant="ghost" className={FOLLOW_ROW} onClick={() => onFilterClient(ip)}>
                 <Filter className="size-3.5" />
                 Show every request from this client
               </Button>
@@ -467,9 +463,8 @@ export function RequestInspector({
               label="More actions for this request"
               trigger={
                 <Button
-                  size="sm"
                   variant="ghost"
-                  className="justify-start text-muted-foreground"
+                  className={FOLLOW_ROW}
                   aria-label="More actions for this request"
                 >
                   <MoreHorizontal className="size-3.5" />
@@ -488,9 +483,7 @@ export function RequestInspector({
           )}
         </PaneSection>
 
-        {inline && (
-          <div className="border-b border-hairline px-4 pb-4 [&>*:first-child]:mt-3">{inline}</div>
-        )}
+        {inline && <div className="px-4 pb-4 [&>*:first-child]:mt-3">{inline}</div>}
 
         <StandingSection entry={entry} summary={summary} />
         {recordDetails && <RecordSections admin={admin} driver={driver} record={record} />}

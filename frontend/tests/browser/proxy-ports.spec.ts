@@ -67,7 +67,7 @@ test("a container port keeps its protocol beside an icon command on a narrow pho
   await mockHost(page, ownedPorts)
   await page.goto("/proxy/ports/tcp-5432")
   await expectTextFits(fact(page, "5432"))
-  await expectTextFits(fact(page, "tcp"))
+  await expectTextFits(fact(page, "TCP"))
   const open = page
     .locator("[data-slot=host-identity]")
     .getByRole("button", { name: "Open container" })
@@ -359,10 +359,10 @@ test("a folded pair's addresses and protocol hold one line, whole on its page", 
     .locator("li")
     .filter({ hasText: "46505" })
   await expect(item).toHaveCount(1)
-  const line = item.locator(".font-mono", { hasText: "10.0.0.1" })
+  const line = item.locator(".font-id", { hasText: "10.0.0.1" })
   await expect(line).toContainText("10.0.0.1, fe80::b482:4dff:fe92:4281")
   // The protocol beside the port is whole and on the screen.
-  const protocol = item.getByText("tcp", { exact: true })
+  const protocol = item.getByText("TCP", { exact: true })
   await expect(protocol).toBeVisible()
   const box = await protocol.boundingBox()
   expect(box && box.x + box.width).toBeLessThanOrEqual(390)

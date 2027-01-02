@@ -244,13 +244,14 @@ export function CertificateInventory({
       {/* The list's one toolbar: the search, the order at the end, the
           sources under them, as every list in the area has it. */}
       <ListToolbar
+        className="max-sm:*:w-full"
         search={<CertificateSearch ref={searchRef} value={query} onChange={setQuery} />}
         sort={
           <Select
             value={sort}
             onValueChange={(v) => setSort(v as CertSort)}
             size="sm"
-            className="w-44 max-w-full"
+            className="w-44 max-w-full max-sm:grow"
             aria-label="Sort"
           >
             {CERT_SORT_CHOICES.map((choice) => (
@@ -338,22 +339,33 @@ export function CertificateRow({
                 {detail && " · "}
               </span>
             )}
-            <span className={cn(!renewal && names && !cert.error && "font-mono")}>{detail}</span>
+            <span className={cn(!renewal && names && !cert.error && "font-id")}>{detail}</span>
           </span>
         ) : undefined
       }
       trailing={
+        // Kept by the row's own width, not the window's: beside the page's views, or
+        // at a larger text size, the columns outgrew the row and stood outside it.
         <span className="flex shrink-0 items-center gap-4 text-hint text-muted-foreground">
           {!renewal && (
-            <span className="w-20 truncate max-lg:hidden" data-slot="cert-origin">
+            <span className="w-20 truncate @max-2xl/choice:hidden" data-slot="cert-origin">
               {originWord(cert)}
             </span>
           )}
-          <span className="w-40 max-md:hidden">{!unused && <UsedBy cert={cert} besideName />}</span>
-          <span className={cn("numeric w-24", renewal ? "max-sm:hidden" : "max-xl:hidden")}>
+          <span
+            className={cn("w-40", renewal ? "@max-2xl/choice:hidden" : "@max-xl/choice:hidden")}
+          >
+            {!unused && <UsedBy cert={cert} besideName />}
+          </span>
+          <span
+            className={cn(
+              "numeric w-24",
+              renewal ? "@max-md/choice:hidden" : "@max-3xl/choice:hidden",
+            )}
+          >
             {cert.error || !cert.notAfter ? "—" : calendarDate(cert.notAfter)}
           </span>
-          <span className="flex w-28 justify-end text-body max-sm:w-auto">
+          <span className="flex w-28 justify-end text-body @max-md/choice:w-auto">
             {replacing ? (
               <Status state="activating" label="Replacing…" />
             ) : (

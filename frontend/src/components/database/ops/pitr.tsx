@@ -54,6 +54,7 @@ import {
   Warning,
 } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { cn } from "@/lib/utils"
 import {
   ScheduleBuilder,
   scheduleExpression,
@@ -82,6 +83,7 @@ import { describeCron } from "@/lib/cron"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupJob, Job } from "@/lib/types"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
 import { FIT_COLUMN } from "@/components/database/ops/performance-parts"
@@ -213,7 +215,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       confirmLabel: "Switch",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{copy.container}</span>,
+        name: <span className="font-id">{copy.container}</span>,
         facts: (
           <>
             <FormFact label="Recovered to">{targetWords(copy.target, copy.recoveredTo)}</FormFact>
@@ -251,7 +253,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
       confirmLabel: "Delete",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono wrap-anywhere">{locationWords(earlier)}</span>,
+        name: <span className="font-id wrap-anywhere">{locationWords(earlier)}</span>,
         facts: earlier.reading ? (
           <FormFact label="Covers">{windowWords(earlier.reading.window)}</FormFact>
         ) : undefined,
@@ -395,7 +397,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
             // reason, and no command.
             <div data-slot="pitr-empty">
               <div className="flex min-w-0 flex-col items-center gap-3 text-center">
-                <p className="max-w-prose text-body text-pretty">
+                <p className="max-w-prose text-body text-pretty text-muted-foreground">
                   {data.available
                     ? `The log of ${data.container} is not archived. You can restore ${name} only to the time of a dump. Archives can use local storage, S3 or Backblaze B2.`
                     : data.reason}
@@ -435,14 +437,14 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
               summary={`Earlier archives (${data.earlier.length})`}
               facts="Kept until deleted: the moments before a switch, or before archiving was turned off."
             >
-              <ul className="divide-y divide-hairline border-y border-hairline">
+              <CompactList>
                 {data.earlier.map((earlier) => (
                   <li
                     key={earlier.id}
-                    className="group flex min-w-0 items-center gap-3 py-2 text-body"
+                    className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-mono text-xs" title={locationWords(earlier)}>
+                      <p className="truncate font-id" title={locationWords(earlier)}>
                         {locationWords(earlier)}
                       </p>
                       <p className="text-hint text-muted-foreground">
@@ -487,7 +489,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                     />
                   </li>
                 ))}
-              </ul>
+              </CompactList>
             </Disclosure>
           )}
         </div>
@@ -608,7 +610,7 @@ function ArchiveReading({
             <Status tone={health.tone} label={health.word} />
             {archiver?.lastArchived && (
               <span className="text-muted-foreground">
-                <span className="font-mono text-xs">{archiver.lastArchived}</span>{" "}
+                <span className="font-id">{archiver.lastArchived}</span>{" "}
                 <span title={timestamp(archiver.lastArchivedAt)}>
                   {relativeTime(archiver.lastArchivedAt)}
                 </span>
@@ -673,7 +675,7 @@ function ArchiveReading({
                   <TableCell className="py-2" title={timestamp(one.finishedAt)}>
                     {relativeTime(one.finishedAt)}
                   </TableCell>
-                  <TableCell className="truncate px-2 py-2 font-mono text-xs" title={one.name}>
+                  <TableCell className="truncate px-2 py-2 font-id text-xs" title={one.name}>
                     {one.name}
                     {one.permanent && <Tag className="ml-2">permanent</Tag>}
                   </TableCell>
@@ -687,10 +689,10 @@ function ArchiveReading({
           </Table>
         </PanelBody>
       ) : (
-        <ul aria-label="Base backups" className="divide-y divide-hairline border-y border-hairline">
+        <CompactList aria-label="Base backups">
           {backups.map((one) => (
-            <li key={one.name} className="py-2 text-xs">
-              <p className="truncate font-mono">{one.name}</p>
+            <li key={one.name} className={cn(COMPACT_ROW, "py-2 text-xs")}>
+              <p className="truncate font-id">{one.name}</p>
               <p className="numeric flex flex-wrap gap-x-2.5 text-hint text-muted-foreground">
                 <span title={timestamp(one.finishedAt)}>{relativeTime(one.finishedAt)}</span>
                 <span>{bytes(one.size)} stored</span>
@@ -698,7 +700,7 @@ function ArchiveReading({
               </p>
             </li>
           ))}
-        </ul>
+        </CompactList>
       )}
 
       {pitr.restorePoints.length > 0 && <RestorePoints points={pitr.restorePoints} />}
@@ -715,7 +717,7 @@ function RestorePoints({ points }: { points: PitrRestorePoint[] }) {
         {points.map((point) => (
           <li key={point.id} className="flex items-baseline gap-1.5 text-body">
             <Pin className="size-3 self-center text-muted-foreground" />
-            <span className="font-mono text-xs">{point.name}</span>
+            <span className="font-id">{point.name}</span>
             <span className="text-hint text-muted-foreground" title={timestamp(point.createdAt)}>
               {momentWords(point.createdAt)}
               {point.createdBy ? ` · ${point.createdBy}` : ""}
@@ -746,12 +748,15 @@ function RestoredCopies({
   return (
     <div role="group" aria-label="Recovered copies" className="space-y-1.5">
       <p className="eyebrow">recovered copies</p>
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <CompactList>
         {restores.map((copy) => (
-          <li key={copy.id} className="group flex min-w-0 items-center gap-3 py-2 text-body">
+          <li
+            key={copy.id}
+            className={cn(COMPACT_ROW, "group flex items-center gap-3 py-2 text-body")}
+          >
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-mono text-xs" title={copy.container}>
+                <span className="truncate font-id" title={copy.container}>
                   {copy.container}
                 </span>
                 <Tag className="shrink-0">
@@ -760,7 +765,7 @@ function RestoredCopies({
               </p>
               <p className="text-hint text-muted-foreground">
                 Recovered to {targetWords(copy.target, copy.recoveredTo)} from{" "}
-                <span className="font-mono">{copy.baseBackup}</span>
+                <span className="font-id">{copy.baseBackup}</span>
                 {copy.state === "switched" && copy.replaced
                   ? ` · the server it replaced is kept, stopped, as ${copy.replaced}`
                   : ` · 127.0.0.1:${copy.port}`}
@@ -793,7 +798,7 @@ function RestoredCopies({
             )}
           </li>
         ))}
-      </ul>
+      </CompactList>
     </div>
   )
 }
@@ -859,7 +864,7 @@ function MarkRestorePoint({
           placeholder="before-migration"
           spellCheck={false}
           autoComplete="off"
-          className="font-mono"
+          className="font-id"
         />
       </Field>
     </TaskDialog>

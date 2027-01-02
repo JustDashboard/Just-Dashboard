@@ -51,7 +51,7 @@ export function UpdateProgress({
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="min-w-0 space-y-1 wrap-anywhere">
-        <p className="text-sm leading-tight font-semibold tracking-tight">
+        <p className="text-sm font-semibold">
           {running && <Spinner className="message-mark text-primary" />}
           {run.status === "success" && (
             <CheckCircle aria-hidden className="message-mark text-success" />
@@ -86,7 +86,7 @@ export function UpdateProgress({
       )}
 
       {run.status === "failed" && run.error && (
-        <p className="font-mono text-hint leading-relaxed break-words whitespace-pre-wrap text-destructive">
+        <p className="font-id text-hint leading-relaxed break-words whitespace-pre-wrap text-destructive">
           {run.error}
         </p>
       )}
@@ -104,7 +104,7 @@ export function UpdateProgress({
         </div>
       ) : run.databaseCopy ? (
         <p className="text-xs text-muted-foreground">
-          Pre-update database copy <code className="break-all">{run.databaseCopy}</code>
+          Pre-update database copy <code className="wrap-anywhere">{run.databaseCopy}</code>
         </p>
       ) : null}
 

@@ -139,6 +139,7 @@ export function RowActions({
 export function IconAction({
   label,
   tooltip,
+  side,
   reveal,
   revealGroup,
   className,
@@ -147,6 +148,8 @@ export function IconAction({
   label: string
   /** What the tooltip says, when it says more than the label. */
   tooltip?: React.ReactNode
+  /** Where the tooltip opens, for a control under a bar it would cover. */
+  side?: React.ComponentProps<typeof TooltipContent>["side"]
   /**
    * For the lone action that stands in a row without a `RowActions` around it:
    * the same appear-on-hover rule, so one button and a cluster of them behave
@@ -171,7 +174,7 @@ export function IconAction({
           {...props}
         />
       </TooltipTrigger>
-      <TooltipContent>{tooltip ?? label}</TooltipContent>
+      <TooltipContent side={side}>{tooltip ?? label}</TooltipContent>
     </Tooltip>
   )
 }

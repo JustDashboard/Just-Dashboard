@@ -23,7 +23,7 @@ import { IconAction } from "@/components/icon-action"
 import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
-import { Well } from "@/components/panel"
+import { Panel, Well } from "@/components/panel"
 import { ProductGlyph, hasProductLogo, pm2Product } from "@/components/product-logo"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Notice } from "@/components/state"
@@ -201,7 +201,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         id: "hook",
         icon: <ProductGlyph id="systemd" />,
         eyebrow: "Starts PM2 on boot",
-        title: <span className="font-mono">{daemon.startupUnit.replace(/\.service$/, "")}</span>,
+        title: <span className="font-id">{daemon.startupUnit.replace(/\.service$/, "")}</span>,
         hint: !daemon.dumpSavedAt
           ? "list never saved"
           : unsaved
@@ -287,7 +287,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         icon: open ? <Warning aria-hidden /> : <Globe aria-hidden />,
         eyebrow: `Listens · ${protos.join(" and ")}`,
         title: (
-          <span className="font-mono">
+          <span className="font-id">
             {ports
               .slice(0, 4)
               .map((port) => `:${port}`)
@@ -297,7 +297,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
             )}
           </span>
         ),
-        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(reading.connections, "open connection")}`,
+        hint: `${open ? "every interface" : local ? "this machine only" : "one address"} · ${plural(reading.connections, "connection")}`,
         href: lead.pid > 0 ? processHref(lead.pid, "network") : undefined,
         label: "Show what it listens on and its connections",
         tone: open ? "warning" : undefined,
@@ -310,7 +310,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         eyebrow: "Writes",
         title: "Its log",
         hint: (
-          <span className="font-mono">{(lead.outLogPath || lead.errLogPath).split("/").pop()}</span>
+          <span className="font-id">{(lead.outLogPath || lead.errLogPath).split("/").pop()}</span>
         ),
         open: () => onTab("logs"),
         label: "Read its log",
@@ -321,7 +321,7 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
         id: "cwd",
         icon: <FolderOpen aria-hidden />,
         eyebrow: "Runs from",
-        title: <span className="font-mono">{lead.cwd}</span>,
+        title: <span className="font-id">{lead.cwd}</span>,
         href: `/files?path=${encodeURIComponent(lead.cwd)}`,
         label: `Open ${lead.cwd} in Files`,
       })
@@ -330,11 +330,13 @@ function AppWhere({ app, lead, rows, reading, daemon, unsaved, onTab }: PM2Overv
   }, [app.instances, lead, rows, reading.listening, reading.connections, onTab])
 
   return (
-    <Neighbours
-      title="Where it runs"
-      left={{ title: "Above it", nodes: above, empty: "Reading its daemon…" }}
-      right={{ title: "Below and around it", nodes: below, empty: "Nothing under it" }}
-    />
+    <Panel>
+      <Neighbours
+        title="Where it runs"
+        left={{ title: "Above it", nodes: above, empty: "Reading its daemon…" }}
+        right={{ title: "Below and around it", nodes: below, empty: "Nothing under it" }}
+      />
+    </Panel>
   )
 }
 
@@ -361,8 +363,7 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
   const stopped = <NoReading>Not running</NoReading>
   return (
     <Section title="What it takes">
-      {/* Each reading needs room for a sentence before two can share a row. */}
-      <ReadingLines data-testid="pm2-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
+      <ReadingLines reflow data-testid="pm2-readings">
         <ReadingLine
           mark={
             <ReadingMark tone={live ? cpu : "default"} hue={HUE.cpu}>
@@ -403,7 +404,7 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
             !live
               ? undefined
               : full !== undefined && limit
-                ? `${workers > 1 ? "fullest worker at " : ""}${percent(full, 0)} of the ${bytes(limit, 0)} PM2 restarts it at`
+                ? `${workers > 1 ? "fullest at " : ""}${percent(full, 0)} of its ${bytes(limit, 0)} limit`
                 : "no restart limit"
           }
         >
@@ -480,14 +481,14 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
         </IconAction>
       }
     >
-      <Well className="max-h-40 text-xs leading-relaxed break-all whitespace-pre-wrap">
+      <Well className="max-h-40 text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
         <ShellWords command={command} />
       </Well>
       <DetailList stackOnNarrow>
-        <Detail label="Script" className="font-mono break-all">
+        <Detail label="Script" mono className="wrap-anywhere">
           {lead.scriptPath || "—"}
         </Detail>
-        <Detail label="Working directory" className="font-mono break-all">
+        <Detail label="Working directory" mono className="wrap-anywhere">
           {lead.cwd ? (
             <Link href={`/files?path=${encodeURIComponent(lead.cwd)}`} className="hover:underline">
               {lead.cwd}
@@ -496,13 +497,13 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
             "—"
           )}
         </Detail>
-        <Detail label="Interpreter" className="font-mono">
+        <Detail label="Interpreter" className="font-id">
           {lead.interpreter || "node"}
           {lead.nodeVersion && (lead.interpreter ?? "node") === "node" && (
             <span className="ml-1 text-muted-foreground">v{lead.nodeVersion}</span>
           )}
         </Detail>
-        <Detail label="Output" className="font-mono break-all">
+        <Detail label="Output" mono className="wrap-anywhere">
           {lead.outLogPath ? (
             <button
               type="button"
@@ -515,7 +516,7 @@ function CommandBlock({ lead, rows, onTab }: PM2OverviewProps) {
             "—"
           )}
         </Detail>
-        <Detail label="Errors" className="font-mono break-all">
+        <Detail label="Errors" mono className="wrap-anywhere">
           {lead.errLogPath || "—"}
         </Detail>
       </DetailList>
@@ -540,11 +541,11 @@ function HowPM2RunsIt({ app, lead }: PM2OverviewProps) {
         <Detail label="On file change">
           {lead.watching ? <span className="text-warning">Restarts it</span> : "Nothing"}
         </Detail>
-        <Detail label="Runs as" className="font-mono">
+        <Detail label="Runs as" className="font-id">
           {lead.user || app.daemonId}
         </Detail>
         {lead.version && (
-          <Detail label="Version" className="numeric font-mono">
+          <Detail label="Version" className="numeric font-id">
             {lead.version}
           </Detail>
         )}
@@ -583,7 +584,7 @@ function AfterAReboot({ daemon, unsaved, onSave }: PM2OverviewProps) {
           {daemon?.startupUnit ? (
             <Link
               href={`/processes/services/${encodeURIComponent(daemon.startupUnit)}`}
-              className="font-mono hover:underline"
+              className="font-id hover:underline"
             >
               {daemon.startupUnit}
             </Link>

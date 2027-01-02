@@ -22,8 +22,8 @@ import { LoadingRows } from "@/components/loading"
 import { PageViewsWaiting } from "@/components/page-views"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { Verb } from "@/components/verbs"
 import { CronJobOverview, CronJobRuns } from "@/components/procs/cron-job-parts"
 import {
@@ -98,18 +98,8 @@ function ScheduleFrame({
 }
 
 /** The line a schedule's page opens on before its schedule is read: its final shape (D11). */
-function ReadingLine({ what }: { what: string }) {
-  return (
-    <IdentityHeader
-      loading
-      className="border-b-0 pb-0"
-      fallback={Clock}
-      title={<TextShimmer>{`Reading ${what}…`}</TextShimmer>}
-      state
-      command
-      menu={false}
-    />
-  )
+function ReadingLine({ title }: { title: string }) {
+  return <IdentityHeader loading fallback={Clock} title={title} state command menu={false} />
 }
 
 /** Keep the ticking clock inside the fact so the line owns its separator. */
@@ -164,12 +154,9 @@ export function CronJobPage() {
           title="No cron line by that name on this host"
           description="It may have been removed or moved to another line. Pick another from the list."
           action={
-            <Link
-              href="/processes/scheduled"
-              className="text-body font-medium text-brand hover:underline"
-            >
-              Back to the schedules
-            </Link>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/processes/scheduled">Back to the schedules</Link>
+            </Button>
           }
         />
       </ScheduleFrame>
@@ -181,13 +168,13 @@ export function CronJobPage() {
         refresh={refresh}
         name="Cron job"
         title="Cron job"
-        identity={read.error ? undefined : <ReadingLine what="the cron line" />}
+        identity={read.error ? undefined : <ReadingLine title="Cron job" />}
       >
         {read.error ? (
           <ErrorState error={read.error} onRetry={read.refresh} />
         ) : (
           <PageViewsWaiting>
-            <LoadingRows />
+            <LoadingRows label="Reading the cron job" />
           </PageViewsWaiting>
         )}
       </ScheduleFrame>
@@ -216,7 +203,9 @@ export function CronJobPage() {
           onEdit: () => setEditing(job),
           onRemoved: () => router.push("/processes/scheduled"),
         }),
-      })
+        // The page's one command is Edit, or Enable while the line is off:
+        // switching a job off is never what the page asks for.
+      }).map((verb) => (verb.key === "toggle" && !job.disabled ? { ...verb, inline: false } : verb))
   const quiet = job.disabled ? "switched off" : skipped ? "left to systemd" : undefined
 
   return (
@@ -226,14 +215,8 @@ export function CronJobPage() {
       title={name}
       identity={
         <IdentityHeader
-          className="animate-rise border-b-0 pb-0"
-          logo={
-            <ProductLogo
-              id={programProduct(lane?.product)}
-              fallback={Clock}
-              className="size-10 rounded-lg [&_img]:size-6"
-            />
-          }
+          className="animate-rise"
+          logo={<ProductLogo id={programProduct(lane?.product)} fallback={Clock} />}
           title={<span className="truncate">{name}</span>}
           state={<Status state={quiet ? "inactive" : "active"} label={quiet ?? "enabled"} />}
           facts={
@@ -315,12 +298,9 @@ export function TimerPage() {
           title={`No timer named ${unit || "that"} on this host`}
           description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
           action={
-            <Link
-              href="/processes/scheduled"
-              className="text-body font-medium text-brand hover:underline"
-            >
-              Back to the schedules
-            </Link>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/processes/scheduled">Back to the schedules</Link>
+            </Button>
           }
         />
       </ScheduleFrame>
@@ -332,13 +312,15 @@ export function TimerPage() {
         refresh={refresh}
         name="Timer"
         title={unit}
-        identity={data.timers.error ? undefined : <ReadingLine what={unit} />}
+        identity={
+          data.timers.error ? undefined : <ReadingLine title={unit.replace(/\.timer$/, "")} />
+        }
       >
         {data.timers.error ? (
           <ErrorState error={data.timers.error} onRetry={data.timers.refresh} />
         ) : (
           <PageViewsWaiting>
-            <LoadingRows />
+            <LoadingRows label={`Reading ${unit}`} />
           </PageViewsWaiting>
         )}
       </ScheduleFrame>
@@ -406,14 +388,8 @@ function TimerLine({
   const stopped = timer.activeState !== "active"
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
-      logo={
-        <ProductLogo
-          id={unitProduct(timer.unit)}
-          fallback={Stopwatch}
-          className="size-10 rounded-lg [&_img]:size-6"
-        />
-      }
+      className="animate-rise"
+      logo={<ProductLogo id={unitProduct(timer.unit)} fallback={Stopwatch} />}
       title={<span className="truncate">{name}</span>}
       state={<TimerState timer={timer} busy={busy} />}
       facts={
@@ -423,7 +399,7 @@ function TimerLine({
               runs{" "}
               <Link
                 href={`/processes/services/${encodeURIComponent(timer.activates)}`}
-                className="font-mono hover:underline"
+                className="hover:underline"
               >
                 {timer.activates}
               </Link>

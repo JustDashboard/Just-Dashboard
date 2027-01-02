@@ -86,9 +86,9 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
       initialFocus={cancel}
       title={
         <span className="flex items-center gap-2">
-          <AccountMark user={user} size="sm" />
+          <AccountMark user={user} />
           <span className="min-w-0 wrap-anywhere">
-            Delete <span className="font-mono">{user.username}</span>
+            Delete <span className="font-id">{user.username}</span>
           </span>
         </span>
       }
@@ -134,7 +134,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
               tone="warning"
               title={`It also owns files elsewhere${data.elsewhereTruncated ? ", at least" : ""}: ${data.elsewhere.length}`}
             >
-              <span className="block font-mono whitespace-pre-wrap">
+              <span className="block font-id whitespace-pre-wrap">
                 {data.elsewhere.slice(0, 5).join("\n")}
               </span>
               Left alone, they belong to whichever account is next given this number. Hand them to
@@ -211,7 +211,7 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
                   <Input
                     id="removal-phrase"
                     disabled={busy}
-                    className="font-mono"
+                    className="font-id"
                     autoComplete="off"
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}

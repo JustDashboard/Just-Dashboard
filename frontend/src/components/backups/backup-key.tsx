@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { keyReach } from "@/components/backups/encryption"
 import { saveText } from "@/lib/download"
+import { MonoValue } from "@/components/wire/mono-value"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -81,7 +82,7 @@ export function BackupKeyPanel({
         ? {
             mark: <ProductLogo size="sm" fallback={Key} />,
             name: "This server's backup key",
-            facts: <span className="font-mono break-all">{data.recipient}</span>,
+            facts: <MonoValue value={data.recipient} />,
           }
         : undefined,
       description: (
@@ -122,25 +123,33 @@ export function BackupKeyPanel({
             {data && keyReach(data) && (
               <span className="numeric text-hint text-muted-foreground">{keyReach(data)}</span>
             )}
-            {mayImport && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={!data}
-                onClick={() => setImportOpen(true)}
-              >
-                Import key…
-              </Button>
-            )}
-            {mayExport && (
-              <Button size="sm" variant="outline" disabled={!data} onClick={() => void exportKey()}>
-                Export key…
-              </Button>
-            )}
+            {/* The two verbs stay on one line, under the words on a phone. */}
+            <span className="flex flex-wrap items-center gap-3 empty:hidden">
+              {mayImport && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => setImportOpen(true)}
+                >
+                  Import key…
+                </Button>
+              )}
+              {mayExport && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data}
+                  onClick={() => void exportKey()}
+                >
+                  Export key…
+                </Button>
+              )}
+            </span>
           </span>
         }
       />
-      <PanelBody flush className="space-y-3 pt-3">
+      <PanelBody flush className="space-y-3">
         {key.error && <ErrorState error={key.error} onRetry={key.refresh} retryable />}
         {!data && !key.error && <LoadingRows rows={1} />}
         {data && (
@@ -299,7 +308,7 @@ export function KeyImport({
       {wanted.length > 0 && (
         <div className="space-y-1">
           <p className="eyebrow">Sealed to</p>
-          <ul className="space-y-0.5 font-mono text-xs break-all">
+          <ul className="space-y-0.5 font-id text-xs wrap-anywhere">
             {wanted.map((recipient) => (
               <li key={recipient}>{recipient}</li>
             ))}
@@ -329,7 +338,7 @@ export function KeyImport({
         type="file"
         accept=".txt,text/plain"
         aria-label="Open a saved key"
-        className="w-full min-w-0 text-hint text-muted-foreground file:mr-2 file:min-h-9 file:rounded-md file:border file:border-hairline file:bg-transparent file:px-2 file:text-foreground pointer-coarse:file:min-h-11"
+        className="w-full min-w-0 text-hint text-muted-foreground file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-fill file:px-4 file:text-foreground hover:file:bg-fill-hover pointer-coarse:file:min-h-11"
         onChange={(event) => {
           const file = event.target.files?.[0]
           if (file) void read(file)

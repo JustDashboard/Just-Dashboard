@@ -43,7 +43,7 @@ func (c *Client) TakeDownComposeByLabel(ctx context.Context, project string, own
 	for key, value := range owner {
 		wanted[key] = value
 	}
-	members, err := c.listContainerSummaries(ctx, container.ListOptions{All: true, Filters: labelFilters(wanted)})
+	members, err := c.listContainerSummaries(ctx, true, wanted)
 	if err != nil {
 		return out, err
 	}

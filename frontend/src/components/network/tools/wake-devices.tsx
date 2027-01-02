@@ -53,7 +53,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
     }
   }
   return (
-    <section aria-label="Saved devices" className="space-y-3 border-t border-hairline pt-4">
+    <section aria-label="Saved devices" className="space-y-3 pt-2">
       <h3 className="eyebrow">Saved devices</h3>
       <StaleNotice
         error={devices.data ? devices.error : undefined}
@@ -75,7 +75,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
               className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1.5"
             >
               <span className="min-w-0 text-body font-medium wrap-anywhere">{device.name}</span>
-              <span className="min-w-0 font-mono text-hint wrap-anywhere text-muted-foreground">
+              <span className="min-w-0 font-id text-hint wrap-anywhere text-muted-foreground">
                 {device.mac} · {device.interface}
                 {device.verify
                   ? ` · verify ${device.verify}${device.port ? `:${device.port}` : " (ICMP)"}`
@@ -92,7 +92,7 @@ export function WakeDevices({ run }: { run: ToolRun }) {
                 </Button>
                 <Button
                   size="xs"
-                  variant="ghost"
+                  variant="danger"
                   onClick={() =>
                     confirm({
                       title: "Delete saved device",

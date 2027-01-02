@@ -1,6 +1,6 @@
 "use client"
 
-import { bytes, rate } from "@/lib/format"
+import { byteParts, bytes, rate } from "@/lib/format"
 import { flowBytes } from "@/lib/network/flows"
 import { cn } from "@/lib/utils"
 
@@ -18,9 +18,13 @@ export function formatRate(value: number): string {
   return rate(value)
 }
 
-/** A rate as a chart's axis reads it, whole units: "12 MB/s". */
+/**
+ * A rate as a chart's axis reads it: "12 MB/s", and "2.4 MB/s" below ten, where
+ * two lines of one scale can round to the same whole number.
+ */
 export function axisRate(value: number): string {
-  return `${bytes(value, 0)}/s`
+  const { value: amount, unit } = byteParts(value)
+  return `${Number(amount.toFixed(amount < 10 ? 1 : 0))} ${unit}/s`
 }
 
 /**
@@ -75,7 +79,7 @@ export function InOut({
   const up = <span style={plain ? undefined : { color: TX }}>↑ {said(tx, unit)}</span>
   if (layout === "inline") {
     return (
-      <span className={cn("numeric font-mono text-hint whitespace-nowrap", className)}>
+      <span className={cn("numeric font-id text-hint whitespace-nowrap", className)}>
         {down} {up}
       </span>
     )
@@ -83,7 +87,7 @@ export function InOut({
   return (
     <span
       className={cn(
-        "numeric grid min-w-[5.5rem] text-right font-mono text-micro leading-tight",
+        "numeric grid min-w-[5.5rem] text-right font-id text-micro leading-tight",
         className,
       )}
     >

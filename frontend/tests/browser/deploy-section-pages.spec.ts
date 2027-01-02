@@ -83,7 +83,9 @@ for (const size of WIDTHS) {
     const names = ["Grafana Cloud", "Local Loki", "Vector", "Tempo"]
     await expect(row(page, "Log drains", "Tempo")).toBeVisible()
     await opensOnSection(page, "Log drains")
-    await expect(head(page, "Log drains")).toContainText("4 drains · 1 failing · 1 paused")
+    // The state stands beside the name, the counts under it.
+    await expect(head(page, "Log drains")).toContainText("1 failing")
+    await expect(head(page, "Log drains")).toContainText("4 drains · 1 paused")
 
     const before = await Promise.all(names.map((name) => box(page, row(page, "Log drains", name))))
     for (const drawn of before) expect(drawn.height).toBe(before[0].height)
@@ -117,7 +119,8 @@ for (const size of WIDTHS) {
     const names = ["vault-prod", "bao-staging", "infisical", "aws"]
     await expect(row(page, "Secret stores", "aws")).toBeVisible()
     await opensOnSection(page, "Secret stores")
-    await expect(head(page, "Secret stores")).toContainText("4 stores · 1 refused")
+    await expect(head(page, "Secret stores")).toContainText("1 refused")
+    await expect(head(page, "Secret stores")).toContainText("4 stores")
 
     const before = await Promise.all(
       names.map((name) => box(page, row(page, "Secret stores", name))),
@@ -176,9 +179,9 @@ for (const size of WIDTHS) {
     const card = (name: string) => grid.locator("[data-slot=choice-card]", { hasText: name })
     const names = ["Shop front", "Plausible", "Valkey"]
     await expect(card("Valkey")).toBeVisible()
-    await opensOnSection(page, "Your templates")
+    await opensOnSection(page, "Templates")
     const identity = page.getByRole("region", { name: "About templates" })
-    await expect(head(page, "Your templates")).toContainText("3 templates · 1 in use")
+    await expect(head(page, "Templates")).toContainText("3 templates · 1 in use")
     const add = identity.getByRole("button", { name: "Add from Compose file" })
     const more = identity.getByRole("button", { name: "More ways to add a template" })
     await expect(add).toBeVisible()
@@ -202,7 +205,8 @@ for (const size of WIDTHS) {
       const catalogue = await box(page, grid)
       expect(details.y).toBeCloseTo(catalogue.y, 0)
       expect((await box(page, add)).x).toBeGreaterThan(catalogue.x + catalogue.width)
-      await expect(facts(page)).toHaveCSS("border-left-width", "1px")
+      // Space parts the two columns, not a rule.
+      await expect(facts(page)).toHaveCSS("border-left-width", "0px")
     }
     await expect(facts(page).getByText("user-shop-front · v1.0.0")).toBeVisible()
     await expect(facts(page).getByText("2 deployments use it")).toBeVisible()
@@ -259,7 +263,9 @@ for (const size of WIDTHS) {
     await opensOnSection(page, "Shared variables")
     const identity = page.getByRole("region", { name: "About server variables" })
     await expect(identity.getByText("Server", { exact: true })).toBeVisible()
-    await expect(head(page, "Shared variables")).toContainText("5 variables · 2 not live yet")
+    await expect(head(page, "Shared variables")).toContainText("Server · 5 variables")
+    // What waits is the head's state, beside the name.
+    await expect(identity.getByText("2 not live yet", { exact: true })).toBeVisible()
     await expect(identity.getByRole("button", { name: "Add variable" })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
@@ -267,7 +273,7 @@ for (const size of WIDTHS) {
   for (const [path, title] of [
     ["/deploy/drains", "Log drains"],
     ["/deploy/secret-stores", "Secret stores"],
-    ["/deploy/templates", "Your templates"],
+    ["/deploy/templates", "Templates"],
     ["/deploy/variables", "Shared variables"],
   ]) {
     test(`${path} keeps its head in one place loading and loaded at ${size.width}px`, async ({

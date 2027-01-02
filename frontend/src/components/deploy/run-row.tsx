@@ -142,15 +142,33 @@ export function RunRow({
           )}
         </span>
       }
-      description={<Provenance run={run} deployment={deployment} release={release} wide={wide} />}
+      description={
+        <Provenance
+          run={run}
+          deployment={deployment}
+          release={release}
+          wide={wide}
+          face={!actions}
+        />
+      }
       trailing={
         wide ? (
           <>
-            {stage}
-            {tags}
-            <span className="flex w-28 min-w-0 flex-col">
+            {(stage || tags) && (
+              // Further from the state than the columns are from each other:
+              // "2 to fix" beside a green dot reads as one reading.
+              <span className="mr-2 flex items-center gap-2 empty:hidden">
+                {stage}
+                {tags}
+              </span>
+            )}
+            <span className="flex w-36 min-w-0 flex-col">
               {state}
-              {failure && <span className="truncate text-hint text-destructive">{failure}</span>}
+              {failure && (
+                <span title={failure} className="truncate text-hint text-destructive">
+                  {failure}
+                </span>
+              )}
             </span>
             <span
               title={slow ? SLOW : undefined}
@@ -161,7 +179,7 @@ export function RunRow({
             >
               {elapsed}
             </span>
-            <span className="numeric w-20 truncate text-right text-hint text-muted-foreground">
+            <span className="numeric w-22 text-right text-hint whitespace-nowrap text-muted-foreground">
               {when}
             </span>
           </>
@@ -217,11 +235,14 @@ function Provenance({
   deployment,
   release,
   wide,
+  face,
 }: {
   run: DeploymentEngineRun
   deployment: RunSource
   release?: Pick<DeploymentRelease, "sourceRevision">
   wide: boolean
+  /** Whether a narrow row has room for the commit author's face. */
+  face: boolean
 }) {
   const commit = runCommit(run)
   // Who wrote the commit, unless it is who ran it: one person is one mark in
@@ -247,15 +268,17 @@ function Provenance({
                 className="max-w-28 shrink-0 sm:max-w-40 @max-3xs/choice:max-w-full"
               />
               <ShortSha sha={shortRevision(runRevision(run, release))} />
+              {/* On a phone the author's face stands by their commit, without a
+                  dot of its own, so what started the run keeps the line.
+                  Beside a menu there is no room for it. */}
+              {author && !wide && face && <AuthorMark name={author} />}
             </span>
           </Fact>
-          {/* The author's square stays on a phone, as on the run page; only
-              the name goes. */}
-          {author && (
+          {author && wide && (
             <Fact>
               <span className="flex min-w-0 shrink items-center gap-1">
                 <AuthorMark name={author} />
-                {wide && <span className="truncate">{author}</span>}
+                <span className="truncate">{author}</span>
               </span>
             </Fact>
           )}

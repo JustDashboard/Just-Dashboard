@@ -82,7 +82,7 @@ function PoolPanel({ pool, evidence }: { pool: UpstreamPool; evidence: PoolEvide
                 const failures = failuresText(m)
                 return (
                   <TableRow key={m.address}>
-                    <TableCell className="font-mono wrap-anywhere whitespace-normal">
+                    <TableCell className="font-id wrap-anywhere whitespace-normal">
                       {m.address}
                       {m.resolved && m.resolved.length > 0 && (
                         <span className="block text-muted-foreground">

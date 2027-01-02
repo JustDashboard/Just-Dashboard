@@ -65,7 +65,7 @@ export function DiffView({
     return (
       <pre
         className={cn(
-          "overflow-auto p-3 font-mono text-hint leading-relaxed sm:text-xs",
+          "overflow-auto bg-surface-sunken p-3 font-mono text-hint leading-relaxed sm:text-xs",
           className,
         )}
       >
@@ -73,7 +73,7 @@ export function DiffView({
           row.kind === "heading" ? (
             <div
               key={i}
-              className="mt-3 mb-1 truncate border-b border-hairline pb-0.5 font-medium text-foreground first:mt-0"
+              className="mt-3 mb-1 truncate pb-0.5 font-medium text-foreground first:mt-0"
             >
               {row.text}
             </div>
@@ -95,13 +95,16 @@ export function DiffView({
   return (
     <pre
       style={{ "--jd-gutter": gutter } as React.CSSProperties}
-      className={cn("overflow-auto font-mono text-hint leading-relaxed sm:text-xs", className)}
+      className={cn(
+        "overflow-auto bg-surface-sunken font-mono text-hint leading-relaxed sm:text-xs",
+        className,
+      )}
     >
       {rows.map((row, i) =>
         row.kind === "heading" ? (
           <div
             key={i}
-            className="sticky left-0 truncate border-y border-hairline bg-surface-header px-3 py-1 font-medium text-foreground"
+            className="sticky left-0 truncate px-3 pt-3 pb-1 font-medium text-foreground first:pt-1.5"
           >
             {row.text}
           </div>
@@ -121,7 +124,7 @@ export function DiffView({
             {selection && (
               // Only rows with a checkbox need space for its full press box.
               // Otherwise the next checkbox takes taps meant for this line.
-              <span className="sticky left-0 z-raised flex items-center justify-center bg-card has-[button]:min-h-6 pointer-coarse:has-[button]:min-h-11">
+              <span className="sticky left-0 z-raised flex items-center justify-center bg-surface-sunken has-[button]:min-h-6 pointer-coarse:has-[button]:min-h-11">
                 {row.kind === "hunk" && hunkLines(i).length > 0 ? (
                   <Checkbox
                     aria-label={`Select chunk at ${row.text}`}
@@ -183,12 +186,12 @@ export const DIFF_WASH = {
 } as const
 
 /**
- * The wash behind a changed row. A hunk header takes the recessed ground
+ * The wash behind a changed row. A hunk header takes a step up
  * instead, because it is a divider rather than a line of either file.
  */
 const ROW_TINT: Record<DiffRow["kind"], string | undefined> = {
   heading: undefined,
-  hunk: "var(--surface-sunken)",
+  hunk: "var(--card)",
   rename: undefined,
   add: DIFF_WASH.add,
   del: DIFF_WASH.del,
@@ -202,13 +205,13 @@ const ROW_TINT: Record<DiffRow["kind"], string | undefined> = {
  * code passing behind the numbers.
  */
 const GUTTER_GROUND: Record<DiffRow["kind"], string> = {
-  heading: "var(--card)",
-  hunk: "var(--surface-sunken)",
-  rename: "var(--card)",
-  add: "color-mix(in oklab, var(--git-added) 14%, var(--card))",
-  del: "color-mix(in oklab, var(--git-deleted) 14%, var(--card))",
-  context: "var(--card)",
-  meta: "var(--card)",
+  heading: "var(--surface-sunken)",
+  hunk: "var(--card)",
+  rename: "var(--surface-sunken)",
+  add: "color-mix(in oklab, var(--git-added) 14%, var(--surface-sunken))",
+  del: "color-mix(in oklab, var(--git-deleted) 14%, var(--surface-sunken))",
+  context: "var(--surface-sunken)",
+  meta: "var(--surface-sunken)",
 }
 
 function Gutter({

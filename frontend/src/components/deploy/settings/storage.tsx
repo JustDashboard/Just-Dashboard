@@ -291,10 +291,10 @@ function StorageForm({
                         product={mount.kind === "volume" ? product : undefined}
                       />
                     }
-                    title={<span className="font-mono">{mount.target}</span>}
+                    title={<span className="font-id">{mount.target}</span>}
                     description={
-                      <>
-                        <span className="font-mono">{mount.source}</span>
+                      <span className={cn(!wide && "wrap-anywhere whitespace-normal")}>
+                        <span className="font-id">{mount.source}</span>
                         {/* The editor's word for the same thing, not the engine's "bind". */}
                         {" · "}
                         <span>{mount.kind === "volume" ? "volume" : "host path"}</span>
@@ -302,7 +302,7 @@ function StorageForm({
                         {size ? <span className="numeric"> · {bytes(size)}</span> : null}
                         <span> · {mount.ownership}</span>
                         {wide && mount.detail && ` · ${mount.detail}`}
-                      </>
+                      </span>
                     }
                     trailing={wide && state}
                   >

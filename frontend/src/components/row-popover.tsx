@@ -54,7 +54,7 @@ export function RowPopover({
           data-slot="row-popover"
           className="flex max-h-[min(28rem,calc(var(--radix-popover-content-available-height)-2px))] flex-col in-[[data-screen-content]]:max-h-none"
         >
-          <div className="flex shrink-0 items-center gap-2 border-b border-hairline py-1 pr-1 pl-3 in-[[data-screen-content]]:hidden">
+          <div className="flex shrink-0 items-center gap-2 pt-1.5 pr-1.5 pb-0.5 pl-4 in-[[data-screen-content]]:hidden">
             <span className="min-w-0 flex-1 truncate text-body font-medium">{title}</span>
             <IconAction
               label={back}

@@ -720,9 +720,12 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   reported as a warning, never forced.
 - **The section opens on every database at once.** The unfiltered page can link to the saved
   connections while the fleet loads. Health, counts and server actions wait for the fleet.
-  `GET /databases/fleet` and the server map each use up to six workers per request, with twelve
-  seconds per connection. The fleet reports reachability, version, flavour, latency, database size
-  where the engine reports one, tables/collections/keys, sessions less this dashboard's own (on PostgreSQL
+  `GET /databases/fleet` and the server map each use up to six row workers per request, with twelve
+  seconds per connection. Each Redis reply, including `INFO` after a successful `PING`, gets only
+  the time left on the probe (`RedisOpenOptions.RespectContext`). All polls on a server share a
+  limit of six concurrent fleet dials, including retries that outlive a request. The fleet reports
+  reachability, version, flavour, latency, database size where the engine reports one,
+  tables/collections/keys, sessions less this dashboard's own (on PostgreSQL
   every session that connected under `dbx.ApplicationName`, on other engines the asking pool), where it
   runs (`docker`, `host`, `remote`, `file` — read through the same placement the connection's own
   summary uses, so the two agree), its `state`, its exposure, how many deployment environments are
@@ -737,9 +740,20 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   `bytes` is its file's size, to every role: its catalogue gives none, and the figure was known only
   to whoever may read the inventory. A server whose container or unit is down is `stopped`
   or `paused` and is not dialled; a row that cannot be opened is `broken` and listed all the same. A
-  dial's result is kept for ten seconds per connection (`fleetReadingFor`), under a lock held across
-  the dial, so several pages polling at once cost one connection rather than one each; a restart or
-  replacement of the container drops it. For an administrator it also lists what the sync would report
+  dial's result is kept for ten seconds per connection (`fleetReadingFor`). Overlapping polls share
+  one probe, and each can stop waiting independently. A probe checks the saved row again before
+  dialling. Editing the connection string, forgetting the connection or restarting the server from
+  the dashboard cancels that probe and drops its reading. A late reply cannot restore the reading
+  or identity, even after an edit back to the original connection string.
+  The page waits up to one second (`fleetRetryWait`) for a server that failed its last dial.
+  A slower retry finishes in the background for the next poll. When all six
+  slots are taken, a recent failure is repeated without queueing another retry. A failure a minute
+  old or more (`fleetFailureRepeats`) is too old to repeat. The poll waits in full for that server
+  and for one that did answer. Ten seconds of silence (`fleetSilence`) count as an answer.
+  At shutdown the dashboard stops admitting probes, cancels those in progress and waits within
+  its shutdown budget for them to finish before closing the SQL pools. That wait includes retries
+  detached from a poll and probes an edit already cancelled.
+  For an administrator it also lists what the sync would report
   and could not connect — a container with no reachable port, a native server waiting for a
   password — read from the inventory's kept reading by the sync's rules (`undetectedServers`),
   without dialling or writing anything: a stopped server, one the operator set aside and one
@@ -826,10 +840,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   same reason: `database.export` before the first row leaves, and `database.export.finished` with the
   rows sent and whether it was cut short, recorded as a failure (`502`, with the error) when the
   stream broke.
-- **One pool per connection, opened once.** Pool initialization is coordinated per connection ID. Dialing
-  and pinging do not hold the manager's map lock, and waiters can cancel independently. Closing or
-  editing a connection invalidates an initialization already in progress; its old credentials cannot
-  publish a pool afterwards.
+- **One pool per connection, opened once.** A SQL pool or a handshake in progress is shared only
+  when the connection ID, driver and digest of the connection string all match. Dialling and pinging
+  do not hold the manager's map lock, and waiters can cancel independently. Closing or editing a
+  connection invalidates an initialization already in progress. A late failed ping can discard
+  only the pool it used.
 
 ## Protected connections
 

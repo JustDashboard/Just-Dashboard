@@ -52,12 +52,11 @@ export function EncryptionNote({
 }
 
 /**
- * One line of a node's detail. What stands on it is set on the line's top
- * edge: a mono address or a lock beside words of the body face sat on another
- * baseline and made that line two pixels taller than its neighbours, so no
- * two nodes were one height.
+ * One line of a node's detail. The lock and its words stand on the line's top
+ * edge: on the baseline they made that line two pixels taller than its
+ * neighbours, so no two nodes were one height.
  */
-const LINE = "block truncate @max-3xs/readings:whitespace-normal [&>*]:align-top"
+const LINE = "block truncate @max-3xs/readings:whitespace-normal [&>.inline-flex]:align-top"
 
 /**
  * How a name gets resolved on this server, said as lines (#721; a wiring
@@ -96,7 +95,7 @@ export function ResolverChain({
           name={
             <>
               Programs on this server
-              {asking && <span className="text-brand">· asking</span>}
+              {asking && <span className="text-muted-foreground">· asking</span>}
             </>
           }
           hint={
@@ -104,7 +103,7 @@ export function ResolverChain({
               <Bar className="w-28" />
             ) : resolvConf.search.length > 0 ? (
               <>
-                search <span className="font-mono">{resolvConf.search.join(" ")}</span>
+                search <span className="font-id">{resolvConf.search.join(" ")}</span>
               </>
             ) : (
               "no search domain"
@@ -116,14 +115,14 @@ export function ResolverChain({
           ) : (
             <>
               ask{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {resolvConf.nameservers.slice(0, 2).join(", ") || "nothing"}
               </span>
             </>
           )}
         </ReadingLine>
       </ReadingLines>
-      <section aria-label="Upstream servers" className="mt-2 min-w-0">
+      <section aria-label="Upstream servers" className="mt-3 flex min-w-0 flex-col gap-3">
         {view && total === 0 ? (
           <p className="px-0 py-3 text-body text-muted-foreground">
             No upstream is configured, so nothing here can answer a lookup.
@@ -205,27 +204,27 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
         </WireMark>
       }
       name={
-        <span
-          className={cn("flex min-w-0 @max-3xs/readings:flex-wrap", up.current && "text-brand")}
-        >
+        <span className="flex min-w-0 @max-3xs/readings:flex-wrap">
           <span className="min-w-0 truncate @max-3xs/readings:wrap-anywhere @max-3xs/readings:whitespace-normal">
             {scope}
             {domains}
           </span>
-          {up.current && <span className="shrink-0 whitespace-pre"> · in use</span>}
+          {up.current && (
+            <span className="shrink-0 whitespace-pre text-muted-foreground"> · in use</span>
+          )}
         </span>
       }
       hint={
         grouped ? (
           <span className={LINE}>
-            {tlsName && <span className="font-mono">#{tlsName}</span>}
+            {tlsName && <span className="font-id">#{tlsName}</span>}
             {tlsName && identity.detail && " · "}
             {identity.detail}
           </span>
         ) : (
           <span className={LINE}>
-            {!identity.bare && <span className="font-mono">{address}</span>}
-            {tlsName && <span className="font-mono text-faint">#{tlsName}</span>}
+            {!identity.bare && <span className="font-id">{address}</span>}
+            {tlsName && <span className="font-id text-faint">#{tlsName}</span>}
             {(!identity.bare || tlsName) && " · "}
             {identity.tunnel ? "inside the tailnet" : <EncryptionNote encryption={up.encryption} />}
             {detail}
@@ -233,7 +232,7 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
         )
       }
     >
-      {grouped || identity.bare ? <span className="font-mono">{address}</span> : identity.name}
+      {grouped || identity.bare ? <span className="font-id">{address}</span> : identity.name}
     </ReadingLine>
   )
 }
@@ -307,7 +306,7 @@ export function Port53({ view, shape }: { view?: DNSView; shape: DNSShape }) {
               </WireMark>
             }
             eyebrow={
-              <span className="align-top font-mono wrap-anywhere normal-case">
+              <span className="font-id wrap-anywhere normal-case">
                 {node.address
                   ? `${node.address}:53 · ${node.protocols.join(" ")}`
                   : "not on port 53"}

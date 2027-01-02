@@ -141,7 +141,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         <>
           <LinkedNotice linked={linked} what="deleted" />
           <p>
-            Stops and removes the container <span className="font-mono">{container.name}</span> and
+            Stops and removes the container <span className="font-id">{container.name}</span> and
             the volumes it wrote to. Every database on that server goes with it, and so does this
             connection.
           </p>
@@ -172,7 +172,7 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         title="Forget this connection"
         sentence="Removes the saved address, its password and its saved queries from the dashboard. The database and its data are not touched."
         action={
-          <Button variant="outline" size="sm" onClick={forget}>
+          <Button variant="danger" size="sm" onClick={forget}>
             <Trash />
             Forget…
           </Button>
@@ -194,13 +194,13 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         facts={
           !readOnly && phrase ? (
             <>
-              Typed to confirm: <span className="font-mono text-foreground">{phrase}</span>
+              Typed to confirm: <span className="font-id text-foreground">{phrase}</span>
             </>
           ) : undefined
         }
         action={
           !readOnly && phrase ? (
-            <Button variant="destructive" size="sm" onClick={drop}>
+            <Button variant="danger" size="sm" onClick={drop}>
               <WarningFill />
               Delete…
             </Button>
@@ -220,12 +220,12 @@ export function DangerSection({ confirm }: { confirm: (request: ConfirmRequest) 
         }
         facts={
           <>
-            Container <span className="font-mono text-foreground">{container.name}</span>
+            Container <span className="font-id text-foreground">{container.name}</span>
           </>
         }
         action={
           !readOnly ? (
-            <Button variant="destructive" size="sm" onClick={removeContainer}>
+            <Button variant="danger" size="sm" onClick={removeContainer}>
               <WarningFill />
               Remove…
             </Button>

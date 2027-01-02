@@ -36,7 +36,8 @@ under “Traffic”.
 Pair a `mark` (a `ReadingMark`) with the measure's `name`, its current value and unit as
 `children`, and an optional `hint`. Give the time window in words when it matters. Put
 history in a [chart](#charts) of its own. `ReadingLines` draws two columns from `xl` and
-offsets the lines' inset so their marks align with the page's edge.
+offsets the lines' inset so their marks align with the page's edge. A set of readings is one group on
+one ground, not a run of boxes.
 
 Use a `ReadingLine` for a measure the reader wants in words, a `SplitBar` for the parts of
 one whole and a `RankList` for a ranked set.
@@ -65,7 +66,7 @@ grow beyond their usual minimum without clipping a link's focus ring. Where each
 has a separate link, as in the database backup schedules, leave a full touch target in
 the row for each link. A single command for the entire reading belongs in `action`.
 
-**Phone.** The meter hides below `sm`. Use `<ReadingLines reflow>` when enlarged type leaves
+**Phone.** The meter hides below `sm`, and wherever the line is narrower than 20rem. Use `<ReadingLines reflow>` when enlarged type leaves
 less than `16rem` for the group and the operator needs the full value. The mark and name
 share one line. The reading, its detail and any separate action can each wrap across the
 full width below. Reserve at least `9rem` per reading from the first frame. Overview, Metrics, Traffic,
@@ -129,7 +130,7 @@ Each is at least 44px high under a finger. `DayCountsWaiting` holds the same fou
 same size, without an edge.
 
 Pass `pressed={activeId ?? null}` on SSH. A check, the chosen fill and `aria-pressed` identify the
-active filter. Its count inherits the label's ink, including HighlightText in forced colours.
+active filter. Its count inherits the label's ink, under forced colours too.
 A second press shows every log line again. On fail2ban, omit `pressed` so each chip opens
 the matching log lines as an action. `onPick` receives the reading in both cases.
 

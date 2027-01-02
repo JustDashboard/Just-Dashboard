@@ -11,7 +11,6 @@ import (
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
-	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
@@ -445,7 +444,7 @@ func (c *Client) ListNetworks(ctx context.Context) ([]Network, error) {
 	// view. An inspect per network would be one round trip per row.
 	members := map[string][]string{}
 	endpoints := map[string][]NetworkEndpoint{}
-	containers, membersErr := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	containers, membersErr := c.listContainerSummaries(ctx, true, nil)
 	if membersErr == nil {
 		for _, ct := range containers {
 			for _, name := range ct.Networks {
@@ -910,7 +909,7 @@ func (c *Client) removableNetworks(ctx context.Context) ([]PruneCandidate, error
 	if err != nil {
 		return nil, err
 	}
-	containers, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	containers, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		return nil, err
 	}

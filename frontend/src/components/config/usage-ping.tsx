@@ -81,7 +81,7 @@ export function UsagePingSection() {
                 ? `Everything sent, ${relativeTime(status.lastSentAt)}:`
                 : "Everything it would send:"}
             </p>
-            <Well className="text-hint break-all whitespace-pre-wrap">
+            <Well className="text-hint wrap-anywhere whitespace-pre-wrap">
               {status.lastBody ?? status.nextBody}
             </Well>
             {status.lastError && (

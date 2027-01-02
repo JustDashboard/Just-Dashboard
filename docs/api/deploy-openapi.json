@@ -30351,7 +30351,7 @@
   ],
   "tags": [
     {
-      "description": "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes.",
+      "description": "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes. GET /deploy/ (legacy and archived lists) and GET /deploy/{id} include the project record's lastRun.log by default, even when empty. Pass log=false to omit that field when polling. The fleet view is unchanged.",
       "name": "fleet"
     },
     {

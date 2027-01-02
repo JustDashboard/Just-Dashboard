@@ -320,7 +320,8 @@ export type BackupRun = {
   status: "running" | "success" | "failed"
   artifact: string
   sizeBytes: number
-  log: string
+  /** Left out of the list a job's page polls; one run's is `/backups/runs/{id}/log`. */
+  log?: string
   trigger: string
   duration?: string
   manifest?: BackupManifest

@@ -46,7 +46,6 @@ import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { SuricataPanel } from "@/components/security/suricata-panel"
 import {
-  HEAD_LINE,
   LogPaneWaiting,
   ReadingView,
   ViewHead,
@@ -358,7 +357,6 @@ export function IntrusionPanels() {
         <IdentityHeader
           label="About intrusion prevention"
           slot="intrusion-identity"
-          className={HEAD_LINE}
           fallback={ShieldOff}
           title="Intrusion prevention"
           state={
@@ -379,7 +377,7 @@ export function IntrusionPanels() {
               </Fact>
               {client && (
                 <Fact className="max-sm:hidden">
-                  <span className="inline-flex items-center gap-1 align-top">
+                  <span className="inline-flex items-center gap-1.5 align-top">
                     <span>you</span>
                     <Address ip={client} className="text-foreground" />
                   </span>

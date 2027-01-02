@@ -1,8 +1,8 @@
 "use client"
 
-import { FilterChip } from "@/components/chips"
 import { ChevronDown } from "@/components/icons"
 import { softwareGroups, softwareName } from "@/components/packages/inventory"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,8 +21,8 @@ import type { InstalledPackage } from "@/lib/types"
  * press until December 2026, when `BarReading` was retired (#722); the menu
  * holds every group rather than the five a bar had room for, each with its
  * bytes and how many packages it is, as the Volumes page's holder menu does.
- * Its trigger keeps the chosen chip's face while one is chosen, but it is a
- * menu button, not a toggle: the chosen software is in its name.
+ * Its trigger is a menu button in the grey capsule, not a toggle: the chosen
+ * software is in its name.
  */
 export function SoftwareMenu({
   packages,
@@ -39,14 +39,14 @@ export function SoftwareMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <FilterChip
-          selected={software !== ""}
-          aria-pressed={undefined}
+        <Button
+          size="sm"
+          variant="outline"
           aria-label={software ? `Software: ${name}` : "Software: all software"}
         >
           <span className="max-w-40 truncate">{software ? name : "All software"}</span>
-          <ChevronDown aria-hidden className="size-3" />
-        </FilterChip>
+          <ChevronDown aria-hidden className="size-3.5" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"

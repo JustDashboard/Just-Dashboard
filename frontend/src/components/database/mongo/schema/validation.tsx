@@ -152,7 +152,7 @@ export function ValidationView({ mongo, catalog, collection: info, confirm }: Wo
     return (
       <EmptyState
         mark={<EngineMark engine={engine} />}
-        className="m-4 min-h-0 flex-1 border-0"
+        className="m-4 min-h-0 flex-1"
         title="A view has no rule of its own"
         description={`${collection} reads ${info?.viewOn ?? "another collection"}: a validation rule belongs to the collection the documents are written to.`}
         action={
@@ -247,7 +247,7 @@ export function ValidationView({ mongo, catalog, collection: info, confirm }: Wo
         "Nothing checks a write to this collection any more. Documents already stored are not touched.",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{collection}</span>,
+        name: <span className="font-id">{collection}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -289,8 +289,8 @@ export function ValidationView({ mongo, catalog, collection: info, confirm }: Wo
                 </Button>
               )}
             </div>
-            {/* A frame because the editor is a working region with its own scroll. */}
-            <div className="h-[min(22rem,38svh)] overflow-hidden rounded-lg border border-hairline bg-surface-sunken @4xl:h-[min(30rem,55svh)]">
+            {/* A well, because the editor is a working region with its own scroll. */}
+            <div className="h-[min(22rem,38svh)] overflow-hidden rounded-lg bg-surface-sunken @4xl:h-[min(30rem,55svh)]">
               <CodeEditor
                 value={draft.validator}
                 language={ruleGrammar(draft.validator)}
@@ -466,12 +466,12 @@ function CheckResult({
             // A well: output to read.
             <li
               key={doc.id || doc.digest}
-              className="max-h-64 min-w-0 overflow-auto rounded-lg border border-hairline bg-surface-sunken p-2"
+              className="max-h-64 min-w-0 overflow-auto rounded-lg bg-surface-sunken p-3"
             >
               {root ? (
                 <BsonTree root={root} expand={0} />
               ) : (
-                <pre className="font-mono text-hint break-all whitespace-pre-wrap">
+                <pre className="font-mono text-hint wrap-anywhere whitespace-pre-wrap">
                   {doc.canonical}
                 </pre>
               )}

@@ -205,7 +205,7 @@ function ResponseEditor({
               </Notice>
             )}
             <div className={text ? "min-w-0" : "grid min-w-0 gap-3 @2xl/response:grid-cols-2"}>
-              <Pane className="h-[clamp(12rem,45dvh,28rem)]">
+              <Pane className="h-[clamp(12rem,45dvh,28rem)] rounded-lg">
                 <CodeEditor
                   className="h-full"
                   language={text ? "plaintext" : "html"}
@@ -216,7 +216,7 @@ function ResponseEditor({
                 />
               </Pane>
               {!text && (
-                <Pane className="h-[clamp(12rem,45dvh,28rem)]">
+                <Pane className="h-[clamp(12rem,45dvh,28rem)] rounded-lg">
                   {/* Replacing srcdoc on a live frame adds an entry to the
                       tab's history for each edit. Each untrusted revision
                       gets a fresh frame with no sandbox grants. */}

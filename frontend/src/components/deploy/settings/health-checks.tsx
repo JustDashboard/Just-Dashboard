@@ -5,6 +5,7 @@ import { useState } from "react"
 import { Connection, Globe, Heart, Plus, Terminal, Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import type { DeploymentConfiguration } from "@/lib/types"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -217,6 +218,7 @@ export function HealthChecks({
   /** The application's port, which a check with no port of its own probes. */
   port?: number
 }) {
+  const phone = useIsPhone()
   // The check whose form is open, by its place in the list.
   const [open, setOpen] = useState<number>()
   const update = (index: number, patch: Partial<Check>) =>
@@ -244,6 +246,12 @@ export function HealthChecks({
                 {entries.map(({ check, index }) => {
                   const name = check.name || `Health check ${index + 1}`
                   const error = rowError?.(index)
+                  const state = (
+                    <Status
+                      tone={error ? "danger" : check.required ? "running" : "stopped"}
+                      label={error ? "Not saved" : check.required ? "Required" : "Optional"}
+                    />
+                  )
                   return (
                     <ChoiceRow
                       key={index}
@@ -266,7 +274,13 @@ export function HealthChecks({
                             {error}
                           </span>
                         ) : (
-                          <span className="font-mono">{checkSummary(check, port)}</span>
+                          <>
+                            <span className="font-id max-sm:block max-sm:whitespace-normal">
+                              {checkSummary(check, port)}
+                            </span>
+                            {/* A phone's line has no end to stand it at. */}
+                            {phone && <span className="mt-0.5 flex">{state}</span>}
+                          </>
                         )
                       }
                       trailing={
@@ -274,11 +288,7 @@ export function HealthChecks({
                           <span className="numeric w-28 text-right text-hint whitespace-nowrap text-muted-foreground max-sm:hidden">
                             gives up ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
                           </span>
-                          <Status
-                            tone={error ? "danger" : check.required ? "running" : "stopped"}
-                            label={error ? "Not saved" : check.required ? "Required" : "Optional"}
-                            className="sm:w-20"
-                          />
+                          {(!phone || error) && <span className="flex sm:w-20">{state}</span>}
                         </>
                       }
                       actions={
@@ -332,8 +342,8 @@ export function HealthChecks({
             {!disabled && open !== undefined && (
               <Button
                 type="button"
-                variant="ghost"
-                className="mr-auto text-destructive"
+                variant="danger"
+                className="mr-auto"
                 onClick={() => remove(open)}
               >
                 <Trash className="size-3.5" />
@@ -427,8 +437,8 @@ function CheckEditor({
         />
       </div>
 
-      <p className="min-w-0 font-mono text-xs break-words text-muted-foreground">
-        <span className="text-muted-foreground">{checkSummary(check, port)}</span> · gives up after{" "}
+      <p className="min-w-0 text-hint break-words text-muted-foreground">
+        <span className="font-id">{checkSummary(check, port)}</span> · gives up after{" "}
         <span className="whitespace-nowrap">
           ~{duration(Math.max(0, Math.round(givesUpAfter(check))))}
         </span>
@@ -442,7 +452,7 @@ function CheckEditor({
                 id={id("path")}
                 value={config.path ?? "/"}
                 readOnly={disabled}
-                className="font-mono"
+                className="font-id"
                 placeholder="/health"
                 onChange={(event) => updateConfig({ path: event.target.value })}
               />
@@ -450,7 +460,7 @@ function CheckEditor({
             <Field label="Port" htmlFor={id("port")}>
               <InputGroup>
                 <InputGroupAddon align="inline-start">
-                  <InputGroupText className="font-mono">:</InputGroupText>
+                  <InputGroupText className="font-id">:</InputGroupText>
                 </InputGroupAddon>
                 <InputGroupInput
                   id={id("port")}
@@ -459,7 +469,7 @@ function CheckEditor({
                   max={65535}
                   value={config.port ?? ""}
                   readOnly={disabled}
-                  className="font-mono"
+                  className="font-id"
                   placeholder={portPlaceholder}
                   onChange={(event) =>
                     updateConfig({
@@ -489,7 +499,7 @@ function CheckEditor({
                 id={id("status")}
                 value={(config.expectedStatus ?? []).join(", ")}
                 readOnly={disabled}
-                className="font-mono"
+                className="font-id"
                 placeholder={
                   config.acceptAnyAnswer
                     ? "any answer below 500 but 400, 421"
@@ -534,7 +544,7 @@ function CheckEditor({
               id={id("host")}
               value={config.host ?? ""}
               readOnly={disabled}
-              className="font-mono"
+              className="font-id"
               placeholder="container"
               onChange={(event) => updateConfig({ host: event.target.value || undefined })}
             />
@@ -542,7 +552,7 @@ function CheckEditor({
           <Field label="Port" htmlFor={id("tcp-port")}>
             <InputGroup>
               <InputGroupAddon align="inline-start">
-                <InputGroupText className="font-mono">:</InputGroupText>
+                <InputGroupText className="font-id">:</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
                 id={id("tcp-port")}
@@ -551,7 +561,7 @@ function CheckEditor({
                 max={65535}
                 value={config.port || ""}
                 readOnly={disabled}
-                className="font-mono"
+                className="font-id"
                 placeholder={portPlaceholder}
                 onChange={(event) => updateConfig({ port: number(event.target.value) })}
               />
@@ -662,11 +672,11 @@ function NumberField({
           max={max}
           value={value}
           readOnly={disabled}
-          className="font-mono"
+          className="font-id"
           onChange={(event) => onChange(Number(event.target.value))}
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupText className="font-mono">{unit}</InputGroupText>
+          <InputGroupText className="font-id">{unit}</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
     </Field>

@@ -170,7 +170,7 @@ export function RehearsalForm({
         max={max}
         value={value[field]}
         readOnly={!canEdit}
-        className="font-mono"
+        className="font-id"
         onChange={(event) => patch({ [field]: event.target.value })}
       />
       <InputGroupAddon align="inline-end">

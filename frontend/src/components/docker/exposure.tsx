@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useAuth } from "@/hooks/use-auth"
 import { onThisServer, shareOf, useTailnetShares } from "@/hooks/use-tailnet-shares"
 import { notify } from "@/lib/toast"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * A published port, drawn so that the two cases that matter look different.
@@ -303,9 +304,9 @@ function TailnetPortTag({
             <a
               href={share.url}
               rel="noopener noreferrer"
-              className="block font-mono break-all text-primary underline-offset-2 hover:underline"
+              className="block font-id wrap-anywhere underline-offset-2 hover:underline"
             >
-              {share.url}
+              <MonoValue value={share.url} />
             </a>
             <p className="text-muted-foreground">
               Any device on your tailnet can open it, and nothing else can. It follows the container
@@ -330,7 +331,7 @@ function TailnetPortTag({
             ) : admin ? (
               <p className="text-muted-foreground">
                 Share it on your tailnet to open it from your other devices at{" "}
-                <span className="font-mono">{status.hostname}</span>. It stays off the internet.
+                <span className="font-id">{status.hostname}</span>. It stays off the internet.
               </p>
             ) : (
               <p className="text-muted-foreground">

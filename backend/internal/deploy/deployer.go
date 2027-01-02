@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/gitx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
@@ -40,18 +41,29 @@ func (d *Deployer) IsRunning(projectID int64) bool {
 }
 
 type GitState struct {
-	SHA    string `json:"sha"`
-	Ref    string `json:"ref"`
-	Dirty  bool   `json:"dirty"`
-	Remote string `json:"remote,omitempty"`
+	SHA   string `json:"sha"`
+	Ref   string `json:"ref"`
+	Dirty bool   `json:"dirty"`
 }
 
 // Inspect reports where a project's checkout currently stands, which is what
-// the UI shows next to the deploy button.
+// the UI shows next to the deploy button. One status answers all of it: a
+// project's page polls, and four processes a poll were three too many.
 func (d *Deployer) Inspect(ctx context.Context, p *Project) (*GitState, error) {
 	if _, err := os.Stat(filepath.Join(p.RepoPath, ".git")); err != nil {
 		return nil, fmt.Errorf("%s is not a git repository", p.RepoPath)
 	}
+	scan, cancel := gitx.StatusContext(ctx)
+	out, statusErr := d.git(scan, p.RepoPath, "status", "--porcelain=v2", "--branch")
+	cancel()
+	if statusErr == nil {
+		return gitStateOf(out), nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// A deployment records the commit it starts from and then resets the
+	// index, so an index git cannot read is no reason not to know the commit.
 	st := &GitState{}
 	if out, err := d.git(ctx, p.RepoPath, "rev-parse", "HEAD"); err == nil {
 		st.SHA = strings.TrimSpace(out)
@@ -59,13 +71,45 @@ func (d *Deployer) Inspect(ctx context.Context, p *Project) (*GitState, error) {
 	if out, err := d.git(ctx, p.RepoPath, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 		st.Ref = strings.TrimSpace(out)
 	}
-	if out, err := d.git(ctx, p.RepoPath, "status", "--porcelain"); err == nil {
-		st.Dirty = strings.TrimSpace(out) != ""
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if out, err := d.git(ctx, p.RepoPath, "config", "--get", "remote.origin.url"); err == nil {
-		st.Remote = strings.TrimSpace(out)
+	if st.SHA == "" && st.Ref == "" {
+		return nil, statusErr
 	}
 	return st, nil
+}
+
+// gitStateOf reads `git status --porcelain=v2 --branch`: HEAD's facts on
+// lines that start with "#", then a line for each changed file.
+func gitStateOf(out string) *GitState {
+	st := &GitState{}
+	for line := range strings.Lines(out) {
+		line = strings.TrimRight(line, "\n")
+		if oid, ok := strings.CutPrefix(line, "# branch.oid "); ok {
+			if oid != "(initial)" {
+				st.SHA = oid
+			}
+			continue
+		}
+		if ref, ok := strings.CutPrefix(line, "# branch.head "); ok {
+			if st.Ref = ref; ref == "(detached)" {
+				st.Ref = "HEAD"
+			}
+			continue
+		}
+		// The rest of the headers are upstream facts, and a warning git wrote
+		// beside its answer is not a changed file.
+		if len(line) > 1 && line[1] == ' ' && strings.ContainsRune("12u?", rune(line[0])) {
+			st.Dirty = true
+			break
+		}
+	}
+	if st.SHA == "" {
+		// No commit yet: there is no revision for the branch to name.
+		st.Ref = ""
+	}
+	return st
 }
 
 // Deploy fetches the configured branch, writes the project's sealed
@@ -237,7 +281,14 @@ func (d *Deployer) git(ctx context.Context, dir string, args ...string) (string,
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
-	_, err := hostexec.RunGroup(ctx, cmd, 5*time.Second)
+	grace := 5 * time.Second
+	if len(args) > 0 && args[0] == "status" {
+		// A scan may be stopped to read HEAD. Keep it off the index lock
+		// and don't spend the whole reserve waiting for it to stop.
+		cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0")
+		grace = 100 * time.Millisecond
+	}
+	_, err := hostexec.RunGroup(ctx, cmd, grace)
 	if err != nil {
 		return buf.String(), fmt.Errorf("git %s: %s", strings.Join(args, " "), strings.TrimSpace(buf.String()))
 	}

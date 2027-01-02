@@ -23,7 +23,7 @@ export default function NetworkFirewallPage() {
   return (
     <Page
       rise
-      className="max-md:h-full max-md:min-h-0 max-md:gap-0 max-md:overflow-hidden max-md:py-0"
+      className="max-md:h-full max-md:min-h-0 max-md:gap-3 max-md:overflow-hidden max-md:pb-0"
     >
       <FirewallPanel
         status={firewall}

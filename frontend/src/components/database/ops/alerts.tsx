@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button"
 import type { Verb } from "@/components/verbs"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
 import { AlertForm } from "@/components/database/ops/alerts-form"
+import { CompactList } from "@/components/database/ops/compact-list"
 import {
   ALERT_KINDS,
   draftBody,
@@ -214,33 +215,23 @@ export function Alerts() {
           count={data ? rules.length : undefined}
           actions={
             <>
-              {firing > 0 && (
-                <span
-                  key={firing}
-                  className="numeric animate-rise text-hint font-medium text-destructive"
-                >
-                  {firing} firing
-                </span>
-              )}
-              {firing > 0 && rules.length > 0 && (
-                <span aria-hidden className="hidden text-faint md:inline">
-                  ·
-                </span>
-              )}
-              {data?.lastPass && (
-                <span
-                  title={`${timestamp(data.lastPass)}; read every ${data.everySeconds} s`}
-                  className="hidden text-hint text-muted-foreground md:inline"
-                >
-                  checked {relativeTime(data.lastPass)}
-                </span>
-              )}
-              {rules.length > 0 && (
-                <GoesTo
-                  channels={reached}
-                  className="hidden text-hint text-muted-foreground md:inline-flex"
-                />
-              )}
+              {/* Three facts, one distance apart, before the command. */}
+              <span className="flex min-w-0 items-center gap-x-4 text-hint text-muted-foreground md:mr-1.5">
+                {firing > 0 && (
+                  <span key={firing} className="numeric animate-rise font-medium text-destructive">
+                    {firing} firing
+                  </span>
+                )}
+                {data?.lastPass && (
+                  <span
+                    title={`${timestamp(data.lastPass)}; read every ${data.everySeconds} s`}
+                    className="max-md:hidden"
+                  >
+                    checked {relativeTime(data.lastPass)}
+                  </span>
+                )}
+                {rules.length > 0 && <GoesTo channels={reached} className="max-md:hidden" />}
+              </span>
               {admin && (
                 <Button size="sm" variant="outline" onClick={() => edit({})}>
                   <Plus />
@@ -334,11 +325,11 @@ export function Alerts() {
               Nothing has been told about {conn.name} yet.
             </EmptyNote>
           ) : (
-            <ul aria-label="Recent alerts" className="min-w-0 divide-y divide-hairline pt-3">
+            <CompactList aria-label="Recent alerts">
               {data.events.map((event) => (
                 <EventRow key={event.id} event={event} ruleGone={!ruleIds.has(event.ruleId)} />
               ))}
-            </ul>
+            </CompactList>
           )}
           {channels.error && !channels.data && (
             <p className="pt-3 text-hint text-muted-foreground">

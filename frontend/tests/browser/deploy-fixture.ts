@@ -2135,6 +2135,7 @@ function showcaseRead(path: string, url: URL): unknown {
   if (path === "/backups/") return showcaseBackupJobs
   if (path === "/backups/4") return showcaseBackupJobs[0]
   if (/^\/backups\/\d+\/runs$/.test(path)) return { running: false, runs: showcaseBackupRuns }
+  if (/^\/backups\/runs\/\d+\/log$/.test(path)) return { log: "" }
   if (path === "/databases/") return showcaseConnections
   if (path === "/databases/provision/options") return showcaseProvisionOptions
   if (path === "/docker/containers/") return showcaseContainers

@@ -398,7 +398,7 @@ function Generators({ beside }: { beside: boolean }) {
     <div
       className={cn(
         "grid min-w-0 items-start gap-x-8 gap-y-5 [&>*]:min-w-0",
-        beside && "grid-cols-[21rem_minmax(0,1fr)]",
+        beside && "grid-cols-[23rem_minmax(0,1fr)]",
       )}
     >
       {beside && generators}
@@ -465,7 +465,7 @@ function Generators({ beside }: { beside: boolean }) {
               />
             ) : (
               <>
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pointer-coarse:gap-y-4 pointer-coarse:pb-2">
                   {schemaChips}
                   <TablePicker
                     names={tableNames}
@@ -548,7 +548,7 @@ function OptionFold({
     >
       <div className="@container space-y-4">
         {others.length > 0 && (
-          <div className="grid gap-4 @xl:grid-cols-2 @4xl:grid-cols-3">
+          <div className="grid gap-x-10 gap-y-4 @xl:grid-cols-2 @4xl:grid-cols-3">
             {others.map((option) => {
               const value = String(values[option.id] ?? option.default)
               return option.type === "select" ? (
@@ -575,7 +575,7 @@ function OptionFold({
                     id={`${id}-${option.id}`}
                     value={value}
                     spellCheck={false}
-                    className="font-mono sm:max-w-xs"
+                    className="font-id sm:max-w-xs"
                     onChange={(event) => onChange(option, event.target.value)}
                   />
                 </Field>
@@ -642,7 +642,7 @@ function Output({
         title="Nothing written yet"
         description={problem}
         action={
-          <Button size="sm" variant="outline" disabled={Boolean(problem)} onClick={onRetry}>
+          <Button size="sm" disabled={Boolean(problem)} onClick={onRetry}>
             <Sparkles />
             Generate
           </Button>
@@ -660,7 +660,7 @@ function Output({
         // The file's name, and what the files hold between them.
         label={
           <span className="flex min-w-0 items-baseline gap-3">
-            <span className="min-w-0 truncate font-mono">{current.filename}</span>
+            <span className="min-w-0 truncate font-id">{current.filename}</span>
             <span className="numeric shrink-0 text-hint text-muted-foreground max-sm:hidden">
               {countsLine(result.counts)}
             </span>
@@ -685,7 +685,7 @@ function Output({
         <span
           aria-hidden
           // Clipped to the frame: the light's own box is wider than the edge it lights.
-          className="pointer-events-none absolute -inset-px overflow-hidden rounded-xl"
+          className="pointer-events-none absolute -inset-px overflow-hidden rounded-group"
         >
           <BorderBeam size={120} duration={4} />
         </span>
@@ -706,6 +706,7 @@ function Output({
         // A tab for each file, and the code is its panel.
         <ViewTabs
           label="Generated files"
+          className="border-b-0"
           views={files.map((entry, index) => ({ key: String(index), label: entry.filename }))}
           value={String(at)}
           onValueChange={(next) => setFile(Number(next))}
@@ -765,7 +766,7 @@ function GenerateSilhouette({ beside }: { beside: boolean }) {
     <div
       role="status"
       aria-label="Reading the generators"
-      className={cn("grid min-w-0 items-start gap-8", beside && "grid-cols-[21rem_minmax(0,1fr)]")}
+      className={cn("grid min-w-0 items-start gap-8", beside && "grid-cols-[23rem_minmax(0,1fr)]")}
     >
       {beside && (
         <div aria-hidden className="space-y-5">
@@ -785,7 +786,7 @@ function GenerateSilhouette({ beside }: { beside: boolean }) {
       <div aria-hidden className="space-y-4">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-7 w-80 max-w-full" />
-        <Skeleton className="h-[calc(100svh-20rem)] min-h-80 w-full rounded-xl" />
+        <Skeleton className="h-[calc(100svh-20rem)] min-h-80 w-full rounded-group" />
       </div>
     </div>
   )

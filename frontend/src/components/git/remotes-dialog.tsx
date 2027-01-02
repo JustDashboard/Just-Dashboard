@@ -15,6 +15,7 @@ import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { IconAction } from "@/components/icon-action"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * The remotes this repository pushes to and fetches from. Usually one, called
@@ -79,10 +80,9 @@ export function RemotesDialog({
       confirmLabel: "Forget",
       description: (
         <p>
-          <span className="font-mono">{r.name}</span> and its remote-tracking branches are removed
-          from this checkout. The repository at{" "}
-          <span className="font-mono break-all">{r.fetchUrl}</span> is untouched, and adding the
-          remote back is the whole of the undo.
+          <span className="font-id">{r.name}</span> and its remote-tracking branches are removed
+          from this checkout. The repository at <MonoValue value={r.fetchUrl} /> is untouched, and
+          adding the remote back is the whole of the undo.
         </p>
       ),
       action: async () => {
@@ -102,7 +102,7 @@ export function RemotesDialog({
       title="Remotes"
       size="md"
       footer={
-        <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+        <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
           Close
         </Button>
       }
@@ -146,8 +146,8 @@ export function RemotesDialog({
                   )
                 }
               >
-                <p className="font-mono">{r.fetchUrl}</p>
-                {r.pushUrl && <p className="font-mono">push {r.pushUrl}</p>}
+                <p className="font-id">{r.fetchUrl}</p>
+                {r.pushUrl && <p className="font-id">push {r.pushUrl}</p>}
               </RepositoryEntry>
             ))}
           </ul>
@@ -159,7 +159,7 @@ export function RemotesDialog({
         )}
         {canControl && (
           <form
-            className="space-y-3 border-t border-hairline pt-3"
+            className="space-y-3 pt-2"
             onSubmit={(e) => {
               e.preventDefault()
               if (canAdd) void add()
@@ -184,7 +184,7 @@ export function RemotesDialog({
                   disabled={editing || busy}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="origin"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
               <Field
@@ -199,7 +199,7 @@ export function RemotesDialog({
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="git@github.com:owner/repo.git"
-                  className="font-mono"
+                  className="font-id"
                 />
               </Field>
             </FieldRow>

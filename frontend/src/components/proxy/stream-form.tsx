@@ -447,7 +447,7 @@ function StreamNotices({ draft, onRaw }: { draft: StreamDraft; onRaw: () => void
       {stream && !stream.managed && !readOnly && (
         <FormNote>
           Written by hand. Saving rewrites it in the dashboard&rsquo;s layout and keeps the original
-          as <code className="font-mono">{stream.name}.conf.bak</code>.
+          as <code className="font-id">{stream.name}.conf.bak</code>.
         </FormNote>
       )}
     </>
@@ -523,7 +523,7 @@ function StreamFields({
           data-fault={!spec.name || undefined}
           onChange={(e) => edit({ name: e.target.value }, "spec.name")}
           placeholder="postgres-replica"
-          className="font-mono text-xs"
+          className="font-id text-xs"
         />
       </Field>
 
@@ -552,11 +552,12 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ listen: Number(e.target.value) || 0 }, "spec.listen")}
             placeholder="5432"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field label="Protocol">
           <Segments
+            size="field"
             label="Protocol"
             fill
             value={spec.protocol}
@@ -709,7 +710,7 @@ function StreamFields({
             onChange={(e) => draft.setIdle(e.target.value)}
             placeholder="10m"
             aria-invalid={draft.idleSeconds === null || undefined}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -724,7 +725,7 @@ function StreamFields({
             onChange={(e) => draft.setConnect(e.target.value)}
             placeholder="60s"
             aria-invalid={draft.connectSeconds === null || undefined}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -741,7 +742,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ maxConnPerIp: positive(e.target.value) })}
             placeholder="No cap"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -761,7 +762,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ maxConnTotal: positive(e.target.value) })}
             placeholder="No cap"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -778,7 +779,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ uploadRate: positive(e.target.value) })}
             placeholder="No limit"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
         <Field
@@ -792,7 +793,7 @@ function StreamFields({
             inputMode="numeric"
             onChange={(e) => edit({ downloadRate: positive(e.target.value) })}
             placeholder="No limit"
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
         </Field>
       </FieldRow>
@@ -801,7 +802,7 @@ function StreamFields({
 
   const listenState = `${protocolLabel(spec.protocol)} ${spec.listen || "—"}${spec.listenEnd ? `-${spec.listenEnd}` : ""}`
   const forwardState = (
-    <span className="font-mono">
+    <span className="font-id">
       {spec.servers ? `${spec.servers.length} servers` : spec.upstream || "nowhere yet"}
     </span>
   )
@@ -909,7 +910,9 @@ export function StreamForm({
       bodyClassName="flex min-h-0 flex-1 flex-col gap-4 p-4"
       footer={
         <>
-          <span className="mr-auto text-hint text-muted-foreground">{saveWords(draft)}</span>
+          <span className="mr-auto text-hint text-muted-foreground @max-lg/overlay:basis-full">
+            {saveWords(draft)}
+          </span>
           <Button
             size="sm"
             variant="outline"
@@ -936,7 +939,9 @@ export function StreamForm({
         </fieldset>
         <PreviewWarnings draft={draft} />
       </div>
-      {!draft.readOnly && <StreamPreviewPane draft={draft} className="min-h-48 flex-1" />}
+      {!draft.readOnly && (
+        <StreamPreviewPane draft={draft} className="min-h-48 flex-1 rounded-lg" />
+      )}
     </SidePanel>
   )
 }
@@ -972,7 +977,7 @@ export function StreamSettings({
   }
   return (
     <SaveBarProvider>
-      <div data-slot="stream-settings" className="settings-column space-y-8 pb-(--form-foot)">
+      <div data-slot="stream-settings" className="settings-column space-y-3.5 pb-(--form-foot)">
         <div className="space-y-4 empty:hidden">
           <StreamNotices draft={draft} onRaw={onRaw} />
         </div>
@@ -1004,10 +1009,11 @@ export function StreamSettings({
                   ? "Restricted"
                   : "No clients allowed"}
               {" · "}
-              <span className="font-mono">{draft.spec.upstream || "No destination yet"}</span>
+              <span className="font-id">{draft.spec.upstream || "No destination yet"}</span>
             </p>
           )}
-          <fieldset disabled={draft.readOnly} className="contents">
+          {/* The gap between its sections is its own: the form's reaches its children only. */}
+          <fieldset disabled={draft.readOnly} className="min-w-0 space-y-3.5">
             <StreamFields
               draft={draft}
               section={(title, state, children) => (
@@ -1018,10 +1024,7 @@ export function StreamSettings({
             />
           </fieldset>
           {!draft.readOnly && (
-            <SettingSection
-              title="The file"
-              state={<span className="font-mono">{stream.path}</span>}
-            >
+            <SettingSection title="The file" state={<span className="font-id">{stream.path}</span>}>
               <div className="space-y-3">
                 <PreviewWarnings draft={draft} />
                 <StreamPreviewPane draft={draft} className="h-72" />

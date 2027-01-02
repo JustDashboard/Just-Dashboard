@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/api/types/volume"
 )
@@ -230,7 +229,7 @@ func (c *Client) VolumeDetail(ctx context.Context, name string) (*VolumeDetail, 
 // already carries the mounts, and a host with sixty containers would otherwise
 // spend sixty round trips on the socket every time the volumes tab polls.
 func (c *Client) volumeUsers(ctx context.Context) (map[string][]VolumeUser, error) {
-	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	list, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -444,7 +443,7 @@ func (c *Client) NetworkDetail(ctx context.Context, id string) (*NetworkDetail, 
 	// Aliases and state are not in the network inspect, only in the
 	// container's — which is why this joins rather than reads one endpoint.
 	state := map[string]Container{}
-	list, listErr := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	list, listErr := c.listContainerSummaries(ctx, true, nil)
 	if listErr == nil {
 		for _, ct := range list {
 			state[ct.ID] = ct
@@ -540,7 +539,9 @@ func (c *Client) ConnectNetwork(ctx context.Context, networkID, containerID stri
 	if len(aliases) > 0 {
 		settings = &network.EndpointSettings{Aliases: aliases}
 	}
-	return cli.NetworkConnect(ctx, networkID, containerID, settings)
+	err = cli.NetworkConnect(ctx, networkID, containerID, settings)
+	c.inspections.forgetNamed(containerID)
+	return err
 }
 
 func (c *Client) DisconnectNetwork(ctx context.Context, networkID, containerID string, force bool) error {
@@ -548,7 +549,9 @@ func (c *Client) DisconnectNetwork(ctx context.Context, networkID, containerID s
 	if err != nil {
 		return err
 	}
-	return cli.NetworkDisconnect(ctx, networkID, containerID, force)
+	err = cli.NetworkDisconnect(ctx, networkID, containerID, force)
+	c.inspections.forgetNamed(containerID)
+	return err
 }
 
 // PruneNetworks is exported so the networks tab can offer it next to the list

@@ -33,7 +33,7 @@ export function secretValueField(masked: boolean) {
     autoCorrect: "off",
     spellCheck: false,
     className: masked
-      ? "font-mono [-webkit-text-security:disc] placeholder:[-webkit-text-security:none]"
-      : "font-mono",
+      ? "font-id [-webkit-text-security:disc] placeholder:[-webkit-text-security:none]"
+      : "font-id",
   } as const
 }

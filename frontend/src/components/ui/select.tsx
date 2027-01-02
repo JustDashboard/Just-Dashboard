@@ -11,8 +11,10 @@ import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useFieldControl } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { DestinationHeader } from "@/components/ui/destination-header"
+import { fieldSurface } from "@/components/ui/input"
 import { MenuItemText } from "@/components/ui/menu-item-text"
 import {
+  menuFrameClasses,
   menuIndicatorClasses,
   menuItemClasses,
   menuLabelClasses,
@@ -144,17 +146,16 @@ function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.G
 }
 
 /**
- * The select's text is the field's text: the 13px body, and 16px on a phone
- * or under a finger, where `Input` goes to 16 for iOS's sake. It was 14px
+ * The select's text is the field's text: the 14px body, and 16px on a phone
+ * or under a finger, where `Input` goes to 16 for iOS's sake. It was one size
  * throughout, so a `FieldRow` of an `Input` and a `Select` read in two sizes
  * side by side (§8). The phone size is the variant rather than the base so
  * that a toolbar's compact select, which passes `text-xs`, keeps it from `sm`
  * up under a mouse.
  *
- * The trigger takes the outline button's face — Control fill, a subtle
- * hairline border (`border-border`) and the lit top catch (`shadow-edge`),
- * stepping to `border-border-strong` on hover — the same face Just Hub gives
- * its selects, inputs and outline buttons.
+ * It holds a value, so it looks like the field it stands beside: the field's
+ * fill, corner and soft edge, not a button's capsule. It is still a `Button`
+ * for its heights and press box, with no variant's face.
  */
 function SelectTrigger({
   className,
@@ -170,14 +171,15 @@ function SelectTrigger({
     <SelectPrimitive.Trigger asChild {...props}>
       <Button
         data-slot="select-trigger"
-        variant="outline"
+        variant={null}
         size={size === "sm" ? "sm" : "default"}
         className={cn(
           // Radix leaves a hidden 1px native control after the button. Keep it
           // at the start of the form so WebKit's native arrow and option text
           // cannot extend the scrollable area from the button's far edge.
           "[&+select[aria-hidden=true]]:start-0 [&+select[aria-hidden=true]]:appearance-none",
-          "w-fit min-w-0 justify-between text-body font-normal data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
+          fieldSurface,
+          "w-fit min-w-0 justify-between rounded-lg text-body font-normal active:scale-100! data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate *:data-[slot=select-value]:text-start *:data-[slot=select-value]:not-has-[*]:block max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
           size === "sm" && "max-sm:h-10",
           className,
         )}
@@ -238,13 +240,14 @@ function SelectContent({
             : undefined
         }
         className={cn(
-          menuSurfaceClasses,
+          // As a phone's page it is opaque, like every other page there.
+          screen ? `${menuFrameClasses} bg-ground` : menuSurfaceClasses,
           // A shorter list can cap its height without overriding the space
           // left above or below the trigger, just like a dropdown.
-          "relative max-h-[min(var(--radix-select-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
+          "relative max-h-[min(var(--radix-select-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-select-content-available-width)",
           position === "popper" && "[--menu-min:var(--radix-select-trigger-width)]",
           className,
-          screen && "fixed min-w-0 overflow-hidden bg-background",
+          screen && "fixed min-w-0 overflow-hidden",
         )}
         position={position}
         align={align}

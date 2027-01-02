@@ -233,7 +233,7 @@ function VisitorRow({
           <Address ip={visitor.client} className="text-micro" />
         </span>
       </span>
-      <span className="col-span-3 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs max-lg:order-last max-lg:pl-9 lg:col-span-1">
+      <span className="col-span-3 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs max-lg:order-last max-lg:pl-11 lg:col-span-1">
         {visitor.referer && (
           <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground">
             {site ? (

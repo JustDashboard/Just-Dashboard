@@ -3,10 +3,11 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Bone } from "@/components/bone"
+import { ChoiceMark, PickSurface } from "@/components/pick-surface"
+import { TILE } from "@/components/tile"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { Skeleton } from "@/components/ui/skeleton"
-import { SpotlightBorder } from "@/components/ui/spotlight-border"
 import { surfacePress } from "@/lib/choice-press"
 import { nameSays } from "@/lib/label-words"
 import { holdNavigation } from "@/lib/link-guard"
@@ -41,22 +42,23 @@ export function useChoicePress({
 }
 
 /**
- * A `ChoiceRow`'s box inside its edge: 56px at least, so with the 1px edge on
- * each side every row of a list is 58px whether it has a second line or not.
- * Shared with `ChoiceListSkeleton`, which is the reason it is a constant.
+ * A `ChoiceRow`'s box inside its `PickSurface`: 56px at least, so with the
+ * surface's 1px on each side every row of a list is 58px whether it has a
+ * second line or not. A phone sets the second line taller, so the padding
+ * gives way there. Shared with `ChoiceListSkeleton`, which is the reason it is
+ * a constant.
  */
-export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-xl px-3 py-2.5"
+export const CHOICE_ROW_BOX = "flex min-h-14 min-w-0 rounded-inherit px-3 py-2.5 phone-screen:py-2"
 
 /**
  * A row's name. One in mono (a store's, a variable's) is set at its own
  * size's height, as a literal in the description is: at the line's height the
  * other face's taller ascent grew the line a pixel, and the row past the 58px
- * its ghost keeps.
+ * its ghost keeps. One that is cut with an ellipsis clips what hangs below the
+ * line, so it keeps room for the tail of a "g".
  */
-const CHOICE_ROW_TITLE = "text-body font-medium [&_.font-mono]:leading-none"
-
-/** The resting edge and ground of a card that does not answer the pointer. */
-const CHOICE_ROW_EDGE = "relative isolate rounded-xl border bg-choice-surface"
+const CHOICE_ROW_TITLE =
+  "text-body font-medium [&_.font-id]:leading-none [&_.font-id.truncate]:leading-tight"
 
 /**
  * One *instance* among many of the same kind: a repository, an image tag, a
@@ -65,11 +67,10 @@ const CHOICE_ROW_EDGE = "relative isolate rounded-xl border bg-choice-surface"
  * The shape §12 settled on — the title is a real `<button>` carrying the verb
  * in its accessible name, and the press on the surrounding row is a
  * convenience for the pointer — with the one thing the reading register's row
- * does not have: an edge that answers the pointer. A row that is a click
- * target and looks exactly like a row that is a reading is the other half of
- * why the chooser read as a listing. The card's edge and its hover say it is
- * a press; it draws no arrow (the standard's *No arrow on a card*, 14 Dec
- * 2026: "it's self explanatory that you can click it").
+ * does not have: a ground of its own. A row that is a click target and looks
+ * exactly like a row that is a reading makes a chooser read as a listing. The
+ * card's ground and its hover say it is a press; it draws no arrow (the
+ * standard's *No arrow on a card*).
  */
 export function ChoiceRow({
   workspaceItem,
@@ -83,6 +84,7 @@ export function ChoiceRow({
   actions,
   onSelect,
   href,
+  chosen,
   disabled,
   busy,
   index,
@@ -124,6 +126,8 @@ export function ChoiceRow({
   onSelect?: () => void
   /** Where the row goes, when it navigates rather than choosing in place. */
   href?: string
+  /** The one taken, in a list you choose from: the blue edge and the tick at its end. */
+  chosen?: boolean
   /**
    * A row that names something with nowhere to go yet — a service compose has
    * not created. It keeps its card and its actions, and loses the pointer and
@@ -209,7 +213,7 @@ export function ChoiceRow({
                   href={href}
                   aria-label={verb}
                   onClick={(event) => event.stopPropagation()}
-                  className="absolute inset-0 rounded-sm focus-ring"
+                  className="absolute inset-0"
                 />
               ) : (
                 <button
@@ -224,7 +228,7 @@ export function ChoiceRow({
                     event.stopPropagation()
                     press.go()
                   }}
-                  className="absolute inset-0 rounded-sm focus-ring"
+                  className="absolute inset-0"
                 />
               )}
             </span>
@@ -238,7 +242,7 @@ export function ChoiceRow({
             // baseline, the shorter mono inside it lifted it 1.5px.
             <span
               className={cn(
-                "block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-mono]:leading-none [&>.inline-flex]:align-top",
+                "block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-id]:leading-none [&_.font-id.truncate]:leading-tight [&>.inline-flex]:align-top",
                 whole && "@3xs/choice:@max-xs/choice:contain-inline-size",
               )}
             >
@@ -247,8 +251,9 @@ export function ChoiceRow({
           )}
         </span>
       </span>
-      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
+      <span className="ml-auto flex max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-3xs/choice:flex-col-reverse @max-3xs/choice:items-end @max-3xs/choice:gap-1">
         {trailing}
+        {chosen && <ChoiceMark />}
         {actions && (
           // The row around these is a click target, so a press that lands
           // on one of them must not also fire it: discarding a draft
@@ -267,7 +272,7 @@ export function ChoiceRow({
   const body = (
     <>
       {busy && (
-        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
+        <span aria-hidden className="pointer-events-none absolute -inset-px rounded-inherit">
           <BorderBeam size={80} duration={4} />
         </span>
       )}
@@ -300,12 +305,10 @@ export function ChoiceRow({
       </div>
     </>
   )
-  // The lit edge means "this is takeable" (§16), so a disabled row keeps its
-  // card and its resting edge, and its edge does not answer the pointer.
-  const card = disabled ? (
-    <div className={CHOICE_ROW_EDGE}>{body}</div>
-  ) : (
-    <SpotlightBorder>{body}</SpotlightBorder>
+  const card = (
+    <PickSurface chosen={chosen} inert={disabled}>
+      {body}
+    </PickSurface>
   )
   return (
     <li data-slot="choice-row" className="@container/choice min-w-0">
@@ -319,9 +322,9 @@ export function ChoiceRow({
 /**
  * What the next run of cards is, and how many of them.
  *
- * A hairline running off to the right rather than a panel header: these are
- * parts of one list, not blocks of their own, and a second framed title under
- * the page's would rank them as sections they are not. The Docker lists split
+ * A label rather than a panel header: these are parts of one list, not blocks
+ * of their own, and a second title under the page's would rank them as
+ * sections they are not. The Docker lists split
  * by what needs you first; the Git page shelves its checkouts by the account
  * their remote belongs to, with the account drawn as itself in `leading`.
  */
@@ -348,16 +351,13 @@ export function GroupRule({
         <span className="numeric shrink-0 text-micro text-muted-foreground">{count}</span>
       )}
       {detail && (
-        <span className="min-w-0 truncate font-mono text-micro text-muted-foreground">
-          {detail}
-        </span>
+        <span className="min-w-0 truncate font-id text-micro text-muted-foreground">{detail}</span>
       )}
-      <span aria-hidden className="h-px min-w-0 flex-1 bg-hairline" />
     </div>
   )
 }
 
-/** A run of `ChoiceRow`s. Gapped rather than hairlined: each row owns an edge. */
+/** A run of `ChoiceRow`s. Gapped rather than hairlined: each row owns its ground. */
 export function ChoiceList({ className, ...props }: React.ComponentProps<"ul">) {
   return <ul data-slot="choice-list" className={cn("min-w-0 space-y-2", className)} {...props} />
 }
@@ -407,11 +407,7 @@ export function ChoiceListSkeleton({
       {Array.from({ length: rows }, (_, index) => {
         const line = (
           <>
-            {mark && (
-              <Skeleton
-                className={cn("shrink-0 rounded-lg", mark === "md" ? "size-10" : "size-8")}
-              />
-            )}
+            {mark && <Skeleton className={cn("shrink-0", TILE[mark])} />}
             <span className="min-w-0 flex-1">
               <span className="block text-body">
                 <Bone className={GHOST_WIDTHS[index % GHOST_WIDTHS.length]} />
@@ -430,27 +426,32 @@ export function ChoiceListSkeleton({
           </>
         )
         return (
-          <li key={index} className={CHOICE_ROW_EDGE}>
-            {band ? (
-              // The row's own two layouts: its line with the band under it
-              // on a phone, as `children` draws it, and the line alone above.
-              <div
-                className={cn(CHOICE_ROW_BOX, "items-center gap-3 max-sm:flex-col max-sm:gap-2.5")}
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:self-stretch">
-                  {line}
+          <li key={index}>
+            <PickSurface inert>
+              {band ? (
+                // The row's own two layouts: its line with the band under it
+                // on a phone, as `children` draws it, and the line alone above.
+                <div
+                  className={cn(
+                    CHOICE_ROW_BOX,
+                    "items-center gap-3 max-sm:flex-col max-sm:gap-2.5",
+                  )}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:self-stretch">
+                    {line}
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-y-2 self-stretch sm:hidden">
+                    {Array.from({ length: band }, (_, at) => (
+                      <span key={at} className="block text-hint">
+                        <Bone className={at === 0 ? "w-28" : "w-40"} />
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex min-w-0 flex-col gap-y-2 self-stretch sm:hidden">
-                  {Array.from({ length: band }, (_, at) => (
-                    <span key={at} className="block text-hint">
-                      <Bone className={at === 0 ? "w-28" : "w-40"} />
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className={cn(CHOICE_ROW_BOX, "items-center gap-3")}>{line}</div>
-            )}
+              ) : (
+                <div className={cn(CHOICE_ROW_BOX, "items-center gap-3")}>{line}</div>
+              )}
+            </PickSurface>
           </li>
         )
       })}

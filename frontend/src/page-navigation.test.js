@@ -42,6 +42,8 @@ const localSwitches = {
   "proxy/site-logs": ["Log view"],
   "proxy/site-traffic-view": ["Traffic views"],
   "security/rule-form": ["TabsList"],
+  // The phone's way between the product's places, not between a page's views.
+  "shell/tab-bar": ["Link"],
   "terminal/workspace-tools": ["ViewControl"],
 }
 

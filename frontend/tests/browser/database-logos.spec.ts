@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { colouredPills } from "./coloured-pills"
 
 /**
  * A database is drawn as the product that answered.
@@ -390,24 +391,6 @@ function unnamedControls(page: Page) {
   })
 }
 
-/** Fully rounded, filled labels; a person's avatar is the one identity exception. */
-function filledPills(page: Page) {
-  return page.evaluate(() => {
-    const bad: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>("span, div")) {
-      if (el.dataset.slot === "user-avatar") continue
-      const s = getComputedStyle(el)
-      const r = parseFloat(s.borderTopLeftRadius)
-      const h = el.getBoundingClientRect().height
-      if (!h || h > 32 || r < h / 2) continue
-      const filled = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent"
-      const text = (el.textContent ?? "").trim()
-      if (filled && text.length > 0) bad.push(el.outerHTML.slice(0, 140))
-    }
-    return bad
-  })
-}
-
 /** Text a centred row sets off its own centre line. */
 function offCentreText(page: Page) {
   return page.evaluate(() => {
@@ -475,7 +458,7 @@ for (const [label, viewport] of [
 
         expect(await unnamedControls(page), `unlabelled icon-only controls on ${path}`).toEqual([])
         expect(await offCentreText(page), `text off its row's centre line on ${path}`).toEqual([])
-        expect(await filledPills(page), `fully rounded filled chips on ${path}`).toEqual([])
+        expect(await colouredPills(page), `coloured pills on ${path}`).toEqual([])
         const seen = await registers(page)
         expect(seen.registers, `${path} declares one reading page`).toEqual(["reading"])
         expect(seen.panels, `a reading page drew a flow panel on ${path}`).toBe(0)

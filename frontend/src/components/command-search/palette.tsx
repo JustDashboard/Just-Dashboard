@@ -531,7 +531,7 @@ export default function Palette(props: PaletteProps) {
         }
       }}
     >
-      <div className="relative flex shrink-0 items-center border-b border-hairline pointer-coarse:sticky pointer-coarse:top-0 pointer-coarse:z-raised pointer-coarse:bg-popover">
+      <div className="relative flex shrink-0 items-center border-b border-hairline pointer-coarse:sticky pointer-coarse:top-0 pointer-coarse:z-raised pointer-coarse:bg-(--glass-menu-solid) phone-screen:bg-ground">
         <CommandInput
           ref={input}
           value={query}
@@ -571,19 +571,18 @@ export default function Palette(props: PaletteProps) {
               selected={current}
               size="md"
               key={scope}
-              className="pointer-coarse:h-11 pointer-coarse:min-w-11"
+              className={cn(
+                "pointer-coarse:h-11 pointer-coarse:min-w-11",
+                // A scope that found something stands out from the empty ones,
+                // which can still be pressed and so are not faded.
+                !!count && !current && "text-secondary-foreground",
+              )}
             >
               <button
                 type="button"
                 aria-pressed={current}
                 tabIndex={current ? 0 : -1}
                 onClick={() => chooseScope(scope)}
-                className={cn(
-                  // On the palette's raised sheet the chosen scope takes the next
-                  // step up, or it is a shade off the face the pointer draws.
-                  current && "bg-control-hover",
-                  count === 0 && !current && "opacity-45",
-                )}
               >
                 {label}
                 {!!count && (
@@ -643,7 +642,7 @@ export default function Palette(props: PaletteProps) {
           {[...grouped].map(([kind, entries]) => (
             <CommandGroup
               key={kind}
-              className="px-2 py-0 [&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:items-baseline [&_[cmdk-group-heading]]:justify-between [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-hint"
+              className="px-2 py-0 concentric-2 [&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:items-baseline [&_[cmdk-group-heading]]:justify-between [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-hint"
               heading={
                 <>
                   {kind === "command" && entries.every((item) => !item.explicit)
@@ -661,12 +660,9 @@ export default function Palette(props: PaletteProps) {
                   value={item.id}
                   onSelect={() => choose(item)}
                   // The highlight is where the keyboard is, not what is
-                  // chosen, so it is the menus' hover fill (`CommandItem`'s
-                  // own). The selection fill here made "the arrows are on
-                  // this" look like "this is picked" in the one list where
-                  // nothing is.
+                  // chosen, so it is the menus' own (`CommandItem`'s).
                   className={cn(
-                    "group/result min-h-11 gap-3 rounded-md px-2.5 py-1 text-body sm:pointer-fine:min-h-9",
+                    "group/result min-h-11 gap-3 px-2.5 py-1 text-body sm:pointer-fine:min-h-9",
                     arrived.has(item.id) && "animate-rise",
                   )}
                 >
@@ -680,7 +676,7 @@ export default function Palette(props: PaletteProps) {
                       {item.previous && "Back to "}
                       {highlight(item.title, query, offered).map((run, i) =>
                         run.hit ? (
-                          <mark key={i} className="bg-transparent font-medium text-signal">
+                          <mark key={i} className="bg-transparent font-medium text-brand">
                             {run.text}
                           </mark>
                         ) : (

@@ -81,9 +81,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
-import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
+import { ChannelGlyph, channelMark, hostOf, mailProduct } from "@/components/deploy/vocabulary"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useBreakpoint } from "@/lib/breakpoints"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Where a deployment outcome is announced.
@@ -475,7 +476,7 @@ function withinDay(iso: string) {
 function retryLabel(next: string) {
   const seconds = (Date.parse(next) - Date.now()) / 1000
   // To the minute: a retry is minutes away, and "9m 59s" reads as a countdown.
-  return seconds > 45 ? `retrying in ${duration(Math.round(seconds / 60) * 60)}` : "retrying now"
+  return seconds > 45 ? `Retrying in ${duration(Math.round(seconds / 60) * 60)}` : "Retrying now"
 }
 
 /**
@@ -688,8 +689,8 @@ export function NotificationsPage() {
       description: (
         <p>
           Deployment events and alerts will stop reaching{" "}
-          <span className="font-mono wrap-anywhere">{channel.target || channel.url}</span>. This
-          also deletes the channel’s delivery history.
+          <span className="font-id wrap-anywhere">{channel.target || channel.url}</span>. This also
+          deletes the channel’s delivery history.
         </p>
       ),
       action: async () => {
@@ -787,7 +788,7 @@ export function NotificationsPage() {
 
   return (
     <Page rise className="@container">
-      <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Notifications" />
+      <PageContext title="Notifications" />
 
       <ChannelIdentity channels={channels} onAdd={admin ? () => add("discord") : undefined} />
 
@@ -1005,6 +1006,14 @@ function ChannelIdentity({
   const list = channels.data ?? []
   const failing = list.filter((channel) => channelRank(channel) === 0).length
   const retrying = list.filter((channel) => channelRank(channel) === 1).length
+  const state =
+    failing > 0
+      ? ({ tone: "danger", label: `${failing} failing` } as const)
+      : retrying > 0
+        ? ({ tone: "warning", label: `${retrying} retrying` } as const)
+        : list.every((channel) => !channel.enabled)
+          ? ({ tone: "stopped", label: "All paused" } as const)
+          : ({ tone: "running", label: "Delivering" } as const)
   return (
     <IdentityHeader
       label="About notifications"
@@ -1012,22 +1021,14 @@ function ChannelIdentity({
       fallback={Bell}
       loading={channels.loading}
       oneLine
+      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : channels.loading}
       facts={
         !channels.loading ? (
           <>
             {channels.error && !channels.data && (
               <Fact className="text-warning">Channels unavailable</Fact>
             )}
-            {failing > 0 && (
-              <Fact className="text-destructive">{plural(failing, "channel")} failing</Fact>
-            )}
-            {retrying > 0 && (
-              <Fact className="text-warning">{plural(retrying, "channel")} retrying</Fact>
-            )}
             {channels.data && list.length === 0 && <Fact>No channels yet</Fact>}
-            {list.length > 0 && list.every((channel) => !channel.enabled) && (
-              <Fact className="text-warning">All channels paused</Fact>
-            )}
             <Fact>All projects</Fact>
             {!onAdd && <Fact>Read only</Fact>}
           </>
@@ -1035,9 +1036,7 @@ function ChannelIdentity({
       }
       {...IdentityVerbs({
         name: "notifications",
-        verbs: onAdd
-          ? [{ key: "add", label: "Add channel", short: "Add", icon: Plus, run: onAdd }]
-          : [],
+        verbs: onAdd ? [{ key: "add", label: "Add channel", icon: Plus, run: onAdd }] : [],
       })}
     />
   )
@@ -1149,7 +1148,7 @@ function FirstChannel({ onAdd }: { onAdd: (kind: NotificationChannelKind) => voi
       columns="compact"
       role="group"
       aria-label="Add a channel"
-      className="animate-rise gap-2"
+      className="animate-rise gap-2 max-sm:[&_.truncate]:whitespace-normal"
     >
       {KINDS.map((item) => (
         <ProductCard
@@ -1186,7 +1185,7 @@ function ChannelTile({
       {channel.kind === "email" && product && (
         <span
           aria-hidden
-          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background"
+          className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm bg-[var(--panel-ground,var(--background))]"
         >
           <Envelope className="size-2.5 text-muted-foreground" />
         </span>
@@ -1224,6 +1223,7 @@ function ChannelCard({
   wide: boolean
   onOpen: () => void
 }) {
+  const target = channel.target || channel.url
   const last = <LastDelivery channel={channel} sending={sending} switching={switching} />
   const strip = (
     <RecentStrip
@@ -1243,8 +1243,12 @@ function ChannelCard({
       description={
         <>
           {wide && `${eventLabel(channel.events)} · `}
-          <span className="font-mono">{channel.target || channel.url}</span>
-          {channel.via && ` · via ${channel.via}`}
+          {wide && channel.via && `via ${channel.via} · `}
+          {/* Where it posts, last so that a long one is all that is cut. A phone
+              has room for the host; the whole address is in the channel's sheet. */}
+          <span className="font-id" title={target}>
+            {wide ? target : (hostOf(target) ?? target)}
+          </span>
         </>
       }
       trailing={
@@ -1299,12 +1303,12 @@ function LastDelivery({
   if (!channel.enabled) return <Status tone="stopped" label="Paused" />
   const last = channel.lastDelivery
   if (!last)
-    return <span className="text-xs whitespace-nowrap text-muted-foreground">never sent</span>
-  if (last.status === "pending") return <Status tone="warning" label="sending" />
+    return <span className="text-xs whitespace-nowrap text-muted-foreground">Never sent</span>
+  if (last.status === "pending") return <Status tone="warning" label="Sending" />
   if (last.status === "delivered")
-    return <Status tone="running" label={`delivered ${relativeTime(last.createdAt)}`} />
+    return <Status tone="running" label={`Delivered ${relativeTime(last.createdAt)}`} />
   if (last.nextAttemptAt) return <Status tone="warning" label={retryLabel(last.nextAttemptAt)} />
-  return <Status tone="danger" label={`failed ${relativeTime(last.createdAt)}`} />
+  return <Status tone="danger" label={`Failed ${relativeTime(last.createdAt)}`} />
 }
 
 /**
@@ -1393,8 +1397,8 @@ function ChannelSheet({
           <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
             <ChannelTile channel={channel} size="md" />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-title font-semibold tracking-tight">{kindTitle(channel.kind)}</p>
-              <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+              <p className="text-title font-semibold">{kindTitle(channel.kind)}</p>
+              <p className="font-id text-hint wrap-anywhere text-muted-foreground">
                 {channel.target || channel.url}
                 {channel.via && ` · via ${channel.via}`}
               </p>
@@ -1548,7 +1552,9 @@ function KindPicker({
         columns="compact"
         mode="single"
         label="Deliver to"
-        className="gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1!"
+        // Two columns on a phone: a service's name takes a second line there
+        // rather than losing its end, and every card is as tall as that one.
+        className="auto-rows-fr gap-2 xl:grid-cols-3 @max-md/overlay:grid-cols-2! @max-sm/overlay:grid-cols-1! max-sm:[&_.truncate]:whitespace-normal [&_[data-slot=choice-card]]:h-full"
       >
         {KINDS.map((item) => (
           <ProductCard
@@ -1697,7 +1703,11 @@ function ChannelFields({
               </Button>
             }
           >
-            {storedTarget && <p className="font-mono text-body wrap-anywhere">{storedTarget}</p>}
+            {storedTarget && (
+              <p className="font-id text-body wrap-anywhere">
+                <MonoValue value={storedTarget} />
+              </p>
+            )}
             <FormNote>{stored.hint}</FormNote>
           </FormSection>
         )
@@ -1744,7 +1754,7 @@ function ChannelFields({
               placeholder="-1001234567890 or @channel"
               value={draft.config.chatId ?? ""}
               onChange={(event) => config({ chatId: event.target.value })}
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -1881,7 +1891,7 @@ function SecretInput({
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        className={cn(shown && "font-mono")}
+        className={cn(shown && "font-id")}
       />
       <InputGroupAddon align="inline-end" className="gap-0 p-0">
         <InputGroupToggle
@@ -1980,7 +1990,7 @@ function PushFields({
                 placeholder="jd-deploys-…"
                 value={draft.config.topic ?? ""}
                 onChange={(event) => config({ topic: event.target.value })}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -2308,7 +2318,7 @@ function SigningSecret({ secret }: { secret: string }) {
         hint="Every request carries X-JD-Signature-256: sha256= and this digest of its raw body, with the secret exported as JD_SIGNING_SECRET."
         trailing={<CopyButton label="Copy verify command" text={verify} />}
       >
-        <Well className="break-all">{verify}</Well>
+        <Well className="wrap-anywhere">{verify}</Well>
       </Field>
     </div>
   )

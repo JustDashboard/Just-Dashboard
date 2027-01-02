@@ -33,7 +33,7 @@ import {
 } from "@/components/security/logins-reading"
 import { SessionsView } from "@/components/security/logins-sessions"
 import { HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
-import { HEAD_LINE, ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
+import { ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { Status } from "@/components/status-dot"
@@ -124,7 +124,7 @@ export function LoginsPanels() {
   const compact = useBelow("lg")
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
-      <Page fill="workspace">
+      <Page fill="workspace" under>
         {/* Each reading scrolls under the fixed header so table headings stay reachable. */}
         <ViewHead>
           <PageContext title="Logins" />
@@ -151,7 +151,10 @@ export function LoginsPanels() {
                 admin && compact && tab !== "failed" ? (
                   <button
                     type="button"
-                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint wrap-anywhere text-muted-foreground focus-ring hover:underline"
+                    // Its words end where the views' do, which keep a scrollbar's room.
+                    // At large text the picker leaves a column one word wide, so the
+                    // reading takes the line under it and starts where the picker does.
+                    className="ml-auto min-h-11 min-w-0 flex-[1_1_9rem] rounded-md text-right text-hint text-balance wrap-anywhere text-muted-foreground focus-ring hover:underline md:[scrollbar-gutter:stable] md:overflow-hidden @max-2xs/view-controls:text-left"
                     onClick={() => setTab("failed")}
                   >
                     <FailedSummary summary={summary} />
@@ -254,7 +257,6 @@ function LoginsIdentity({
       mark={platformProduct(platform)}
       fallback={SignIn}
       label="Logins on this server"
-      className={HEAD_LINE}
       title={<span className="truncate">{hostname || "This server"}</span>}
       loading={waiting}
       state={
@@ -284,7 +286,7 @@ function LoginsIdentity({
               {latest ? (
                 <span className="inline-flex min-w-0 items-center gap-1.5 align-top">
                   <span>last login</span>
-                  <span className="font-mono text-foreground">{latest.user}</span>
+                  <span className="font-id text-foreground">{latest.user}</span>
                   <span className="numeric" title={timestamp(latest.loginTime)}>
                     {relativeTime(latest.loginTime)}
                   </span>

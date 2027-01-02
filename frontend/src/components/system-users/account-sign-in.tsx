@@ -18,7 +18,8 @@ import { SecretField } from "@/components/secret-field"
 import { generatePassword } from "@/lib/password"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Panel } from "@/components/panel"
+import { Section } from "@/components/section"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { Address } from "@/components/security/marks"
@@ -33,7 +34,7 @@ import {
   writeRestrictions,
   type KeyRestrictions,
 } from "@/components/system-users/access"
-import { ACCOUNT_CHOICES, AccountActions } from "@/components/system-users/form-parts"
+import { AccountActions } from "@/components/system-users/form-parts"
 import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -76,36 +77,36 @@ export function SignInPanel() {
     refresh()
   }
   return (
-    <Panel aria-label="Sign-in">
-      <PanelHeader
-        title="Sign-in"
-        actions={
-          !readOnly && (
-            <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
-              <Plus className="size-3" />
-              Add key
-            </Button>
-          )
-        }
-      />
-      <PanelBody flush>
+    <Section
+      label="Sign-in"
+      title="Sign-in"
+      actions={
+        !readOnly && (
+          <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
+            <Plus className="size-3" />
+            Add key
+          </Button>
+        )
+      }
+    >
+      <Panel framed>
         <RowList className="@container/access animate-rise">
           <PasswordRow onSet={() => setPasswording(true)} />
-          {loading && !data && <LoadingRows rows={2} className="py-3" />}
+          {loading && !data && <LoadingRows rows={2} className="px-5 py-3" />}
           {error && <ErrorState error={error} />}
           {data?.keys.map((key) => (
             <KeyRow key={key.fingerprint} sshKey={key} onChanged={changed} />
           ))}
         </RowList>
         {data && data.keys.length === 0 && (
-          <EmptyNote className="px-0 py-3 text-left">
+          <EmptyNote className="px-5 pt-1 pb-4 text-left">
             No SSH keys yet. Paste one, import it from GitHub, or generate a new pair.
           </EmptyNote>
         )}
-      </PanelBody>
+      </Panel>
       {adding && <AddKeyDialog onClose={() => setAdding(false)} onAdded={changed} query={query} />}
       {passwording && <SetPasswordDialog onClose={() => setPasswording(false)} />}
-    </Panel>
+    </Section>
   )
 }
 
@@ -250,7 +251,7 @@ function PasswordRow({ onSet }: { onSet: () => void }) {
   return (
     <>
       <Row
-        className={cn(ACCESS_ROW, "@max-3xs/access:[&_.truncate]:whitespace-normal")}
+        className={ACCESS_ROW}
         leading={<ProductLogo size="sm" fallback={LockClosed} />}
         title={
           <span className="flex flex-wrap items-center gap-x-2.5">
@@ -324,6 +325,8 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
         ]),
   ]
 
+  const limits = [...restrictions, sshKey.weak].filter(Boolean).join(" · ")
+
   return (
     <>
       <Row
@@ -357,17 +360,28 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
               .join(" · ")}
             className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap"
           >
-            <span className="min-w-0 shrink-[999] truncate font-mono">{sshKey.fingerprint}</span>
+            <span
+              className={cn(
+                "min-w-0 shrink-[999] truncate font-mono",
+                // Squeezed to nothing it still held its gap, and pushed the limits in.
+                limits && "@max-lg/access:hidden",
+              )}
+            >
+              {sshKey.fingerprint}
+            </span>
             {sshKey.file && (
-              <span className="min-w-0 shrink-[99] truncate font-mono">{sshKey.file}</span>
+              <span
+                className={cn(
+                  "min-w-0 shrink-[99] truncate font-id",
+                  limits && "@max-lg/access:hidden",
+                )}
+              >
+                {sshKey.file}
+              </span>
             )}
             {/* One run of words, so a phone cuts the last of them and not
                 the middle of each. */}
-            {(restrictions.length > 0 || sshKey.weak) && (
-              <span className="min-w-0 truncate text-warning">
-                {[...restrictions, sshKey.weak].filter(Boolean).join(" · ")}
-              </span>
-            )}
+            {limits && <span className="min-w-0 truncate text-warning">{limits}</span>}
           </span>
         }
         trailing={
@@ -400,7 +414,7 @@ function KeyDetails({ sshKey }: { sshKey: SSHKey }) {
   return (
     <div className="space-y-2 wrap-anywhere select-text">
       <p className="font-mono">{sshKey.fingerprint}</p>
-      {sshKey.file && <p className="font-mono">{sshKey.file}</p>}
+      {sshKey.file && <p className="font-id">{sshKey.file}</p>}
       {sshKey.weak && <p className="text-warning">{sshKey.weak}</p>}
       {restrictions.length > 0 ? (
         <ul aria-label="Restrictions" className="space-y-1">
@@ -593,12 +607,12 @@ function AddKeyDialog({
         )
       }
     >
-      <div className="@container/choices grid min-w-0 gap-4" inert={busy}>
+      <div className="grid min-w-0 gap-4" inert={busy}>
         <Segments
           label="Where the key comes from"
           value={mode}
           onChange={setMode}
-          className={ACCOUNT_CHOICES}
+          fill="auto"
           options={[
             { value: "paste", label: "Paste" },
             {
@@ -711,7 +725,7 @@ function RestrictionFields({
         <Field label="Only from" htmlFor="key-from" hint="Addresses or networks, comma-separated.">
           <Input
             id="key-from"
-            className="font-mono"
+            className="font-id"
             value={value.from}
             onChange={(e) => set({ from: e.target.value })}
             placeholder="203.0.113.0/24"
@@ -748,7 +762,7 @@ function KeySubject({ sshKey }: { sshKey: SSHKey }) {
   const { user } = useAccount()
   return (
     <div className="min-w-0 wrap-anywhere">
-      <p className="font-medium">
+      <p className="text-body font-medium">
         {sshKey.comment || "No label"} · {user.username}
       </p>
       <p className="font-mono text-hint text-muted-foreground select-text">{sshKey.fingerprint}</p>
@@ -893,7 +907,7 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
             {given.length > 0 && <p>Already given to {given.join(", ")}.</p>}
             {Object.entries(failures).map(([name, reason]) => (
               <p key={name}>
-                <span className="font-mono">{name}</span> · {reason}
+                <span className="font-id">{name}</span> · {reason}
               </p>
             ))}
           </Notice>
@@ -905,7 +919,7 @@ function GiveKeyDialog({ sshKey, onClose }: { sshKey: SSHKey; onClose: () => voi
           {others.map((other) => (
             <OptionRow
               key={other.username}
-              title={<span className="font-mono">{other.username}</span>}
+              title={<span className="font-id">{other.username}</span>}
               hint={
                 given.includes(other.username)
                   ? "Key given"

@@ -273,7 +273,7 @@ export function SettingsPending({
           <ul aria-label="Waiting for this restart" className="space-y-1">
             {waiting.map((item) => (
               <li key={item.name} className="wrap-anywhere">
-                <span className="font-mono">{item.name}</span>
+                <span className="font-id">{item.name}</span>
                 {" · "}
                 {item.state === "restart"
                   ? admin && item.configured
@@ -340,12 +340,12 @@ export function SettingsPending({
       {drawn && (
         <div
           data-slot="settings-pending"
-          className="flex min-w-0 animate-rise flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline pb-4"
+          className="flex min-w-0 animate-rise flex-wrap items-center gap-x-4 gap-y-2"
         >
           <PendingStrip
             label="Waiting for a restart"
             fold="What is waiting"
-            className="min-w-0 flex-[1_1_10rem] border-b-0 pb-0"
+            className="min-w-0 flex-[1_1_10rem]"
             headline={
               flight ? (
                 <Status

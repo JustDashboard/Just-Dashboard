@@ -120,7 +120,7 @@ function Interfaces() {
                 <Fact className="numeric">{plural(facts.devices, "device")}</Fact>
                 {facts.uplinks.length > 0 && (
                   <Fact className="truncate">
-                    uplink <span className="font-mono">{facts.uplinks.join(", ")}</span>
+                    uplink <span className="font-id">{facts.uplinks.join(", ")}</span>
                   </Fact>
                 )}
                 <Fact className="numeric shrink-0">{facts.made} made here</Fact>

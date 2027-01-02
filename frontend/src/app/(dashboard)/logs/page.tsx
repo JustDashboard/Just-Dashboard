@@ -65,6 +65,8 @@ import {
 import { localInputValue } from "@/lib/format"
 
 const RAIL = { min: 208, max: 420, base: 272 }
+/** The rail's toggle. Its own margin parts it from the views, so nothing stays before them where it is hidden. */
+const RAIL_TOGGLE = "mr-1 size-7 shrink-0 pointer-coarse:size-11"
 
 /** The readings every source offers; a page view's id — events, runs, queries — joins them where the source has it. */
 const MODES = ["live", "search", "insights"]
@@ -90,9 +92,13 @@ function useLogLayout(pane: PhonePane) {
   const short = useShortTouch() || (screenHeight > 0 && screenHeight < (width < 28 ? 37 : 32))
   const shown = (name: PhonePane) =>
     short && pane !== name ? "hidden" : paneShown(pane === name, "md")
+  // A phone on its side has 320px for everything. The switch beside the name
+  // gives its row to the lines, which otherwise kept less than two of theirs.
+  const seated = short && width >= 32
   const log = shown("log")
   return {
     short,
+    seated,
     measure,
     until: short ? "measured" : "md",
     log,
@@ -101,9 +107,9 @@ function useLogLayout(pane: PhonePane) {
       ? undefined
       : "max-md:gap-1.5 max-md:pt-1 md:max-lg:h-auto md:max-lg:overflow-visible",
     frame: cn(
-      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t bg-card",
+      "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
       !short &&
-        "rounded-xl border max-md:-mx-(--page-inset) max-md:-mb-6 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 md:max-lg:flex-none lg:flex-row",
+        "max-md:-mx-(--page-inset) max-md:-mb-6 md:rounded-group md:border md:border-transparent md:max-lg:flex-none lg:flex-row",
     ),
     rail: cn(
       "relative flex shrink-0 border-hairline",
@@ -568,20 +574,21 @@ function LogsScreen() {
     <IconAction
       label={showRail ? "Hide the sources" : "Show the sources"}
       aria-pressed={showRail}
-      // A phone has the bar at the foot for this.
-      className={cn("size-7 shrink-0 pointer-coarse:size-11", short ? "hidden" : "max-md:hidden")}
+      // A phone has the switcher over the panes for this.
+      className={cn(RAIL_TOGGLE, short ? "hidden" : "max-md:hidden")}
       onClick={() => setShowRail((value) => !value)}
     >
       {showRail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
     </IconAction>
   )
+  const paneSwitch = <PaneSwitch layout={layout} active={phonePane} onPick={setPhonePane} />
   // Equivalent URLs can reorder fields when a restored question is written back.
   const questionParams = new URLSearchParams(params.toString())
   questionParams.sort()
 
   return (
     // A tablet stacks the rail above a full-height column. A phone gives
-    // each pane the whole screen and keeps the switch at the foot.
+    // each pane the whole screen and keeps the switch above it.
     <Workspace
       name="Logs"
       rows={false}
@@ -597,12 +604,14 @@ function LogsScreen() {
             a row of its own (16 Nov): with no line drawn — no source read
             yet, or a window that failed — the `?` key still opens them. */}
         <PageContext title="Logs" />
-        {identity && <div className={cn("contents", layout.log)}>{identity}</div>}
+        <LogHead layout={layout} paneSwitch={paneSwitch}>
+          {identity}
+        </LogHead>
 
-        {/* One frame around the whole workbench. The rail and the lines are
-          separated by a hairline rather than by a gutter and two borders: two
-          framed panes with a gap between them read as two boxes floating on
-          the page, and the screen is one working surface. */}
+        {/* The whole workbench is one group. The rail and the lines are
+          parted by a hairline: with a gap between them they read as two
+          boxes floating on the page, and the screen is one working surface.
+          On a phone the one pane runs to the window's edges. */}
         <div style={{ "--jd-rail": `${railPx}px` } as React.CSSProperties} className={layout.frame}>
           {layout.measure}
           {(showRail || phonePane === "sources") && (
@@ -775,16 +784,53 @@ function LogsScreen() {
               />
             </Blank>
           )}
-          <PaneBar
-            label="Logs"
-            until={layout.until}
-            stops={PHONE_STOPS}
-            active={phonePane}
-            onPick={setPhonePane}
-          />
+          {!layout.seated && paneSwitch}
         </div>
       </Page>
     </Workspace>
+  )
+}
+
+type LogLayout = ReturnType<typeof useLogLayout>
+
+function PaneSwitch({
+  layout,
+  active,
+  onPick,
+}: {
+  layout: LogLayout
+  active: PhonePane
+  onPick: (pane: PhonePane) => void
+}) {
+  return (
+    <PaneBar
+      label="Logs"
+      until={layout.until}
+      stops={PHONE_STOPS}
+      active={active}
+      onPick={onPick}
+      className={layout.seated ? "px-0" : undefined}
+    />
+  )
+}
+
+/** The source's name over the workbench, with the pane switch beside it where the screen is short. */
+function LogHead({
+  layout,
+  paneSwitch,
+  children,
+}: {
+  layout: LogLayout
+  paneSwitch: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <div className={layout.seated ? "flex shrink-0 items-center gap-2 pr-3" : "contents"}>
+      <div className={layout.seated ? "min-w-0 flex-1" : cn("contents", layout.log)}>
+        {children}
+      </div>
+      {layout.seated && <div className="w-48 shrink-0">{paneSwitch}</div>}
+    </div>
   )
 }
 
@@ -799,12 +845,10 @@ function Blank({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
+    <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-card", className)}>
       {/* The strip holds the rail's toggle and nothing else, and a phone has
           no toggle to hold. */}
-      <div className="flex min-h-10 shrink-0 items-center border-b border-hairline px-2 max-md:hidden">
-        {leading}
-      </div>
+      <div className="flex min-h-10 shrink-0 items-center px-3 max-md:hidden">{leading}</div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">
         {children}
       </div>

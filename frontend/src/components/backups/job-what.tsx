@@ -5,10 +5,12 @@ import { unusableReason } from "@/lib/db-connections"
 import { cn } from "@/lib/utils"
 import type { BackupResource, BackupResourceKind, Container, DbConnection } from "@/lib/types"
 import { ChoiceCard, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceMark } from "@/components/pick-surface"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Disclosure, Field, FormNote } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Cross, Plus } from "@/components/icons"
+import { useGrouped } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -48,6 +50,9 @@ type Shown = BackupResourceKind | "all" | "picked"
 // path and coverage note. A second column only fits in a wide panel.
 export const backupChoiceLayout =
   "@max-lg/backup:[&_[data-slot=choice-grid]]:grid-cols-1 @max-3xs/backup:wrap-anywhere @max-3xs/backup:[&_[data-slot=choice-card]]:grid @max-3xs/backup:[&_[data-slot=choice-card]]:grid-cols-1 @max-3xs/backup:[&_[data-slot=choice-card]]:gap-1 @max-3xs/backup:[&_[data-slot=choice-card]_.truncate]:whitespace-normal"
+
+/** What was typed in by hand and can be taken out again: one list, a step up from the question. */
+const PICKED = "flex min-w-0 flex-col divide-y divide-hairline rounded-lg bg-row-hover"
 
 // At large type the picker can be taller than the visible page. Let a swipe
 // anywhere on either list move the question, including in short landscape.
@@ -158,9 +163,10 @@ export function WhatFields({
             <ChipStrip
               className={cn(
                 "min-w-0 flex-1",
+                // The kinds take a line of their own: beside the search they broke into three.
                 compactFilters
                   ? "@max-3xs/backup:flex-wrap"
-                  : "sm:@max-lg/backup:basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden",
+                  : "basis-full sm:@max-lg/backup:flex-nowrap sm:@max-lg/backup:overflow-x-auto sm:@max-lg/backup:overflow-y-hidden",
               )}
             >
               <FilterChip selected={view === "all"} onClick={() => setShown("all")}>
@@ -199,9 +205,13 @@ export function WhatFields({
               On a wide flow page the whole question already scrolls. */}
           <div
             className={cn(
-              "-mx-1 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
+              // Every height ends in the middle of a card, so a list that goes
+              // on is seen to.
+              "-mx-1 overflow-y-auto px-1 py-1 sm:max-h-[25.5rem] xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible",
               // Leave a glimpse of the next source and room for Options above Continue.
-              compactFilters ? "max-h-64" : "max-h-[clamp(8rem,26svh,16rem)]",
+              compactFilters
+                ? "max-h-[14.5rem]"
+                : "max-h-[calc(round(clamp(8rem,22svh,16rem),3.875rem)-1.5rem)]",
               openList,
             )}
           >
@@ -271,7 +281,7 @@ export function WhatFields({
               }
               rows={2}
               spellCheck={false}
-              className="font-mono text-xs"
+              className="font-id text-xs"
               placeholder="/srv/app/data/app.db"
             />
           </Field>
@@ -316,6 +326,7 @@ function PickCard({
   unusable?: string
   onToggle: () => void
 }) {
+  const grouped = useGrouped()
   const path = resource.paths?.[0]
   const covering = resource.coveredBy.find((job) => job.enabled)
   const line = [RESOURCE_KIND_LABEL[resource.kind], path ?? resource.detail]
@@ -339,7 +350,7 @@ function PickCard({
         kind={resource.kind}
         ids={ids}
         project={resource.projectId}
-        ring={picked ? "ring-accent" : "ring-choice-surface"}
+        ring={picked ? "ring-accent" : grouped ? "ring-muted" : "ring-card"}
       />
       <span className="flex min-w-0 flex-1 flex-col">
         <ChoiceCardTitle className="truncate">{resource.name}</ChoiceCardTitle>
@@ -350,9 +361,7 @@ function PickCard({
           {(path ?? resource.detail) && (
             <>
               {" · "}
-              <span className={cn(path && "font-mono leading-none")}>
-                {path ?? resource.detail}
-              </span>
+              <span className={cn(path && "font-id leading-none")}>{path ?? resource.detail}</span>
             </>
           )}
         </span>
@@ -361,12 +370,13 @@ function PickCard({
         <span
           className={cn(
             "shrink-0 text-hint text-muted-foreground",
-            !unusable && "max-w-32 truncate",
+            !unusable && "max-w-40 truncate",
           )}
         >
           {aside}
         </span>
       )}
+      {picked && <ChoiceMark className="@max-3xs/backup:hidden" />}
     </ChoiceCard>
   )
 }
@@ -416,7 +426,7 @@ function Folders({
             placeholder="/srv/app"
             spellCheck={false}
             autoComplete="off"
-            className="min-w-0 flex-1 basis-32 font-mono"
+            className="min-w-0 flex-1 basis-32 font-id"
           />
           <Button
             type="button"
@@ -431,13 +441,13 @@ function Folders({
         </div>
       </Field>
       {picks.manual.sources.length > 0 && (
-        <ul aria-label="Folders" className="flex min-w-0 flex-col gap-1">
+        <ul aria-label="Folders" className={PICKED}>
           {picks.manual.sources.map((path) => (
             <li
               key={path}
-              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
+              className="flex min-h-9 min-w-0 items-center gap-2 pr-1 pl-3 pointer-coarse:min-h-11"
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">{path}</span>
+              <span className="min-w-0 flex-1 truncate font-id text-body">{path}</span>
               <IconAction
                 label={`Remove ${path}`}
                 onClick={() => onPicks(removeManual(picks, "sources", path))}
@@ -453,11 +463,11 @@ function Folders({
           to dump. It is not a card, so without a row here it could be neither
           seen nor taken off, and every run failed on it. */}
       {picks.manual.databaseDumps.length > 0 && (
-        <ul aria-label="Database dumps that cannot run" className="flex min-w-0 flex-col gap-1">
+        <ul aria-label="Database dumps that cannot run" className={PICKED}>
           {picks.manual.databaseDumps.map((id) => (
             <li
               key={id}
-              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
+              className="flex min-h-9 min-w-0 items-center gap-2 pr-1 pl-3 pointer-coarse:min-h-11"
             >
               <span className="min-w-0 flex-1 truncate text-xs">
                 {dumpLeftLabel(id, connections)}

@@ -82,7 +82,7 @@ export function BranchChip({
     <span
       title={title}
       className={cn(
-        "inline-flex min-w-0 items-center gap-1 rounded-sm bg-surface-sunken px-1.5 py-px font-mono text-micro leading-[1.6]",
+        "inline-flex min-w-0 items-center gap-1 rounded-sm bg-surface-sunken px-1.5 py-px font-id text-micro",
         detached ? "text-destructive" : "text-foreground",
         className,
       )}
@@ -145,7 +145,7 @@ export function ShortSha({ sha, className }: { sha?: string; className?: string 
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface-sunken px-1 py-px font-mono text-micro leading-[1.6] text-muted-foreground",
+        "inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface-sunken px-1 py-px font-mono text-micro text-muted-foreground",
         className,
       )}
     >
@@ -267,7 +267,7 @@ export function ForgeFace({
  */
 export function TreeState({ repo }: { repo: GitRepo }) {
   return (
-    <span className="flex shrink-0 items-center gap-1.5 leading-[1.6]">
+    <span className="flex shrink-0 items-center gap-1.5">
       <WorkingTreeBar repo={repo} />
       <span
         className={cn(

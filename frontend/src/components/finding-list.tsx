@@ -285,7 +285,8 @@ function FindingActionButton({
   const [working, setWorking] = useState(false)
   // Match the width of a pending small button's padding, spinner and gap
   // so pressing the remedy cannot send it to the next line.
-  const fit = "h-auto min-h-(--control-h) max-w-full px-5 py-1 wrap-anywhere whitespace-normal"
+  const fit =
+    "h-auto min-h-(--control-h) max-w-full px-5 py-1 @max-xs/finding:px-3.5 wrap-anywhere whitespace-normal"
   if (action.href) {
     return (
       <Button size="sm" variant={primary ? "default" : "outline"} className={fit} asChild>

@@ -242,7 +242,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
           title="No saved runs"
           description="Run a tool and save it to keep its result, rerun it and compare."
           action={
-            <Button asChild size="sm">
+            <Button asChild size="sm" variant="outline">
               <Link href="/network/tools">
                 <Wrench className="size-3.5" />
                 Run a tool
@@ -252,17 +252,14 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
         />
       ) : (
         <Panel aria-label="Runs">
-          <PanelHeader
-            title="Runs"
-            actions={
-              <SearchInput
-                value={list.query}
-                onChange={(event) => list.setQuery(event.target.value)}
-                placeholder="Name, tool or target"
-                aria-label="Search the saved runs"
-              />
-            }
-          />
+          <PanelHeader title="Runs">
+            <SearchInput
+              value={list.query}
+              onChange={(event) => list.setQuery(event.target.value)}
+              placeholder="Name, tool or target"
+              aria-label="Search the saved runs"
+            />
+          </PanelHeader>
           <PanelBody className="space-y-3">
             {list.chips.length > 0 && <RunChips list={list} />}
             {!poll.data && list.hadChips && <div aria-hidden className="h-7" />}

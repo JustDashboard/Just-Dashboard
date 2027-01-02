@@ -4,15 +4,11 @@ import { cn } from "@/lib/utils"
 import type { Tone } from "@/components/tone"
 
 /**
- * A tone colours the word. It has nothing to fill and nothing to outline,
- * because the container is what this component stopped drawing.
+ * A tone colours the word and leaves the fill alone: coloured fills down a
+ * table's column would be louder than the rows they annotate.
  */
 const TONE: Record<Tone, string> = {
-  // A step below the muted text it sits beside, in the faint ink rather than
-  // muted faded by opacity (text is never faded). Small caps at 10px have the
-  // same cap height as 13px lower-case has x-height, so at equal contrast an
-  // untinted tag reads as loud as the title it is annotating. The tinted three
-  // stay at full strength — a tag that has taken a tone is saying something.
+  // The faint ink, so an untinted tag steps back from the title it annotates.
   default: "text-faint",
   success: "text-success",
   warning: "text-warning",
@@ -23,23 +19,14 @@ const TONE: Record<Tone, string> = {
  * The mark for a fixed property of the row it sits in: `ed25519`, `read-only`,
  * `self-signed`, `security`.
  *
- * It is a word, and it is drawn as one. The chip is gone: small caps at 10px
- * inside a hairline box with its own padding is a container three times the
- * height of the word it holds, and beside a 13px title — which is where most
- * of the 117 of these sit — the box read as the louder of the two. Every table
- * with one in each row was a column of empty rectangles with a syllable in the
- * middle.
+ * A word on a quiet fill, with no edge. The fill is the opaque sunken ground:
+ * it holds the word's contrast whatever the row under it does, where a light
+ * fill lost it on a row that is hovered or chosen. It is no taller than the
+ * word's own line, so a tag never makes its row grow.
  *
- * What is left does the same job with type alone: small caps, tracked out, a
- * step down in size and a step back in colour. Beside a title it reads as an
- * aside; in a column it recedes to a texture; and a tinted one still catches
- * the eye, which is the only thing the border was contributing.
- *
- * `mono` is the exception, and the reason it is one is that its contents are
- * not words. A cipher suite, a port map, a config hash and a dependency name
- * are literal strings from the host, they run together when several sit in a
- * row, and small caps would corrupt them. Those keep a quiet recessed ground —
- * no border, no uppercase — so a run of them is still parseable as a list.
+ * `mono` is for contents that are not words: a cipher suite, a port map, a
+ * config hash, a dependency's name. They take the type of a machine-given
+ * name.
  *
  * Three things it is deliberately not:
  *
@@ -50,12 +37,8 @@ const TONE: Record<Tone, string> = {
  *   A count. `12 lines`, `3 changes`, `5 selected` are numbers, and a number
  *   belongs in `.numeric` text next to its label, not in a container.
  *
- *   A sentence. Small caps stop being legible somewhere around three words. If
- *   the thing to say is "answers 200 without redirecting", it is prose and
- *   belongs in the row's secondary line or in a `Notice`.
- *
- * The caps face is the `.caps` class in `globals.css`, the same one a caps
- * label outside a tag takes, so the two cannot drift apart.
+ *   A sentence. If the thing to say is "answers 200 without redirecting", it
+ *   is prose and belongs in the row's secondary line or in a `Notice`.
  */
 export function Tag({
   tone = "default",
@@ -90,8 +73,8 @@ export function Tag({
     <Comp
       data-slot="tag"
       className={cn(
-        "inline-flex w-fit shrink-0 items-center gap-1 text-micro leading-[1.5] font-medium whitespace-nowrap",
-        mono ? "rounded-sm bg-surface-sunken px-1 py-px font-mono" : "caps",
+        "inline-flex w-fit shrink-0 items-center gap-1 rounded-sm bg-surface-sunken px-1.5 text-micro leading-[1.5] font-medium whitespace-nowrap",
+        mono && "font-id",
         TONE[tone],
         className,
       )}

@@ -1,70 +1,78 @@
 # Selected, hover and focus
 
-## Reference
+Three states with three marks, because they answer three questions. *Selected* is a property of the
+data. *Hover* is a property of the pointer. *Focus* is a property of the keyboard.
 
-| State | Mark | Utility |
-| --- | --- | --- |
-| Selected | a filled ground, a property of the data | `bg-accent`; a switcher's choice (a segment, a filter chip) `bg-chosen` |
-| Hover | a ground on a row, a menu or a control; a border step on a framed destination | `bg-row-hover`, `bg-menu-hover`, `hover:bg-control-hover`, `border-border-strong` |
-| Focus | the one outline ring | `focus-ring`, `focus-ring-inset` (no room outside), `focus-ring-within` |
+| State | Mark | In the page | On glass |
+| --- | --- | --- | --- |
+| Selected | a filled ground | `bg-accent` for a row, rounded and inset. `bg-chosen` for a segment, a view tab, a chip | `glass-chosen` |
+| Hover | a lighter ground | `bg-row-hover` for a row, `bg-fill-hover` for a grey button, `bg-fill` for a ghost one | `glass-hover` |
+| Focus | a blue ring outside the control | `focus-ring`, `focus-ring-inset` where there is no room outside, `focus-ring-within` on a group drawn as one field, `focus-ring-card` on a card opened by the name inside it | the same |
+| Pressed | a darker or a fainter ground | `bg-fill-active` | the same |
 
 | Rule | Held by |
 | --- | --- |
 | The three never look alike, and a control in all three at once stays readable. | spec `design-system.spec.ts` (*hover, selection and focus are three different marks on a row*) |
-| One focus ring. No hand-written `focus-visible:ring` or outline. | lint `focus-ring`; widened to `focus` and bare `outline-none` (WP-39) |
-| Selection never borrows the ring's colour. Under forced colours both are the system's Highlight, as Windows draws them, and they stay apart by shape: the chosen tab is a Highlight face and focus a line round it, 2px clear ([`../components/tabs-chips-segments.md`](../components/tabs-chips-segments.md)). | convention; spec `proxy-site-page.spec.ts` (*under forced colours the chosen tab …*) |
-| A chosen tab is a control face drawn inside the tab, and a chosen segment or filter chip the chosen fill (`bg-chosen`) with no outline; never an underline ([`../components/tabs-chips-segments.md`](../components/tabs-chips-segments.md)). | unit `components/tabs.test.js` |
-| On the rail the current row is the selection fill, with no bar on its edge, and hover is the menu's fill. | spec `shell-phone.spec.ts` (*the current page is said, and the pointer's fill is not the selection's*) |
-| A row's actions appear through `RowActions`, `IconAction reveal` or `rowReveal()`, are visible on touch and on keyboard focus, and are laid out, never overlaid. | lint `row-reveal`; spec `design-system.spec.ts` (*row actions … are visible without a pointer*) |
+| One focus ring. Nothing writes `focus-visible:ring` or an outline by hand. | lint `focus-ring` |
+| A chosen thing is a fill. Never an outline, never an underline, never a bar on its edge. | unit `components/tabs.test.js`; convention |
+| Selection never takes the ring's blue. | convention |
+| Quiet text inside a chosen row is `--chosen-note`: the usual quiet ink falls under 4.5:1 on that fill. `rowChosen` sets it, so a row that paints `bg-chosen` by hand sets it too. | spec `axe-gate.spec.ts` |
+| Colour is never the only sign. A chosen row says so to a screen reader (`aria-current`, `aria-selected`, `aria-pressed`). | spec `shell-phone.spec.ts` (*the current page is said …*) |
+| A row's actions come through `RowActions`, `IconAction reveal` or `rowReveal()`. | lint `row-reveal`; spec `design-system.spec.ts` (*row actions … are visible without a pointer*) |
 
 ## 6. Three states, three mechanisms
 
-Selection, hover and focus were once drawn the same way, so a keyboard user could not tell which
-filters were applied and a mouse user tabbing away found the selection had apparently moved.
+### Selected
 
-- **Selected** — a filled surface. A property of the data.
-- **Hover** — a faint background. A property of the pointer.
-- **Focus** — a ring drawn outside the control. A property of the keyboard.
+The fill is neutral. A row or a card you pick from a set of alternatives also gets a blue edge beside its
+mark, because there the choice is the answer to the page's question. In a segmented control or a
+strip of view tabs the chosen fill is one element that slides to the next choice.
 
-A control can be all three at once and stay readable, which is the test.
+A button that stays down (`aria-pressed`) takes the chosen fill over its own.
 
-The ring is `focus-ring`, or `focus-ring-inset` where there is no room outside the control — one
-appearance, two placements. It is an `outline`, not Tailwind's `ring`: an outline follows
-`border-radius`, cannot be overwritten by a `shadow-*` utility landing on the same element, and works
-on a `<tr>`. Being the outline, it is undone by any class in the same list that sets the outline's style
-to none: `outline-hidden` and `outline-none` win over it. The sidebar's five class lists carried
-`outline-hidden` from the component library's own focus styling, so every row of the rail took the
-keyboard's focus and showed nothing. `components/ui/focus-ring.test.js` fails on a class list that has
-both, and `design-system.spec.ts` walks the rail's own rows.
+```tsx
+<ToggleGroup type="single" value="list">
+  <ToggleGroupItem value="list">List</ToggleGroupItem>
+  <ToggleGroupItem value="project">By project</ToggleGroupItem>
+</ToggleGroup>
+```
 
-At rest the ring is a transparent line, there before focus so nothing moves when it comes. Forced
-colours (Windows High Contrast) paint that line in the text's colour, so every control drawn with the
-ring wore it at once and the one with the keyboard could not be told apart. Under forced colours the
-three utilities leave the outline out until focus (`outline-style: none`); normal colours keep the
-transparent line. `app/focus-ring.test.js` reads the utilities, and `forced-colours.spec.ts` (*the
-shared ring is drawn only on what has the keyboard*) finds no ring at rest on a page and one on a
-focused control.
+### Hover
 
-A row's actions appear through `RowActions`, `IconAction reveal`, or `rowReveal()`. Never by hand: the
-four mechanisms that sentence hides — pointer, keyboard, open menu, touch — are how five action
-clusters ended up permanently unreachable on a phone.
+Hover changes a fill and nothing else. Nothing moves, grows or lights up. A hover never uses
+`filter: brightness()`, which takes the blur from glass inside it. The blue and the red face get darker,
+so their labels stay readable.
 
-**An action on a row is laid out, never overlaid.** The draft list positioned its discard button
-`absolute right-2` against the `<li>` while the row reserved space for it with `pr-12` against a box
-that `ROW_BLEED` had made twelve pixels wider on each side — so the button sat on top of the last
-reading in the row. The arithmetic is not the lesson: two boxes measured against different origins
-will drift again the moment either one's padding changes. A second action belongs in a slot in the
-row's own flow (`ChoiceRow`'s `actions`), where there is nothing to mis-measure, and it must stop the
-press from reaching the row around it — discarding a draft used to navigate to the draft it had just
-deleted.
+A group that is a destination steps its ground up. A menu's highlight lands at once, with no fade.
 
-Reveal only where the controls share their space with something else. Where they have a column of
-their own — a container card's actions slot — use `DimActions` instead: always drawn, and quiet until
-the pointer is on the row. Quiet is the `row-dim` utility: the glyphs at 55% and the words in the faint
-ink, so a resting verb still reads at 4.5:1 (the whole cluster at 55% put a red "Sign out" at 2.3:1).
-A verb takes its own colour back with the row's hover, focus inside it, or an open menu; a filled
-button in the cluster is not dimmed, and nothing is where there is no hover. A reserved column left empty reads as a layout bug, not as an affordance.
-The Data page's rail is the shared case: a row's menu takes the place of its row count under the
-pointer, in the same grid cell, and the count's slot is at least the menu's width so the menu never
-covers the name. With a column of its own, every count stood a button's width short of the edge the
-rail's headings end on.
+### Focus
+
+The ring is an outline, not a shadow. It follows the corner, works on a `<tr>`, and no `shadow-*`
+utility can replace it. At rest it is a transparent line, so nothing moves when it comes.
+`outline-hidden` and `outline-none` in the same list remove it, and `components/ui/focus-ring.test.js`
+fails on a list that has both. A thing with none of these utilities, such as a heading a link leads
+to, gets the same blue ring from the base layer in place of the browser's white box.
+
+A field shows focus with the ring and its full edge. The assistant's composer shows none, because it
+is the one place to type on its page and the caret says it.
+
+### Under forced colours
+
+Fills disappear when a reader's system sets the colours. A chosen tab, segment, chip or row becomes
+the system's selection colour. An outside ring leaves a gap. An inset ring on the selected face,
+including the phone's current tab and pane, uses the system's selection text colour against the
+selection fill. A group and a field draw the transparent border they already have. The focus
+utilities draw no outline until there is focus, or every control would wear one.
+`forced-colours.spec.ts` and `app/focus-ring.test.js` check it.
+
+## A row's actions
+
+An action has its own place in the row. It never lies over the row's words, and it never makes the
+row taller.
+
+- `RowActions` shows its glyphs with the pointer, with keyboard focus inside the row, while their menu
+  is open, and always under a finger. A hand-written reveal misses one of the four.
+- Where the actions have a column of their own, use `DimActions`. They are always there, and quiet
+  until the pointer is on the row. A quiet word is in the faint ink, never at half opacity.
+- A second action goes in the row's own slot (`ChoiceRow`'s `actions`) and stops the press from
+  reaching the row.

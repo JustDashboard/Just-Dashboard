@@ -34,6 +34,7 @@ import {
   IdentitySkeleton,
   TunnelIdentity,
   useTunnelControl,
+  SECTION_IDENTITY,
 } from "@/components/network/vpn/tunnel-identity"
 import { PEERS_DRAWN, TunnelPeers, TunnelPeersWaiting } from "@/components/network/vpn/tunnel-peers"
 import { tailnetState } from "@/components/network/vpn/tunnel-reading"
@@ -272,7 +273,6 @@ function Identity({
     return (
       <IdentityHeader
         fallback={LockClosed}
-        className="border-b-0 pb-0"
         label="About the VPNs"
         title="VPN"
         state={failed ? <Status tone="danger" label="Not read" /> : <IdentityStateLoading />}
@@ -294,7 +294,6 @@ function Identity({
   return (
     <IdentityHeader
       fallback={LockClosed}
-      className="border-b-0 pb-0"
       label="About the VPNs"
       title="VPN"
       state={<Status tone={reading.tone} label={reading.label} />}
@@ -331,14 +330,14 @@ function Waiting({ view }: { view: VPNViewKey }) {
   if (view === "wireguard")
     return (
       <section aria-label="WireGuard" aria-busy className="flex min-w-0 flex-col gap-6">
-        <IdentitySkeleton mark="wireguard" />
+        <IdentitySkeleton mark="wireguard" className={SECTION_IDENTITY} />
         <TunnelPeersWaiting />
       </section>
     )
   if (view === "log") return <LoadingRows rows={6} />
   return (
     <section aria-label={VPN_VIEW_NAME[view]} aria-busy className="flex min-w-0 flex-col gap-6">
-      <IdentitySkeleton mark={view} />
+      <IdentitySkeleton mark={view} className={SECTION_IDENTITY} />
       <LoadingRows rows={4} />
     </section>
   )
@@ -383,6 +382,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
         <>
           <IdentityHeader
             label="About WireGuard"
+            className={SECTION_IDENTITY}
             slot="tunnel-identity"
             mark="wireguard"
             fallback={LockClosed}
@@ -391,7 +391,7 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
             facts={
               <>
                 <Fact>
-                  <span className="font-mono">{wireguard.package || "wireguard-tools"}</span>{" "}
+                  <span className="font-id">{wireguard.package || "wireguard-tools"}</span>{" "}
                   installed
                 </Fact>
                 {wireguard.kernel && <Fact>in this kernel</Fact>}
@@ -464,6 +464,7 @@ function TunnelBlock({
         onAdd={onAdd ? add : undefined}
         onCreate={onCreate}
         linked
+        className={SECTION_IDENTITY}
       />
       <TunnelPeers tunnel={tunnel} max={PEERS_DRAWN} remember={first} />
       <TunnelExit tunnel={tunnel} control={control} />

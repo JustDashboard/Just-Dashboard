@@ -1,7 +1,7 @@
 # Card row
 
-A thing you open: a bordered, rounded row with a logo tile, a name over a mono line and state
-columns, and no arrow (D5).
+A thing you open: a row on a ground of its own with a 16px corner, with a logo tile, a name over a
+second line and state columns, and no arrow (D5).
 
 **Members:** `ChoiceList`, `ChoiceRow`, `ChoiceListSkeleton`, `GroupRule`, `useChoicePress`,
 `CHOICE_ROW_BOX` (`components/choice-row.tsx`), `surfacePress`, `choicePress`, `CONTROL`
@@ -11,8 +11,8 @@ columns, and no arrow (D5).
 ## Purpose
 
 `ChoiceRow` is one *instance* among many of one kind — a repository, a project, a webhook, an alert
-rule — that you open or take. It is a card because it is a destination: the lit edge says
-*takeable* (§16), which a `Row` you read does not carry. A configured thing in a list is a
+rule — that you open or take. It is a card because it is a destination. A ground of its own that
+steps up under the pointer says *takeable* (§16), which a `Row` you read does not carry. A configured thing in a list is a
 `ChoiceRow` by the deploy standard; a reading in a list is a `Row` ([`list-row.md`](list-row.md)).
 
 `OpenCard` is the same job at the size of a shelf card: a repository with its languages and its
@@ -20,11 +20,26 @@ pull requests, a drawing with its preview. A shelf with a mark and trailing acti
 `@container/open-card` so the name gets its own line below 16rem. Check that both the
 title link and the separate menu remain usable at enlarged text sizes.
 
+## The ground
+
+Rows and cards you open or pick share one ground.
+
+| State | How it is drawn |
+| --- | --- |
+| at rest | an opaque fill one step above what it stands on, with no edge. A row and a choice have 16px corners, a card on a shelf 20px |
+| under the pointer | the fill steps up. Nothing moves, lifts or lights |
+| picked | a blue edge and a tick. Two marks, so it is never told by colour alone |
+| not available | the same fill, with no hover |
+| forced colours | the edge is drawn, and the picked one takes the system's selection colour |
+
+The edge is always there and transparent, so picking a card moves nothing. Inside a group the fill
+starts one step higher, or the card would be the group's own colour.
+
 ## Anatomy
 
 ```
 ╭───────────────────────────────────────────────────────────────╮
-│ [leading]  Title (the control)              [trailing]  [⋯]   │  56px inside a 1px edge: 58px
+│ [leading]  Title (the control)              [trailing]  [⋯]   │  56px inside a clear 1px edge: 58px
 │            description (hint, muted)                          │
 ╰───────────────────────────────────────────────────────────────╯
 ```
@@ -44,11 +59,14 @@ title link and the separate menu remain usable at enlarged text sizes.
   columns.
 - `trailing` holds readings and inline controls (a `Status`, a meter, a `Switch`), followed by
   `actions` (`VerbActions` or a `VerbMenu` in `DimActions`). The menu comes last.
+- **A section page of short things beside another reads as its neighbour does.** Notifications and the
+  deployments' other short lists are one-line `ChoiceRow`s with the state's dot and word in a fixed
+  column, and the detail in a popover.
 - `children`: a second band at the card's full width. Use it for status, ownership or controls
   that need their own line on narrow cards. Moving readings between this band and `trailing`
   keeps the title and action controls mounted so a dialog can return focus after rotation.
 
-`CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) sits inside a 1px edge. At the default text
+`CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) sits inside a clear 1px edge. At the default text
 size the minimum is 58px. A 40px mark makes it 62px. Long names and larger text can wrap.
 
 ## Props worth knowing
@@ -115,7 +133,7 @@ press through `useChoicePress`. Use `index` for the arrival stagger, `mark` befo
 - `aside`: a reading at the end of the name's line (how far a branch has drifted).
 - `subtitle`: the lines under the name.
 - `children`: the body; `foot`: the card's floor, pushed down so a run of cards lines its feet up.
-- `menu` ends the line. The name, edge and hover show that the card opens.
+- `menu` ends the line. The name, the ground and the hover show that the card opens.
 
 `RepoCard` (Local Git), GitHub's repository cards, `DrawingCard` (Excalidraw), the Overview's
 workspace card and Intrusion's engine
@@ -125,10 +143,10 @@ card on the same ground instead) use it.
 ## Fleet cards
 
 Use `FleetCardSurface` inside the fleet's own `BlurFade` when the card has a live operation and
-a custom layout. It draws the lit edge, runs the beam while `busy` and takes the surface press
+a custom layout. It draws the ground, runs the beam while `busy` and takes the surface press
 through `useChoicePress`. Supply the name as a real link to the same `href` among its children.
 The link handles keyboard and middle clicks. A selected passage, menu, button or separate link
-keeps its own interaction. Use `className` for padding and gaps inside the edge.
+keeps its own interaction. Use `className` for padding and gaps inside the card.
 
 `OpenCard` has a shared header and arrival timing. The two fleets need different ones.
 `deploy/fleet-card.tsx` keeps the project's fixed height, separate touch targets for the name and
@@ -141,7 +159,7 @@ in `fleet-card-surface.spec.ts` and sizes in `deploy-projects.spec.ts` and
 ## States
 
 - **Loading.** `ChoiceListSkeleton({ rows, mark = "sm", lines = 1, aside = true, band })` draws
-  ghost cards at `CHOICE_ROW_BOX` inside the same edge: a mark's place (`sm` 32px, `md` 40px,
+  ghost cards at `CHOICE_ROW_BOX` on the same ground: a mark's place (`sm` 32px, `md` 40px,
   `false` none), a bone where the name goes, a second under it with `lines={2}`, and a trailing
   bone hidden on a phone. Pass `lines={2}` whenever the rows carry a `description`.
   For cards with `children` on a phone, use `band={1 | 2}` to reserve one or two lines
@@ -163,7 +181,8 @@ The `ChoiceRow` title control carries the verb. It is an empty link or button la
 (`data-slot="choice-press"`), not a wrapper round it, so a title with more words than the verb says
 (a `Tag`, a port) does not break label in name; the title's words are hidden from a screen reader
 only where the verb says every one of them (`nameSays`). The actions are separate controls and
-pressing them never opens the card. A `ChoiceList` takes an `aria-label` when the page has more than one.
+pressing them never opens the card. The press covers only the name, but Enter on it opens the whole
+card, so the keyboard's ring goes round the card (`focus-ring-card`). A `ChoiceList` takes an `aria-label` when the page has more than one.
 
 ## Example
 

@@ -98,7 +98,7 @@ export function RequestLines({
                 }
               >
                 <Fact className="shrink-0">approximate</Fact>
-                <Fact className="truncate font-mono">{answering.container.name}</Fact>
+                <Fact className="truncate font-id">{answering.container.name}</Fact>
               </FactLine>
             }
             query={{

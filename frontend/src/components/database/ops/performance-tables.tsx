@@ -78,8 +78,12 @@ import {
 } from "@/components/database/ops/performance-words"
 import type { DbTableStat } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 import { capitalize } from "@/components/database/kit/figures"
+
+/** A column of words after one of right-aligned figures: the two would read as one. */
+const AFTER_FIGURES = "pr-2 pl-5"
 
 /**
  * What each table weighs and how it is being kept: its rows and its size by
@@ -184,6 +188,20 @@ export function TablesView() {
     </>
   )
 
+  // Where the head wraps, the filter is a row of its own as wide as the list,
+  // below the title and the command, as the Statements view has it.
+  const narrow = width < 520
+  const filterBox = (
+    <SearchInput
+      dense
+      aria-label={`Filter the ${objects}`}
+      placeholder="Filter by name"
+      value={filter}
+      containerClassName={narrow ? "order-last basis-full" : "sm:w-52"}
+      onChange={(event) => setFilter(event.target.value)}
+    />
+  )
+
   return (
     <Panel aria-label={title} ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {maintenance.dialogs}
@@ -192,14 +210,7 @@ export function TablesView() {
         actions={
           <>
             <Stale poll={stats} />
-            <SearchInput
-              dense
-              aria-label={`Filter the ${objects}`}
-              placeholder="Filter by name"
-              value={filter}
-              containerClassName="sm:w-52"
-              onChange={(event) => setFilter(event.target.value)}
-            />
+            {!narrow && filterBox}
             {database.length > 0 && (
               <VerbMenu
                 verbs={database}
@@ -221,6 +232,7 @@ export function TablesView() {
             </TitleFact>
           </TitleAside>
         )}
+        {narrow && filterBox}
       </PanelHeader>
       <Read
         patience
@@ -252,9 +264,9 @@ export function TablesView() {
                   // it does not grow from row to row.
                   <p
                     data-slot="tables-split"
-                    className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-hint text-muted-foreground"
+                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint text-muted-foreground max-sm:w-full max-sm:pt-2 sm:ml-auto sm:justify-end"
                   >
-                    <span className="w-28 shrink-0">
+                    <span className="w-28 shrink-0 max-sm:w-full">
                       <SplitBar
                         label={split.map((part) => `${part.label} ${bytes(part.bytes)}`).join(", ")}
                         parts={split.map((part) => ({
@@ -342,8 +354,14 @@ export function TablesView() {
                         {columns.has("compression") && (
                           <TableHead className="px-2 text-right">Compressed</TableHead>
                         )}
-                        {columns.has("vacuum") && <TableHead className="px-2">Vacuumed</TableHead>}
-                        {columns.has("analyze") && <TableHead className="px-2">Analysed</TableHead>}
+                        {columns.has("vacuum") && (
+                          <TableHead className={AFTER_FIGURES}>Vacuumed</TableHead>
+                        )}
+                        {columns.has("analyze") && (
+                          <TableHead className={columns.has("vacuum") ? "px-2" : AFTER_FIGURES}>
+                            Analysed
+                          </TableHead>
+                        )}
                         <TableHead label="Actions" className="px-2" />
                       </TableRow>
                     </TableHeader>
@@ -413,12 +431,17 @@ export function TablesView() {
                             </TableCell>
                           )}
                           {columns.has("vacuum") && (
-                            <TableCell className="truncate px-2 py-2">
+                            <TableCell className={cn("truncate py-2", AFTER_FIGURES)}>
                               <Kept run={lastRun(table.lastVacuum, table.lastAutovacuum)} />
                             </TableCell>
                           )}
                           {columns.has("analyze") && (
-                            <TableCell className="truncate px-2 py-2">
+                            <TableCell
+                              className={cn(
+                                "truncate py-2",
+                                columns.has("vacuum") ? "px-2" : AFTER_FIGURES,
+                              )}
+                            >
                               {neverAnalysed(table, every) ? (
                                 <span className="text-warning">never</span>
                               ) : (
@@ -434,12 +457,12 @@ export function TablesView() {
                     </TableBody>
                   </Table>
                 ) : (
-                  <ul className="divide-y divide-hairline border-y border-hairline">
+                  <CompactList>
                     {rows.map((table) => (
                       <li
                         key={objectParam(table.schema, table.table)}
                         data-list-row="table"
-                        className="space-y-1 py-2.5"
+                        className={cn(COMPACT_ROW, "space-y-1 py-2.5")}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -469,7 +492,7 @@ export function TablesView() {
                         </p>
                       </li>
                     ))}
-                  </ul>
+                  </CompactList>
                 )}
               </PanelBody>
               <Notes notes={data.notes} />

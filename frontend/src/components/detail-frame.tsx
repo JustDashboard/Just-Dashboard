@@ -1,13 +1,13 @@
 "use client"
 
 import { useShortTouch } from "@/lib/breakpoints"
-import { Page, PAGE_FOOT, PageContext, type Back } from "@/components/page"
+import { FRAME_FOOT, Page, PAGE_FOOT, PageContext, type Back } from "@/components/page"
 import { WorkspaceHelp } from "@/components/workspace/workspace"
 import { cn } from "@/lib/utils"
 
 /**
  * A resource with both reading views and full-height tools. Keep the header
- * and all views in one frame. Focus gives the tool the whole sheet while the
+ * and all views in one frame. Focus gives the tool the whole window while the
  * header, picker and reading views keep the page inset.
  */
 export function DetailFrame({ children }: { children: React.ReactNode }) {
@@ -15,6 +15,7 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
   return (
     <Page
       fill="workspace"
+      under
       className={cn(
         "max-w-[1640px] gap-6 px-(--page-inset) pt-6 page-inset",
         "[--focus-inset:0px] has-[[data-page-views=focus][data-focused=true]]:[--focus-inset:var(--page-inset)]",
@@ -26,8 +27,10 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
         "[&>[data-reserve-stack]]:min-h-[calc(14rem+var(--bottom-stack,0px))]",
         // In landscape the first 24px line needs 10px above it for a 44px
         // press area. The final 16px line needs 14px clear of the picker.
+        // Below the picker, a shell keeps three whole lines between its toolbar
+        // and its keys; the frame scrolls past them rather than cutting one.
         short &&
-          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-44",
+          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:gap-2 [&>[data-page-views]:not([data-reserve-stack])]:min-h-[calc(15rem+var(--bottom-stack,0px))]",
       )}
     >
       {children}
@@ -74,9 +77,21 @@ export function DetailHead({
 // Focus gives the gutter to the inner reading. On phones the page inset
 // stops growing at 20px even when the reader doubles the text size.
 export const DETAIL_SCROLL =
-  "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:var(--page-inset)] in-data-[focused=true]:[--bleed:0px]"
+  "relative -mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:var(--page-inset)] in-data-[focused=true]:[--bleed:0px]"
 
 // Leave room for a plain panel's ROW_BLEED without creating a horizontal scrollbar.
 export const READING_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:min(0.75rem,var(--page-inset))]`
 export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
-export const WORKBENCH_PANE = "@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card"
+// A tool does not scroll as a whole, so it ends above a phone's tabs.
+export const WORKBENCH_PANE = `@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card ${FRAME_FOOT}`
+
+/** In Focus the page has no inset left: the tool runs to the window's edges and is no group. */
+const WORKBENCH_FOCUS =
+  "max-md:in-data-[focused=true]:mx-0 md:in-data-[focused=true]:mb-0 md:in-data-[focused=true]:rounded-none"
+
+/**
+ * A tool that stands on the page in a fill of its own: one group from a tablet
+ * up, as the Logs workbench is, 24px above the page's foot. On a phone the one
+ * pane shown runs to both sides of the screen.
+ */
+export const WORKBENCH_GROUP = `${WORKBENCH_PANE} max-md:-mx-(--page-inset) md:mb-6 md:overflow-hidden md:rounded-group ${WORKBENCH_FOCUS}`

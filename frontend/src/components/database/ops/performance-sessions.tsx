@@ -47,6 +47,7 @@ import {
 import { sessionHref } from "@/components/database/ops/performance-address"
 import { endSession, readChQueries } from "@/components/database/ops/performance-api"
 import {
+  FILTER_HEAD,
   FIT_COLUMN,
   Named,
   NoFigure,
@@ -66,6 +67,7 @@ import type {
   DbSessionStatus,
 } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
 import { Read, Stale } from "@/components/database/kit/read"
 
 /**
@@ -146,6 +148,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
       {stopping.dialog}
       <PanelHeader
         title="Sessions"
+        className={FILTER_HEAD}
         actions={
           <>
             <Stale poll={activity} />
@@ -182,7 +185,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
           )
           return (
             <div className="animate-rise space-y-3 pt-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:flex-col max-sm:items-stretch">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 max-sm:flex-col max-sm:flex-nowrap max-sm:items-stretch">
                 <ChipStrip aria-label="Sessions by state" role="group" className="sm:flex-1">
                   {SESSION_STATES.filter((entry) => counts[entry.id] > 0 || entry.id === state).map(
                     (entry) => (
@@ -319,7 +322,7 @@ function Waiting({
               type="button"
               onClick={() => onOpen(pid)}
               aria-label={`Open session ${pid}, which this one waits on`}
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
+              className="rounded-sm font-id text-foreground focus-ring hover:underline"
             >
               {pid}
             </button>
@@ -383,11 +386,15 @@ function SessionRows({
   const { known, queued, wide, onOpen } = tools
   if (!wide) {
     return (
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <CompactList>
         {sessions.map((session) => (
           // Three lines in every state: what a session waits on stands
           // beside its state, and one with no statement keeps the line.
-          <li key={session.pid} data-list-row="session" className="space-y-1.5 py-2.5">
+          <li
+            key={session.pid}
+            data-list-row="session"
+            className={cn(COMPACT_ROW, "space-y-1.5 py-2.5")}
+          >
             <div className="flex h-6 min-w-0 items-center justify-between gap-3 pointer-coarse:h-11">
               <span className="flex min-w-0 items-center gap-2 overflow-hidden">
                 <SessionState status={statusOf(session)} late={Boolean(concernOf(session))} />
@@ -407,7 +414,7 @@ function SessionRows({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <ClientTile session={session} known={known} />
-                <span className="font-mono text-muted-foreground">{session.pid}</span>
+                <span className="font-id text-muted-foreground">{session.pid}</span>
                 <Who session={session} />
               </span>
               {session.query ? (
@@ -418,7 +425,7 @@ function SessionRows({
             </button>
           </li>
         ))}
-      </ul>
+      </CompactList>
     )
   }
   return (
@@ -462,7 +469,7 @@ function SessionRows({
                 <ClientTile session={session} known={known} />
                 <span className="min-w-0">
                   <Who session={session} />
-                  <span className="flex min-w-0 items-center gap-1.5 font-mono text-hint text-muted-foreground">
+                  <span className="flex min-w-0 items-center gap-1.5 font-id text-hint text-muted-foreground">
                     <span>{session.pid}</span>
                     {session.client && <span className="truncate">· {session.client}</span>}
                   </span>
@@ -538,7 +545,7 @@ function RunningQueries() {
       title: "Stop query",
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{query.id}</span>,
+        name: <span className="font-id">{query.id}</span>,
         facts: (
           <>
             <FormFact label="As">{query.user}</FormFact>
@@ -579,13 +586,13 @@ function RunningQueries() {
                 <EmptyNote>Nothing is running but this page&apos;s own read of the list.</EmptyNote>
               ) : width < TABLE_FROM ? (
                 // Drawn down where a table has no room: nothing is dropped.
-                <ul className="divide-y divide-hairline border-y border-hairline">
+                <CompactList>
                   {others.map((query) => (
-                    <li key={query.id} className="space-y-1.5 py-2.5 text-xs">
+                    <li key={query.id} className={cn(COMPACT_ROW, "space-y-1.5 py-2.5 text-xs")}>
                       <div className="flex min-w-0 items-center justify-between gap-3">
                         <span className="flex min-w-0 items-center gap-2">
                           <Named name={query.user} className="font-medium" />
-                          <span className="truncate font-mono text-hint text-muted-foreground">
+                          <span className="truncate font-id text-hint text-muted-foreground">
                             {[query.kind, query.clientName].filter(Boolean).join(" · ")}
                           </span>
                         </span>
@@ -608,7 +615,7 @@ function RunningQueries() {
                       </div>
                     </li>
                   ))}
-                </ul>
+                </CompactList>
               ) : (
                 <Table>
                   <TableHeader>
@@ -629,7 +636,7 @@ function RunningQueries() {
                       <TableRow key={query.id}>
                         <TableCell className="w-full max-w-0 py-2">
                           <StatementLine text={query.query} />
-                          <span className="block truncate font-mono text-hint text-muted-foreground">
+                          <span className="block truncate font-id text-hint text-muted-foreground">
                             {[query.kind, query.clientName, query.client]
                               .filter(Boolean)
                               .join(" · ")}

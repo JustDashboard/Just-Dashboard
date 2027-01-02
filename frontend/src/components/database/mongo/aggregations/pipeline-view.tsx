@@ -77,6 +77,7 @@ import type { Workbench } from "@/components/database/mongo/workbench"
 import { OBJECT_HEAD } from "@/components/database/workbench/chrome"
 import { saveText } from "@/lib/download"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const LIMITS = ["100", "500", "1000"] as const
 type Limit = (typeof LIMITS)[number]
@@ -201,21 +202,21 @@ export function PipelineView({
       title: "Run a pipeline that writes",
       description: kind.writes ? (
         <>
-          The pipeline ends in <span className="font-mono">{kind.writes}</span>:{" "}
+          The pipeline ends in <span className="font-id">{kind.writes}</span>:{" "}
           {kind.writes === "$out"
             ? "the collection it names is replaced by the result."
             : "the result is written into the collection it names."}
         </>
       ) : (
         <>
-          <span className="font-mono">{kind.unknown.join(", ")}</span>{" "}
+          <span className="font-id">{kind.unknown.join(", ")}</span>{" "}
           {kind.unknown.length === 1 ? "is not a stage" : "are not stages"} the dashboard knows to
           only read, so the server treats this run as one that may write.
         </>
       ),
       subject: {
         mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-mono">{collection}</span>,
+        name: <span className="font-id">{collection}</span>,
         facts: (
           <FormFacts>
             <FormFact label="Database" mono>
@@ -274,9 +275,7 @@ export function PipelineView({
       <div className={OBJECT_HEAD}>
         <h2 className="flex min-w-0 items-center gap-1.5">
           <CollectionMark kind={markKind} />
-          <span className="min-w-0 font-mono text-sm leading-6 font-medium wrap-anywhere">
-            {collection}
-          </span>
+          <MonoValue value={collection} className="min-w-0 text-sm leading-6 font-medium" />
         </h2>
         <span className="min-w-0 text-hint wrap-anywhere text-muted-foreground">
           {loaded ? loaded.name : stages.length > 0 ? "not saved" : ""}
@@ -286,7 +285,9 @@ export function PipelineView({
         <div
           role="group"
           aria-label="Saved pipelines and text"
-          className="flex min-w-0 flex-wrap items-center gap-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
+          // On a phone Run stands beside the collection's name and these take
+          // the line under it, their words on its edge.
+          className="flex min-w-0 flex-wrap items-center gap-1 @max-md/pipeline:order-last @max-md/pipeline:-ml-1.5 @max-md/pipeline:w-full pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11"
         >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -306,7 +307,11 @@ export function PipelineView({
                 saved.map((entry) => (
                   <DropdownMenuItem
                     key={entry.name}
-                    className={cn("items-baseline gap-3", entry.name === loadedName && "bg-accent")}
+                    aria-current={entry.name === loadedName || undefined}
+                    className={cn(
+                      "items-baseline gap-3",
+                      entry.name === loadedName && "glass-chosen",
+                    )}
                     onSelect={() => load(entry)}
                   >
                     <MenuItemText
@@ -386,7 +391,6 @@ export function PipelineView({
             variant="ghost"
             aria-pressed={auto}
             title="Preview each stage as it is typed"
-            className={cn(auto && "bg-accent")}
             onClick={() => setAuto(!auto)}
           >
             Auto-preview
@@ -588,7 +592,7 @@ function Start({
   return (
     <div className="animate-rise space-y-6">
       <EmptyState
-        className="border-0 py-8"
+        className="py-8"
         icon={Play}
         title="No stages yet"
         description="A pipeline passes these documents through stages, one after another. Each stage shows a sample of what it leaves."
@@ -726,8 +730,8 @@ function Result({
             : "The pipeline returned no documents."}
         </p>
       ) : view === "table" ? (
-        // A frame because the grid is a working region with its own scroll.
-        <div className="flex h-96 min-h-0 max-w-full min-w-0 flex-col overflow-hidden rounded-lg border border-hairline">
+        // A well, because the grid is a working region with its own scroll.
+        <div className="flex h-96 min-h-0 max-w-full min-w-0 flex-col overflow-hidden rounded-lg bg-surface-sunken">
           <TableView
             label="Result of the pipeline"
             listed={listed}

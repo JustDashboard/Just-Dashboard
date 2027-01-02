@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { N8N, RUNNER, STANDALONE, eventsOf, mockContainerPage } from "./container-page-fixture"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
-import { framesAlongTheSheet } from "./sheet-frame"
+import { boxesAlongTheWindow } from "./window-frame"
 
 /**
  * A container's Logs and Shell tabs as workbenches (0.9.22), drawn as a
@@ -100,8 +100,8 @@ test("the logs open on the lines with no readings over them", async ({ page }) =
   await expect(strip.getByRole("tab")).toHaveText(["Output", "Events"])
   await expect(strip.getByRole("tab", { name: "Output" })).toHaveAttribute("data-state", "active")
 
-  // No frame inside the sheet: the workbench draws no border of its own.
-  expect(await framesAlongTheSheet(page)).toEqual([])
+  // The workbench is the window's own surface: it draws no box along the edge.
+  expect(await boxesAlongTheWindow(page)).toEqual([])
   const edge = await workbench(page).evaluate((el) => {
     const style = getComputedStyle(el)
     return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
@@ -211,7 +211,7 @@ test("the sources are the container, its stack's services and the Docker daemon"
   await expect(page.getByRole("option")).toHaveText(["uptime-kuma", "Docker daemon"])
 })
 
-test("on a phone the logs are one pane with the views on a bar at its foot", async ({ page }) => {
+test("on a phone the logs are one pane under a bar of the views", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/docker/containers/${RUNNER}?tab=logs`)
@@ -226,9 +226,9 @@ test("on a phone the logs are one pane with the views on a bar at its foot", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   )
-  // The bar sits at the foot of the window.
-  const box = (await bar.boundingBox())!
-  expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(844 - 40)
+  const over = (await bar.boundingBox())!
+  const pane = (await page.getByRole("region", { name: "Container events" }).boundingBox())!
+  expect(Math.round(pane.y)).toBeGreaterThanOrEqual(Math.round(over.y + over.height))
 })
 
 // Rows in a list never grow: at 390px a loop's verbs wrapped Output to a
@@ -298,7 +298,7 @@ test("the shell fills the tab with no frame of its own", async ({ page }) => {
   const shell = page.locator("[data-slot=shell-workbench]")
   await expect(page.locator(".xterm-rows")).toBeVisible()
   await expect(shell.getByRole("textbox", { name: "Terminal input" })).toBeFocused()
-  expect(await framesAlongTheSheet(page)).toEqual([])
+  expect(await boxesAlongTheWindow(page)).toEqual([])
   const pane = shell.locator("[data-slot=pane]")
   await expect(pane).toHaveAttribute("data-flush", "")
   // The terminal runs to the tab's foot, not to a box with a floor.

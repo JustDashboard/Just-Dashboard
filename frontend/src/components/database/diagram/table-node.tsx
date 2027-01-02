@@ -52,11 +52,11 @@ export const NODE_MENU = "data-node-menu"
  * lower levels of detail the rows thin out to the keys, or to nothing, and the
  * edges land on the header instead.
  *
- * It does not lift: a node is a step of ground with a border, like every other
- * surface, and the one thing that marks it is its border — the brand blue
- * for the table being read, because that is what the hue is for. A colour the
- * operator chose is a bar down the left edge, in the same eight fixed hues the
- * terminal's tags use, so "the red ones are billing" is a label that stays put.
+ * It does not lift: a node is a group on the canvas, and the one thing that
+ * marks it is its edge, the brand blue for the table being read, because that
+ * is what the hue is for. A colour the operator chose tints its head, in the
+ * same eight fixed hues the terminal's tags use, so "the red ones are billing"
+ * is a label that stays put.
  */
 function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeData }) {
   const { table, dimmed, focused, detail, color, note, matches, locked, qualified } = data
@@ -68,19 +68,21 @@ function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeDat
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-lg border bg-card transition-[opacity,border-color] duration-200",
+        "overflow-hidden rounded-xl border bg-card transition-[opacity,border-color] duration-200",
         dimmed && "opacity-30",
-        focused ? "border-brand" : selected ? "border-border-strong" : "border-border",
+        focused ? "border-brand" : selected ? "border-border-strong" : "border-transparent",
         locked ? "cursor-default" : "cursor-grab active:cursor-grabbing",
       )}
-      style={{
-        width: NODE_WIDTH,
-        boxShadow: color ? `inset 3px 0 0 0 var(--tag-${color})` : undefined,
-      }}
+      style={{ width: NODE_WIDTH }}
     >
       <div
-        className="flex items-center gap-1.5 border-b border-hairline bg-surface-header pr-1 pl-2.5"
-        style={{ height: HEADER_HEIGHT }}
+        className="flex items-center gap-1.5 border-b border-hairline pr-1 pl-2.5"
+        style={{
+          height: HEADER_HEIGHT,
+          background: color
+            ? `color-mix(in oklab, var(--tag-${color}) 20%, transparent)`
+            : undefined,
+        }}
       >
         {/* The header carries the handles a names-only diagram lands on. */}
         <NodeHandles table={table.id} column="" />
@@ -91,7 +93,7 @@ function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeDat
         <button
           type="button"
           onClick={() => data.onOpen(table)}
-          className="min-w-0 flex-1 cursor-[inherit] truncate rounded-sm text-left font-mono text-xs font-semibold focus-ring-inset"
+          className="min-w-0 flex-1 cursor-[inherit] truncate rounded-sm text-left font-id text-xs font-semibold focus-ring-inset"
           title={full}
         >
           {/* Two schemas in one picture are told apart at a glance by their
@@ -126,7 +128,7 @@ function TableNodeComponent({ data, selected }: NodeProps & { data: TableNodeDat
               e.detail === 0 ? { x: box.left, y: box.bottom } : { x: e.clientX, y: e.clientY },
             )
           }}
-          className="nodrag nopan flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground"
+          className="nodrag nopan flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-ring-inset transition-colors hover:bg-control-hover hover:text-foreground"
         >
           <MoreHorizontal className="size-3.5" />
         </button>
@@ -237,7 +239,7 @@ function ColumnRow({ table, column, hit }: { table: string; column: DbGraphColum
       )}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate font-mono text-hint",
+          "min-w-0 flex-1 truncate font-id text-hint",
           // Never a faded ink (FND-07): the key is told by its weight.
           column.primaryKey ? "font-semibold text-foreground" : "text-foreground",
         )}
@@ -246,7 +248,7 @@ function ColumnRow({ table, column, hit }: { table: string; column: DbGraphColum
       </span>
       <span
         className={cn(
-          "shrink-0 truncate font-mono text-micro",
+          "shrink-0 truncate font-id text-micro",
           column.nullable ? "text-faint" : "text-muted-foreground",
         )}
       >

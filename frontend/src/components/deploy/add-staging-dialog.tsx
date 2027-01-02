@@ -156,7 +156,7 @@ export function AddStagingDialog({
                 id="staging-branch"
                 value={branch}
                 onChange={(event) => setBranch(event.target.value)}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -173,7 +173,7 @@ export function AddStagingDialog({
               value={domain}
               onChange={(event) => setDomain(event.target.value)}
               placeholder="staging.example.com"
-              className="font-mono"
+              className="font-id"
               autoComplete="off"
               spellCheck={false}
             />
@@ -241,7 +241,7 @@ function StagingResult({ result }: { result: DeploymentStagingCopy }) {
           <ul className="mt-1 space-y-1">
             {variables.map((item) => (
               <li key={item.name} className="flex min-w-0 flex-wrap gap-x-2">
-                <span className="font-mono text-foreground">{item.name}</span>
+                <span className="font-id text-foreground">{item.name}</span>
                 <span className="text-muted-foreground">{item.reason}</span>
               </li>
             ))}
@@ -254,7 +254,7 @@ function StagingResult({ result }: { result: DeploymentStagingCopy }) {
           <ul className="space-y-1 text-body">
             {links.map((item) => (
               <li key={item.name} className="flex min-w-0 flex-wrap gap-x-2">
-                <span className="font-mono">{item.name}</span>
+                <span className="font-id">{item.name}</span>
                 <span className="text-muted-foreground">{item.reason}</span>
               </li>
             ))}

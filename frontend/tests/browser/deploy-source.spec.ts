@@ -396,7 +396,7 @@ test.describe("Source setting card", () => {
   }) => {
     await mockProject(page)
     await mockCredentials(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project,

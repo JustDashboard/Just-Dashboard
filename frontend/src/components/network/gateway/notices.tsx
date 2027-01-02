@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import type { EntryFlow, EntryReadiness, GatewayPreview, GatewayView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Information, Warning } from "@/components/icons"
+import { Disclosure } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button, hitAreaClasses } from "@/components/ui/button"
@@ -19,6 +20,7 @@ import {
   entryState,
 } from "@/components/network/gateway/evidence"
 import { FlowSummary } from "@/components/network/gateway/impacts"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * What the gateway says before anything is pressed: that this host's firewall
@@ -37,7 +39,7 @@ export function GatewayNotices({ view }: { view: GatewayView }) {
           {capability.blocker && (
             <p className="mt-1">
               The chain that refuses is{" "}
-              <span className="font-mono">
+              <span className="font-id">
                 {capability.blocker.family} {capability.blocker.table} {capability.blocker.chain}
               </span>
               . Add this rule there, and forwards and NAT can be made here:{" "}
@@ -151,7 +153,7 @@ export function PolicyEvidence({
           >
             {chains.map((chain) => (
               <div key={`${chain.family}:${chain.chain}`} className="contents">
-                <dt className="font-mono text-muted-foreground">
+                <dt className="font-id text-muted-foreground">
                   {chain.family === "inet6" ? "IPv6" : "IPv4"} {chain.chain}
                 </dt>
                 <dd className="min-w-0">
@@ -180,12 +182,11 @@ export function PolicyEvidence({
           </div>
         )}
         {Boolean(capability.layers?.length) && (
-          <details className="text-hint text-muted-foreground">
-            <summary className="cursor-pointer focus-ring">Checked policy layers</summary>
-            <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto phone-screen:max-h-none">
+          <Disclosure quiet summary="Checked policy layers">
+            <ul className="max-h-48 space-y-1 overflow-y-auto text-hint text-muted-foreground phone-screen:max-h-none">
               {capability.layers?.map((layer, index) => (
                 <li key={index}>
-                  <span className="font-mono">
+                  <span className="font-id">
                     {layer.family} {layer.table} {layer.chain}
                   </span>
                   : {layer.status}
@@ -197,7 +198,7 @@ export function PolicyEvidence({
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         )}
         <p className="text-hint text-muted-foreground">
           {capability.unknownLayers?.length
@@ -264,7 +265,9 @@ export function EntryEvidence({
         // A press in here is not a press on the row the word sits in.
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="font-mono text-xs font-medium break-all">{name}</p>
+        <p className="font-id text-body font-medium wrap-anywhere">
+          <MonoValue value={name} />
+        </p>
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>

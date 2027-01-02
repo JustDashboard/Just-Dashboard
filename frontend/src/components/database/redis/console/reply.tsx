@@ -89,11 +89,11 @@ function Text({ reply }: { reply: Extract<RedisReply, { type: "string" }> }) {
   return (
     <span className="min-w-0">
       {lines ? (
-        <span className="block break-all whitespace-pre-wrap">
+        <span className="block wrap-anywhere whitespace-pre-wrap">
           {(reply.value as string).replace(/\r\n/g, "\n").replace(/\n$/, "")}
         </span>
       ) : (
-        <span className="break-all whitespace-pre-wrap">&quot;{text}&quot;</span>
+        <span className="wrap-anywhere whitespace-pre-wrap">&quot;{text}&quot;</span>
       )}
       {binary && <Tag className="ml-2 align-middle">bytes</Tag>}
       {reply.truncated && (

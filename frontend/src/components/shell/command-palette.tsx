@@ -42,7 +42,7 @@ function Palette(props: React.ComponentProps<SearchPanel>) {
         <Input
           aria-label="Search dashboard"
           placeholder="Search dashboard…"
-          className="h-14 border-0 px-4 sm:h-14"
+          className="h-14 rounded-none border-0 bg-transparent px-4 sm:h-14"
           value={props.query}
           onChange={(event) => props.setQuery(event.target.value)}
         />

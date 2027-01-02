@@ -55,6 +55,7 @@ import { PrivateTrustNote } from "@/components/proxy/local-ca-panel"
 import { certificateProduct } from "@/components/proxy/marks"
 import { decodeSegment } from "@/lib/route-params"
 import { cn } from "@/lib/utils"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const BACK = { href: "/proxy/certificates", label: "Certificates" }
 
@@ -142,13 +143,12 @@ function CertificateMain({
     return frame(
       <IdentityHeader
         loading
-        className="border-b-0 pb-0"
         fallback={ShieldCheck}
         title={name}
         facts={<TextShimmer>Reading the certificate…</TextShimmer>}
         state
         command
-        menu={false}
+        menu={<Skeleton className="size-(--control-compact) rounded-full max-sm:size-8" />}
       />,
       <>
         <Skeleton className="h-10 w-full" />
@@ -288,14 +288,9 @@ function CertificateIdentity({
   const urgent = state === "expired" || state === "expiring"
   return (
     <IdentityHeader
-      className="border-b-0 pb-0"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo
-            id={certificateProduct(cert)}
-            fallback={ShieldCheck}
-            className="size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-          />
+          <ProductLogo id={certificateProduct(cert)} fallback={ShieldCheck} />
           <StatusDot corner="lg" tone={VERDICT_TONE[certificateTone(cert)]} />
         </span>
       }
@@ -358,7 +353,7 @@ function CertificateOverview({
   return (
     <>
       {cert.error && (
-        <Notice tone="danger" title="Unreadable certificate" className="break-all">
+        <Notice tone="danger" title="Unreadable certificate" className="wrap-anywhere">
           {cert.error}
         </Notice>
       )}
@@ -385,7 +380,7 @@ function CertificateOverview({
       <Section title="Facts">
         <CertificateDetails>
           <Detail label="Names">
-            <span className="font-mono break-all">{cert.domains.join(", ") || "—"}</span>
+            <span className="font-id wrap-anywhere">{cert.domains.join(", ") || "—"}</span>
           </Detail>
           <Detail label="Issued">
             {!cert.error && cert.notBefore ? calendarDate(cert.notBefore) : "—"}
@@ -413,7 +408,7 @@ function CertificateOverview({
                   <TextLink
                     key={user.key}
                     href={user.href}
-                    className="flex items-center break-all text-brand pointer-coarse:min-h-11"
+                    className="flex items-center wrap-anywhere pointer-coarse:min-h-11"
                   >
                     {user.label}
                   </TextLink>
@@ -426,14 +421,14 @@ function CertificateOverview({
             )}
           </Detail>
           <Detail label={cert.source === "caddy" ? "File in the Caddy container" : "File"}>
-            <span className="font-mono text-hint break-all">{cert.path}</span>
+            <MonoValue value={cert.path} />
           </Detail>
           {cert.evidence?.length ? (
             <Detail label="Release copies">
               <span className="flex flex-col gap-2">
                 {cert.evidence.map((copy) => (
                   <span key={copy.name} className="min-w-0">
-                    <span className="font-mono text-hint break-all">{copy.path}</span>
+                    <MonoValue value={copy.path} />
                     <span className="block text-hint text-muted-foreground">
                       kept when a deployment was activated · valid until{" "}
                       {calendarDate(copy.notAfter)}

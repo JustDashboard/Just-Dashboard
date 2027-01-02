@@ -121,7 +121,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
       footer={
         succeeded ? (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
             {landed && (
@@ -135,7 +135,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
           </>
         ) : (
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={starting}>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={starting}>
               {running ? "Close" : "Cancel"}
             </Button>
             <Button
@@ -185,7 +185,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
               disabled={running || succeeded}
               onChange={(event) => setBranch(event.target.value)}
               placeholder={repository.defaultBranch}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <div className="flex items-end">
@@ -203,7 +203,7 @@ function CloneBody({ open, onOpenChange, connection, repository, onCloned }: Clo
         {destination && !problem && (
           <FormNote>
             Lands at{" "}
-            <span className="font-mono wrap-anywhere text-foreground">
+            <span className="font-id wrap-anywhere text-foreground">
               {destination.replace(/\/+$/, "")}/{name.trim()}
             </span>
             .{" "}

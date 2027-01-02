@@ -52,7 +52,8 @@ test.describe("narrow volume inventory", () => {
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = `${size}%`
       }, scale)
-      await expect(name).toHaveCSS("font-size", `${(14 * scale) / 100}px`)
+      // A phone's body is 15px.
+      await expect(name).toHaveCSS("font-size", `${(15 * scale) / 100}px`)
       await volume.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
       for (const control of [name, owner, menu]) await expectPressBox(control)
       await expectTextFits(name)

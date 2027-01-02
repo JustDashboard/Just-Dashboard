@@ -131,8 +131,15 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
               </IconAction>
               {/* With no engine the list's place holds the one Connect. */}
               {!hub && connections.data && connections.data.length > 0 && (
-                <Button size="xs" variant="outline" onClick={() => setScreen({ kind: "connect" })}>
-                  Connect engine
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-label="Connect engine"
+                  onClick={() => setScreen({ kind: "connect" })}
+                >
+                  <span>
+                    Connect<span className="max-sm:hidden"> engine</span>
+                  </span>
                 </Button>
               )}
             </>
@@ -151,7 +158,9 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
               description="AdGuard Home, Pi-hole or Technitium, read through its own API: queries, filters, clients, DHCP and records."
               action={
                 !hub && (
-                  <Button onClick={() => setScreen({ kind: "connect" })}>Connect engine</Button>
+                  <Button variant="outline" onClick={() => setScreen({ kind: "connect" })}>
+                    Connect engine
+                  </Button>
                 )
               }
             />
@@ -177,11 +186,11 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                         {connection.management ? "Reviewed changes" : "Read-only"} ·{" "}
                       </span>
                       {dnsEngineName(connection.engine)} ·{" "}
-                      <span className="align-top font-mono">{connection.endpoint}</span>
+                      <span className="font-id">{connection.endpoint}</span>
                     </>
                   }
                   trailing={
-                    <span className="w-44 @max-2xl/choice:hidden">
+                    <span className="w-48 @max-2xl/choice:hidden">
                       <Status
                         tone={connection.management ? "notice" : "stopped"}
                         label={connection.management ? "Reviewed changes enabled" : "Read-only"}
@@ -234,11 +243,11 @@ function DNSServiceAdmin({ account, request }: { account: number; request?: DNSS
                   description={
                     <>
                       {dnsEngineName(setup.request.engine)} ·{" "}
-                      <span className="align-top font-mono">127.0.0.1:{setup.request.dnsPort}</span>
+                      <span className="font-id">127.0.0.1:{setup.request.dnsPort}</span>
                     </>
                   }
                   trailing={
-                    <span className="w-44 @max-2xl/choice:hidden">
+                    <span className="w-48 @max-2xl/choice:hidden">
                       <DNSReviewStatus state={setup.state} />
                     </span>
                   }

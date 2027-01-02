@@ -50,20 +50,29 @@ userinfo and omit query strings and fragments. Git command displays and transpor
 apply the same rule to URLs, including failures that echo the remote. Destination checks still
 read Git's original addresses.
 
-Summary reads combine the abbreviated HEAD with commit metadata in one `log` call and use
-`for-each-ref`'s upstream tracking counts for divergence. A normal attached summary needs five Git
-commands, with fresh status on every request. Empty repositories, detached HEAD and gone upstreams
-retain their previous meanings; a failed metadata read can still recover HEAD with `rev-parse`.
+A summary is one `git status --porcelain=v2 --branch -z`, fresh on every request, which answers the
+branch, the commit's id, the upstream with its divergence and the changed files together
+(`gitx/state.go`). The commit's subject, author and date are kept by its id and the remote by the
+modification time, size and inode of the checkout's configuration files, each for a minute at most, so a
+first summary is three Git processes and a poll of an unchanged checkout is one. A checkout's status adds
+the committer identity (one `config` read) and `stash list` only where the stash has a reflog. If Git
+cannot read the index or finish scanning the working tree in time, the summary reads the branch and
+commit directly and asks `for-each-ref` for that branch's upstream, whether it is gone and the ahead
+and behind counts. `gitx.StatusContext` reserves three seconds of the caller's deadline for those reads,
+or half the remaining time when it is under six seconds. `Origins` reads the remotes alone,
+for matching checkouts to a GitHub repository (`/git/pull-requests`, a project's link to the Git page):
+no status, and no process while no configuration has changed. `Toplevel` starts git only where the folder
+or one above it holds a `.git`.
 
 The read surface reports repository summary/status, commit history, local and remote branches, tags,
 stashes, remotes, one commit's detail, a two-branch comparison, diffs, and a bounded topological graph
-whose lane layout spans branches and tags. Status is read from `git status --porcelain=v1 -z`: the
+whose lane layout spans branches and tags. Status is read with `-z`: the
 NUL-separated form is the one whose paths are literal, and without it a file named `café.txt` arrived
 quoted and octal-escaped, which the page showed verbatim and then could not stage. A file changed on both
 sides — staged, then edited again — is one entry with both `staged` and `unstaged` set, and the two
 change lists draw it once each with the letter for that side; the unmerged codes that carry no `U` (`AA`,
 `DD`) are read as conflicts rather than as additions ready to commit. The summary names the branch
-through `symbolic-ref`, so a fresh `git init` reads as `main` with no commits rather than as no branch,
+before its first commit, so a fresh `git init` reads as `main` with no commits rather than as no branch,
 and carries the upstream, whether it is gone, and the staged/untracked/conflict breakdown. Status also
 reports the committer identity git resolves here and any merge, rebase, revert, cherry-pick or bisect
 in progress, including operations started by the workspace. History takes a limit and a skip for paging, a literal case-insensitive search
@@ -217,6 +226,12 @@ the job list. `Store.RecentRuns` looks up at most 14 runs per current job in one
 reader pool, newest first by start time and then ID. The response groups run IDs, times, states
 and byte counts by job ID. A job without history has no entry. Logs, manifests, paths and restore
 evidence stay on the existing detail routes.
+
+`GET /backups/{id}/runs` answers a job's runs with each one's log. The job's page polls it every five
+seconds and shows one log, so it asks with `?log=false`, which leaves the field out of every run
+(`Store.RunsWithoutLogs`), and reads the open run's from `GET /backups/runs/{runID}/log` (read), which
+answers `{"log": …}`. The log is empty until the run ends and can gain notes afterwards. A missing run
+returns 404. An unexpected storage failure goes through `httpx.Internal` so SQL diagnostics stay off the wire.
 
 The job frontend selects runs through `?run=` and remembers archive selection per run. Shift ranges
 and keyboard selection operate on the rendered entries; review and restore still use the route

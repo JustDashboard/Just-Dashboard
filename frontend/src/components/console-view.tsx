@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { CheckCircle, CrossCircle, Slash } from "@/components/icons"
 import { gutterCh } from "@/components/code"
 import { MessageMark } from "@/components/message-mark"
-import { Pane, PaneHeader } from "@/components/panel"
+import { Pane, PANE_SUNKEN, PaneHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import type { DotTone } from "@/components/tone"
 import { TranscriptRow } from "@/components/transcript-line"
@@ -102,7 +102,7 @@ export function ConsoleView({
   const last = lines.at(-1)?.line.number ?? 0
 
   return (
-    <Pane className={cn("bg-surface-sunken", rise && "animate-rise", className)}>
+    <Pane className={cn(PANE_SUNKEN, rise && "animate-rise", className)}>
       <PaneHeader className="flex-wrap gap-x-2 gap-y-1 px-3">
         {/* Cut, it is cut only at its end, and the whole name is on hover. */}
         <span
@@ -121,8 +121,9 @@ export function ConsoleView({
         />
         {detail && <span className="numeric text-hint text-muted-foreground">{detail}</span>}
         {running && onCancel && (
-          <Button size="xs" variant="ghost" className="text-destructive" onClick={onCancel}>
-            <Slash className="size-3" />
+          <Button size="xs" variant="danger" onClick={onCancel}>
+            {/* On a phone the word alone: the glyph's width is the end of the run's name. */}
+            <Slash className="size-3 max-sm:hidden" />
             Stop
           </Button>
         )}
@@ -134,7 +135,7 @@ export function ConsoleView({
       </PaneHeader>
 
       {error && (
-        <p className="min-w-0 shrink-0 border-b border-hairline px-3 py-1.5 text-hint wrap-anywhere text-foreground">
+        <p className="min-w-0 shrink-0 bg-wash-danger px-3 py-1.5 text-hint wrap-anywhere text-foreground">
           <MessageMark tone="danger" />
           {error}
         </p>

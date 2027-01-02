@@ -90,7 +90,7 @@ export function ComputerRow({
             {computer.name}
           </span>
           {trip && (
-            <span className="numeric ml-auto shrink-0 pl-1 font-mono text-hint font-normal text-muted-foreground sm:@lg/choice:hidden">
+            <span className="numeric ml-auto shrink-0 pl-1 font-id text-hint font-normal text-muted-foreground sm:@lg/choice:hidden">
               {trip.trip}
             </span>
           )}
@@ -107,7 +107,7 @@ export function ComputerRow({
             className="flex min-w-0 max-sm:hidden @max-lg/choice:hidden"
           >
             <span className="min-w-0 truncate">
-              {waysIn(computer)} · <span className="font-mono">{signInAddress(computer)}</span>
+              {waysIn(computer)} · <span className="font-id">{signInAddress(computer)}</span>
             </span>
             {gap && (
               <span data-slot="computer-gap" className="shrink-0 whitespace-pre text-warning">
@@ -151,7 +151,7 @@ export function ComputerRow({
             </span>
           </span>
           <span data-slot="computer-trip" className="w-16 text-right">
-            <span className="numeric block font-mono text-body leading-5">{trip?.trip ?? " "}</span>
+            <span className="numeric block font-id text-body leading-5">{trip?.trip ?? " "}</span>
             <span className="numeric block truncate text-hint leading-4 text-muted-foreground">
               {trip?.path ?? " "}
             </span>

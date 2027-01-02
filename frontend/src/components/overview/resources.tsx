@@ -4,6 +4,7 @@ import { HostReadings } from "@/components/metrics/host-readings"
 import type { MountStats, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Bone } from "@/components/bone"
+import { GROUP } from "@/components/panel"
 import { ReadingLine, ReadingLines, readingLineHeight } from "@/components/reading-line"
 import { Skeleton } from "@/components/ui/skeleton"
 import { pickFilesystems } from "./filesystems"
@@ -42,13 +43,21 @@ export function ResourceReadings({ snapshot }: { snapshot: Snapshot }) {
         {shown.length <= 1 && (
           <Filesystems
             mounts={shown}
-            className={cn("flex flex-col justify-center px-2", readingLineHeight)}
+            inLine
+            className={cn(
+              "flex flex-col justify-center px-3 @max-3xs/readings:min-h-36",
+              readingLineHeight,
+            )}
           />
         )}
       </ReadingLines>
       {shown.length > 1 && (
         <div className="mt-3 space-y-3">
-          <Filesystems mounts={shown} list="gap-x-10 gap-y-4 lg:grid-cols-2" />
+          <Filesystems
+            mounts={shown}
+            className={cn(GROUP, "px-5 py-4")}
+            list="gap-x-10 gap-y-5 lg:grid-cols-2"
+          />
           {mounts.length > shown.length && (
             <p className="numeric text-hint text-muted-foreground">
               {mounts.length - shown.length} more on Metrics
@@ -62,10 +71,13 @@ export function ResourceReadings({ snapshot }: { snapshot: Snapshot }) {
 
 function Filesystems({
   mounts,
+  inLine,
   className,
   list,
 }: {
   mounts: MountStats[]
+  /** One disk among the reading lines, at their height. */
+  inLine?: boolean
   className?: string
   /** The list's own grid, where there is more than one bar. */
   list?: string
@@ -77,7 +89,7 @@ function Filesystems({
       ) : (
         <ul aria-label="Filesystems" className={cn("grid min-w-0", list)}>
           {mounts.map((mount) => (
-            <Filesystem key={mount.mountpoint} mount={mount} />
+            <Filesystem key={mount.mountpoint} mount={mount} inLine={inLine} />
           ))}
         </ul>
       )}
@@ -96,7 +108,7 @@ export function ResourceReadingsSkeleton() {
         {Array.from({ length: 6 }).map((_, index) => (
           <ReadingLine
             key={index}
-            mark={<Skeleton className="size-11 rounded-xl" />}
+            mark={<Skeleton className="size-11 rounded-full" />}
             name={<Bone className="w-12" />}
             hint={<Bone className="w-40" />}
           >

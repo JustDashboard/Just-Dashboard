@@ -102,7 +102,8 @@ type openapiDocument struct {
 
 // The tags, in the order a reader meets them.
 var openapiTags = []struct{ Name, Description string }{
-	{"fleet", "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes."},
+	{"fleet", "Every deployment: the list, one deployment's record, its runs and readings, archiving and removal, and the legacy project routes. " +
+		"GET /deploy/ (legacy and archived lists) and GET /deploy/{id} include the project record's lastRun.log by default, even when empty. Pass log=false to omit that field when polling. The fleet view is unchanged."},
 	{"drafts", "How a deployment is created: a revisioned draft that is detected, configured, preflighted and committed."},
 	{"environments", "An environment's configuration, source, Git policy, pending changes and rehearsal terms; staging beside production."},
 	{"variables", "An environment's variables and the shared variables deployments read. Lists carry names and digests; a value is read back only by the audited reveal, in a session."},

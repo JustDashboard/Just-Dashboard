@@ -207,7 +207,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
     eyebrow: uplinks.length > 0 ? `Uplink · ${uplinks.map((l) => l.name).join(", ")}` : "No uplink",
     title: unfiltered ? "The internet · no firewall filters it" : "The internet",
     hint: hintLine(
-      <span className="font-mono">
+      <span className="font-id">
         {anyPublic ? anyPublic.replace(/\/\d+$/, "") : "no public address"}
         {overview.publicAddresses.length > 1 && ` +${overview.publicAddresses.length - 1}`}
       </span>,
@@ -247,7 +247,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
         ) : l.kind === "wireguard" && overview.vpn.wireguard.installed ? (
           `${overview.vpn.wireguard.online} of ${overview.vpn.wireguard.peers} peers online`
         ) : (
-          <span className="font-mono">{address ? address.replace(/\/(32|128)$/, "") : l.name}</span>
+          <span className="font-id">{address ? address.replace(/\/(32|128)$/, "") : l.name}</span>
         ),
         down ? [] : [l],
       ),
@@ -277,7 +277,7 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
         </span>
       ),
       hint: hintLine(
-        <span className="font-mono">{network.subnets[0] ?? network.bridge}</span>,
+        <span className="font-id">{network.subnets[0] ?? network.bridge}</span>,
         bridge ? [bridge] : [],
       ),
       href: `/docker/networks/${encodeURIComponent(network.name)}`,
@@ -308,9 +308,9 @@ export function buildNodes(overview: NetworkOverview, links: NetworkLink[]): Nod
           : l.role === "vlan"
             ? `VLAN${l.vlanId ? ` ${l.vlanId}` : ""}`
             : "Network card",
-      title: <span className="font-mono">{l.name}</span>,
+      title: <span className="font-id">{l.name}</span>,
       hint: hintLine(
-        <span className="font-mono">{!l.adminUp ? "down" : (address ?? "no address")}</span>,
+        <span className="font-id">{!l.adminUp ? "down" : (address ?? "no address")}</span>,
         l.adminUp ? [l] : [],
       ),
       href: deviceHref(l.name),

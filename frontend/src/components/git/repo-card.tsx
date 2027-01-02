@@ -264,7 +264,7 @@ export function RepoCard({
                 <span className="truncate">no remote — only on this server</span>
               )}
             </p>
-            <p className="mt-0.5 truncate font-mono text-hint text-faint" title={repo.path}>
+            <p className="mt-0.5 truncate font-id text-hint text-faint" title={repo.path}>
               {repo.path}
             </p>
           </>
@@ -274,7 +274,7 @@ export function RepoCard({
         // requests is the height of one with none and never stretches the row
         // it stands in.
         foot={
-          <div className="@container/pulls border-t border-hairline px-2 py-2">
+          <div className="@container/pulls px-2 pb-2">
             {first ? (
               // The container swallows the press: the row and each verb in
               // it is a control of its own, and none of them is "open the
@@ -284,9 +284,14 @@ export function RepoCard({
                 onClick={(event) => event.stopPropagation()}
                 className="flex min-h-[2.875rem] min-w-0 items-center gap-1 @max-sm/pulls:min-h-24"
               >
-                <ChoiceList aria-label={`Pull requests in ${repo.name}`} className="min-w-0 flex-1">
+                <ChoiceList
+                  aria-label={`Pull requests in ${repo.name}`}
+                  className="min-w-0 flex-1 concentric-2 [&_[data-slot=pick-surface]]:rounded-concentric"
+                >
                   <PullRequestRow
                     compact
+                    // On the edge the card's other lines stand on, its fill reaching past it.
+                    className="px-[5px]"
                     pull={first}
                     verbs={verbsFor(first)}
                     onOpen={onOpenPull ? () => onOpenPull(repo.path, first.number) : undefined}
@@ -339,7 +344,7 @@ export function RepoCard({
 
         {/* Where HEAD is, the shape of the tree on it, and what last
             happened there. */}
-        <div className="mt-3 border-t border-hairline px-3.5 py-2.5">
+        <div className="px-3.5 pt-3.5 pb-2.5">
           <div className="flex min-w-0 items-center gap-2">
             {/* One line: a long branch name gives way before a card grows. */}
             <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -379,7 +384,7 @@ export function RepoCard({
                   document.getElementById(WORKTREES_SECTION)?.scrollIntoView({ block: "start" })
                 }
                 title="Listed under Worktrees, below the repositories"
-                className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground focus-ring hover:bg-accent hover:text-foreground"
+                className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground focus-ring hover:bg-fill hover:text-foreground"
               >
                 <SourceFork aria-hidden className="size-3.5" />
                 {plural(worktrees, "worktree")}
@@ -396,7 +401,7 @@ export function RepoCard({
           <p
             className={cn(
               "mt-2 h-5 truncate text-body leading-5",
-              repo.subject && !repo.empty ? "text-foreground" : "text-muted-foreground italic",
+              repo.subject && !repo.empty ? "text-foreground" : "text-muted-foreground",
             )}
             title={repo.subject}
           >

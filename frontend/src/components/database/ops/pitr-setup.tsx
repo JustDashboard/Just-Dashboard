@@ -28,6 +28,7 @@ import type { DbPitr, PitrPlan, PitrSetupRequest } from "@/components/database/o
 import { usePitrPlan } from "@/components/database/ops/use-pitr-plan"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Set point-in-time recovery up for a server: where its log and base backups
@@ -171,6 +172,8 @@ export function SetupPitr({
         <Segments
           label="Destination"
           size="field"
+          // Four names are a little wider than a phone's field.
+          scrollable
           value={form.source}
           onChange={(source) => set({ source })}
           options={[
@@ -194,7 +197,7 @@ export function SetupPitr({
             value={form.path}
             onChange={(event) => set({ path: event.target.value })}
             spellCheck={false}
-            className="font-mono text-body"
+            className="font-id text-body"
           />
         </Field>
       )}
@@ -340,7 +343,7 @@ export function SetupPitr({
           label="Encrypted archive"
           hint={
             <>
-              Mounted <span className="font-mono wrap-anywhere">{plan.mounts.join(", ")}</span>
+              Mounted <MonoValue value={plan.mounts.join(", ")} />
             </>
           }
         >

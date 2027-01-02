@@ -5,13 +5,16 @@ import { Logs, RefreshClockwise, Sparkles } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { transcriptLine } from "@/lib/transcript"
+import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentRunDiagnosis } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Disclosure, FormNote } from "@/components/form"
 import { Markdown } from "@/components/markdown"
+import { GROUP, Well } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { Notice } from "@/components/state"
+import { Tile } from "@/components/tile"
 import { TranscriptRow } from "@/components/transcript-line"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -112,13 +115,10 @@ export function RunDiagnosis({
   if (!diagnosis) {
     return (
       <section aria-label="Ask why it failed" className="min-w-0 space-y-2">
-        <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-hairline p-3.5 sm:flex-row sm:items-center">
-          <span
-            aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-md bg-plot-neutral max-sm:hidden"
-          >
-            <Sparkles className="size-4 text-muted-foreground" />
-          </span>
+        <div className={cn(GROUP, "flex min-w-0 flex-col gap-3 p-5 sm:flex-row sm:items-center")}>
+          <Tile aria-hidden className="max-sm:hidden">
+            <Sparkles />
+          </Tile>
           <div className="min-w-0 flex-1 space-y-1">
             {configured ? (
               <>
@@ -182,12 +182,12 @@ export function RunDiagnosis({
   return (
     <section
       aria-label="What the assistant read in this run"
-      className="min-w-0 animate-rise overflow-hidden rounded-lg border border-hairline"
+      className={cn(GROUP, "min-w-0 animate-rise overflow-hidden")}
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bg-surface-header px-4 py-2.5">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-5 pt-4">
         <span className="flex min-w-0 items-center gap-2">
           <Sparkles aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <h2 className="text-body font-medium">Likely cause</h2>
+          <h2 className="text-title font-semibold">Likely cause</h2>
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
           <ProductGlyph id={diagnosisGlyph(diagnosis.provider)} />
@@ -210,7 +210,7 @@ export function RunDiagnosis({
           </Button>
         )}
       </header>
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 px-5 pt-3 pb-5">
         {shaped ? (
           <Markdown source={answer.cause ?? ""} className="text-foreground" />
         ) : (
@@ -224,7 +224,7 @@ export function RunDiagnosis({
             </h3>
             <ol
               aria-label="Lines the answer quoted"
-              className="overflow-hidden rounded-md border border-hairline bg-surface-sunken py-1.5 font-mono text-xs leading-6"
+              className="overflow-hidden rounded-lg bg-surface-sunken py-1.5 font-mono text-xs leading-6"
             >
               {answer.evidence.map((quote) => {
                 const row = rows.find((candidate) => candidate.id.startsWith(`${quote.seq}:`))
@@ -280,9 +280,9 @@ export function RunDiagnosis({
             </span>
           }
         >
-          <pre className="max-h-96 overflow-auto rounded-md border border-hairline bg-surface-sunken p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-            {diagnosis.sent}
-          </pre>
+          <Well className="max-h-96">
+            <pre className="whitespace-pre-wrap">{diagnosis.sent}</pre>
+          </Well>
         </Disclosure>
       </div>
       {sheet}

@@ -48,8 +48,7 @@ import { useSidebar } from "@/components/ui/sidebar"
  * link offers no way to the hub at all: its address may now answer on a machine this server
  * refused (§2.4), so `shellHub` has already dropped it and "Open Just Hub" has nothing to open.
  *
- * `strip` is the phone's top strip, where the rail is a closed sheet: the same trigger and menu,
- * so which server a phone is on is never a swipe away.
+ * `strip` is the slim strip a tablet has in the rail's place: the same trigger and menu.
  */
 export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boolean }) {
   const { state, isMobile, setOpenMobile } = useSidebar()
@@ -72,7 +71,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
           type="button"
           data-slot="server-switcher"
           className={cn(
-            "group/switcher flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-left focus-ring transition-[color,background-color] hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent",
+            "group/switcher flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-left focus-ring transition-[color,background-color] duration-fast hover:bg-fill active:bg-fill-active data-[state=open]:bg-fill",
             strip
               ? "max-w-[min(18rem,100%)] flex-1"
               : // In the rail, 8px in from the head's edge, as the wordmark it stands
@@ -112,7 +111,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         sideOffset={6}
         aria-label="Servers"
         className={cn(
-          "max-w-[calc(100vw-1rem)] rounded-lg p-1",
+          "max-w-[calc(100vw-1rem)]",
           strip || collapsed
             ? "w-72"
             : "w-(--radix-dropdown-menu-trigger-width) [--menu-min:--spacing(60)]",
@@ -124,7 +123,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
             !troubled && "phone-screen:hidden",
           )}
         >
-          <DropdownMenuLabel className="truncate p-0 text-title font-semibold tracking-normal text-foreground normal-case phone-screen:hidden">
+          <DropdownMenuLabel className="truncate p-0 text-title font-semibold text-foreground phone-screen:hidden">
             Servers
           </DropdownMenuLabel>
           {troubled && (
@@ -164,7 +163,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
               <DropdownMenuItem
                 key={server.serverId}
                 asChild
-                className="gap-2.5 bg-chosen font-medium text-foreground"
+                className="gap-2.5 font-semibold glass-chosen"
               >
                 <Link
                   href="/"
@@ -175,7 +174,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
                   {dot}
                   {label}
                   {/* The wordmark carried the installed version; its row here does now. */}
-                  <span className="numeric shrink-0 text-hint font-normal text-faint">
+                  <span className="numeric shrink-0 text-hint font-normal text-muted-foreground">
                     {VERSION}
                   </span>
                   <span className="sr-only">, this server</span>
@@ -216,7 +215,9 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
                   </span>
                 )}
                 {server.version && (
-                  <span className="numeric shrink-0 text-hint text-faint">{server.version}</span>
+                  <span className="numeric shrink-0 text-hint text-muted-foreground">
+                    {server.version}
+                  </span>
                 )}
               </a>
             </DropdownMenuItem>
@@ -224,7 +225,7 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         })}
         {hubUrl && (
           <>
-            <DropdownMenuSeparator className="mx-1 bg-hairline" />
+            <DropdownMenuSeparator />
             <DropdownMenuItem asChild className="gap-2.5">
               <a href={hubUrl} rel="noopener noreferrer">
                 <LogoGlyph small className="mx-0.5 h-3.5 w-auto shrink-0 text-brand" />

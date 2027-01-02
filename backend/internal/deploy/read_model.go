@@ -456,6 +456,13 @@ func (s *OrchestrationStore) fleetFor(ctx context.Context, budget QueueBudget, p
 	return result, nil
 }
 
+// newestReleaseRunsQuery is the newest run of each release, read from
+// idx_deploy_runs_release alone: release_id is stored after a run's log, and
+// the table is never pruned.
+func newestReleaseRunsQuery(releases string) string {
+	return `SELECT release_id, MAX(id) FROM deploy_runs WHERE release_id IN ` + releases + ` GROUP BY release_id`
+}
+
 // liveReleaseFacts answers, in one fixed set of statements, the questions the
 // fleet read needs about every summary's live release: its health, how many
 // services its runtime snapshot describes, and which images those services
@@ -580,12 +587,7 @@ func (s *OrchestrationStore) liveReleaseFacts(
 	// The newest run of each release carries the evidence its checks produced.
 	healthRuns := map[int64]int64{}
 	runReleases := map[int64]int64{}
-	rows, err = s.reader().QueryContext(ctx, `
-		SELECT release_id, id FROM (
-		  SELECT release_id, id,
-		         ROW_NUMBER() OVER (PARTITION BY release_id ORDER BY id DESC) AS rank
-		    FROM deploy_runs WHERE release_id IN `+livePlaceholders+`
-		) WHERE rank = 1`, liveArgs...)
+	rows, err = s.reader().QueryContext(ctx, newestReleaseRunsQuery(livePlaceholders), liveArgs...)
 	if err != nil {
 		return nil, nil, nil, err
 	}

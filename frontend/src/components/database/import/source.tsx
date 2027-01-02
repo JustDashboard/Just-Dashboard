@@ -54,7 +54,7 @@ export function SourceStep({
         title={
           <span className="flex min-w-0 items-center gap-2.5">
             <EngineMark engine={engine} size="sm" />
-            <span className="truncate">The server it is on now</span>
+            <span className="min-w-0">The server it is on now</span>
           </span>
         }
         actions={
@@ -86,7 +86,7 @@ export function SourceStep({
                 value={draft.pasted}
                 onChange={(event) => onDraft({ ...draft, pasted: event.target.value })}
                 placeholder={engine.dsnExample}
-                className="font-mono"
+                className="font-id"
                 autoComplete="off"
                 spellCheck={false}
               />

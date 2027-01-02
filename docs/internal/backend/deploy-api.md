@@ -16,6 +16,18 @@ language (`openapi-generator`, or whatever the language has), read it to learn w
 answers, or check a script against it. Account → API keys links it beside the `jd` download when a deploy key
 is minted, and `jd openapi [--yaml]` prints it as the server serves it.
 
+## Reading projects without run output
+
+`GET /deploy/`, `GET /deploy/?view=archived` and `GET /deploy/{id}` include `lastRun.log` on the
+project record whenever it has a last run. Sessions, keys and the assistant get the same default.
+A client polling project state can pass `log=false` to leave the field out of the response.
+`log=true` or no flag returns the stored tail, including `""` for a run with no output. The flag
+has no effect on `view=fleet`, which returns deployment summaries.
+
+The OpenAPI `fleet` tag documents the flag for HTTP callers. The generated clients keep their
+existing signatures and receive the log by default. Generating a first query argument for
+`DeployGet` would require changing Go callers and move the options argument in TypeScript.
+
 ## How it is produced
 
 Nothing in the document is written by hand except one sentence per route. `Server.Routes` keeps the

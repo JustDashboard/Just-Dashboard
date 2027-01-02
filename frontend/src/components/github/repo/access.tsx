@@ -92,7 +92,7 @@ function AccessYou() {
   return (
     <Panel aria-label="You">
       <PanelHeader title="You" count={roleWord(repo.role)} className={HEAD} />
-      <PanelBody flush className="flex min-w-0 flex-col gap-3 pt-3">
+      <PanelBody flush className="flex min-w-0 flex-col gap-3">
         <p className="text-body" data-slot="github-access-allowed">
           {sentence}
         </p>
@@ -103,7 +103,7 @@ function AccessYou() {
             <a
               href={repo.installation.settingsUrl}
               rel="noopener noreferrer"
-              className={`${INLINE_LINK} inline-block min-h-6 content-center font-medium text-brand pointer-coarse:min-h-11`}
+              className={`${INLINE_LINK} inline-block min-h-6 content-center pointer-coarse:min-h-11`}
             >
               Change what the App reaches on GitHub
             </a>
@@ -537,7 +537,7 @@ function InviteDialog({
         >
           <Input
             id="invite-login"
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
             value={login}

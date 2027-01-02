@@ -263,7 +263,9 @@ function McpServerDialog({
               </Button>
             </>
           ) : (
-            <Button onClick={onClose}>Done</Button>
+            <Button className={DIALOG_ACTION} onClick={onClose}>
+              Done
+            </Button>
           ))
         }
         onCloseAutoFocus={onCloseAutoFocus}
@@ -295,7 +297,7 @@ function McpServerDialog({
                 hint="Streamable HTTP, with an MCP key as the bearer token. No other key and no browser session opens it."
                 trailing={<CopyButton label="Copy URL" text={`${origin}${MCP_PATH}`} />}
               >
-                <Well className="break-all">{`${origin}${MCP_PATH}`}</Well>
+                <Well className="wrap-anywhere">{`${origin}${MCP_PATH}`}</Well>
               </Field>
             </FormSection>
 
@@ -337,11 +339,11 @@ function McpServerDialog({
                   No MCP keys yet. A key reaches only the databases and deployments you give it.
                 </EmptyNote>
               ) : (
-                <RowList aria-label="MCP keys">
+                <RowList aria-label="MCP keys" className="rounded-lg bg-surface-sunken">
                   {mine.map((token) => (
                     <Row
                       key={token.id}
-                      className="group"
+                      className="group px-3"
                       leading={<ProductLogo id={keyProduct(token.name)} size="sm" fallback={Key} />}
                       title={token.name}
                       subtitle={
@@ -494,7 +496,10 @@ function KeyFields({
         {connections.length === 0 ? (
           <EmptyNote>There are no saved databases to give a key.</EmptyNote>
         ) : (
-          <ul aria-label="Databases" className="divide-y divide-hairline rounded-lg border">
+          <ul
+            aria-label="Databases"
+            className="divide-y divide-hairline rounded-lg bg-surface-sunken"
+          >
             {connections.map((conn) => {
               const engine = engineFor(conn)
               const refusal = conn.readOnly

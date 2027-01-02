@@ -140,7 +140,6 @@ export function useUnitVerbs({
         label: "Restart",
         icon: RotateClockwise,
         inline: controlBar,
-        danger: true,
         run: () =>
           confirm({
             title: "Restart unit",

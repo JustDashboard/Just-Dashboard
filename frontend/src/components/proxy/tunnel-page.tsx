@@ -51,6 +51,7 @@ import {
   tunnelHealth,
   tunnelNameProblem,
 } from "@/components/proxy/tunnel-model"
+import { MonoValue } from "@/components/wire/mono-value"
 
 /**
  * Cloudflare Tunnel as this host's ingress (`backend/internal/cftunnel`).
@@ -255,7 +256,7 @@ function Connected({
                   .filter(Boolean)
                   .join(" · ")}
               >
-                cloudflared <span className="code-inline">{connector.version}</span>
+                cloudflared <span className="font-id">{connector.version}</span>
                 {connector.state === "running" && !connector.foreign
                   ? up > 60
                     ? `, up ${duration(up).split(" ")[0]}`
@@ -310,14 +311,14 @@ function Connected({
             <span className="numeric text-hint text-muted-foreground">{counts.hostnames}</span>
           }
         />
-        <PanelBody className="pt-4">
+        <PanelBody>
           {status.hostnames.length === 0 ? (
             <OverviewEmpty
               mark={<EmptyMark fallback={Globe} />}
               title="No deployment is served through the tunnel yet"
               action={
                 <Button asChild size="sm" variant="outline">
-                  <Link href="/deploy">Deployments</Link>
+                  <Link href="/deploy">Projects</Link>
                 </Button>
               }
             >
@@ -336,15 +337,15 @@ function Connected({
       {manual && status.routes && status.routes.length > 0 && (
         <Panel aria-label="Routes to add in Cloudflare">
           <PanelHeader title="Routes to add in Cloudflare" />
-          <PanelBody className="space-y-3 pt-4">
+          <PanelBody className="space-y-3">
             <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
               {status.api.reason
                 ? sentence(status.api.reason)
                 : "No Cloudflare credentials are saved here."}{" "}
               Add each as a public hostname of the tunnel, with a proxied CNAME to{" "}
-              <span className="font-mono text-foreground">{cnameTarget(tunnelId)}</span>.
+              <span className="font-id text-foreground">{cnameTarget(tunnelId)}</span>.
             </p>
-            <Well className="py-2 font-mono break-all whitespace-pre-wrap">
+            <Well className="py-2 wrap-anywhere whitespace-pre-wrap">
               {status.routes
                 .map((rule) => `${rule.hostname ?? "(anything else)"}  →  ${rule.service}`)
                 .join("\n")}
@@ -396,7 +397,7 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
           <Globe aria-hidden />
         </WireMark>
       }
-      title={<span className="font-mono">{hostname.hostname}</span>}
+      title={<span className="font-id">{hostname.hostname}</span>}
       description={
         refused ? (
           <span className="text-destructive" title={hostname.error}>
@@ -408,14 +409,15 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
       }
       trailing={
         <span className="hidden items-center gap-4 sm:flex">
-          <span className="w-24">
+          {/* Flex boxes: in a line of text the status hung 3px under the row's centre. */}
+          <span className="flex w-24">
             <Status
               tone={hostname.routed ? "running" : "unknown"}
               label={hostname.routed ? "Routed" : "Not routed"}
             />
           </span>
-          <span className="w-48 truncate">
-            <Status tone={record.tone} label={record.label} />
+          <span className="flex w-48 min-w-0">
+            <Status truncate tone={record.tone} label={record.label} />
           </span>
         </span>
       }
@@ -428,9 +430,7 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
           tone={hostname.routed ? "running" : "unknown"}
           label={hostname.routed ? "Routed" : "Not routed"}
         />
-        <span className="min-w-0 truncate">
-          <Status tone={record.tone} label={record.label} />
-        </span>
+        <Status truncate tone={record.tone} label={record.label} />
       </span>
     </ChoiceRow>
   )
@@ -479,7 +479,7 @@ function TunnelWay({ status }: { status: TunnelStatus }) {
         <ReadingLine
           mark={<WireHost size="md" />}
           name="This server"
-          hint={origin && <span className="font-mono">{origin.service}</span>}
+          hint={origin && <span className="font-id">{origin.service}</span>}
         >
           {!origin ? "this server's proxy" : origin.hostGateway ? "nginx" : "Caddy ingress"}
         </ReadingLine>
@@ -519,7 +519,7 @@ function Setup({
         <p className="text-body text-muted-foreground">
           Cloudflare terminates HTTPS and forwards requests to{" "}
           {status.origin ? (
-            <span className="font-mono wrap-anywhere text-foreground">{status.origin.service}</span>
+            <MonoValue value={status.origin.service} className="text-foreground" />
           ) : (
             "this server’s proxy"
           )}{" "}
@@ -586,38 +586,42 @@ function TokenForm({
   return (
     <form
       aria-label="Connect with a token"
-      className="min-w-0 space-y-5"
+      className="min-w-0"
       onSubmit={(event) => {
         event.preventDefault()
         void connect()
       }}
     >
-      <Field
-        label="Tunnel token"
-        htmlFor="tunnel-token"
-        info={`In Cloudflare's dashboard: Zero Trust › Networks › Tunnels, create a cloudflared tunnel and copy its install command; the whole command is fine. The token is sealed here and never shown again. ${
-          status.api.available
-            ? "With the saved credentials, its routes and records are set here."
-            : "Without saved credentials, you add each name's route and record in Cloudflare; this page lists them."
-        }`}
-        error={error}
-      >
-        <Input
-          id="tunnel-token"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          value={token}
-          onChange={(event) => {
-            setToken(event.target.value)
-            setError(undefined)
-          }}
-        />
-      </Field>
-      <Button type="submit" pending={busy} disabled={!token.trim() || busy}>
-        Connect
-      </Button>
+      <Panel framed>
+        <PanelBody className="space-y-5">
+          <Field
+            label="Tunnel token"
+            htmlFor="tunnel-token"
+            info={`In Cloudflare's dashboard: Zero Trust › Networks › Tunnels, create a cloudflared tunnel and copy its install command; the whole command is fine. The token is sealed here and never shown again. ${
+              status.api.available
+                ? "With the saved credentials, its routes and records are set here."
+                : "Without saved credentials, you add each name's route and record in Cloudflare; this page lists them."
+            }`}
+            error={error}
+          >
+            <Input
+              id="tunnel-token"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-id"
+              value={token}
+              onChange={(event) => {
+                setToken(event.target.value)
+                setError(undefined)
+              }}
+            />
+          </Field>
+          <Button type="submit" pending={busy} disabled={!token.trim() || busy}>
+            Connect
+          </Button>
+        </PanelBody>
+      </Panel>
     </form>
   )
 }
@@ -674,41 +678,45 @@ function CreateForm({
   return (
     <form
       aria-label="Create a tunnel"
-      className="min-w-0 space-y-5"
+      className="min-w-0"
       onSubmit={(event) => {
         event.preventDefault()
         void create()
       }}
     >
-      <Field label="Tunnel name" htmlFor="tunnel-name" error={error}>
-        <Input
-          id="tunnel-name"
-          value={name}
-          placeholder="production"
-          autoComplete="off"
-          onChange={(event) => {
-            setName(event.target.value)
-            setError(undefined)
-          }}
-        />
-      </Field>
-      <Field
-        label="Account ID"
-        htmlFor="tunnel-account"
-        info="Only when the saved token reaches more than one Cloudflare account."
-      >
-        <Input
-          id="tunnel-account"
-          value={account}
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          onChange={(event) => setAccount(event.target.value)}
-        />
-      </Field>
-      <Button type="submit" pending={busy} disabled={!name.trim() || busy}>
-        Create tunnel
-      </Button>
+      <Panel framed>
+        <PanelBody className="space-y-5">
+          <Field label="Tunnel name" htmlFor="tunnel-name" error={error}>
+            <Input
+              id="tunnel-name"
+              value={name}
+              placeholder="production"
+              autoComplete="off"
+              onChange={(event) => {
+                setName(event.target.value)
+                setError(undefined)
+              }}
+            />
+          </Field>
+          <Field
+            label="Account ID"
+            htmlFor="tunnel-account"
+            info="Only when the saved token reaches more than one Cloudflare account."
+          >
+            <Input
+              id="tunnel-account"
+              value={account}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-id"
+              onChange={(event) => setAccount(event.target.value)}
+            />
+          </Field>
+          <Button type="submit" pending={busy} disabled={!name.trim() || busy}>
+            Create tunnel
+          </Button>
+        </PanelBody>
+      </Panel>
     </form>
   )
 }

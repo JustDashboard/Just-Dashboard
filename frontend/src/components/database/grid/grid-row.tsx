@@ -56,7 +56,7 @@ const CHANGED = 16
 const STRUCK = 32
 const CELL_CLASS = Array.from({ length: 64 }, (_, bits) =>
   cn(
-    "relative flex h-full min-w-0 items-center border-r border-b border-hairline px-2 font-mono text-xs focus-ring-inset data-[active]:outline-border-strong group-focus-within/grid:data-[active]:outline-ring",
+    "relative flex h-full min-w-0 items-center border-r border-b border-hairline px-2 font-id text-xs focus-ring-inset data-[active]:outline-border-strong group-focus-within/grid:data-[active]:outline-ring",
     bits & PINNED
       ? "sticky z-raised bg-(--jd-grid-ground) [background-image:linear-gradient(var(--wash),var(--wash))]"
       : "bg-(--wash)",
@@ -120,7 +120,7 @@ function marked(text: string, find: string): React.ReactNode {
   for (let at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, from)) {
     if (at > from) parts.push(text.slice(from, at))
     parts.push(
-      <mark key={at} className="rounded-sm bg-mark text-inherit">
+      <mark key={at} className="rounded-xs bg-mark text-inherit">
         {text.slice(at, at + needle.length)}
       </mark>,
     )
@@ -143,10 +143,10 @@ export function Tick({ state }: { state: boolean | "mixed" }) {
     <span
       aria-hidden
       data-state={state === true ? "checked" : state === "mixed" ? "mixed" : "unchecked"}
-      className="flex size-3.5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-primary-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=mixed]:border-primary data-[state=mixed]:bg-primary"
+      className="flex size-4 shrink-0 items-center justify-center rounded-check border border-field-edge bg-field text-brand-foreground data-[state=checked]:border-transparent data-[state=checked]:bg-command data-[state=mixed]:border-transparent data-[state=mixed]:bg-command"
     >
-      {state === true && <Check className="size-3" />}
-      {state === "mixed" && <Minus className="size-3" />}
+      {state === true && <Check className="size-3.5" />}
+      {state === "mixed" && <Minus className="size-3.5" />}
     </span>
   )
 }
@@ -377,7 +377,7 @@ export const GridRowView = memo(function GridRowView(props: GridRowProps) {
             <Warning aria-label={error} className="size-3 shrink-0 text-destructive" />
           ) : (
             mark && (
-              <span className={cn("font-mono font-semibold", mark.hue)}>
+              <span className={cn("font-id font-semibold", mark.hue)}>
                 <span aria-hidden>{mark.sign}</span>
                 <span className="sr-only">{mark.long}</span>
               </span>

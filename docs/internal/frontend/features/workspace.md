@@ -77,7 +77,9 @@ Workspace Excalidraw drawings (`/boards` redirects here). The header shows total
 this server*. Editors have one **New** command beside the title, a plus labelled *New drawing* on a
 phone, even for an empty list. Each card shows the drawing's name, edit time and a preview of its
 scene with the linked server items. An empty canvas invites editors to *Draw this server*.
-The editor fills the window. Below 32rem of usable width the header hides the Excalidraw mark,
+The editor fills the window. A phone keeps the shell tabs while the editor and drawing load.
+Only the loaded drawing mounts `WholeScreen` alongside its own Back button.
+Below 32rem of usable width the header hides the Excalidraw mark,
 shortens the command to **Add** and gives the save state the full line below the name and actions.
 Back stays clear of the editable name. The header holds Back, the mark when it fits, the name and
 the save state as a dot and its words, then Add server item as the one command (Reload while another tab's
@@ -150,7 +152,10 @@ the port until it answers, then saves the sign-in.
 setting up Sunshine, pairing and recovering the stream.
 
 A session uses the terminal's workspace with the live screen between the computers and the
-session tools. The top bar toggles the computers and shows the computer, mode and round trip,
+session tools. Only the visible session with its own **Back to the computers** link mounts
+`WholeScreen`. A phone keeps the shell tabs while the computers load, when the read fails or the
+account lacks access. A session held in the background leaves the current page's navigation alone.
+The top bar toggles the computers and shows the computer, mode and round trip,
 key combinations, fullscreen, keyboard and Disconnect. The session tools show latency only
 once the session is live and a measurement is available. Below 28rem of screen pane width the
 name and state stack. Below 18rem the commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
@@ -195,7 +200,7 @@ contract](../../backend/remote-desktop.md) and `tests/browser/remote-desktop.spe
 
 The panel's own version: one identity line laid out as a project's header (the mark and the
 installed version with the check's verdict beside it, the GitHub repository and branch it follows
-and how far behind it is as the facts, *Check now* and a brand-faced *Update to …* at the far end),
+and how far behind it is as the facts, *Check now* and a blue *Update to …* at the far end),
 what the update needs said first as a line each under it (that it wants something done by hand, with
 *Read the notes* going to that release's own note; that the checkout carries uncommitted edits the
 update keeps, with *Show* listing them), the current or last upgrade, and the release
@@ -212,7 +217,7 @@ Dashboard, an entry called Dashboard said nothing — and this page is its "Vers
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on other pages open
 the same dialog. It shows both versions, the restart, any manual steps for each release and
-whether a fork installs an untagged branch head. *Not now* and the brand-faced *Update* follow. When there is less than 16rem for a release note, the kind goes
+whether a fork installs an untagged branch head. *Not now* and the blue *Update* follow. When there is less than 16rem for a release note, the kind goes
 above its text so the change can use the full line.
 
 **Implementation:** `components/update/` (`release-timeline.tsx`, `update-progress.tsx`,
@@ -517,7 +522,7 @@ over the hub could open a session as this account; the Files page reads every fi
 with file changes or the terminal such a session is as good as root; what the dashboard's own forms
 refuse it; that ending it does not undo what was done), then the hub user (shown when the hub offers
 one, chosen when it offers several), the password and, with an authenticator, the code, and **Let
-Just Hub sign me in**, an outline button; once chosen, the hub user and since which day, and **Stop
+Just Hub sign me in**, a grey button; once chosen, the hub user and since which day, and **Stop
 letting Just Hub sign me in**. Leaving My sign-in clears the password and authenticator code.
 A pending request and any refusal stay with this account and link across tab changes.
 The hub is named there as everywhere else on the page, *Just Hub
@@ -754,8 +759,10 @@ and who set it up as a line of facts, the picker at its end), Providers (a `Choi
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and **Where it works**, a `ChoiceList` of eight `ChoiceRow` links,
 then Ask about a deployment ([the deployment
-assistant](../../deployments/operator.md#providers)). A single **Set up the assistant** command
-opens setup. An administrator can also choose a provider by name to open that provider's
+assistant](../../deployments/operator.md#providers)). Where Settings is the whole page it opens on
+its name line, *Assistant* with *on* or *off* and who answers, and off the line holds the single
+**Set up the assistant** command in place of the Model section. A phone's head already has the name,
+so there the Model section says that it is off and holds the command. Either opens setup. An administrator can also choose a provider by name to open that provider's
 fields. Only saved providers carry a state. In a provider card narrower than 16rem
 the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
@@ -779,7 +786,7 @@ Files reserves 480px for the folder when columns sit side by side. With Places a
 folder, **Show the details** opens a drawer. With the dashboard sidebar open at 1280px, the
 drawer shows the selected entry's server context and a link to its version history when available.
 Escape returns focus to the button. When the row widens, the saved Details preference applies
-again. Below 680px the bar at the foot switches between Places, Folder and Details.
+again. Below 680px the switcher under the title moves between Places, Folder and Details.
 A touch screen under 30rem tall keeps this one-pane layout up to 1024px of workspace width
 so rotating a phone leaves room for the listing. The strip keeps Back, the path,
 Find and New in one row. **More** opens a full screen of folder commands on a phone.
@@ -908,7 +915,7 @@ and parent folder. Press the name to read or copy the full path. Focus starts on
 Tab reaches Copy and Escape returns to the name. The text editor keeps the caret
 position, selection, byte count and save state above the code at every width. Its commands are
 grouped (`editor-toolbar.tsx`), with text size, indentation and the command palette in a menu.
-Below `lg` or with less than 56rem in the frame a bar at the foot switches between the tree and
+Below `lg` or with less than 56rem in the frame a switcher under the title moves between the tree and
 editor. Both stay mounted. The page moves Replace, formatting and review to **More editor commands**
 when the strip has less than 45rem, leaving Find, Undo and Save in reach. On a phone
 **Editor commands** fills the screen in both editors. **Indentation** opens the next
@@ -961,10 +968,16 @@ The full editor asks before leaving a file with edits through a link, Search or
 ## `/git`
 
 **Local Git** in the rail and the tab (it was "Git" until 0.9.1, when GitHub became a page of its
-own: [`github.md`](github.md)). The checkouts under the git roots (`JD_GIT_ROOTS`) shelved by the account their remote belongs to
+own: [`github.md`](github.md)). It opens on its name line (D1): the Git mark, what the checkouts
+wait for as one state (conflicts first, then *2 uncommitted, 1 behind*, then unpushed, else *clean*),
+how many repositories there are and the folders they are under (`repositoryFolders`, read off the
+list rather than asked for), the GitHub account, **Add repository** as the one command, and Rescan
+beside it. The line, the search and the chips stand while the list is read. With no repository
+**Add repository** is the empty page's own button, and without git the line keeps the name over the
+install hand-off. The checkouts under the git roots (`JD_GIT_ROOTS`) shelved by the account their remote belongs to
 (`lib/git-repos.ts`), as repository cards under the chips All, Uncommitted, Behind, Unpushed,
-Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone for
-`service.control` and the GitHub account beside them. A selected checkout takes the whole page as
+Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone is for
+`service.control`. A selected checkout takes the whole page as
 its workspace (`repo-workspace.tsx`). The remote link stays clear of the draft button
 above it and the branch below it. Each history entry has its own full touch target.
 `git-features.spec.ts` checks both the remote and the draft with a mouse and on touch.
@@ -990,7 +1003,7 @@ and the comment submission and checks that a draft survives a visit to **Files c
 The repository's row needs 868px for all three columns. The file tree takes at least 208px,
 the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
 **Show repository views** switch the left column between the tree and the list while the preview
-stays open. Below 660px a bar at the foot picks a list or Files, and opening an item gives its
+stays open. Below 660px a switcher under the title picks a list or Files, and opening an item gives its
 preview the whole row. The work list defaults to 424px so Changes, History, Branches and GitHub
 fit with their counts. The branch graph opens from the header or its menu. Alt+↑ and Alt+↓ walk
 the changed files.
@@ -1141,7 +1154,7 @@ Changing a filter replaces the stream. The old connection can finish closing wit
 Pause away from the new one. Resizing the pane keeps the latest line visible while following.
 If you scrolled back to read an earlier line, **Jump to the end** resumes following.
 
-Below `md`, **Log** and **Sources** share the bar at the foot. On a phone, pressing the
+Below `md`, **Log** and **Sources** share the switcher under the title. On a phone, pressing the
 source name opens **Source details** on a full screen. Closing it keeps the filter and
 the stream's paused or live state. Export, mode, time window and search stay in the pane.
 On phones **Log mode** opens
@@ -1213,7 +1226,7 @@ read file by file, branch switching and checking out an open pull request, with 
 page for everything else), the last-open session and window remembered across navigation, side
 tools, replay, a dropped socket reconnecting by itself, clipboard upload, renderer, and keyboard
 customization. The workspace fits its side columns around the emulator. In the narrowest layout,
-a bar at the foot switches between Sessions, Terminal, Files and Git. The emulator keeps its
+a switcher at the top moves between Sessions, Terminal, Files and Git. The emulator keeps its
 socket and grid while hidden and fits the available space when shown again. Turned off
 in Configuration, the page is the missing-thing screen with the terminal's mark and Open
 Configuration for an administrator
@@ -1234,12 +1247,9 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   and a button that is the stop before each terminal, drawn only under the keyboard. It is off by
   default because the mirror costs a busy terminal time, and a browser cannot tell that a screen
   reader is running. Bright black is `--faint` and `minimumContrastRatio` is 4.5.
-- The page is **one workbench surface**, run to the sheet's edges with no border of its own (the
-  sheet is its frame; 12px inside it, the `rounded-xl border` it had until 0.9.1 was a frame in a
-  frame). The rail, the emulator and the Files/Git column are `Pane flush`
+- The page is **one workbench surface**, run to the window's edges with no border of its own. The rail, the emulator and the Files/Git column are `Pane flush`
   inside it, separated by a hairline each (drawn on the rail's right
-  edge and the tools column's left edge). Three framed panes with a gutter between them read as three
-  boxes floating on the page. The three columns' top strips align at 40px on a desk or 48px
+  edge and the tools column's left edge). The three columns' heads align at 40px on a desk or 48px
   for a single line on touch. The command group can wrap on a narrow pane so a window tab
   stays readable. Immersive mode drops the page frame and clears the safe edges itself.
   `TerminalFrame` fits the working area to the visible viewport with
@@ -1394,7 +1404,7 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   places, `files-sidebar.tsx`.) A file opens over the panel body (`InlineFile`) with no Save in its
   header: a Save on every file opened to be read was a command with nothing to do. The first edit
   brings up a floating bar at the foot of the text — *Unsaved changes*, **Discard**, **Save**, on the
-  popover surface and shadow the settings save bar uses (`design-system.md` §2) — and it leaves once
+  glass the settings save bar uses (`design-system.md` §2) — and it leaves once
   the file on disk matches again. Ctrl/⌘+S in the editor is the same Save. An edit made during
   a write, including an undo, is compared with the version that landed. Every write checks the
   revision read or returned by the last save. If a checkout changes or removes the file, the

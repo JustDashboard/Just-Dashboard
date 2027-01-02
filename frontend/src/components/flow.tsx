@@ -3,18 +3,15 @@
 import { Check } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { BackLink, type Back } from "@/components/page"
+import { GROUP, InGroup } from "@/components/panel"
 
 /**
  * The flow register (§16).
  *
- * The reading register draws a page that *reports*: flat, hairlined, and loud
- * only where a figure is. It is right for the Overview and wrong for a screen
- * that is asking the reader a question, because the compensations it hands
- * back for removing decoration — a 24px figure, a tone on a reading, a Status
- * dot — all require the page to have numbers on it. A chooser has few, and
- * spends them at the wrong rung: /deploy/new rendered four counts at 11px
- * inside panel headers and fired the 24px step exactly once, on its own
- * two-word title. That is the whole reason this file exists.
+ * The reading register draws a page that *reports*, loud only where a figure
+ * is. It is right for the Overview and wrong for a screen that is asking the
+ * reader a question and has few figures to be loud with. That is the whole
+ * reason this file exists.
  *
  * §15 pass 2 applies here too. Put a count beside the choice it informs
  * and give a measurement its own reading line.
@@ -23,30 +20,24 @@ import { BackLink, type Back } from "@/components/page"
  *
  *   a question rather than a name, at the page's own rank;
  *   a spine saying which of the steps this is;
- *   exactly one surface carrying depth — the thing being decided right now;
+ *   exactly one group that is the thing being decided right now;
  *   exactly one brand command — the thing that advances;
- *   a choice drawn as something you pick, with its edge answering the pointer.
+ *   a choice drawn as something you pick, with its ground answering the pointer.
  *
- * And what it still does not get: no glass, no glow, no gradient ground, no
- * hover-transform, no shadow on anything that is not the focused surface, no
- * pill, no badge, no icon plate. The bans in §2, §4 and §14 are not relaxed
- * here — §16 buys depth and response, and nothing else.
+ * The group is opaque, as all content is. The only glass here is the bar that
+ * floats over the choices while they scroll (`StickyFlowFooter`).
  */
 
 /**
  * The head of a flow screen: where you are, what is being asked, and how far
  * through you are.
  *
- * The question is the `h1`. It is not a sentence under the page's name —
- * that is the caption §5 removed from every page in the product, and putting
- * one back at a rank invented for it is how the ladder grew thirteen sizes the
- * first time. The step count lives in the eyebrow, where the reading register
- * already puts "which part of the product is this".
+ * The question is the `h1`, not a sentence under the page's name (§5). The
+ * step count lives in the eyebrow, where the reading register already puts
+ * "which part of the product is this".
  *
  * `back` is the way out to the list the new thing will join, drawn as every
- * page's back link (`BackLink`) above the question. It was a link passed as
- * the eyebrow, so it took the eyebrow's capitals on one flow ("REMOTE
- * DESKTOP") and undid them by hand on the other ("System users").
+ * page's back link (`BackLink`) above the question.
  */
 export function FlowHeader({
   back,
@@ -67,32 +58,57 @@ export function FlowHeader({
 }) {
   return (
     <div data-slot="flow-header" className={cn("flex min-w-0 flex-col gap-4", className)}>
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 space-y-1.5">
+      {/* On a phone the actions stand at the end of the way back's line, as a
+          navigation bar's do, rather than on a line of their own under the
+          question. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3",
+          back && actions && "max-sm:grid max-sm:grid-cols-main-end max-sm:gap-y-0",
+        )}
+      >
+        <div
+          className={cn(
+            "min-w-0 space-y-1.5",
+            back && actions && "max-sm:contents max-sm:[&>:not(:first-child)]:col-span-full",
+          )}
+        >
           {back && (
             <p className="flex min-w-0 text-body text-muted-foreground">
               <BackLink href={back.href}>{back.label}</BackLink>
             </p>
           )}
           {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h1 className="min-w-0 text-2xl leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
-            {question}
-          </h1>
+          <h1 className="min-w-0 text-page font-bold text-balance wrap-anywhere">{question}</h1>
         </div>
         {actions && (
-          <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          <div
+            className={cn(
+              "flex max-w-full shrink-0 flex-wrap items-center gap-2",
+              back && "max-sm:col-start-2 max-sm:row-start-1 max-sm:self-start",
+            )}
+          >
+            {actions}
+          </div>
         )}
       </div>
       {steps}
-      {/* One pixel, and the only gradient in the product: it marks the head of
-          a sequence on a page where every other separation is also a hairline.
-          A spine is already that mark, and more explicitly — drawing both put
-          three rules in a hundred pixels, each saying the same thing more
-          faintly than the one above it. */}
-      {!steps && <div aria-hidden className="h-px w-full flow-rule" />}
     </div>
   )
 }
+
+// Where the names no longer fit beside each other, by how many there are: the
+// names step aside and the current one takes a line of its own.
+const ASIDE = {
+  phone: "@max-sm/steps:sr-only",
+  "large-text": "@max-xs/steps:sr-only",
+  words: "@max-3xs/steps:sr-only",
+} as const
+const NAMED = {
+  phone: "@max-sm/steps:flex",
+  "large-text": "@max-xs/steps:flex",
+  words: "@max-3xs/steps:flex",
+} as const
 
 /**
  * The spine: which step this is, what is behind it, what is left.
@@ -120,7 +136,8 @@ export function FlowSteps({
 }) {
   // At large text sizes even a short name can be wider than its segment.
   // Keep every step in the list and give the current name the whole line.
-  const long = steps.length > 3
+  // Five names do not fit a phone's line either, so there they step aside sooner.
+  const room = steps.length > 4 ? "phone" : steps.length > 3 ? "large-text" : "words"
   return (
     <div className="@container/steps min-w-0">
       <ol
@@ -143,15 +160,15 @@ export function FlowSteps({
                 aria-hidden
                 className={cn(
                   "block h-0.5 w-full rounded-sm transition-colors",
-                  done && "bg-flow-lit",
-                  here && "bg-brand",
-                  !done && !here && "bg-meter-track",
+                  done && "bg-flow-lit forced-colors:bg-[CanvasText]",
+                  here && "bg-brand forced-colors:bg-[Highlight]",
+                  !done && !here && "bg-meter-track forced-colors:bg-[GrayText]",
                 )}
               />
               <span
                 className={cn(
                   "flex min-w-0 items-center gap-1 truncate text-hint transition-colors",
-                  long ? "@max-xs/steps:sr-only" : "@max-3xs/steps:sr-only",
+                  ASIDE[room],
                   here ? "font-medium text-foreground" : "text-muted-foreground",
                 )}
               >
@@ -168,7 +185,7 @@ export function FlowSteps({
               key={step.key}
               // The current step is the one worth room on a phone; the rest
               // keep their rule and let their name shrink.
-              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[2]" : "flex-1")}
+              className={cn("flex min-w-0 flex-col gap-1.5", here ? "flex-[1.4]" : "flex-1")}
               aria-current={here ? "step" : undefined}
             >
               {label}
@@ -181,7 +198,7 @@ export function FlowSteps({
           aria-hidden
           className={cn(
             "mt-1.5 hidden items-baseline justify-between gap-2 text-hint",
-            long ? "@max-xs/steps:flex" : "@max-3xs/steps:flex",
+            NAMED[room],
           )}
         >
           <span className="min-w-0 font-medium wrap-anywhere">{steps[current].label}</span>
@@ -195,30 +212,29 @@ export function FlowSteps({
 }
 
 /**
- * The one surface on a flow screen that carries depth.
+ * The group a flow screen is about: the one thing being decided right now.
  *
- * §2 says nothing lifts, and the reason is that forty-nine surfaces all
- * claiming the foreground is a page with no foreground. One does not have that
- * problem: a flow screen has exactly one thing being decided at a time, and
- * this is it. Its ground sits between the page and its choices. It takes
- * the strong edge and `shadow-sm` — the smallest step, and the only place
- * outside a popover, a dropdown and a dialog that takes any.
- *
- * **One per screen.** A second one is two foregrounds, which is none.
+ * It is a group like any other, on the same ground. What makes it the
+ * foreground is that it is the only one, so **one per screen**: a second one
+ * is two foregrounds, which is none.
  */
 export function FlowPanel({ className, children, ...props }: React.ComponentProps<"section">) {
   return (
     <section
       data-slot="flow-panel"
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-strong bg-flow-surface shadow-sm",
+        "flex min-w-0 flex-col overflow-hidden",
+        GROUP,
         // A sticky footer belongs to the page scroller. Hidden would make the panel its scroller.
         "max-xl:has-data-[slot=sticky-flow-footer]:overflow-clip max-xl:[&_:focus-visible]:scroll-mb-(--flow-footer)",
+        // What the floating footer clears at the foot of the screen: the home indicator or the
+        // docks. Kept here, so the space it takes is measured in one place.
+        "[--flow-edge:max(var(--safe-bottom),var(--bottom-stack,0px))]",
         className,
       )}
       {...props}
     >
-      {children}
+      <InGroup>{children}</InGroup>
     </section>
   )
 }
@@ -240,7 +256,10 @@ function measureFooter(footer: HTMLDivElement | null) {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
     const inline = panel.clientWidth < 16 * rem || height > 0.4 * available
     footer.toggleAttribute("data-inline", inline)
-    panel.style.setProperty("--flow-footer", inline ? "0px" : `calc(${height}px + 0.5rem)`)
+    panel.style.setProperty(
+      "--flow-footer",
+      inline ? "0px" : `calc(${height}px + var(--flow-edge) + 1rem)`,
+    )
   }
   const observer = new ResizeObserver(measure)
   observer.observe(footer)
@@ -255,17 +274,26 @@ function measureFooter(footer: HTMLDivElement | null) {
   }
 }
 
-/** Keep a flow's commands or options in reach while its choices scroll below xl. */
+/**
+ * Keep a flow's commands or options in reach while its choices scroll below xl.
+ *
+ * There it is a glass bar that floats a little above the foot of the screen,
+ * and comes to rest inside the group's own foot once the choices end.
+ */
 export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWithoutRef<"div">) {
   return (
     <div
       ref={measureFooter}
       data-slot="sticky-flow-footer"
       className={cn(
-        "shrink-0 [--flow-footer:0px] max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface max-xl:not-data-inline:sticky",
-        // Count the home indicator or open docks in the measured height while
-        // pinned. Cancel that space at the natural end of the clipped panel.
-        "max-xl:-mb-(--flow-edge) max-xl:[--flow-edge:max(var(--safe-bottom),var(--bottom-stack,0px))] max-xl:after:block max-xl:after:h-(--flow-edge)",
+        "shrink-0 [--flow-footer:0px] max-xl:not-data-inline:glass-bar",
+        // The glass keeps its light where the bar is even when a caller takes the bar out of its
+        // pinned place: containment stands in for the position the light is placed by.
+        "max-xl:not-data-inline:sticky max-xl:not-data-inline:bottom-[calc(var(--flow-edge)+0.5rem)] max-xl:not-data-inline:z-sticky max-xl:not-data-inline:m-2 max-xl:not-data-inline:contain-layout",
+        // Its corners follow the panel's: the same curve, less the space between them.
+        "max-xl:not-data-inline:rounded-[calc(var(--radius-group)-0.5rem)]",
+        // Even above and below what it holds, and no taller than that: it covers the choices.
+        "max-xl:not-data-inline:[--foot-y:0.625rem]",
         className,
       )}
       {...props}
@@ -287,11 +315,11 @@ export function FlowPanelHeader({
     <div
       data-slot="flow-panel-header"
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 pt-4 pb-2",
         className,
       )}
     >
-      <h2 className="min-w-0 text-title font-semibold tracking-tight wrap-anywhere">{title}</h2>
+      <h2 className="min-w-0 text-title font-semibold wrap-anywhere">{title}</h2>
       {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
@@ -300,10 +328,8 @@ export function FlowPanelHeader({
 /**
  * The body of a focused surface.
  *
- * Register B keeps its own body rather than borrowing `PanelBody`: that one
- * decides its padding from `group-data-[plain]/panel`, a group a `FlowPanel`
- * deliberately does not declare, so the coupling would work only by accident
- * and would break the first time either file moved.
+ * Its own part rather than `PanelBody`: that one decides its padding from the
+ * panel around it, which a `FlowPanel` is not.
  */
 export function FlowPanelBody({
   className,
@@ -313,7 +339,12 @@ export function FlowPanelBody({
   return (
     <div
       data-slot="flow-panel-body"
-      className={cn("min-w-0", flush ? "" : "p-4", className)}
+      className={cn(
+        "min-w-0",
+        // From xl it is the scroller, and its choices dissolve before the commands under it.
+        flush ? "" : "p-5 xl:scroll-fade [[data-slot=flow-panel-header]+&]:pt-2",
+        className,
+      )}
       {...props}
     />
   )
@@ -324,10 +355,8 @@ export function FlowPanelBody({
  * out beside it.
  *
  * The command is a `Button` with no variant — the brand face — and there is
- * exactly one. A flow screen whose primary action is an outline button is the
- * defect this register was written for: the Git tab shipped with both of its
- * buttons `variant="outline"`, so the page's only blue was a 14px icon on the
- * active tab and nothing on it looked pressable.
+ * exactly one. A flow screen whose primary action is a grey button has
+ * nothing on it that looks like the way forward.
  */
 export function FlowActions({
   children,
@@ -347,7 +376,7 @@ export function FlowActions({
     <div
       data-slot="flow-actions"
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-3 border-t border-hairline px-4 py-3",
+        "flex min-w-0 flex-wrap items-center justify-end gap-x-6 gap-y-2 px-5 pt-[var(--foot-y,0.5rem)] pb-[var(--foot-y,1rem)]",
         className,
       )}
     >
@@ -357,7 +386,8 @@ export function FlowActions({
           own, under the two ways out. The note shrinks and wraps; the buttons
           stay together unless their own group is wider than the panel. */}
       {note && <p className="min-w-0 flex-1 basis-48 text-hint text-muted-foreground">{note}</p>}
-      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      {/* On a phone they share the whole line, as a dialog's do (OVERLAY_FOOTER). */}
+      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-sm:w-full max-sm:gap-x-2 max-sm:[&>[data-slot=button]:not([data-size^=icon])]:flex-auto">
         {secondary}
         {children}
       </div>

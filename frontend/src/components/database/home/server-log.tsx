@@ -160,7 +160,7 @@ function Tail({ source, link }: { source: DbLogSource; link?: React.ReactNode })
     >
       <div className="space-y-2">
         <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
-          <span className="truncate font-mono" title={source.path ?? source.label}>
+          <span className="truncate font-id" title={source.path ?? source.label}>
             {source.path ?? source.label}
           </span>
           {source.detail && <span className="truncate max-md:hidden">· {source.detail}</span>}
@@ -231,7 +231,7 @@ function Lines({ lines, waiting }: { lines: Held[]; waiting: boolean }) {
                 >
                   {line.timestamp ? formatLogTime(line.timestamp, "clock") : ""}
                 </span>
-                <span className={cn("w-8 shrink-0 uppercase select-none", LEVEL_WORD[level])}>
+                <span className={cn("w-8 shrink-0 select-none", LEVEL_WORD[level])}>
                   {LEVEL_MARK[level]}
                 </span>
                 <LogText

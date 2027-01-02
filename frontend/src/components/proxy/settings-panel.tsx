@@ -89,7 +89,7 @@ export function ConfigSettingsView({
 
   return (
     <SaveBarProvider guard="view">
-      <div className="settings-column space-y-8 pb-(--form-foot)">
+      <div className="settings-column space-y-3.5 pb-(--form-foot)">
         {refusal ? (
           <RefusedConfig
             refusal={refusal}
@@ -301,14 +301,14 @@ function SettingsForm({
         )
       }
     >
-      <div className="flex min-w-0 items-center justify-between gap-3 pb-6 text-hint text-muted-foreground">
+      <div className="flex min-w-0 items-center justify-between gap-3 pb-1 text-hint text-muted-foreground">
         <span>{stale ? "Showing the last successful reading" : "As nginx loads them"}</span>
         {/* Enter in a field submits the bar's Save without also pressing Read again. */}
         <button type="submit" hidden tabIndex={-1} aria-label="Save" />
         <Button
           type="button"
           size="xs"
-          variant="ghost"
+          variant="outline"
           onClick={onReadAgain}
           pending={reading}
           disabled={saving}
@@ -419,7 +419,7 @@ function SettingField({
       type="button"
       onClick={() => onOpen(file, setting.line)}
       aria-label={`Open ${relativePath(file, root)} at line ${setting.line}`}
-      className="truncate rounded-sm font-mono text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
+      className="truncate rounded-sm font-id text-hint text-muted-foreground underline-offset-2 focus-ring hover:text-foreground hover:underline"
     >
       {relativePath(file, root)}:{setting.line}
     </button>
@@ -437,7 +437,7 @@ function SettingField({
   return (
     <div className="min-w-0 space-y-3">
       <Field
-        label={<span className="font-mono">{setting.name}</span>}
+        label={<span className="font-id">{setting.name}</span>}
         htmlFor={id}
         info={info}
         trailing={where}
@@ -468,7 +468,7 @@ function SettingField({
             readOnly={saving}
             placeholder={setting.set ? undefined : setting.value}
             onChange={(event) => onChange(event.target.value)}
-            className="font-mono"
+            className="font-id"
             autoComplete="off"
             spellCheck={false}
           />
@@ -511,10 +511,10 @@ function EditPreview({ edit, root }: { edit: ProxySettingEdit; root: string }) {
     <div className="min-w-0 animate-rise space-y-2">
       <p className="text-hint text-muted-foreground">
         {edit.created ? "Creates " : edit.before ? "Changes " : "Adds to "}
-        <span className="font-mono text-foreground">{name}</span>
+        <span className="font-id text-foreground">{name}</span>
         {edit.created ? "" : `, line ${edit.line}`}
       </p>
-      <Well className="font-mono text-xs break-all whitespace-pre-wrap">
+      <Well className="wrap-anywhere whitespace-pre-wrap">
         {edit.before &&
           edit.before.split("\n").map((line, i) => (
             <div key={`b${i}`} className="text-destructive">

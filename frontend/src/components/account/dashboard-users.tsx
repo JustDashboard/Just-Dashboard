@@ -73,7 +73,7 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-full max-w-44 text-xs @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-36 @5xl/choice:pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs *:data-[slot=select-value]:grow *:data-[slot=select-value]:text-start max-sm:gap-1 max-sm:has-[>svg]:px-2 @max-3xs/choice:gap-1 @max-3xs/choice:has-[>svg]:px-1.5 @max-3xs/choice:*:data-[slot=select-value]:text-xs @5xl/choice:w-38 @5xl/choice:pointer-coarse:w-44"
       aria-label={label}
       leading={
         <Mark
@@ -140,7 +140,7 @@ function UserCard({
   )
   const signIn = (
     <label
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground @max-3xs/choice:justify-between"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground max-sm:gap-1.5 @max-3xs/choice:justify-between"
       htmlFor={`account-sign-in-${user.id}`}
     >
       <span aria-hidden>Sign-in</span>
@@ -155,7 +155,7 @@ function UserCard({
   )
   const security = (
     <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @5xl/choice:gap-x-5">
-      <span className="flex @5xl/choice:w-36">
+      <span className="flex @5xl/choice:w-38">
         <Status
           className="@max-3xs/choice:whitespace-normal"
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
@@ -164,7 +164,7 @@ function UserCard({
           }
         />
       </span>
-      <span className="text-hint text-muted-foreground @5xl/choice:w-36">
+      <span className="text-hint text-muted-foreground @5xl/choice:w-38">
         {neverSignedIn(user) ? "never signed in" : `signed in ${relativeTime(user.lastLoginAt)}`}
       </span>
     </span>
@@ -220,7 +220,7 @@ function UserCard({
       {!wide && (
         <>
           {security}
-          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
+          <div className="flex min-w-0 items-center justify-between gap-2 @max-3xs/choice:flex-col @max-3xs/choice:items-stretch @max-3xs/choice:gap-1">
             {access}
             {signIn}
           </div>
@@ -483,7 +483,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
           actions={phone ? filters : undefined}
           count={shown.length < data.length && `${shown.length} of ${data.length}`}
         />
-        <PanelBody flush className="space-y-3 pt-3">
+        <PanelBody flush className="space-y-3">
           {!phone && filters}
           <ChoiceList ref={measure} className="animate-rise">
             {shown.map((user) => (
@@ -737,36 +737,41 @@ export function CreateDashboardUserDialog({ onDone }: { onDone: () => void }) {
           </>
         }
       >
-        <fieldset disabled={busy} className="min-w-0 space-y-5">
-          <UserNames
-            displayName={displayName}
-            username={username}
-            onName={setDisplayName}
-            onUsername={setUsername}
-          />
-          <Field
-            label="Temporary password"
-            htmlFor="du-pw"
-            hint="At least 12 characters, mixing three character classes. They replace it at first sign-in."
-          >
-            <Input
-              id="du-pw"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+        {/* The parts stand in a box of their own. As the fieldset's own children,
+            Chromium gives the cards of a choice no height when a part beside them
+            comes or goes. */}
+        <fieldset disabled={busy} className="min-w-0">
+          <div className="min-w-0 space-y-5">
+            <UserNames
+              displayName={displayName}
+              username={username}
+              onName={setDisplayName}
+              onUsername={setUsername}
             />
-          </Field>
-          <RoleChoice label="Role" value={role} onChange={setRole} />
-          <FormNote>
-            Whether they must also enrol an authenticator is decided by this install&apos;s
-            two-factor policy, under Settings → Configuration.
-          </FormNote>
-          {refused && (
-            <Notice live="alert" tone="danger" title="Could not create user">
-              {refused}
-            </Notice>
-          )}
+            <Field
+              label="Temporary password"
+              htmlFor="du-pw"
+              hint="At least 12 characters, mixing three character classes. They replace it at first sign-in."
+            >
+              <Input
+                id="du-pw"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+            <RoleChoice label="Role" value={role} onChange={setRole} />
+            <FormNote>
+              Whether they must also enrol an authenticator is decided by this install&apos;s
+              two-factor policy, under Settings → Configuration.
+            </FormNote>
+            {refused && (
+              <Notice live="alert" tone="danger" title="Could not create user">
+                {refused}
+              </Notice>
+            )}
+          </div>
         </fieldset>
       </Modal>
     </>

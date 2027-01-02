@@ -120,8 +120,8 @@ export function RecordColumn({
 }) {
   return (
     <Pane flush className={cn("min-h-0 flex-1", className)}>
-      <div className="flex min-h-10 shrink-0 items-stretch border-b border-hairline pr-1 pl-2">
-        <div className="flex shrink-0 items-center pr-1">{leading}</div>
+      <div className="flex min-h-10 shrink-0 items-stretch px-3">
+        <div className="flex shrink-0 items-center">{leading}</div>
         <ViewTabs
           mode="navigation"
           size="md"
@@ -167,7 +167,7 @@ export function RecordIdentity({
       </Fact>
       {record.detail && (
         <Fact
-          className={cn("min-w-0 font-mono", short ? "wrap-anywhere" : "truncate")}
+          className={cn("min-w-0 font-id", short ? "wrap-anywhere" : "truncate")}
           title={record.detail}
         >
           {record.detail}
@@ -193,7 +193,7 @@ export function RecordIdentity({
     <IdentityHeader
       className={
         short
-          ? "shrink-0 animate-rise gap-y-0 border-b-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
+          ? "shrink-0 animate-rise gap-y-0 px-3 pb-0 [&_[data-slot=identity-facts]]:hidden"
           : "animate-rise pb-4 max-md:pb-0"
       }
       mark={record.product}
@@ -271,7 +271,7 @@ function DeploymentRecord({ record, view, query, onQueryChange, openLog }: Recor
   const id = deployment.id
   const environment = deployment.environmentId
   const detail = usePoll(
-    (signal) => get<ProjectDetail>(`/deploy/${id}`, undefined, signal),
+    (signal) => get<ProjectDetail>(`/deploy/${id}`, { log: false }, signal),
     60_000,
     [id],
   )

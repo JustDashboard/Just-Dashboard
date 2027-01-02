@@ -129,13 +129,14 @@ test.describe("Connection path on a phone", () => {
     { width: 360, height: 780 },
     { width: 390, height: 844 },
   ]) {
-    test(`the example clears the pane bar at ${viewport.width}px without sending a probe`, async ({
+    test(`the example scrolls clear of the tab bar at ${viewport.width}px and sends no probe`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
       const calls = await setup(page)
       await page.goto("/network/investigate")
       const example = pane(page).getByRole("button", { name: "Try example.com" })
+      await example.evaluate((el) => el.scrollIntoView({ block: "center" }))
       await expectPressBox(example)
       await example.tap()
       await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("example.com")
@@ -169,7 +170,8 @@ test("keeps model and selected-source measurement distinct with provider layers 
     measure: true,
   })
   await expect(page.locator('[data-slot="page"]')).toHaveAttribute("data-register", "reading")
-  await expect(page.locator('[data-slot="panel"]:not([data-plain])')).toHaveCount(0)
+  // A group stands on the page, never in another group.
+  await expect(page.locator("[data-framed] [data-framed]")).toHaveCount(0)
   // The four counts were a row of tiles; they are the key to the chain's colours.
   await expect(page.locator('[data-slot="stat-grid"]')).toHaveCount(0)
   const kinds = result.getByRole("list", { name: "Evidence kinds" })

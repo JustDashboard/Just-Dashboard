@@ -58,6 +58,9 @@ func scanProject(row interface{ Scan(...any) error }) (*Project, error) {
 	return &p, nil
 }
 
+// List is every project with its count of variables and its last run, whose
+// log is left out: it is most of the answer's bytes, and a list of projects is
+// read for everything but. LastRun has it.
 func (s *Store) List(ctx context.Context) ([]*Project, error) {
 	rows, err := s.st.DB.QueryContext(ctx, `SELECT `+projectCols+` FROM deploy_projects ORDER BY name`)
 	if err != nil {
@@ -75,13 +78,46 @@ func (s *Store) List(ctx context.Context) ([]*Project, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	variables, last := s.envCounts(ctx), s.lastRuns(ctx)
 	for _, p := range out {
-		p.EnvVarCount = s.countEnv(ctx, p.ID)
-		if last, err := s.LastRun(ctx, p.ID); err == nil {
-			p.LastRun = last
-		}
+		p.EnvVarCount, p.LastRun = variables[p.ID], last[p.ID]
 	}
 	return out, nil
+}
+
+// envCounts and lastRuns answer List for every project at once. Neither is
+// worth failing the list over, as neither was when it was asked per project.
+func (s *Store) envCounts(ctx context.Context) map[int64]int {
+	counts := map[int64]int{}
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT project_id, COUNT(*) FROM deploy_env GROUP BY project_id`)
+	if err != nil {
+		return counts
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var n int
+		if rows.Scan(&id, &n) == nil {
+			counts[id] = n
+		}
+	}
+	return counts
+}
+
+func (s *Store) lastRuns(ctx context.Context) map[int64]*Run {
+	runs := map[int64]*Run{}
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT `+runColsNoLog+` FROM deploy_runs WHERE id IN (
+	  SELECT (SELECT r.id FROM deploy_runs r WHERE r.project_id = p.id ORDER BY r.started_at DESC, r.id DESC LIMIT 1) FROM deploy_projects p)`)
+	if err != nil {
+		return runs
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if r, err := scanRun(rows); err == nil {
+			runs[r.ProjectID] = r
+		}
+	}
+	return runs
 }
 
 func (s *Store) Get(ctx context.Context, id int64) (*Project, error) {
@@ -428,7 +464,11 @@ func (s *Store) EnvMap(ctx context.Context, projectID int64) (map[string]string,
 
 // --- runs ---
 
-const runCols = `id, run_number, project_id, started_at, ended_at, status, trigger, actor, from_commit, to_commit, log`
+const (
+	runCols      = runFacts + `, log`
+	runColsNoLog = runFacts + `, ''`
+	runFacts     = `id, run_number, project_id, started_at, ended_at, status, trigger, actor, from_commit, to_commit`
+)
 
 func scanRun(row interface{ Scan(...any) error }) (*Run, error) {
 	var (
@@ -481,7 +521,7 @@ func (s *Store) Runs(ctx context.Context, projectID int64, limit int) ([]*Run, e
 		limit = 30
 	}
 	rows, err := s.st.DB.QueryContext(ctx,
-		`SELECT `+runCols+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC LIMIT ?`,
+		`SELECT `+runCols+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`,
 		projectID, limit)
 	if err != nil {
 		return nil, err
@@ -508,8 +548,17 @@ func (s *Store) Run(ctx context.Context, runID int64) (*Run, error) {
 }
 
 func (s *Store) LastRun(ctx context.Context, projectID int64) (*Run, error) {
+	return s.lastRun(ctx, projectID, runCols)
+}
+
+// LastRunFacts is LastRun without the log.
+func (s *Store) LastRunFacts(ctx context.Context, projectID int64) (*Run, error) {
+	return s.lastRun(ctx, projectID, runColsNoLog)
+}
+
+func (s *Store) lastRun(ctx context.Context, projectID int64, columns string) (*Run, error) {
 	row := s.st.DB.QueryRowContext(ctx,
-		`SELECT `+runCols+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC LIMIT 1`, projectID)
+		`SELECT `+columns+` FROM deploy_runs WHERE project_id = ? ORDER BY started_at DESC, id DESC LIMIT 1`, projectID)
 	r, err := scanRun(row)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound

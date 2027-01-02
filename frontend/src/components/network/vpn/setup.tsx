@@ -227,7 +227,7 @@ export function WireGuardSetup({
             setName(event.target.value)
             setReservations([])
           }}
-          className="font-mono"
+          className="font-id"
           placeholder="wg0"
         />
       </Field>
@@ -274,7 +274,7 @@ export function WireGuardSetup({
             value={endpoint}
             placeholder="vpn.example.com"
             onChange={(event) => setEndpoint(event.target.value)}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -304,7 +304,7 @@ export function WireGuardSetup({
               setSubnet(event.target.value)
               setReservations((rows) => rows.filter((row) => row.family !== "inet"))
             }}
-            className="font-mono"
+            className="font-id"
           />
         </Field>
         <Field
@@ -345,7 +345,7 @@ export function WireGuardSetup({
                 setReservations((rows) => rows.filter((row) => row.family !== "inet6"))
               }}
               aria-invalid={Boolean(ipv6Error)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field
@@ -398,7 +398,7 @@ export function WireGuardSetup({
               placeholder="10.0.4.53, fd00::53"
               aria-invalid={Boolean(dnsError)}
               onChange={(event) => setCustomDNS(event.target.value)}
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </FieldRow>

@@ -3914,7 +3914,8 @@ export type DeployRun = {
   actor: string
   fromCommit: string
   toCommit: string
-  log: string
+  /** Omitted when a project read asks for log=false. */
+  log?: string
   duration?: string
   rollbackable: boolean
 }

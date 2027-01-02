@@ -15,8 +15,10 @@ import { ApiError, downloadUrl, post } from "@/lib/api"
 import { parseDomains } from "@/lib/certificates"
 import { KEY_TYPES, keyTypeName, nameProblem, suggestName } from "@/lib/private-certificates"
 import { notify } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 import type { ImportResult, KeyType } from "@/lib/types"
 import { Disclosure, Field, FormNote } from "@/components/form"
+import { JOINED_PART, JoinedBar } from "@/components/joined-bar"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -88,9 +90,13 @@ export function IssueCommand({
     )
   }
   return (
-    // The two halves are one command, parted by a hairline of the page.
-    <div className="flex items-center gap-px pointer-coarse:[&_button]:min-w-[44px]">
-      <Button size="sm" className="rounded-r-none" onClick={onLetsEncrypt}>
+    // Filled parts, so the bar has no ground or edge of its own, and it is as
+    // tall as the commands beside it on the page's line.
+    <JoinedBar
+      label="Issue certificate"
+      className="border-0 bg-transparent pointer-coarse:h-10 max-sm:pointer-coarse:h-[min(2rem,32px)]"
+    >
+      <Button size="sm" className={JOINED_PART} onClick={onLetsEncrypt}>
         <Plus className="size-3.5" />
         Issue certificate
       </Button>
@@ -99,14 +105,14 @@ export function IssueCommand({
         trigger={
           <Button
             size="sm"
-            className="rounded-l-none px-2"
+            className={cn(JOINED_PART, "px-2")}
             aria-label="Other ways to get a certificate"
           >
             <ChevronDown className="size-3.5" />
           </Button>
         }
       />
-    </div>
+    </JoinedBar>
   )
 }
 
@@ -154,7 +160,7 @@ export function CertificateNameFields({
             onEdit?.()
           }}
           placeholder="nas.lan 192.168.1.10"
-          className="font-mono text-xs"
+          className="font-id text-xs"
           autoComplete="off"
           spellCheck={false}
         />
@@ -168,7 +174,7 @@ export function CertificateNameFields({
             onEdit?.()
           }}
           placeholder={state.suggested || "nas.lan"}
-          className="font-mono text-xs"
+          className="font-id text-xs"
           autoComplete="off"
           spellCheck={false}
           aria-invalid={state.problem ? true : undefined}
@@ -314,20 +320,25 @@ function PrivateCertificateBody({
         result ? (
           <Button onClick={() => onOpenChange(false)}>Done</Button>
         ) : (
-          <Button
-            variant={existing ? "destructive" : undefined}
-            onClick={submit}
-            disabled={busy || names.names.length === 0 || !names.name || Boolean(names.problem)}
-            pending={busy}
-          >
-            {existing
-              ? "Replace it"
-              : creating
-                ? "Create the CA and issue"
-                : localCA
-                  ? "Issue"
-                  : "Make the certificate"}
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant={existing ? "destructive" : undefined}
+              onClick={submit}
+              disabled={busy || names.names.length === 0 || !names.name || Boolean(names.problem)}
+              pending={busy}
+            >
+              {existing
+                ? "Replace it"
+                : creating
+                  ? "Create the CA and issue"
+                  : localCA
+                    ? "Issue"
+                    : "Make the certificate"}
+            </Button>
+          </>
         )
       }
     >
@@ -380,7 +391,7 @@ function PrivateCertificateBody({
           {existing && (
             <Notice tone="warning" icon={Warning} title="That name is taken">
               {existing} The pair there now is kept beside the new one as{" "}
-              <code className="font-mono">.bak</code>.
+              <code className="font-id">.bak</code>.
             </Notice>
           )}
         </div>

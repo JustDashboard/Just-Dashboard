@@ -31,7 +31,7 @@ export function VerificationChecks({
                 {check.name && (
                   <>
                     {" "}
-                    <span className="font-mono">{check.name}</span>
+                    <span className="font-id">{check.name}</span>
                   </>
                 )}
                 <span className="font-normal text-muted-foreground"> · {check.scope}</span>
@@ -51,7 +51,7 @@ export function VerificationChecks({
               <p className="numeric text-hint text-muted-foreground">
                 {check.answer && (
                   <>
-                    {check.type} <span className="font-mono">{check.answer}</span>
+                    {check.type} <span className="font-id">{check.answer}</span>
                   </>
                 )}
                 {check.millis ? ` in ${Math.round(check.millis)} ms` : ""}

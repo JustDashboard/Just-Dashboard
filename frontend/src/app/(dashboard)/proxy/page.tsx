@@ -72,6 +72,8 @@ function readable<T>(poll: PollState<Reading<T>>): Reading<T> | undefined {
 type InventoryFact = {
   key: string
   href: string
+  /** What stands before the words where there is room: how many a bad one is out of. */
+  count?: string
   text?: string
   title?: string
   tone?: "warning" | "danger"
@@ -303,11 +305,10 @@ export default function ProxyOverviewPage() {
       key: "certificates",
       href: "/proxy/certificates",
       error: certs.error,
+      count: certificateHead?.tone && certificates && plural(certificates.length, "certificate"),
       text:
         certificates &&
-        (certificateHead?.tone
-          ? `${plural(certificates.length, "certificate")}, ${certificateHead.text}`
-          : plural(certificates.length, "certificate")),
+        (certificateHead?.tone ? certificateHead.text : plural(certificates.length, "certificate")),
       tone: certificateHead?.tone,
     },
     {
@@ -377,6 +378,8 @@ export default function ProxyOverviewPage() {
             fact.tone === "warning" && "font-medium text-warning",
           )}
         >
+          {/* A phone's one line keeps the words that want action. */}
+          {fact.count && <span className="max-sm:hidden">{fact.count}, </span>}
           {fact.text}
         </Link>
       </Fact>
@@ -460,7 +463,7 @@ export default function ProxyOverviewPage() {
             <Status verdict={verdict.tone} label={verdict.label} />
           ) : (
             <Link
-              className="rounded-sm focus-ring hover:underline"
+              className="flex rounded-sm focus-ring hover:underline"
               href="/proxy/sites?chip=down"
               aria-label={`${verdict.label}, show sites with an upstream down`}
             >

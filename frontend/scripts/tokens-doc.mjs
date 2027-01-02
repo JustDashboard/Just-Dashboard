@@ -11,9 +11,13 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { PHONE_SCREEN } from "../src/lib/breakpoints.ts"
 
 const here = dirname(fileURLToPath(import.meta.url))
-export const STYLESHEET = join(here, "..", "src", "app", "globals.css")
+const APP = join(here, "..", "src", "app")
+/** The sheets a token can be named in: the palette and scales, and the material. */
+export const stylesheet = () =>
+  ["globals.css", "glass.css"].map((name) => readFileSync(join(APP, name), "utf8")).join("\n")
 export const PAGE = join(
   here,
   "..",
@@ -33,10 +37,10 @@ const FAMILIES = [
     part: "Colour",
     name: "Grounds",
     match:
-      /^--(ground|canvas|background|card|popover|muted|secondary|field|control|surface-[a-z]+|panel-ground)$/,
+      /^--(ground|canvas|background|card|popover|muted|secondary|field|control|track|surface-[a-z]+|panel-ground)$/,
     use: "bg",
     page: "surfaces.md",
-    for: "The window, page, panels, floating surfaces and buttons. Editable fields sit below the page, including inside a panel.",
+    for: "The window, a group on it, a well in a group, a field, and what floats where it may not be glass. Each is a step from the one it stands on, so none needs an edge.",
   },
   {
     part: "Colour",
@@ -53,15 +57,15 @@ const FAMILIES = [
       /^--(line|line-subtle|line-strong|border|input|hairline|border-strong|field-edge(-hover)?|edge|grid-dot|wire)$/,
     use: "border",
     page: "surfaces.md",
-    for: "Borders for frames, fields and buttons, plus hover states, dividers and canvas dots. Fields keep a distinct edge on cards and in menus.",
+    for: "Lines between the rows of one list and the panes of one workbench, a field's edge, and canvas dots. A group and a section have none.",
   },
   {
     part: "Colour",
     name: "Brand",
-    match: /^--(brand(-[a-z]+)?|signal(-[a-z]+)?|ring)$/,
+    match: /^--(brand(-[a-z]+)?|command(-[a-z-]+)?|face-light|signal(-[a-z]+)?|ring|selection)$/,
     use: "bg",
     page: "colour.md",
-    for: "A command's face, where you are, a location mark, the focus ring and checked switches and checkboxes.",
+    for: "The one command, where you are and what has the focus: `--brand` as ink, `--command` as a face under a white label, `--signal` for the ring and a switch that is on.",
   },
   {
     part: "Colour",
@@ -69,7 +73,7 @@ const FAMILIES = [
     match: /^--primary(-foreground)?$/,
     use: "bg",
     page: "colour.md",
-    for: "White as a fill, not the command face.",
+    for: "White as a fill or an ink of emphasis, not the command's face.",
   },
   {
     part: "Colour",
@@ -82,34 +86,43 @@ const FAMILIES = [
   {
     part: "Colour",
     name: "Danger face",
-    match: /^--destructive-(face|active|foreground)$/,
+    match: /^--destructive-(face|active|foreground|on-fill)$/,
     use: "bg",
     page: "colour.md",
-    for: "The danger button at rest and pressed, and its label.",
+    for: "The danger button at rest and pressed, and its label; and the red words of a grey button.",
   },
   {
     part: "Colour",
     name: "Tints",
-    match: /^--((plot|wash|rule)-[a-z-]+|mark|meter-track)$/,
+    match: /^--((plot|wash|rule)-[a-z-]+|mark|meter-(track|fill))$/,
     use: "bg",
     page: "colour.md",
-    for: "An icon plot, a tinted banner, a tinted rule, a match mark, a meter's track.",
+    for: "An icon plot, a tinted banner, a tinted rule, a match mark, a meter's two halves.",
   },
   {
     part: "Colour",
     name: "Interaction",
-    match: /^--(row-hover|menu-hover|control-hover|control-active|accent|chosen)$/,
+    match:
+      /^--(row-hover|control-(hover|active|rim)|fill(-hover|-active)?|switch-(on|off)|accent|chosen(-note)?)$/,
     use: "bg",
     page: "states.md",
-    for: "Hover's three answers, press feedback, selection.",
+    for: "What answers a pointer or a press, what is chosen, a switch, and the wash a neutral button is drawn with on any ground.",
+  },
+  {
+    part: "Colour",
+    name: "Glass",
+    match: /^--glass-[a-z0-9-]+$/,
+    use: "bg",
+    page: "surfaces.md",
+    for: "The material of what floats: its inks, tints, solid fallbacks, rim and lift. Used through `glass-bar`, `glass-menu`, `glass-sheet` and `glass-panel`, never by hand.",
   },
   {
     part: "Colour",
     name: "Flow",
-    match: /^--(flow-[a-z-]+|choice-surface)$/,
+    match: /^--flow-[a-z-]+$/,
     use: "bg",
     page: "surfaces.md",
-    for: "Register B's focused surface, a choice card's ground and the lit edge.",
+    for: "The line of a sequence: the part of it already done.",
   },
   {
     part: "Colour",
@@ -188,28 +201,28 @@ const FAMILIES = [
     name: "Type",
     match: /^--text-[a-z]+$/,
     page: "type.md",
-    for: "The product's own steps, each with its line height; Tailwind's `xs`, `sm`, `base` and `2xl` sit between them. On a touch screen hint and micro step up (T1).",
+    for: "The product's own steps, each with its line height. A phone retunes body, title and the page's name, and gives the small steps a taller line.",
   },
   {
     part: "Scales",
     name: "Fonts",
     match: /^--font-[a-z]+$/,
     page: "type.md",
-    for: "The sans every word is set in, the mono for values, and Excalidraw's hand for a drawing's words.",
+    for: "The interface face; `id`, the same face for a name a machine gave; `mono` for code only; and Excalidraw's hand for a drawing's words.",
   },
   {
     part: "Scales",
     name: "Tracking",
-    match: /^--tracking-[a-z]+$/,
+    match: /^--track(ing)?-[a-z]+$/,
     page: "type.md",
-    for: "Letter spacing, every step relative to the normal one.",
+    for: "Letter spacing. `--track-*` is what each size brings with it, nothing on an Apple device; a step below is relative to the body's.",
   },
   {
     part: "Scales",
     name: "Radius",
-    match: /^--radius(-[a-z-]+)?$/,
+    match: /^--(radius(-[a-z-]+)?|surface-radius|concentric|corner-(k|bend))$/,
     page: "surfaces.md",
-    for: "One radius per role, outer to inner: a swatch, a mark, a control, a well, a block; the tile steps are a logo tile's.",
+    for: "One radius per level, outer to inner; an inner corner is the outer one less the padding. What you press at 32px and up is a capsule.",
   },
   {
     part: "Scales",
@@ -217,14 +230,14 @@ const FAMILIES = [
     match: /^--shadow-[a-z0-9]+(-[a-z]+)*$/,
     use: "shadow",
     page: "surfaces.md",
-    for: "Only for what floats: `float` (menus, selects, popovers), dialogs and docks. The three `edge` steps are insets, a control face's lit top pixel, and cast nothing.",
+    for: "Only for what floats, and the glass utilities carry their own: these are for the opaque things over a canvas. `rim` is an inset, the light edge of a control in a bar, and casts nothing.",
   },
   {
     part: "Scales",
     name: "Motion",
     match: /^--(ease|duration|animate)-[a-z]+$/,
     page: "motion.md",
-    for: 'Two curves, four durations and four animations; `prefers-reduced-motion` and `data-motion="paused"` collapse them (T2).',
+    for: 'Three curves, four durations and four animations; `prefers-reduced-motion` and `data-motion="paused"` collapse them (T2).',
   },
   {
     part: "Scales",
@@ -244,7 +257,7 @@ const FAMILIES = [
     part: "Scales",
     name: "Layout",
     match:
-      /^--(grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z]+)$/,
+      /^--(shell-inset|panel-inset|panel-corner|safe-[a-z]+|focus-scroll-padding|grid-template-[a-z]+-[a-z-]+|width-[a-z]+|height-[a-z]+|max-height-[a-z]+|container-[a-z-]+)$/,
     page: "layout-phone.md",
     for: "The grids, widths and heights that recur, named so the layout that recurs is a word.",
   },
@@ -282,7 +295,7 @@ const NAMESPACES = [
 
 // The prefix a colour is written with: its family's, unless the name says what it paints.
 function colourPrefix(key, family) {
-  if (key.endsWith("foreground")) return "text"
+  if (key.endsWith("foreground") || key.endsWith("on-fill")) return "text"
   if (key.endsWith("border") || key.startsWith("rule-")) return "border"
   if (key === "ring") return "ring"
   return family?.use ?? "bg"
@@ -372,11 +385,12 @@ const isTheme = (context) => context.length === 1 && /^@theme\b/.test(context[0]
 function rowsOf(css) {
   const { declarations, blocks } = parseStylesheet(css)
   const root = declarations.filter((d) => same(d.context, ":root"))
-  const touch = new Map(
-    declarations
-      .filter((d) => same(d.context, "@media (pointer: coarse)", ":root"))
-      .map((d) => [d.name, d.value]),
-  )
+  const under = (query) =>
+    new Map(
+      declarations.filter((d) => same(d.context, query, ":root")).map((d) => [d.name, d.value]),
+    )
+  const touch = under("@media (pointer: coarse)")
+  const phone = under(`@media ${PHONE_SCREEN}`)
   // A token set where an attribute says so, `[data-folder]` or a map frame inside
   // `[data-slot="server-map"]`: every selector of the rule starts with one.
   const scoped = declarations.filter(
@@ -403,6 +417,8 @@ function rowsOf(css) {
     add({ name: d.name, value: d.value, note: d.note, utilities: [], on: d.context[0] })
   }
   for (const d of theme) {
+    // `initial` takes one of Tailwind's own steps away, so there is nothing to list.
+    if (d.value === "initial") continue
     if (d.name.endsWith("--line-height")) continue
     const alias = d.value.match(/^var\((--[A-Za-z0-9-]+)\)$/)
     if (alias && rootNames.has(alias[1])) {
@@ -417,7 +433,8 @@ function rowsOf(css) {
     row.family = familyOf(row.name)
     row.touch = touch.get(row.name)
     row.lineHeight = lineHeights.get(row.name)
-    row.touchLineHeight = touch.get(`${row.name}--line-height`)
+    row.phone = phone.get(row.name)
+    row.phoneLineHeight = phone.get(`${row.name}--line-height`)
   }
 
   const utilities = blocks
@@ -443,10 +460,10 @@ const code = (text) => `\`${text}\``
 function valueCell(row) {
   let value = code(row.value)
   if (row.lineHeight) value += ` / ${code(row.lineHeight)}`
-  if (row.touch || row.touchLineHeight) {
-    const size = row.touch ?? row.value
-    value += `; touch ${code(size)}`
-    if (row.touchLineHeight) value += ` / ${code(row.touchLineHeight)}`
+  if (row.touch) value += `; touch ${code(row.touch)}`
+  if (row.phone || row.phoneLineHeight) {
+    value += `; phone ${code(row.phone ?? row.value)}`
+    if (row.phoneLineHeight) value += ` / ${code(row.phoneLineHeight)}`
   }
   return cell(value)
 }
@@ -471,19 +488,24 @@ function table(rows) {
 
 const HEAD = `# Tokens
 
-<!-- Generated by frontend/scripts/tokens-doc.mjs from frontend/src/app/globals.css. Do not edit:
+<!-- Generated by frontend/scripts/tokens-doc.mjs from frontend/src/app/globals.css and glass.css. Do not edit:
 change the stylesheet (or a family in the script) and run, from frontend/,
 bun scripts/tokens-doc.mjs > ../docs/internal/frontend/foundations/tokens.md
 src/docs-catalogue.test.js fails while this page differs from what the script prints. -->
 
-Every token lives in \`frontend/src/app/globals.css\`, on \`:root\` or in an \`@theme\` block. That is the
-only place a colour, a shadow or a scale step is named. A call site writes the utility, never the
+Every token lives in \`frontend/src/app/globals.css\`, or in \`glass.css\` beside it for the material of
+what floats, on \`:root\` or in an \`@theme\` block. Those are the only places a colour, a shadow or a scale step is named. A call site writes the utility, never the
 value. A theme name that only points at a \`:root\` token is listed as that token's utility; the
-value is the stylesheet's own, and "touch" is what a coarse pointer gets instead. \`cn\` in
+value is the stylesheet's own, "touch" is what a coarse pointer gets instead and "phone" what a phone does. \`cn\` in
 \`lib/utils.ts\` is told about every theme name that shares a group with a stock one (a size, a
 layer, a radius, a duration), or tailwind-merge drops it ([\`type.md\`](type.md)).`
 
-const TAIL = `## Removed in 0.9.0
+const TAIL = `## Removed with the glass redesign
+
+Their job went to another token: \`--brand-hover\` and \`--brand-active\` (the command has its own face,
+\`--command\`), \`--edge\` and the three \`--shadow-edge\` steps (a face in the page has no lit edge).
+
+## Removed in 0.9.0
 
 Nothing read them: \`--warning-foreground\`, \`--sidebar-primary\`,
 \`--sidebar-primary-foreground\`, \`--sidebar-ring\`, \`--plot-signal\`, \`--plot-primary-hover\`,
@@ -523,5 +545,5 @@ Classes one feature's markup carries: ${classes.map(code).join(", ")}.`)
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  process.stdout.write(tokensDoc(readFileSync(STYLESHEET, "utf8")))
+  process.stdout.write(tokensDoc(stylesheet()))
 }

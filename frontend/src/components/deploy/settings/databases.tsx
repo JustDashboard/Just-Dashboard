@@ -38,6 +38,7 @@ import { JobCard } from "@/components/backups/job-card"
 import { destinationProduct } from "@/components/backups/marks"
 import { scheduleLabel } from "@/components/backups/shared"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { ProductGlyph, ProductLogo, ProductLogos } from "@/components/product-logo"
@@ -64,6 +65,7 @@ import {
   LINK_STATUS,
   MOUNT_STATUS,
   MountMark,
+  MENU_ROW,
 } from "@/components/deploy/vocabulary"
 import { volumeProduct } from "@/components/deploy/service-product"
 import { useColumnWidth } from "@/hooks/use-column-width"
@@ -330,7 +332,7 @@ function DatabasesBody({
       mark: <ProductLogo size="sm" id={link?.driver} fallback={Database} />,
       name,
       facts: link && (
-        <span className="font-mono">
+        <span className="font-id">
           {link.hostname} · {link.database}
         </span>
       ),
@@ -552,7 +554,7 @@ function DatabasesBody({
         via
         <Link
           href={`/deploy/${projectId}/settings/variables`}
-          className="hit-area flex min-h-6 min-w-0 items-center rounded-sm font-mono text-foreground focus-ring hover:underline pointer-coarse:min-h-11"
+          className="hit-area flex min-h-6 min-w-0 items-center rounded-sm font-id text-foreground focus-ring hover:underline pointer-coarse:min-h-11"
         >
           <span className="leading-4 wrap-anywhere">{names.join(", ")}</span>
         </Link>
@@ -596,7 +598,7 @@ function DatabasesBody({
             <span>
               {networks.length > 0 && (
                 <>
-                  Over <span className="font-mono">{networks.join(", ")}</span> ·{" "}
+                  Over <span className="font-id">{networks.join(", ")}</span> ·{" "}
                 </>
               )}
               Checked{" "}
@@ -675,21 +677,13 @@ function DatabasesBody({
                       className="animate-rise"
                     />
                   )
-                  // "Add the dump" under the policy turns this green; keyed,
-                  // so the change rises rather than repaints.
-                  const dumpMark = savedBackups.length > 0 && (
-                    <Status
-                      key={dumpedBy?.id ?? "none"}
-                      tone={dumpedBy ? "running" : "warning"}
-                      label={dumpedBy ? `dumped by ${dumpedBy.name}` : "no native dump"}
-                      className="animate-rise"
-                    />
-                  )
+                  const dumpMark = savedBackups.length > 0 && <DumpMark job={dumpedBy} />
                   const via = viaOf(carriers.map((variable) => variable.name))
                   return (
                     <DatabaseRowGroup key={`${id}-${index}`}>
-                      {/* Keep the address together. If the variable names
-                          need a line of their own, they wrap below it.
+                      {/* The address on one line and the variables that carry
+                          it on the next, in every row, so the rows are one
+                          height whatever either is.
                           `index` lets a database that was just linked arrive
                           as a card rather than appear; the list re-renders
                           under the links poll without moving. */}
@@ -697,6 +691,7 @@ function DatabasesBody({
                         index={index}
                         href={sectionHref(id)}
                         verb={name}
+                        className={MENU_ROW}
                         busy={busy === `ping-${id}`}
                         leading={<ProductLogo size="sm" id={link?.driver} fallback={Database} />}
                         title={name}
@@ -705,19 +700,15 @@ function DatabasesBody({
                           // first deployment binds it there is no address, and
                           // the status says why.
                           (link || wide) && (
-                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                            <span className="flex min-w-0 flex-col items-start">
                               {link && (
-                                <span className="flex min-w-0 items-center gap-1.5 @max-3xs/choice:grid @max-3xs/choice:grid-cols-1 @max-3xs/choice:gap-1 @max-3xs/choice:[&>[aria-hidden]]:hidden">
-                                  <span className="shrink-0">
-                                    {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
-                                  </span>
-                                  <span aria-hidden>·</span>
-                                  <span className="shrink-0 font-mono">{link.database}</span>
-                                  <span aria-hidden>·</span>
-                                  <span className="min-w-0 truncate font-mono @max-3xs/choice:whitespace-normal">
+                                <FactLine nowrap={wide}>
+                                  <Fact>{DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}</Fact>
+                                  <Fact mono>{link.database}</Fact>
+                                  <Fact mono className="wrap-anywhere">
                                     {link.hostname}
-                                  </span>
-                                </span>
+                                  </Fact>
+                                </FactLine>
                               )}
                               {wide && via}
                             </span>
@@ -791,12 +782,15 @@ function DatabasesBody({
                       index={databaseDependencies.length + at}
                       href={sectionHref(id)}
                       verb={address.name}
+                      className={MENU_ROW}
                       busy={busy === `ping-${id}`}
                       leading={<ProductLogo size="sm" id={address.driver} fallback={Database} />}
                       title={address.name}
                       description={
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-                          <span className="min-w-0 truncate font-mono">{address.database}</span>
+                        <span className="flex min-w-0 flex-col items-start">
+                          <span className="max-w-full min-w-0 truncate font-id">
+                            {address.database}
+                          </span>
                           {wide && via}
                         </span>
                       }
@@ -1057,7 +1051,7 @@ function DatabasesBody({
                   verb={`${jobName} gate evidence`}
                   leading={
                     engines.length > 1 ? (
-                      <ProductLogos ids={engines} ring="ring-choice-surface" />
+                      <ProductLogos ids={engines} ring="ring-card" />
                     ) : (
                       <ProductLogo size="sm" id={engines[0]} fallback={Archive} />
                     )
@@ -1076,7 +1070,7 @@ function DatabasesBody({
                           {" · recovery check "}
                           <span className="numeric">#{item.restoreVerificationId}</span>
                           {" · schema "}
-                          <span className="font-mono">{item.restoreSchemaVersion}</span>
+                          <span className="font-id">{item.restoreSchemaVersion}</span>
                         </>
                       ) : null}
                     </>
@@ -1096,6 +1090,21 @@ function DatabasesBody({
       )}
       {dialog}
     </>
+  )
+}
+
+/**
+ * Which backup job dumps a linked database. "Add the dump" under the policy
+ * turns this green; keyed, so the change rises rather than repaints.
+ */
+function DumpMark({ job }: { job?: { id: number; name: string } }) {
+  return (
+    <Status
+      key={job?.id ?? "none"}
+      tone={job ? "running" : "warning"}
+      label={job ? `Dumped by ${job.name}` : "No native dump"}
+      className="animate-rise"
+    />
   )
 }
 

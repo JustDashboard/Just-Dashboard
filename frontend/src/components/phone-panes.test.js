@@ -3,11 +3,10 @@ import { readFileSync, readdirSync } from "node:fs"
 import { join, relative } from "node:path"
 
 /**
- * The phone's bar was drawn twice by hand — the Git workspace's `BarTab` and
- * the assistant's `PaneBar` — and every other page with panels stacked them,
- * because there was nothing to reach for. There is one now
- * (`phone-panes.tsx`), and this keeps a third copy out: a strip along the
- * foot that clears the home indicator is the bar, and is drawn there.
+ * The foot of a phone belongs to the product's tab bar (`shell/tab-bar.tsx`),
+ * and a page's panes are picked under its head (`phone-panes.tsx`). This keeps
+ * a page from drawing a bar of its own down there: a strip along the foot that
+ * clears the home indicator is one.
  */
 const SRC = join(import.meta.dir, "..")
 const OWN = "components/phone-panes.tsx"
@@ -26,7 +25,6 @@ test("no page draws a bar at the foot of a phone by hand", () => {
   const found = []
   for (const path of sources(SRC)) {
     const name = relative(SRC, path)
-    if (name === OWN) continue
     readFileSync(path, "utf8")
       .split("\n")
       .forEach((line, at) => {
@@ -46,7 +44,6 @@ test("the check reads the bar the way it was written twice", () => {
   expect(
     FOOT_BAR.test('"absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] flex"'),
   ).toBe(false)
-  expect(FOOT_BAR.test(readFileSync(join(SRC, OWN), "utf8").replaceAll("\n", " "))).toBe(true)
 })
 
 test("the pages that are one pane at a time on a phone are on the shared bar", () => {
@@ -94,6 +91,8 @@ test("the bar is a nav of buttons, with the pane on screen as the current page",
   expect(buttons).toHaveLength(2)
   expect(buttons[0]).not.toContain("aria-current")
   expect(buttons[1]).toContain('aria-current="page"')
-  // The word under the glyph is the hint size, not the 10px micro.
-  expect(html).toMatch(/<span class="[^"]*text-hint[^"]*">Sources<\/span>/)
+  // A stop is found by its word: what waits there is a picture beside it.
+  expect(html).toMatch(/Sources<\/button>/)
+  expect(html).toMatch(/Log<span aria-hidden="true"[^>]*>.*3<\/span><\/button>/)
+  expect(buttons[1]).toContain('aria-description="3"')
 })

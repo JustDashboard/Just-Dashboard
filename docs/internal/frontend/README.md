@@ -1,11 +1,15 @@
 # Frontend guides
 
+The product is dark and drawn in Apple's Liquid Glass. Content is opaque, what floats is glass, and
+[`foundations/surfaces.md`](foundations/surfaces.md) says which is which. Read it once before you
+draw anything.
+
 ## Build a page in five steps
 
 1. **Pick the shape.** A page that reports is a reading page, a list of things you open is a list
    page, an item's detail is a page with a rail, settings are one column under one save bar, a
    page where the reader decides a sequence is a flow page, and a workbench is one surface held to
-   the window, the sheet its frame. [`patterns/registers.md`](patterns/registers.md) has the test.
+   the window. [`patterns/registers.md`](patterns/registers.md) has the test.
 2. **Open its recipe** in [`recipes/`](recipes/README.md): the reference route and its shot, the
    order of the regions, a skeleton, the four states, the phone shape, a checklist and the spec to
    add.
@@ -33,7 +37,7 @@
 | [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, full-width detail, settings, flow, workbench |
 | [`decisions/`](decisions/README.md) | Why each page looks as it does: the dated stories, by section |
 | [`design-system.md`](design-system.md) | The index from each `§n` cited in the code to its page |
-| [`shell.md`](shell.md) | Routing, the shell, the rail, sign-in, the hub link, command search, the editor |
+| [`shell.md`](shell.md) | Routing, the sidebar, the phone's tab bar, sign-in, the hub link, command search, the editor |
 | [`features/`](features/README.md) | Every route area: what its pages do, the files that own them and their specs |
 
 `eslint.config.mjs` also holds every `src/**/*.tsx` to `jsx-a11y`'s recommended rules, as errors: a

@@ -37,13 +37,13 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          "relative grow overflow-hidden rounded-full bg-muted data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
+          "relative grow overflow-hidden rounded-full bg-meter-track data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1",
         )}
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
           className={cn(
-            "absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full",
+            "absolute bg-meter-fill data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full",
           )}
         />
       </SliderPrimitive.Track>
@@ -52,10 +52,11 @@ function Slider({
           data-slot="slider-thumb"
           key={index}
           aria-label={ariaLabel}
-          // The 16px thumb keeps the press box every small control has: 24px
+          // White on the track, with a clear edge for forced colours. The 16px
+          // thumb keeps the press box every small control has: 24px
           // under a mouse, 44px under a finger.
           className={cn(
-            "block size-4 shrink-0 rounded-full border border-primary bg-primary ring-ring/50 focus-ring transition-[color,box-shadow] hover:ring-4 disabled:pointer-events-none disabled:opacity-50",
+            "block size-4 shrink-0 rounded-full border border-transparent bg-signal-foreground focus-ring disabled:pointer-events-none disabled:opacity-50",
             hitAreaClasses,
           )}
         />

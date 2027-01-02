@@ -101,7 +101,7 @@ export function DiagnosticFacts({
         className="@max-2xl/choice:block @max-2xl/choice:truncate @max-3xs/choice:whitespace-normal"
         title={target}
       >
-        <span className="font-mono">{target}</span>
+        <span className="font-id">{target}</span>
       </span>
     </>
   )

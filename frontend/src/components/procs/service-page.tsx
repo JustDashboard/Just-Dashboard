@@ -5,7 +5,7 @@ import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowUpRight, Servers } from "@/components/icons"
+import { Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { CopyIdentifier } from "@/components/copy"
 import { duration, plural, timestamp } from "@/lib/format"
@@ -36,6 +36,7 @@ import { LoadingRows } from "@/components/loading"
 import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { NoSystemd } from "@/components/procs/no-systemd"
@@ -242,14 +243,7 @@ export function ServicePage() {
         ) : (
           // The line's final shape while the unit is read, its verbs' place
           // held, so nothing under it moves when it lands (D11).
-          <IdentityHeader
-            loading
-            className="border-b-0 pb-0"
-            title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state
-            command
-            menu={false}
-          />
+          <IdentityHeader loading title={unitShortName(name)} state command menu={false} />
         )
       }
     >
@@ -260,12 +254,9 @@ export function ServicePage() {
             title={`No unit named ${name || "that"} on this host`}
             description="It may have been removed, or the name in the link is misspelt. Pick another from the list."
             action={
-              <Link
-                href="/processes/services"
-                className="text-body font-medium text-brand hover:underline"
-              >
-                Back to the services
-              </Link>
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/processes/services">Back to the services</Link>
+              </Button>
             }
           />
         ) : (
@@ -273,7 +264,7 @@ export function ServicePage() {
         )
       ) : !service || missing ? (
         <PageViewsWaiting>
-          <LoadingRows />
+          <LoadingRows label={`Reading ${unitShortName(name)}`} />
         </PageViewsWaiting>
       ) : (
         <Tabs pageViews key={name} value={shown} onValueChange={setTab}>
@@ -423,10 +414,10 @@ function ServiceIdentity({
   )
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <span className="relative flex shrink-0">
-          <ProductLogo {...serviceMark(unit.name)} className="size-10 rounded-lg [&_img]:size-6" />
+          <ProductLogo {...serviceMark(unit.name)} />
           <StatusDot corner="lg" tone={tone} live={up} />
         </span>
       }
@@ -450,7 +441,13 @@ function ServiceIdentity({
             <Status
               tone={tone}
               live={up}
-              label={bucket === "changing" ? <TextShimmer>{word}</TextShimmer> : word}
+              label={
+                bucket === "changing" ? (
+                  <TextShimmer className="first-letter:uppercase">{word}</TextShimmer>
+                ) : (
+                  word
+                )
+              }
             />
           </span>
         )
@@ -464,7 +461,7 @@ function ServiceIdentity({
           )}
           <Fact>
             runs as{" "}
-            <span className="font-mono">
+            <span className="font-id">
               {p.User || (p.DynamicUser === "yes" ? "a dynamic user" : "root")}
             </span>
           </Fact>
@@ -481,10 +478,9 @@ function ServiceIdentity({
             <Fact>
               <Link
                 href={`/processes/${unit.mainPid}`}
-                className="numeric inline-flex items-center gap-1 rounded-sm text-foreground focus-ring hover:underline"
+                className="numeric rounded-sm text-foreground focus-ring hover:underline"
               >
                 main PID {unit.mainPid}
-                <ArrowUpRight aria-hidden className="size-3" />
               </Link>
             </Fact>
           ) : null}

@@ -122,7 +122,7 @@ export function GitHubAccountControl({
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              size="sm"
+              size={compact === "avatar" ? "icon-sm" : "sm"}
               variant="outline"
               ref={trigger}
               disabled={!canAdmin || !status.data}
@@ -171,13 +171,12 @@ export function GitHubAccountControl({
                 outlined groups, and with the lift gone it read as a stray
                 label floating between buttons rather than as one of them. */}
             <Button
-              size="sm"
+              size={compact === "avatar" ? "icon-sm" : "sm"}
               variant="outline"
               ref={trigger}
               aria-label={compact === "avatar" ? `GitHub account ${account.login}` : undefined}
               className={cn(
-                "gap-1.5 pr-2 pl-1.5",
-                compact === "avatar" && "px-1.5",
+                compact !== "avatar" && "gap-1.5 pr-2 pl-1.5",
                 compact === "fit" && "@max-xl:px-1.5",
               )}
             >
@@ -249,17 +248,14 @@ export function GitHubAccountControl({
             <div className="space-y-2.5 px-3 py-2.5">
               <DetailList>
                 {account.committerEmail && (
-                  <Detail
-                    label="Commits as"
-                    className="truncate font-mono text-hint text-foreground"
-                  >
+                  <Detail label="Commits as" className="truncate font-id text-hint text-foreground">
                     <span title={`${account.committerName} <${account.committerEmail}>`}>
                       {account.committerName} &lt;{account.committerEmail}&gt;
                     </span>
                   </Detail>
                 )}
                 {account.owner && (
-                  <Detail label="Host account" className="font-mono text-hint text-foreground">
+                  <Detail label="Host account" className="font-id text-hint text-foreground">
                     {account.owner}
                   </Detail>
                 )}
@@ -283,7 +279,7 @@ export function GitHubAccountControl({
           </>
         )}
         {!account.gitConfigured && (
-          <div className="space-y-2 border-t border-hairline px-3 py-2.5">
+          <div className="space-y-2 px-3 py-2.5">
             <p className="text-hint text-muted-foreground">
               <MessageMark tone="warning" />
               {!account.committerEmail
@@ -506,7 +502,7 @@ function SignInDialog({
       }
       footer={
         <>
-          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             {stage.kind === "done" ? "Close" : "Cancel"}
           </Button>
         </>
@@ -571,9 +567,9 @@ function SignInDialog({
             htmlFor="gh-token"
             hint={
               <>
-                Needs the <span className="font-mono">repo</span> scope, and{" "}
-                <span className="font-mono">workflow</span> to push changes under{" "}
-                <span className="font-mono">.github/workflows</span>.
+                Needs the <span className="font-id">repo</span> scope, and{" "}
+                <span className="font-id">workflow</span> to push changes under{" "}
+                <span className="font-id">.github/workflows</span>.
               </>
             }
           >
@@ -585,7 +581,7 @@ function SignInDialog({
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="ghp_…"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <Field label="Host" htmlFor="gh-host" hint="github.com, or a GitHub Enterprise host.">
@@ -594,7 +590,7 @@ function SignInDialog({
               value={host}
               onChange={(e) => setHost(e.target.value)}
               placeholder="github.com"
-              className="font-mono"
+              className="font-id"
             />
           </Field>
           <div className="flex gap-2">

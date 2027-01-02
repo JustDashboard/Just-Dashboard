@@ -6,6 +6,7 @@ import { Fact } from "@/components/fact-line"
 import { Field } from "@/components/form"
 import { ForgeFace } from "@/components/git/marks"
 import { PullStateMark, PullStateWord } from "@/components/git/pull-state"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Segments } from "@/components/segments"
@@ -53,6 +54,7 @@ import type {
   GitHubPullDetail,
   GitHubPullPage,
 } from "@/lib/github-types"
+import { cn } from "@/lib/utils"
 
 type PullFilter = "open" | "closed" | "merged" | "all"
 const FILTERS: { value: PullFilter; label: string }[] = [
@@ -137,7 +139,7 @@ export function RepoPullsWorkbench() {
               meta={
                 <>
                   {pull.author} ·{" "}
-                  <span className="font-mono">
+                  <span className="font-id">
                     {pull.head.ref} → {pull.base.ref}
                   </span>
                 </>
@@ -259,8 +261,8 @@ function PullDetail({
             {/* Bot branches can run past the width of a phone without a space. */}
             <Fact className="wrap-anywhere">
               <span className="text-foreground">{pull.author}</span> wants{" "}
-              <span className="font-mono text-foreground">{pull.head.ref}</span> into{" "}
-              <span className="font-mono text-foreground">{pull.base.ref}</span>
+              <span className="font-id text-foreground">{pull.head.ref}</span> into{" "}
+              <span className="font-id text-foreground">{pull.base.ref}</span>
             </Fact>
             <Fact className="numeric" data-slot="github-pull-size">
               <span className="text-success">+{pull.additions}</span>{" "}
@@ -337,6 +339,7 @@ function PullVerbs({
     confirm({
       title: open ? `Close #${pull.number}` : `Reopen #${pull.number}`,
       confirmLabel: open ? "Close" : "Reopen",
+      tone: open ? undefined : "command",
       description: (
         <p className="wrap-anywhere">
           <span className="block font-medium">{pull.title}</span>
@@ -420,7 +423,7 @@ function PullChecks({ pull }: { pull: GitHubPullDetail }) {
                   <a
                     href={check.detailsUrl}
                     rel="noopener noreferrer"
-                    className="hit-area shrink-0 rounded-sm text-hint text-brand focus-ring hover:underline"
+                    className={cn("hit-area shrink-0 text-hint text-muted-foreground", INLINE_LINK)}
                   >
                     Details
                   </a>
@@ -573,7 +576,7 @@ function MergeDialog({
       size="sm"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={merge} pending={busy} disabled={changed}>

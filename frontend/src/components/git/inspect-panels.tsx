@@ -126,10 +126,7 @@ export function BlamePreview({
         {blame.loading && !blame.data && <LoadingRows className="p-3" rows={8} />}
         <ol className="divide-y divide-hairline">
           {blame.data?.lines.map((line) => (
-            <li
-              key={line.line}
-              className="flex min-w-max items-center gap-3 px-3 font-mono text-xs"
-            >
+            <li key={line.line} className="flex min-w-max items-center gap-3 px-3 font-id text-xs">
               <span className="numeric w-8 shrink-0 text-right text-muted-foreground">
                 {line.line}
               </span>
@@ -138,9 +135,9 @@ export function BlamePreview({
                 title={`${line.subject} · ${timestamp(line.at)}`}
                 onClick={() => ctx.onSelect({ kind: "commit", sha: line.sha, file })}
               >
-                {line.sha.slice(0, 7)} · {line.author}
+                <span className="font-mono">{line.sha.slice(0, 7)}</span> · {line.author}
               </button>
-              <span className="whitespace-pre">{line.content || " "}</span>
+              <span className="font-mono whitespace-pre">{line.content || " "}</span>
             </li>
           ))}
         </ol>
@@ -176,7 +173,7 @@ export function HistoryPaging({
   onNext: () => void
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-3 py-2">
+    <div className="flex shrink-0 items-center gap-2 px-3 py-2">
       <span className="numeric min-w-0 flex-1 text-hint text-muted-foreground">
         {count ? `${start + 1}–${start + count}` : "0"} {unit}
       </span>

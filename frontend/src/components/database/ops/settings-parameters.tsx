@@ -57,6 +57,7 @@ import {
   type RedisConfig,
   type RedisConfigChange,
 } from "@/components/database/ops/settings-parameters-model"
+import { useSectionHead } from "@/components/database/ops/settings-head"
 import { usePendingReport, useRestartReview } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -430,6 +431,14 @@ export function ParametersSection() {
     </ul>
   )
 
+  const head = useSectionHead(
+    data?.supported && <ParameterCount total={parameters.length} changed={changed} />,
+    settingStatus({
+      dirty,
+      refused: changes.some(({ parameter }) => Boolean(refusals[parameter.name])),
+    }),
+  )
+
   return (
     <SettingForm
       name={title}
@@ -446,32 +455,7 @@ export function ParametersSection() {
         setRefusals({})
       }}
     >
-      <SettingSection
-        id="parameters"
-        title={title}
-        state={
-          data?.supported ? (
-            <span className="numeric flex flex-wrap items-center gap-x-1.5">
-              <EngineGlyph engine={engine} className="size-3.5" />
-              {/* One item, so the words stay a sentence. On a phone it stops at the
-                  count: at the full length the line left no room beside it for
-                  "Unsaved changes", which then landed on a row of its own and moved
-                  every parameter down 24px as the first one was typed in. */}
-              <span>
-                {plural(parameters.length, noun)}
-                {changed > 0 ? ` · ${changed} changed` : ""}
-                <span className="max-sm:hidden">
-                  {changed > 0 ? " from the default" : " · every one at its default"}
-                </span>
-              </span>
-            </span>
-          ) : undefined
-        }
-        status={settingStatus({
-          dirty,
-          refused: changes.some(({ parameter }) => Boolean(refusals[parameter.name])),
-        })}
-      >
+      <SettingSection id="parameters" title={title} {...head}>
         {down ? (
           <FormNote>
             {title} are read from the running server; they are listed once {conn.name} answers
@@ -510,7 +494,7 @@ export function ParametersSection() {
                     className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
                   >
                     <FormNote tone={one.tone} className="min-w-0 flex-1">
-                      <span className="font-mono text-foreground">{one.name}</span>: {one.words}
+                      <span className="font-id text-foreground">{one.name}</span>: {one.words}
                     </FormNote>
                     {!resets &&
                       one.previous !== undefined &&
@@ -525,7 +509,7 @@ export function ParametersSection() {
                           disabled={!writeTarget || saving}
                           onClick={() => void putBack(one)}
                         >
-                          Put back <span className="font-mono">{one.previous || "empty"}</span>
+                          Put back <span className="font-id">{one.previous || "empty"}</span>
                         </Button>
                       )}
                   </div>
@@ -674,6 +658,23 @@ export function ParametersSection() {
   )
 }
 
+/** How many the server lists, and on a desk how many of them were changed: a chip says it on a phone. */
+function ParameterCount({ total, changed }: { total: number; changed: number }) {
+  const { engine } = useDatabase()
+  return (
+    <span className="numeric flex items-center gap-x-1.5">
+      <EngineGlyph engine={engine} className="size-3.5" />
+      {/* One item, so the words stay a sentence. */}
+      <span>
+        {plural(total, "parameter")}
+        <span className="max-sm:hidden">
+          {changed > 0 ? ` · ${changed} changed from the default` : " · every one at its default"}
+        </span>
+      </span>
+    </span>
+  )
+}
+
 /**
  * One parameter, in one height whatever it has to say: its name with what is
  * true of it (waiting, changed, unsaved) over one line of what it means, and
@@ -731,7 +732,7 @@ function ParameterRow({
         {/* A fixed line: a tag is a pixel taller than the name beside it. */}
         <p className="flex h-5 min-w-0 items-center gap-x-2 @max-3xs/parameter:h-auto @max-3xs/parameter:flex-wrap @max-3xs/parameter:gap-y-1">
           <span
-            className="min-w-0 truncate font-mono text-body font-medium @max-3xs/parameter:wrap-anywhere @max-3xs/parameter:whitespace-normal"
+            className="min-w-0 truncate font-id text-body font-medium @max-3xs/parameter:wrap-anywhere @max-3xs/parameter:whitespace-normal"
             title={parameter.name}
           >
             {parameter.name}
@@ -785,7 +786,7 @@ function ParameterRow({
           {parameter.pending ? (
             <>
               Configured ·{" "}
-              <span className="font-mono">{parameter.configured ?? "Value unavailable"}</span>
+              <span className="font-id">{parameter.configured ?? "Value unavailable"}</span>
             </>
           ) : (
             parameter.description || " "
@@ -827,10 +828,10 @@ function ParameterRow({
                 disabled={busy}
                 size="sm"
                 aria-label={`Change ${parameter.name}`}
-                className="w-full font-mono text-xs sm:w-44"
+                className="w-full font-id sm:w-44"
               >
                 {parameter.options.map((option) => (
-                  <SelectItem key={option} value={option} className="font-mono text-xs">
+                  <SelectItem key={option} value={option} className="font-id">
                     {option}
                   </SelectItem>
                 ))}
@@ -850,7 +851,7 @@ function ParameterRow({
                   onChange={(event) => set(event.target.value)}
                   autoComplete="off"
                   spellCheck={false}
-                  className="min-w-0 flex-1 font-mono sm:h-8 sm:text-right sm:text-xs"
+                  className="min-w-0 flex-1 font-id sm:h-8 sm:text-right"
                 />
               </>
             )}
@@ -903,29 +904,28 @@ function ParameterRow({
 /** A value as the server prints it: never empty where it is hidden, unset or blank. */
 function ParameterValue({ parameter }: { parameter: Parameter }) {
   if (parameter.redacted) {
-    return <span className="block text-xs text-muted-foreground italic">hidden</span>
+    return <span className="block text-body text-muted-foreground italic">hidden</span>
   }
   if (parameter.secret) {
     return (
-      <span className="block text-xs text-muted-foreground italic">
+      <span className="block text-body text-muted-foreground italic">
         {parameter.secret.set ? "set" : "not set"}
       </span>
     )
   }
   if (parameter.value === "") {
-    return <span className="block text-xs text-muted-foreground italic">empty</span>
+    return <span className="block text-body text-muted-foreground italic">empty</span>
   }
   if (parameter.type === "bool") {
     return (
       <Status
         tone={isOn(parameter.value) ? "running" : "stopped"}
-        label={parameter.value}
-        className="font-mono"
+        label={<span className="font-id">{parameter.value}</span>}
       />
     )
   }
   return (
-    <span className="block truncate font-mono text-xs" title={parameter.value}>
+    <span className="block truncate font-id text-body" title={parameter.value}>
       {parameter.value}
       {parameter.unit && <span className="text-muted-foreground"> {parameter.unit}</span>}
     </span>

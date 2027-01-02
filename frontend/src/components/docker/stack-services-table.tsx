@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
 import { RowLink } from "@/components/row-link"
 import { ProductLogo, containerProduct, imageProduct } from "@/components/product-logo"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
+import { PanelBody } from "@/components/panel"
+import { BLED_LINES } from "@/components/docker/owned-row"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -68,8 +70,8 @@ export type ServiceRowsProps = {
 
 /**
  * The stack's services, the reason the page is opened: which of them is in
- * trouble. A framed table, as a table that is a block on a reading page is
- * (D7), the container page's Ports beside it in the family.
+ * trouble. A table in a group of its own under its head, as the container
+ * page's Ports are.
  *
  * The head counts them, and the state chips stand on it only while the
  * services are in more than one state: a stack whose six services all run
@@ -94,13 +96,13 @@ export function ServicesPanel({
   const present = STATES.filter(({ value }) => counts[value] > 0)
   const chips = present.length > 1 || state !== ""
   return (
-    <Panel
-      // Framed: a table that is a block on a reading page (D7).
-      framed
-      aria-label="Services"
-    >
-      <PanelHeader title="Services" count={all}>
-        {chips && (
+    <Section
+      grouped
+      label="Services"
+      title="Services"
+      count={all}
+      strip={
+        chips && (
           // On a phone the strip scrolls rather than wraps, on a line of its
           // own under the title, and its box stops short of the header's width
           // so the count stays beside it (its bleed margins give back 2.5rem):
@@ -142,8 +144,9 @@ export function ServicesPanel({
               </FilterChip>
             )}
           </ChipStrip>
-        )}
-      </PanelHeader>
+        )
+      }
+    >
       <PanelBody flush>
         {readings.length === 0 ? (
           <EmptyNote
@@ -156,7 +159,7 @@ export function ServicesPanel({
           <ServiceRows rows={readings} {...rows} />
         )}
       </PanelBody>
-    </Panel>
+    </Section>
   )
 }
 
@@ -183,7 +186,7 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
   const heaviest = rows.reduce((top, r) => Math.max(top, r.stat?.memUsage ?? 0), 0)
   if (!wide) {
     return (
-      <ul className="@container/services divide-y divide-hairline px-4">
+      <ul className={cn("@container/services", BLED_LINES)}>
         {rows.map((reading) => (
           <ServiceNarrowRow
             key={reading.key}
@@ -279,10 +282,7 @@ function ServiceName({ reading, onOpen }: { reading: ServiceReading; onOpen: Row
           </Tag>
         )}
       </span>
-      <p
-        className="truncate font-mono text-hint text-muted-foreground"
-        title={reading.service.image}
-      >
+      <p className="truncate font-id text-hint text-muted-foreground" title={reading.service.image}>
         {reading.service.image || "built here"}
       </p>
     </div>
@@ -354,6 +354,8 @@ function ServiceNarrowRow({
   const cpu = stat && stat.cpuReady !== false ? `${percent(stat.cpuPercent)} CPU` : undefined
   const memory = stat && bytes(stat.memUsage)
   const ports = published(reading)
+  // Down, with no figure to show: the reason has their line, whole.
+  const down = reading.state !== "running" && !cpu && !memory && ports.length === 0
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the button a keyboard opens it by
     <li
@@ -379,27 +381,35 @@ function ServiceNarrowRow({
       {/* At large type the mark and verbs share the top line. The name
           and readings then have the whole row, including on a narrow phone. */}
       <div className="col-span-2 col-start-2 mt-1.5 min-w-0 @max-3xs/services:col-span-full @max-3xs/services:mt-0 @max-3xs/services:[&>div]:flex-wrap @max-3xs/services:[&>div]:gap-y-0">
-        <ServiceState reading={reading} acting={acting} inline />
+        <ServiceState reading={reading} acting={acting} inline bare={down} />
       </div>
       {/* In the compact row every port is also in the Ports table. At
           large type wrap between readings so the units stay with their numbers. */}
-      <p
-        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
-        title={
-          [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") || undefined
-        }
-      >
-        {cpu && <span>{cpu}</span>}
-        {memory && (
-          <span className={cn(near && "text-warning")}>
-            <span>{memory}</span>
-            {near && <span> / {bytes(limit, 0)}</span>}
-          </span>
-        )}
-        {ports.map(({ key, label }) => (
-          <span key={key}>{label}</span>
-        ))}
-      </p>
+      {down ? (
+        <StateDetail
+          reading={reading}
+          className="col-span-2 col-start-2 mt-0.5 min-h-[1lh] @max-3xs/services:col-span-full @max-3xs/services:whitespace-normal"
+        />
+      ) : (
+        <p
+          className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-id text-hint text-muted-foreground @max-3xs/services:col-span-full @max-3xs/services:flex @max-3xs/services:flex-wrap @max-3xs/services:gap-x-2 @max-3xs/services:whitespace-normal [&>span+span]:ml-2.5 @max-3xs/services:[&>span+span]:ml-0"
+          title={
+            [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") ||
+            undefined
+          }
+        >
+          {cpu && <span>{cpu}</span>}
+          {memory && (
+            <span className={cn(near && "text-warning")}>
+              <span>{memory}</span>
+              {near && <span> / {bytes(limit, 0)}</span>}
+            </span>
+          )}
+          {ports.map(({ key, label }) => (
+            <span key={key}>{label}</span>
+          ))}
+        </p>
+      )}
     </li>
   )
 }
@@ -414,19 +424,21 @@ function ServiceState({
   reading,
   acting,
   inline,
+  bare,
 }: {
   reading: ServiceReading
   acting?: string
   inline?: boolean
+  /** The word alone: the row says the rest on a line of its own. */
+  bare?: boolean
 }) {
-  const now = useNow(1000, reading.state === "running")
-  const detail = stateDetail(reading, now)
   const tone = bucketTone(reading.bucket)
   const changing = reading.bucket === "starting" || reading.state === "restarting"
   const status = acting ? (
     <Status tone="notice" label={<TextShimmer>{`${acting}…`}</TextShimmer>} />
   ) : (
-    <span title={reading.service.status || reading.state}>
+    // In the compact row its details stand beside it, on the same baseline.
+    <span className={cn(inline && "inline-flex")} title={reading.service.status || reading.state}>
       <Status
         tone={reading.finished ? "stopped" : tone}
         live={reading.state === "running" && reading.container !== undefined}
@@ -442,27 +454,37 @@ function ServiceState({
       )}
     >
       {status}
-      {/* A non-breaking space keeps a row with no second line as tall as its neighbours. */}
-      <p
-        title={detail?.text}
-        className={cn(
-          "numeric max-w-full truncate text-hint",
-          detail?.tone === "danger"
-            ? "text-destructive"
-            : detail?.tone === "warning"
-              ? "text-warning"
-              : "text-muted-foreground",
-        )}
-      >
-        {detail?.text || " "}
-      </p>
+      {!bare && <StateDetail reading={reading} />}
     </div>
+  )
+}
+
+/** How long a service has been in its state, or how it went down. */
+function StateDetail({ reading, className }: { reading: ServiceReading; className?: string }) {
+  const now = useNow(1000, reading.state === "running")
+  const detail = stateDetail(reading, now)
+  return (
+    <p
+      title={detail?.text}
+      className={cn(
+        "numeric max-w-full truncate text-hint",
+        detail?.tone === "danger"
+          ? "text-destructive"
+          : detail?.tone === "warning"
+            ? "text-warning"
+            : "text-muted-foreground",
+        className,
+      )}
+    >
+      {/* A non-breaking space keeps a row with no second line as tall as its neighbours. */}
+      {detail?.text || "\u00a0"}
+    </p>
   )
 }
 
 /** Nothing to read: a service that is not running, or whose first frame is on its way. */
 function Unread() {
-  return <p className="text-right font-mono text-faint">—</p>
+  return <p className="text-right font-id text-faint">—</p>
 }
 
 /** Docker counts one core as 100%. Only a configured quota can put the figure in warning. */
@@ -473,7 +495,7 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
   const near = limit > 0 && stat.cpuPercent / limit >= NEAR_LIMIT
   return (
     <div
-      className={cn("numeric text-right font-mono", near && "text-warning")}
+      className={cn("numeric text-right font-id", near && "text-warning")}
       title={
         limit > 0
           ? `${percent(stat.cpuPercent)} of one core, limited to ${limit} core${limit === 1 ? "" : "s"}`
@@ -514,9 +536,7 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
         value={share}
         color={near ? "var(--warning)" : limited ? HUE.mem : "var(--muted-foreground)"}
       />
-      <span
-        className={cn("numeric text-right font-mono whitespace-nowrap", near && "text-warning")}
-      >
+      <span className={cn("numeric text-right font-id whitespace-nowrap", near && "text-warning")}>
         {bytes(stat.memUsage)}
         {limited && <span className="text-muted-foreground"> / {bytes(limit, 0)}</span>}
       </span>
@@ -566,7 +586,7 @@ function Ports({ reading }: { reading: ServiceReading }) {
   const ports = published(reading)
   if (ports.length === 0) return <span className="text-hint text-faint">—</span>
   return (
-    <span className="numeric block truncate font-mono text-muted-foreground">
+    <span className="numeric block truncate font-id text-muted-foreground">
       {ports.map((port, index) => (
         <span key={port.key} title={port.title}>
           {index > 0 && ", "}

@@ -252,7 +252,7 @@ export function TrafficAlerts({
           <Button variant="link" size="xs" asChild className="h-auto px-0 text-xs">
             <Link href="/deploy/notifications">
               {allChannels && enabled?.length
-                ? plural(enabled.length, "notification channel")
+                ? plural(enabled.length, "channel")
                 : "Notification channels"}
             </Link>
           </Button>
@@ -272,7 +272,7 @@ export function TrafficAlerts({
       {alerts.loading && !alerts.data ? (
         <ChoiceListSkeleton rows={2} />
       ) : alerts.error && !alerts.data ? (
-        <ErrorState error={alerts.error} onRetry={alerts.refresh} />
+        <ErrorState what="the traffic alerts" error={alerts.error} onRetry={alerts.refresh} />
       ) : rules.length === 0 ? (
         // The consequence, once. How an alert works is the sheet's to say,
         // and the three cards below are what one can watch for.
@@ -573,13 +573,14 @@ export function AlertForm({
       editing={Boolean(rule)}
       onCancel={onCancel}
       sentence={
-        <>
+        // Held to two lines, so the two buttons keep one line beside it.
+        <span className="block sm:max-w-56">
           {words.label}:{" "}
           {words.describe(kind === "silence" ? 0 : limit, Number(windowMinutes) || 0)}.{" "}
           <span className={cn("numeric", !recipients && "text-warning")}>
             {recipients ? plural(recipients, "enabled channel") : "No enabled channels"}
           </span>
-        </>
+        </span>
       }
       saving={saving}
       onSave={() => void save()}

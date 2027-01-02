@@ -261,14 +261,13 @@ async function mockApi(page: Page, report: unknown = update) {
 
 /**
  * Every `Panel` on the page is plain: the redesign's one structural promise.
- * The danger rule is the exception the design system makes on every page,
- * around the acts that cannot be undone.
+ * The danger zone's acts are rows of its section, so they are no exception.
  */
 async function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(
-      document.querySelectorAll("[data-slot=panel]:not([data-plain]):not(.border-rule-danger)"),
-    ).map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(document.querySelectorAll("[data-slot=panel]:not([data-plain])")).map((el) =>
+      el.outerHTML.slice(0, 120),
+    ),
   )
 }
 
@@ -377,7 +376,7 @@ test("the version page is the history, with the update in the header", async ({ 
   // What the update needs first is a line each, with its verb at the end.
   const notices = page.locator("[data-slot=notice-lines]")
   await expect(notices.getByRole("listitem")).toHaveCount(2)
-  await expect(notices.getByText("0.7.0 needs something done by hand")).toBeVisible()
+  await expect(notices.getByText("0.7.0 needs a step by hand")).toBeVisible()
   await expect(notices.getByText("1 uncommitted change")).toBeVisible()
   await expect(notices.getByText("/opt/just-dashboard", { exact: true })).toBeVisible()
   const heights = await notices
@@ -734,7 +733,7 @@ for (const status of ["running", "failed", "rolled_back"] as const) {
       await expect(detail).toBeVisible()
       await expect(detail).toHaveCSS("white-space", "pre-wrap")
       await expect(detail).toHaveClass(status === "failed" ? /text-destructive/ : /text-warning/)
-      await expect(detail).toHaveClass(/font-mono/)
+      await expect(detail).toHaveClass(/font-id/)
       await page.setViewportSize({ width: 320, height: 770 })
       await expectTextFits(detail)
       await expect
@@ -849,7 +848,8 @@ test("the settings are one centred column, a switch is one line, and nothing exp
       if (index > 0) expect(section.y).toBeGreaterThanOrEqual(sections[index - 1].bottom)
     }
     const frame = page.locator("[data-slot=page]")
-    await expectSettingsColumn(page.locator("[data-slot=stack-facts]"), frame)
+    await expect(settings.nth(-2).locator("[data-slot=stack-facts]")).toBeVisible()
+    await expectSettingsColumn(settings.nth(-2), frame)
     await expectSettingsColumn(column, frame)
 
     // No sentence under a field or a switch: the reasons are behind each name's ⓘ.

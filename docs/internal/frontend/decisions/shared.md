@@ -32,6 +32,7 @@ folder, because that is when they existed.
 | `SettingPicture` (removed), `LinkPicture` (removed), `ConnectPicture` (removed), `HubPicture` (removed), `AccessPicture` (removed), `SessionMap` (removed), `KeyMap` (removed), `SignInPath` (removed), `JobMap` (removed), `EnginePicture` (removed), `HomePicture` (removed), `ConsumerMark` (removed), `WiringLegend` (removed), `ReplicationPicture` (removed), `NowPicture` (removed), `DumpsPicture` (removed), `ArchivePathPicture` (removed), `GitHubAppPicture` (removed), `RuntimeMap` (removed), `AutomationWiring` (removed), `StrategyPicture` (removed), `ServerPicture` (removed), `WiringPicture` (removed), `NewAccountPicture` (removed), `RootPicture` (removed), `AccountWireMark` (removed), `GroupWireMark` (removed) | the wiring pictures pages opened on outside Network, Proxy and Alerts: a settings section's marks, the account's sessions and keys, a backup job, a database's readers and operations, the deploy section pages and settings, the first-run answer, a process's neighbours, the ways to root | 14 Dec 2026 (issue #721), when the operator took every diagram out but a project's Overview chain and the sign-in art; words, rows, facts and `Neighbours` say what they drew |
 | `WireFlow` (removed), `WireLane` (removed), `WireLaneTitle` (removed), `WireMarks` (removed), `MoreTile` (removed) | the parts every hub-shaped and hand-laid wiring picture was drawn with, and their phone form | 0.9.22, once the Network and Proxy pages lost their pictures (#749) and nothing drew one; the project Overview's chain is laid with `WireNode`, `WireMark` and `AnimatedBeam` alone |
 | `WireLink` (removed), `WireLabel` (removed), `UpdateWire` (removed) | a mark that was a link and a caption along a line, for the pictures that went; and the update notice's and dialog's line with a pulse between the installed and the newest version | 0.9.22 (#746): nothing called the first two, and the two versions are said in words, "0.9.21 to 0.9.22" |
+| `CommandDialog` (removed in 0.10.4), `CommandShortcut` (removed in 0.10.4), `SidebarInput` (removed in 0.10.4), `SidebarSeparator` (removed in 0.10.4), `SidebarGroupAction` (removed in 0.10.4), `SidebarMenuAction` (removed in 0.10.4), `SidebarMenuBadge` (removed in 0.10.4), `SidebarMenuSkeleton` (removed in 0.10.4), `SidebarMenuSub` (removed in 0.10.4), `SidebarMenuSubItem` (removed in 0.10.4), `SidebarMenuSubButton` (removed in 0.10.4), `tabsListVariants` (removed in 0.10.4) | parts of the base controls that no page drew | 0.10.4, with the glass controls and the floating sidebar. `PaletteModal` and `Keycaps` do the first two, and every switcher has one track |
 
 ## Plain panels by default (28 Dec 2026)
 
@@ -68,7 +69,8 @@ so a live name in another feature stays available.
 
 ### Shared and base exports kept
 
-All 36 names below remain available. The base families let a caller compose a trigger,
+The 25 names below remain available. Eleven more were kept on this list until 0.10.4, when the glass
+controls and the floating sidebar were built and nothing drew them (*Names that no longer exist*). The base families let a caller compose a trigger,
 content, a slot or an indicator without reaching into the underlying library. Retiring one
 requires a separate review and the [shared retirement steps](../contributing-a-component.md#how-it-is-retired).
 
@@ -84,8 +86,6 @@ requires a separate review and the [shared retirement steps](../contributing-a-c
 | `ChartTooltipContent` | `ui/chart.tsx` | Read the series configuration to format labels, values and indicators. |
 | `ChartLegend` | `ui/chart.tsx` | Expose the library's legend placement and payload. |
 | `ChartLegendContent` | `ui/chart.tsx` | Draw configured series labels and marks from that payload. |
-| `CommandDialog` | `ui/command.tsx` | Compose a command list with a dialog and its accessible title and description. |
-| `CommandShortcut` | `ui/command.tsx` | Reserve the trailing shortcut slot of a command item. The palette's shortcut parser lives in the shared keycaps module. |
 | `ContextMenuGroup` | `ui/context-menu.tsx` | Group related context actions. |
 | `ContextMenuPortal` | `ui/context-menu.tsx` | Choose a portal container for context content. |
 | `ContextMenuRadioGroup` | `ui/context-menu.tsx` | Own the selected value for mutually exclusive choices. |
@@ -95,19 +95,10 @@ requires a separate review and the [shared retirement steps](../contributing-a-c
 | `DialogFooter` | `ui/dialog.tsx` | Stack actions on a phone and support the optional close action. |
 | `DropdownMenuPortal` | `ui/dropdown-menu.tsx` | Mount dropdown content in a chosen container. |
 | `DropdownMenuGroup` | `ui/dropdown-menu.tsx` | Keep a group of dropdown actions together. |
-| `Separator` | `ui/separator.tsx` | The sidebar separator calls this orientation-aware primitive. Its caller has no current route. |
+| `Separator` | `ui/separator.tsx` | Draw a hairline with the right orientation for a screen reader. |
 | `SheetTrigger` | `ui/sheet.tsx` | Open the sheet from a trigger that can receive focus again. |
 | `SheetClose` | `ui/sheet.tsx` | Let a sheet action close its own primitive. |
 | `SheetFooter` | `ui/sheet.tsx` | Place actions at the foot of the sheet. |
-| `SidebarInput` | `ui/sidebar.tsx` | Keep the sidebar's input styling and slot. |
-| `SidebarSeparator` | `ui/sidebar.tsx` | Apply the sidebar's inset to the shared separator. |
-| `SidebarGroupAction` | `ui/sidebar.tsx` | Accept a button or slotted child next to a group label. |
-| `SidebarMenuAction` | `ui/sidebar.tsx` | Place a secondary action beside a menu item, with hover and focus reveal. |
-| `SidebarMenuBadge` | `ui/sidebar.tsx` | Align a count with the item and its active state. |
-| `SidebarMenuSkeleton` | `ui/sidebar.tsx` | Reserve space for the loading label and optional icon. |
-| `SidebarMenuSub` | `ui/sidebar.tsx` | Indent the nested list and handle collapsed mode. |
-| `SidebarMenuSubItem` | `ui/sidebar.tsx` | Give a nested row its list-item semantics and group. |
-| `SidebarMenuSubButton` | `ui/sidebar.tsx` | Support a link or slotted navigation child with its own active state. |
 | `TableFooter` | `ui/table.tsx` | Keep semantic footer rows for totals. |
 | `TableCaption` | `ui/table.tsx` | Give the table a native caption. |
 
@@ -164,6 +155,21 @@ record when pages added them. A `ReadingLine` now keeps its value, unit and deta
 timelines and capacity meters remain. A reading can still need history to report a peak,
 a comparison or the last recorded value.
 
-The canvas, browser theme and installed app's launch screen share `#0b0c0e`. The darker
-`--field` surface and its own `--field-edge` distinguish an editable control from a panel.
 `Input`, `InputGroup` and `Textarea` share `fieldSurface`, including the stronger hover edge.
+
+## Liquid Glass (31 Dec 2026, 0.10.4)
+
+The owner asked for "a truly premium, modern liquid glass look and feel" and approved it from pictures of
+a desktop page and a phone page. The decisions are in [`../standard.md`](../standard.md), and what the
+material is made of is in [`../foundations/surfaces.md`](../foundations/surfaces.md). What it ended:
+
+- **The inset sheet.** Pages stood on a sheet with a border and a corner inside a darker window. The
+  window is one ground now and the sidebar floats over it.
+- **Edges round groups.** Panels, tables and cards told themselves apart by a hairline. They are opaque
+  fills now. A card you take used to light its whole edge under the pointer and now steps its fill up.
+- **The tinted head and foot** of a pane, a dialog and a table.
+- **Mono for names.** Hosts, paths, ports and versions were set in the code font. Only code is now.
+- **Capitals and small type.** Labels were small capitals, and hints 12px. Labels are sentence case, and
+  every text size went up to Apple's.
+- **Two bars on a phone.** The strip at the top became the page's title. The bar that swaps a page's panes
+  moved under it, because the foot belongs to the product's tab bar.

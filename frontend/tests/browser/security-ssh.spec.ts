@@ -827,7 +827,11 @@ test.describe("on a phone", () => {
     const log = (await pane.boundingBox())!
     expect(Math.abs(log.x - sheet.x)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(log.width - sheet.width)).toBeLessThanOrEqual(0.5)
-    expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
+    // Its foot, with the count of lines, stands clear of the tab bar and close over it.
+    const tabs = (await page.locator("[data-slot=tab-bar]").boundingBox())!
+    const clear = tabs.y - log.y - log.height
+    expect(clear).toBeGreaterThanOrEqual(0)
+    expect(clear).toBeLessThanOrEqual(12)
     const strip = (await page.locator("[data-slot=page-view-controls]").boundingBox())!
     expect(Math.abs(log.y - (strip.y + strip.height + 16))).toBeLessThanOrEqual(0.5)
 
@@ -1057,7 +1061,7 @@ test.describe("A narrow phone", () => {
     await page.goto("/security/ssh")
     await loaded(page)
     const table = page.getByRole("table", { name: "Signed in over SSH" })
-    const sources = table.locator("[data-slot=session-from] .font-mono")
+    const sources = table.locator("[data-slot=session-from] .font-id")
     await expect(sources).toHaveText(withV6.map((session) => session.from))
     for (const [width, size] of [
       [320, "100%"],
@@ -1091,9 +1095,10 @@ test.describe("A narrow phone", () => {
     }
   })
 
-  test("a finding shares its line with Change and keeps the whole title when enlarged", async ({
+  test("a finding shares its line with Change where both fit, and keeps the whole title when enlarged", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 900 })
     await mock(page)
     await page.goto("/security/ssh")
     await loaded(page)
@@ -1107,6 +1112,14 @@ test.describe("A narrow phone", () => {
     const action = (await remedy.boundingBox())!
     expect(text.x + text.width).toBeLessThan(action.x)
     expect(Math.abs(text.y + text.height / 2 - action.y - action.height / 2)).toBeLessThan(2)
+
+    // With less room than both need, Change goes under the words, not the dot.
+    await page.setViewportSize({ width: 320, height: 900 })
+    await stillFrame(page)
+    const words = (await title.boundingBox())!
+    const below = (await remedy.boundingBox())!
+    expect(below.y).toBeGreaterThanOrEqual(words.y + words.height)
+    expect(Math.abs(below.x - words.x)).toBeLessThanOrEqual(1)
 
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%"

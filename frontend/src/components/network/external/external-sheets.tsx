@@ -158,7 +158,7 @@ export function RunCheckSheet({
           />
         </Field>
         {scope && (
-          <FormNote className="font-mono break-all">
+          <FormNote className="font-id wrap-anywhere">
             Approved destinations: {scope.addresses.join(", ")}. A DNS answer outside this set stops
             before TCP.
           </FormNote>
@@ -270,7 +270,7 @@ export function EnrollSheet({
               id="enrollment-vantage"
               value={enrollment.vantage.id}
               readOnly
-              className="font-mono"
+              className="font-id"
             />
           </Field>
         </div>
@@ -330,7 +330,7 @@ export function EnrollSheet({
                 onChange={(event) => change("target", event.target.value)}
                 spellCheck={false}
                 autoComplete="off"
-                className="font-mono"
+                className="font-id"
                 disabled={busy}
               />
             </Field>
@@ -343,7 +343,7 @@ export function EnrollSheet({
                 id="enroll-addresses"
                 value={draft.addresses}
                 onChange={(event) => change("addresses", event.target.value)}
-                className="font-mono"
+                className="font-id"
                 spellCheck={false}
                 disabled={busy}
               />
@@ -354,7 +354,7 @@ export function EnrollSheet({
                   id="enroll-ports"
                   value={draft.ports}
                   onChange={(event) => change("ports", event.target.value)}
-                  className="font-mono"
+                  className="font-id"
                   disabled={busy}
                 />
               </Field>

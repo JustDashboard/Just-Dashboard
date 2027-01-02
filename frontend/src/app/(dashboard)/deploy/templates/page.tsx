@@ -8,7 +8,7 @@ export default function DeploymentTemplatesPage() {
     <Suspense
       fallback={
         <Page>
-          <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Templates" />
+          <PageContext title="Templates" />
           <LoadingPanel rows={3} />
         </Page>
       }

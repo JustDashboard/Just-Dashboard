@@ -1,6 +1,6 @@
 "use client"
 
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import { ProductLogo } from "@/components/product-logo"
 import { Status, type DotTone } from "@/components/status-dot"
 import { ShieldCheck } from "@/components/icons"
@@ -28,60 +28,59 @@ function enforcementTone(list: List): DotTone {
  */
 export function DriftBlocklists({ lists }: { lists: List[] }) {
   return (
-    <Panel aria-label="Blocklists">
-      <PanelHeader
-        title="Blocklists"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {plural(lists.filter((list) => list.enabled).length, "enabled list")}
-          </span>
-        }
-      />
-      <PanelBody>
-        <ul className="@container/blocklists divide-y divide-hairline">
-          {lists.map((list) => (
-            <li key={list.id} className="space-y-3 py-4 first:pt-1">
-              <div className="flex min-w-0 items-center gap-3 @max-3xs/blocklists:flex-wrap @max-3xs/blocklists:gap-y-1">
-                <ProductLogo id={blocklistProduct(list.name)} size="sm" fallback={ShieldCheck} />
-                <span className="min-w-0 flex-1 truncate text-body font-medium @max-3xs/blocklists:basis-1/2 @max-3xs/blocklists:wrap-anywhere @max-3xs/blocklists:whitespace-normal">
-                  {list.name}
-                </span>
-                <Status tone={enforcementTone(list)} label={list.enforcement} />
+    <GroupSection
+      aria-label="Blocklists"
+      title="Blocklists"
+      actions={
+        <span className="numeric text-hint text-muted-foreground">
+          {plural(lists.filter((list) => list.enabled).length, "enabled list")}
+        </span>
+      }
+      bodyClassName="px-5 py-1"
+    >
+      <ul className="@container/blocklists divide-y divide-hairline">
+        {lists.map((list) => (
+          <li key={list.id} className="space-y-3 py-4">
+            <div className="flex min-w-0 items-center gap-3 @max-3xs/blocklists:flex-wrap @max-3xs/blocklists:gap-y-1">
+              <ProductLogo id={blocklistProduct(list.name)} size="sm" fallback={ShieldCheck} />
+              <span className="min-w-0 flex-1 truncate text-body font-medium @max-3xs/blocklists:basis-1/2 @max-3xs/blocklists:wrap-anywhere @max-3xs/blocklists:whitespace-normal">
+                {list.name}
+              </span>
+              <Status tone={enforcementTone(list)} label={list.enforcement} />
+            </div>
+            {list.enabled && (
+              <div className="flex min-w-0 items-start pl-11 @max-3xs/blocklists:flex-col @max-3xs/blocklists:pl-0">
+                <Stage
+                  label="Cache"
+                  status={list.cache.status}
+                  count={list.cache.count}
+                  generation={list.cache.generation}
+                />
+                <Link same={list.renderedGeneration === list.cache.generation} />
+                <Stage
+                  label="Rendered"
+                  generation={list.renderedGeneration}
+                  against={list.cache.generation}
+                />
+                <Link same={list.runtime.generation === list.renderedGeneration} />
+                <Stage
+                  label="Kernel set"
+                  status={list.runtime.status}
+                  count={list.runtime.count ?? undefined}
+                  generation={list.runtime.generation}
+                  against={list.renderedGeneration}
+                />
               </div>
-              {list.enabled && (
-                <div className="flex min-w-0 items-start pl-11 @max-3xs/blocklists:flex-col @max-3xs/blocklists:pl-0">
-                  <Stage
-                    label="Cache"
-                    status={list.cache.status}
-                    count={list.cache.count}
-                    generation={list.cache.generation}
-                  />
-                  <Link same={list.renderedGeneration === list.cache.generation} />
-                  <Stage
-                    label="Rendered"
-                    generation={list.renderedGeneration}
-                    against={list.cache.generation}
-                  />
-                  <Link same={list.runtime.generation === list.renderedGeneration} />
-                  <Stage
-                    label="Kernel set"
-                    status={list.runtime.status}
-                    count={list.runtime.count ?? undefined}
-                    generation={list.runtime.generation}
-                    against={list.renderedGeneration}
-                  />
-                </div>
-              )}
-              {(list.cache.error || list.runtime.error) && (
-                <p className="pl-11 text-hint text-warning @max-3xs/blocklists:pl-0 @max-3xs/blocklists:wrap-anywhere">
-                  {list.cache.error ?? list.runtime.error}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </PanelBody>
-    </Panel>
+            )}
+            {(list.cache.error || list.runtime.error) && (
+              <p className="pl-11 text-hint text-warning @max-3xs/blocklists:pl-0 @max-3xs/blocklists:wrap-anywhere">
+                {list.cache.error ?? list.runtime.error}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </GroupSection>
   )
 }
 
@@ -101,7 +100,7 @@ function Stage({
   return (
     <div className="min-w-0 shrink-0 space-y-0.5">
       <p className="caps">{label}</p>
-      <ShortDigest value={generation || undefined} against={against} />
+      <ShortDigest value={generation || undefined} against={against} className="text-hint" />
       <p className="numeric text-micro text-muted-foreground">
         {count !== undefined ? `${count.toLocaleString()} entries` : (status ?? " ")}
       </p>

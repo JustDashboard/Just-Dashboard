@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { relativeTime, timestamp } from "@/lib/format"
 import type { KeyedAccount, LoginSession, SSHDConfig, SSHHostKey } from "@/lib/types"
-import { Panel, PanelHeader } from "@/components/panel"
+import { Section } from "@/components/section"
 import { Address, addressTitle } from "@/components/security/marks"
 import { Button } from "@/components/ui/button"
 import {
@@ -46,8 +46,7 @@ export function WaysTable({
     // Its detail follows the panel's width, not the window's: beside the
     // sidebar on a tablet the panel is a phone's width, and the detail had
     // room for a letter or two.
-    <Panel framed data-slot="ssh-ways" className="@container">
-      <PanelHeader title="How a login gets in" />
+    <Section title="How a login gets in" slot="ssh-ways" className="@container" grouped>
       <Table aria-label="How a login gets in">
         <TableHeader>
           <TableRow>
@@ -102,7 +101,7 @@ export function WaysTable({
           })}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -132,12 +131,13 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
   const shown = all ? rows : rows.slice(0, KEYS_SHOWN)
   const total = config.keyedAccounts.reduce((n, account) => n + account.keys, 0)
   return (
-    <Panel framed data-slot="ssh-keys">
-      <PanelHeader
-        title="Authorized keys"
-        count={total}
-        link={{ href: "/system-users", label: "Users" }}
-      />
+    <Section
+      title="Authorized keys"
+      count={total}
+      link={{ href: "/system-users", label: "Users" }}
+      slot="ssh-keys"
+      grouped
+    >
       <Table aria-label="Authorized keys">
         <TableHeader>
           <TableRow>
@@ -154,7 +154,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
               <TableCell className="pl-5">
                 {index === 0 && (
                   <span className="flex h-4 min-w-0 items-baseline gap-2 leading-4">
-                    <span className="truncate font-mono">{account.user}</span>
+                    <span className="truncate font-id">{account.user}</span>
                     <span className="numeric shrink-0 text-hint text-muted-foreground">
                       {account.keys} {account.keys === 1 ? "key" : "keys"}
                     </span>
@@ -166,7 +166,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {key ? (
-                  <span className="font-mono">
+                  <span className="font-id">
                     {shortType(key.type)}
                     {key.bits ? (
                       <span className="numeric text-muted-foreground"> {key.bits}</span>
@@ -180,7 +180,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
               <TableCell className="hidden max-w-0 truncate text-muted-foreground lg:table-cell">
                 {key?.comment}
               </TableCell>
-              <TableCell className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground xl:table-cell">
+              <TableCell className="hidden max-w-0 truncate pr-5 font-id text-hint text-muted-foreground xl:table-cell">
                 {key && `${key.file}:${key.line}`}
               </TableCell>
             </TableRow>
@@ -194,7 +194,7 @@ export function KeysTable({ config }: { config: SSHDConfig }) {
           </Button>
         </div>
       )}
-    </Panel>
+    </Section>
   )
 }
 
@@ -216,8 +216,7 @@ export function shortType(type: string) {
  */
 export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
   return (
-    <Panel framed data-slot="ssh-host-keys">
-      <PanelHeader title="Host keys" count={keys.length} />
+    <Section title="Host keys" count={keys.length} slot="ssh-host-keys" grouped>
       <Table aria-label="Host keys">
         <TableHeader>
           <TableRow>
@@ -230,7 +229,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
           {keys.map((key) => (
             <TableRow key={key.file}>
               <TableCell className="pl-5 whitespace-nowrap">
-                <span className="font-mono">
+                <span className="font-id">
                   {shortType(key.type)}
                   {key.bits ? (
                     <span className="numeric text-muted-foreground"> {key.bits}</span>
@@ -245,7 +244,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
                 {key.fingerprint}
               </TableCell>
               <TableCell
-                className="hidden max-w-0 truncate pr-5 font-mono text-hint text-muted-foreground lg:table-cell"
+                className="hidden max-w-0 truncate pr-5 font-id text-hint text-muted-foreground lg:table-cell"
                 title={key.file}
               >
                 {key.file}
@@ -254,7 +253,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }
 
@@ -265,12 +264,13 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
  */
 export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
   return (
-    <Panel framed data-slot="ssh-sessions">
-      <PanelHeader
-        title="Signed in over SSH"
-        count={sessions.length}
-        link={{ href: "/security/logins", label: "Logins" }}
-      />
+    <Section
+      title="Signed in over SSH"
+      count={sessions.length}
+      link={{ href: "/security/logins", label: "Logins" }}
+      slot="ssh-sessions"
+      grouped
+    >
       <Table
         aria-label="Signed in over SSH"
         containerClassName="@container/sessions"
@@ -290,7 +290,7 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
               key={`${session.tty}-${session.pid ?? session.user}`}
               className="@max-sm/sessions:grid @max-sm/sessions:grid-cols-main-end @max-sm/sessions:items-baseline @max-sm/sessions:gap-1 @max-sm/sessions:px-5 @max-sm/sessions:py-2 @max-3xs/sessions:px-2 @max-sm/sessions:[&>td]:p-0"
             >
-              <TableCell className="pl-5 font-mono @max-sm/sessions:wrap-anywhere @max-sm/sessions:whitespace-normal">
+              <TableCell className="pl-5 font-id @max-sm/sessions:wrap-anywhere @max-sm/sessions:whitespace-normal">
                 {session.user}
               </TableCell>
               {/* The cell's hover is the address's: the mark's own names only
@@ -313,13 +313,13 @@ export function SessionsTable({ sessions }: { sessions: LoginSession[] }) {
               >
                 {session.loginTime ? relativeTime(session.loginTime) : null}
               </TableCell>
-              <TableCell className="hidden pr-5 font-mono text-muted-foreground md:table-cell @max-sm/sessions:col-span-full">
+              <TableCell className="hidden pr-5 font-id text-muted-foreground md:table-cell @max-sm/sessions:col-span-full">
                 {session.tty}
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-    </Panel>
+    </Section>
   )
 }

@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { ChartPanel } from "@/components/chart-panel"
 import { Detail, DetailList } from "@/components/detail-list"
+import { Panel } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -85,6 +86,7 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
   return (
     <ChartPanel
       title={title}
+      level={3}
       rows={rows}
       series={TREND_SERIES}
       format={formatRate}
@@ -100,28 +102,43 @@ export function Trend({ history, title }: { history: WGHistory | undefined; titl
 export function EventList({ events, label }: { events: WGEvent[]; label: string }) {
   if (events.length === 0) return <EmptyNote>Nothing recorded yet.</EmptyNote>
   return (
-    <RowList aria-label={label}>
-      {events.map((e) => (
-        <Row
-          key={e.id}
-          title={
-            <>
-              {eventLabel(e.kind)}
-              {e.peerName ? <span className="text-muted-foreground"> · {e.peerName}</span> : null}
-            </>
-          }
-          subtitle={[e.detail, e.actor && `by ${e.actor}`].filter(Boolean).join(" · ")}
-          trailing={
-            <>
-              <Status tone={outcomeTone(e.outcome)} label={e.outcome} />
-              <time dateTime={iso(e.at)} className="text-hint text-muted-foreground">
-                {relativeTime(iso(e.at))}
-              </time>
-            </>
-          }
-        />
-      ))}
-    </RowList>
+    <Panel framed>
+      <RowList aria-label={label} className="@container/rows">
+        {events.map((e) => (
+          <Row
+            key={e.id}
+            title={
+              <>
+                {eventLabel(e.kind)}
+                {e.peerName ? <span className="text-muted-foreground"> · {e.peerName}</span> : null}
+              </>
+            }
+            subtitle={
+              <>
+                {/* The time has the row's end where there is room; narrower it
+                    leads this line, so the event's own name is not cut for it. */}
+                <span className="@md/rows:hidden">
+                  {relativeTime(iso(e.at))}
+                  {(e.detail || e.actor) && " · "}
+                </span>
+                {[e.detail, e.actor && `by ${e.actor}`].filter(Boolean).join(" · ")}
+              </>
+            }
+            trailing={
+              <>
+                <Status tone={outcomeTone(e.outcome)} label={e.outcome} />
+                <time
+                  dateTime={iso(e.at)}
+                  className="text-hint text-muted-foreground @max-md/rows:hidden"
+                >
+                  {relativeTime(iso(e.at))}
+                </time>
+              </>
+            }
+          />
+        ))}
+      </RowList>
+    </Panel>
   )
 }
 
@@ -152,7 +169,7 @@ export function PeerTraffic({
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-title font-medium">Traffic</p>
+          <h2 className="text-title font-semibold">Traffic</h2>
           <WindowToggle value={span} onChange={onSpan} />
         </div>
         {history.error && !history.data ? (
@@ -194,26 +211,28 @@ export function PeerTraffic({
         </DetailList>
       )}
       <div className="flex min-w-0 flex-col gap-2">
-        <p className="text-title font-medium">Seen from</p>
+        <h2 className="text-title font-semibold">Seen from</h2>
         {endpoints.length === 0 ? (
           <p className="text-hint text-muted-foreground">
             No endpoint recorded yet: one appears once the peer dials in.
           </p>
         ) : (
-          <RowList aria-label={`Where ${peer.name || peer.address} was seen from`}>
-            {endpoints.map((e) => (
-              <Row
-                key={e.endpoint}
-                title={<span className="font-mono">{e.endpoint}</span>}
-                subtitle={`first ${relativeTime(iso(e.firstSeen))} · ${plural(e.observations, "reading")}`}
-                trailing={
-                  <time dateTime={iso(e.lastSeen)} className="text-hint text-muted-foreground">
-                    last {relativeTime(iso(e.lastSeen))}
-                  </time>
-                }
-              />
-            ))}
-          </RowList>
+          <Panel framed>
+            <RowList aria-label={`Where ${peer.name || peer.address} was seen from`}>
+              {endpoints.map((e) => (
+                <Row
+                  key={e.endpoint}
+                  title={<span className="font-id">{e.endpoint}</span>}
+                  subtitle={`first ${relativeTime(iso(e.firstSeen))} · ${plural(e.observations, "reading")}`}
+                  trailing={
+                    <time dateTime={iso(e.lastSeen)} className="text-hint text-muted-foreground">
+                      last {relativeTime(iso(e.lastSeen))}
+                    </time>
+                  }
+                />
+              ))}
+            </RowList>
+          </Panel>
         )}
       </div>
       {peer.id > 0 && tunnel.managed && (
@@ -227,7 +246,12 @@ export function PeerTraffic({
 export function PeerHistory({ peer, history }: { peer: WGPeer; history: PeerRead }) {
   if (history.error && !history.data)
     return <ErrorState error={history.error} onRetry={history.refresh} />
-  if (!history.data) return <LoadingRows rows={4} />
+  if (!history.data)
+    return (
+      <Panel framed>
+        <LoadingRows rows={4} className="p-5" />
+      </Panel>
+    )
   return (
     <EventList events={history.data.events ?? []} label={`${peer.name || peer.address} history`} />
   )
@@ -287,7 +311,7 @@ function PeerBudget({
   const reset = q && quotaReset(q)
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <p className="text-title font-medium">Budget</p>
+      <h2 className="text-title font-semibold">Budget</h2>
       {q && (
         <div className="space-y-1.5" aria-label={`${peer.name} budget`}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-body">
@@ -320,7 +344,7 @@ function PeerBudget({
           )}
         </div>
       )}
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         <Field label="Per">
           <Segments
             label="Budget period"
@@ -336,10 +360,17 @@ function PeerBudget({
             placeholder="50 GB"
             onChange={(event) => setLimit(event.target.value)}
             aria-invalid={Boolean(problem)}
-            className="w-32 font-mono"
+            className="w-32 font-id"
           />
         </Field>
-        <Button size="sm" onClick={() => void save()} disabled={!parsed || busy} pending={busy}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-end"
+          onClick={() => void save()}
+          disabled={!parsed || busy}
+          pending={busy}
+        >
           Set budget
         </Button>
       </div>
@@ -360,11 +391,11 @@ export function EndpointEvidence({ evidence }: { evidence: WGEndpointEvidence })
       <p className="text-hint text-muted-foreground">{evidence.explanation}</p>
       <DetailList>
         <Detail label="Endpoint">
-          <span className="font-mono">{evidence.endpoint}</span>
+          <span className="font-id">{evidence.endpoint}</span>
         </Detail>
         {evidence.addresses.map((a) => (
           <Detail key={a.address} label={evidence.kind === "hostname" ? "Resolves to" : "Address"}>
-            <span className="font-mono">{a.address}</span>
+            <span className="font-id">{a.address}</span>
             <span className="text-muted-foreground">
               {" · "}
               {a.onHost ? `held on ${a.device}` : "not held here"}

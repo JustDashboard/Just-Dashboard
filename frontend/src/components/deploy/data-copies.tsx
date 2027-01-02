@@ -46,6 +46,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { useNow } from "@/hooks/use-now"
 import {
   DATA_COPY_HOURS,
@@ -228,6 +229,7 @@ export function DataCopiesPanel({
   const router = useRouter()
   const { can } = useAuth()
   const now = useNow(30_000)
+  const phone = useBelow("sm")
   const { confirm, dialog } = useConfirm()
   const [connection, setConnection] = useState<DataCopy>()
   const [comparing, setComparing] = useState<DataCopy>()
@@ -349,7 +351,7 @@ export function DataCopiesPanel({
                   key={copy.id}
                   leading={<ProductLogo id={copy.engine} size="sm" />}
                   title={copy.name}
-                  subtitle={copyLine(copy, now)}
+                  subtitle={copyLine(copy, now, phone)}
                   trailing={
                     <>
                       <Status tone={status.tone} label={status.label} live={copyBusy(copy.state)} />
@@ -460,7 +462,7 @@ function CopyConnectionDialog({
           </FormFact>
         </FormFacts>
         <Well className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 break-all" aria-label="Connection URL">
+          <span className="min-w-0 flex-1 wrap-anywhere" aria-label="Connection URL">
             {shown ? shown.url : "••••••••••••••••••••••••"}
           </span>
         </Well>
@@ -543,7 +545,7 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
         {copy.name}: copy and live
       </p>
       {result.error ? (
-        <ErrorState error={result.error} />
+        <ErrorState what="the comparison" error={result.error} onRetry={result.refresh} />
       ) : !comparison ? (
         <LoadingRows />
       ) : (
@@ -582,7 +584,7 @@ function ComparisonBody({ base, copy }: { base: string; copy: DataCopy }) {
                   const differs = tableDiffers(table)
                   return (
                     <TableRow key={`${table.schema}.${table.name}`}>
-                      <TableCell className="font-mono">
+                      <TableCell className="font-id">
                         {table.schema ? `${table.schema}.${table.name}` : table.name}
                       </TableCell>
                       <TableCell className="numeric text-right">
@@ -686,6 +688,7 @@ export function RunDataCopies({
   enabled: boolean
 }) {
   const now = useNow(30_000)
+  const phone = useBelow("sm")
   const { copies } = useDataCopies({ projectId, environmentId, run: runId, enabled })
   const mine = copies.filter((copy) => copy.afterRunId === runId)
   if (mine.length === 0) return null
@@ -702,7 +705,7 @@ export function RunDataCopies({
                 href={`/deploy/${projectId}/deployments#data-copies`}
                 leading={<ProductLogo id={copy.engine} size="sm" />}
                 title={copy.name}
-                subtitle={copyLine(copy, now)}
+                subtitle={copyLine(copy, now, phone)}
                 trailing={
                   <Status tone={status.tone} label={status.label} live={copyBusy(copy.state)} />
                 }

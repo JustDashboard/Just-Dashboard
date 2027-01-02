@@ -78,7 +78,7 @@ export function UpstreamPicker({
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
             aria-label={label}
-            className="font-mono text-xs"
+            className="font-id text-xs"
           />
           <InputGroupAddon align="inline-end" className="gap-0 p-0">
             <PopoverTrigger asChild>
@@ -181,11 +181,11 @@ function Choice({
       <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
         {/* A socket whose process the host would not name is its address
             alone, rather than the address twice. */}
-        <span className={option.name ? "text-body" : "font-mono text-xs"}>
+        <span className={option.name ? "text-body" : "font-id text-body"}>
           {option.name || option.address}
         </span>
         {option.name && (
-          <span className="font-mono text-micro text-muted-foreground">
+          <span className="font-id text-micro text-muted-foreground">
             {reached
               ? `${option.address}${option.containerPort ? ` → ${option.containerPort}` : ""}`
               : `port ${option.containerPort}`}

@@ -47,6 +47,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { IconAction } from "@/components/icon-action"
 import { Page, WORKBENCH_WAITING } from "@/components/page"
 import { PaneHeader } from "@/components/panel"
+import { WholeScreen } from "@/components/shell/whole-screen"
 import { SidePanel } from "@/components/side-panel"
 import { usePhoneScreen } from "@/hooks/use-mobile"
 import { ProductLogo } from "@/components/product-logo"
@@ -118,6 +119,19 @@ const drawingDrafts = createEditorDraftStore<DrawingDraft>()
 // scene is serialized only when it is saved.
 function signature(elements: Snapshot["elements"], appState: AppState) {
   return `${hashElementsVersion(elements)}:${serializeAsJSON([], appState, {}, "local")}`
+}
+
+/**
+ * What a drawing opens on: the draft kept here, or the one the server holds.
+ * Neither keeps where it was scrolled to, so it opens on what is drawn. From
+ * the plane's origin a phone, which sees a third of a desk's width, opened on
+ * blank paper.
+ */
+function opening(draft: Snapshot | null | undefined, scene: BoardScene) {
+  const drawn = draft
+    ? JSON.parse(serializeAsJSON(draft.elements, draft.appState, draft.files, "local"))
+    : scene
+  return { ...drawn, scrollToContent: true } as ExcalidrawInitialDataState
 }
 
 /**
@@ -251,7 +265,13 @@ export default function BoardWorkspace({ id }: { id: number }) {
         <LoadingPanel plain className={WORKBENCH_WAITING} />
       </Page>
     )
-  return <LoadedBoard key={board.id} board={board} />
+  // The shell keeps its tabs until the drawing can supply its own Back button.
+  return (
+    <>
+      <WholeScreen />
+      <LoadedBoard key={board.id} board={board} />
+    </>
+  )
 }
 
 /**
@@ -612,7 +632,7 @@ function LoadedBoard({ board }: { board: Board }) {
 
   const loadCatalog = useCallback(async () => {
     const [projectResult, databaseResult] = await Promise.allSettled([
-      get<DeployProject[]>("/deploy/"),
+      get<DeployProject[]>("/deploy/", { log: false }),
       get<DbFleet>("/databases/fleet"),
     ])
     if (projectResult.status === "fulfilled") {
@@ -827,18 +847,7 @@ function LoadedBoard({ board }: { board: Board }) {
           >
             <LiveCardProvider open={(href) => void go(href)}>
               <Excalidraw
-                initialData={
-                  (retained?.scene
-                    ? JSON.parse(
-                        serializeAsJSON(
-                          retained.scene.elements,
-                          retained.scene.appState,
-                          retained.scene.files,
-                          "local",
-                        ),
-                      )
-                    : board.scene) as ExcalidrawInitialDataState
-                }
+                initialData={opening(retained?.scene, board.scene)}
                 excalidrawAPI={(next) => {
                   apiRef.current = next
                   setApi(next)
@@ -881,7 +890,7 @@ function LoadedBoard({ board }: { board: Board }) {
                         )
                       }
                       // Apart from the undo and redo beside it, as Excalidraw sets its own.
-                      className="ml-2.5 rounded-md border border-hairline bg-popover p-0.5 pl-2"
+                      className="ml-2.5"
                     />
                   </Footer>
                 )}
@@ -934,8 +943,9 @@ function DrawingStatus({
   const said = SAVE_WORDS[saveState]
   return (
     // The narrow toolbar reserves a full control even with a mouse. Keep
-    // the canvas still when a failed save adds the retry button.
-    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] pointer-coarse:min-h-11">
+    // the canvas still when a failed save adds the retry button. On a line of
+    // its own there, its dot stands under the arrow of Back.
+    <span className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 @max-lg:min-h-[max(44px,1.5rem)] @max-lg:pl-3.5 pointer-coarse:min-h-11">
       <span role="status" className="flex min-w-0">
         <Status
           tone={said.tone}
@@ -1080,7 +1090,7 @@ function ResourceButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
     >
       <ProjectFavicon
         projectId={projectId}

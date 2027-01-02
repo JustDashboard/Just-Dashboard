@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import { bytes } from "@/lib/format"
 import type { QdiscStat, ShapeDevice } from "@/lib/types"
 import { delayLabel, type CakeTin } from "@/lib/network/traffic"
@@ -18,6 +19,19 @@ import {
 } from "@/components/ui/table"
 
 const num = (value: number) => value.toLocaleString()
+
+/** Facts on one line, broken only between two of them: a figure keeps its unit in a narrow sheet. */
+function Facts({ of }: { of: (string | false)[] }) {
+  const facts = of.filter((fact) => fact !== false)
+  return facts.map((fact, i) => (
+    <Fragment key={fact}>
+      <span className="inline-block">
+        {fact}
+        {i < facts.length - 1 && " ·"}
+      </span>{" "}
+    </Fragment>
+  ))
+}
 
 /** What the next change does with a device's queues, in one sentence. */
 export function ownershipSentence(device: ShapeDevice): string | undefined {
@@ -62,7 +76,7 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
   return (
     <div
       aria-label={`${device.name} queue evidence`}
-      className="flex min-w-0 flex-col gap-1.5 text-hint leading-relaxed text-muted-foreground"
+      className="flex min-w-0 flex-col gap-1.5 text-hint text-pretty text-muted-foreground"
     >
       {stat && (
         <p className="numeric text-foreground">
@@ -81,16 +95,26 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
       )}
       {device.upload && (
         <p>
-          Upload CAKE · {device.upload.diffserv} · {device.upload.flowMode}
-          {device.upload.overhead !== 0 && ` · overhead ${device.upload.overhead}`}
-          {device.upload.linkLayer !== "noatm" && ` · ${device.upload.linkLayer}`}
+          <Facts
+            of={[
+              "Upload CAKE",
+              device.upload.diffserv,
+              device.upload.flowMode,
+              device.upload.overhead !== 0 && `overhead ${device.upload.overhead}`,
+              device.upload.linkLayer !== "noatm" && device.upload.linkLayer,
+            ]}
+          />
         </p>
       )}
-      {upload && <p>Upload {upload}</p>}
+      {upload && (
+        <p>
+          <Facts of={`Upload ${upload}`.split(" · ")} />
+        </p>
+      )}
       {device.sqm && (
         <div className="flex flex-col gap-1.5">
           <p>
-            Download SQM · CAKE on <span className="font-mono">{device.sqm.ifb}</span> ·{" "}
+            Download SQM · CAKE on <span className="font-id">{device.sqm.ifb}</span> ·{" "}
             {formatKbit(device.ingressKbit)} · {device.sqm.diffserv} · {device.sqm.flowMode}
           </p>
           {device.sqm.queue && (
@@ -99,7 +123,11 @@ export function QueueEvidence({ device }: { device: ShapeDevice }) {
               {bytes(device.sqm.queue.backlog)} held
             </p>
           )}
-          {download && <p>Download {download}</p>}
+          {download && (
+            <p>
+              <Facts of={`Download ${download}`.split(" · ")} />
+            </p>
+          )}
           <OffloadLine device={device} />
           <p>
             Host helper {device.sqm.helper.status} · loaded boot command {device.sqm.boot.status}
@@ -129,8 +157,8 @@ export function CakeTins({ stat, label }: { stat: QdiscStat | null | undefined; 
   if (!tins?.length) return null
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-label={label}>
-      <p className="text-title font-medium">{label}</p>
-      <Table>
+      <h3 className="text-sm font-semibold">{label}</h3>
+      <Table className="[&_:is(td,th)]:px-1.5 [&_:is(td,th):first-child]:pl-3 [&_:is(td,th):last-child]:pr-3">
         <TableHeader>
           <TableRow>
             <TableHead>Class</TableHead>
@@ -184,7 +212,7 @@ export function QueueParameters({ device }: { device: ShapeDevice }) {
         <div className="flex flex-col gap-3 pt-2">
           {device.tree && device.tree.length > 0 && (
             <ul
-              className="font-mono text-hint text-muted-foreground"
+              className="font-id text-hint text-muted-foreground"
               aria-label={`${device.name} queue tree`}
             >
               {device.tree.map((q) => (
@@ -196,7 +224,7 @@ export function QueueParameters({ device }: { device: ShapeDevice }) {
           )}
           {effective.length > 0 ? (
             <dl
-              className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-hint"
+              className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-id text-hint"
               aria-label={`${device.name} parameters`}
             >
               {effective.map(([key, value]) => (

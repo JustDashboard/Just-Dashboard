@@ -1,3 +1,5 @@
+@reference "../../app/globals.css";
+
 /* Only the space below our workbench header belongs to Excalidraw. Keep
    its own tools, keyboard bindings and menus at every canvas size. */
 [data-slot="drawing-canvas"] {
@@ -120,6 +122,131 @@
 
     .welcome-screen-decor-hint {
       display: none;
+    }
+  }
+}
+
+/* Excalidraw colours its tools from its own variables. They take the
+   dashboard's: neutral grounds, the chosen tool filled as every pressed control
+   is, and one blue. */
+[data-slot="drawing-canvas"] .excalidraw.theme--dark {
+  --ui-font: var(--font-sans);
+  --island-bg-color: var(--glass-bar-solid);
+  --shadow-island: var(--glass-lift);
+  --border-radius-md: --theme(--radius-sm);
+  --border-radius-lg: var(--radius);
+  --color-surface-lowest: var(--surface-sunken);
+  --color-surface-low: var(--glass-bar-solid);
+  --color-surface-mid: var(--popover);
+  /* Solid, because the round buttons at the corners stand on the drawing. */
+  --color-surface-high: color-mix(in oklab, var(--glass-bar-solid), white 10%);
+  --color-surface-primary-container: color-mix(in oklab, var(--glass-bar-solid), white 18%);
+  --color-on-surface: var(--foreground);
+  --color-on-primary-container: var(--foreground);
+  --color-primary: var(--brand);
+  --color-primary-darker: var(--brand);
+  --color-primary-darkest: var(--brand);
+  --color-primary-hover: var(--brand);
+  --color-primary-light: var(--color-surface-primary-container);
+  --color-primary-light-darker: var(--color-surface-primary-container);
+  --color-brand-hover: var(--brand);
+  --color-brand-active: var(--brand);
+  --color-slider-track: var(--brand);
+  --focus-highlight-color: var(--brand);
+  --link-color: var(--brand);
+  --default-bg-color: var(--surface-sunken);
+  --input-bg-color: var(--surface-sunken);
+  --input-hover-bg-color: var(--surface-sunken);
+  --popup-secondary-bg-color: var(--popover);
+  /* Drawn on the canvas, whose filter turns it into the same blue. */
+  --color-selection: #0a5fd0;
+
+  :is(.App-mobile-menu, .App-menu__left) {
+    --button-hover-bg: var(--color-surface-high);
+  }
+
+  .dropdown-menu-button:hover {
+    --background: var(--color-surface-high);
+  }
+
+  :is(.main-menu-trigger, .zoom-actions, .undo-redo-buttons) {
+    box-shadow: none;
+  }
+}
+
+/* One blue command to a view, and it is the page's own. What the library
+   offers is grey, its heads are ink, and no rule stands under them. */
+[data-slot="drawing-canvas"] .excalidraw.theme--dark {
+  .library-menu-browse-button {
+    background-color: var(--color-surface-primary-container);
+    color: var(--foreground);
+  }
+
+  :is(.library-menu-items__no-items__label, .library-menu-items-container__header) {
+    color: var(--foreground);
+  }
+
+  .sidebar-tab-trigger[data-state="active"] {
+    --button-bg: var(--color-surface-primary-container);
+    --button-hover-bg: var(--color-surface-primary-container);
+    --button-border: transparent;
+  }
+
+  :is(.sidebar__header::after, .library-menu-control-buttons--at-bottom::before) {
+    background: none;
+  }
+
+  .App-toolbar .eraser.active {
+    background-color: var(--color-surface-primary-container);
+  }
+}
+
+/* A tool bar is a capsule, and so is every button in it. In a narrow canvas
+   the tools slide, and are cut off at the bar's round ends. */
+[data-slot="drawing-canvas"] .excalidraw {
+  :is(.App-toolbar, .App-toolbar > .Stack, .zoom-actions, .undo-redo-buttons),
+  .App-bottom-bar > .Island:not(:has(.App-mobile-menu)),
+  .scroll-back-to-content {
+    border-radius: 999px;
+  }
+
+  .App-toolbar .ToolIcon__icon,
+  .App-toolbar__extra-tools-trigger,
+  .main-menu-trigger,
+  .default-sidebar-trigger,
+  .help-icon,
+  .zoom-button,
+  .undo-redo-buttons button {
+    border-radius: 999px !important;
+  }
+
+  .mobile-misc-tools-container .default-sidebar-trigger {
+    border-radius: 0 !important;
+  }
+
+  .scroll-back-to-content {
+    border-color: transparent;
+    white-space: nowrap;
+  }
+}
+
+/* On a wide canvas the tool strip gets the one live blur. The other
+   islands keep their solid ground, as does a strip that scrolls. */
+@container drawing (min-width: 60rem) {
+  [data-slot="drawing-canvas"] .excalidraw {
+    .App-toolbar {
+      @apply glass-bar rounded-full;
+      background: none;
+    }
+
+    .zoom-actions,
+    .undo-redo-buttons {
+      background: var(--glass-bar-solid);
+    }
+
+    .zoom-button,
+    .undo-redo-buttons button {
+      background-color: transparent !important;
     }
   }
 }

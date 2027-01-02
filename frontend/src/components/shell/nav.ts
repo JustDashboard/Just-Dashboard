@@ -574,7 +574,7 @@ export function navOwns(entry: NavEntry, pathname: string): boolean {
  * section's own address: a process at `/processes/<pid>`, a project at
  * `/deploy/<id>` and the new-project page, a database at `/databases/<id>`.
  */
-const LIST_LANDINGS = new Set(["/processes", "/deploy", "/databases"])
+export const LIST_LANDINGS = new Set(["/processes", "/deploy", "/databases"])
 
 const pathOf = (href: string) => href.split("?")[0]
 
@@ -822,6 +822,11 @@ function tabPlace(pathname: string): { names: string[]; own: boolean } {
   }
   const shared = (TITLE_COUNT.get(row.title) ?? 0) > 1
   return { names: shared ? [row.title, section.title] : [row.title], own: row.href === pathname }
+}
+
+/** What the nav calls this address: the row it is, or the one it is under. */
+export function pageTitle(pathname: string): string | undefined {
+  return tabPlace(pathname).names[0]
 }
 
 /**

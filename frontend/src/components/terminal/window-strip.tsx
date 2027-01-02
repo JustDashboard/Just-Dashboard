@@ -258,17 +258,19 @@ function WindowTab({
         // Tabs give up width before the strip scrolls, the way a browser's do,
         // but only down to a width that still reads a word of the label: a
         // row of "cl…" tabs that all fit says less than one that scrolls.
-        "group flex h-7 max-w-44 min-w-32 shrink items-center rounded-md border border-transparent pr-0.5 pl-2.5 transition-colors @max-sm/terminal:pl-1.5 @max-2xs/terminal:min-w-full pointer-coarse:h-11 pointer-coarse:border-y-0",
+        "group flex h-7 max-w-44 min-w-33 shrink items-center rounded-full border border-transparent pr-0.5 pl-2.5 transition-colors @max-sm/terminal:pl-1.5 @max-2xs/terminal:min-w-full pointer-coarse:h-11 pointer-coarse:border-y-0",
+        // The chosen fill of a page's tabs. Forced colours paint no fill, so
+        // there the tab is outlined, as a chosen row is.
         active
-          ? "bg-accent text-foreground"
-          : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
+          ? "bg-chosen text-foreground forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]"
+          : "text-muted-foreground hover:bg-track hover:text-foreground",
         inserting && "border-l-primary",
       )}
     >
       <button
         aria-current={active ? "page" : undefined}
         title={hint}
-        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-sm focus-ring-inset @max-sm/terminal:gap-1"
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-full focus-ring-inset @max-sm/terminal:gap-1"
         onClick={onSelect}
       >
         <ProgramMark process={windowProgram(window, live)} />

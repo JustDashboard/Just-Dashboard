@@ -60,7 +60,7 @@ export function ValueText({
     <span
       data-slot="value-text"
       data-kind={kind}
-      className={cn("font-mono text-xs", VALUE_KIND_CLASS[kind], className)}
+      className={cn("font-id text-xs", VALUE_KIND_CLASS[kind], className)}
     >
       {preview.text}
       {kind === "binary" && (

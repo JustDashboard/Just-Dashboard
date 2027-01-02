@@ -7,6 +7,7 @@ import { Input } from "./input"
 import { InputGroup, InputGroupInput } from "./input-group"
 import { Select } from "./select"
 import {
+  menuFrameClasses,
   menuItemClasses,
   menuSeparatorClasses,
   menuSurfaceClasses,
@@ -98,7 +99,7 @@ describe("ToggleGroup in a Field", () => {
 })
 
 describe("control surfaces", () => {
-  test("editable fields sit inset while a select keeps its button face", () => {
+  test("a field and a select are one face: a field's fill and an edge that firms on hover", () => {
     const samples = [
       ["input", renderToStaticMarkup(h(Input))],
       ["textarea", renderToStaticMarkup(h(Textarea))],
@@ -106,65 +107,56 @@ describe("control surfaces", () => {
       ["select-trigger", renderToStaticMarkup(h(Select, { value: "a", placeholder: "Pick" }))],
     ]
     for (const [slot, html] of samples) {
-      const classes = attr(tagOf(html, slot), "class") ?? ""
+      const classes = (attr(tagOf(html, slot), "class") ?? "").split(" ")
       expect(classes).toContain("rounded-lg")
-      if (slot === "select-trigger") {
-        expect(classes).toContain("border-border")
-        expect(classes).toContain("bg-control")
-        expect(classes).toContain("shadow-edge")
-        expect(classes).toContain("hover:border-border-strong")
-      } else {
-        expect(classes).toContain("bg-field")
-        expect(classes).toContain("border-field-edge")
-        expect(classes).toContain("hover:border-field-edge-hover")
-        expect(classes).not.toContain("shadow-edge")
-      }
-      expect(classes).not.toContain("border-control-edge")
-      expect(classes).not.toContain("bg-input/30")
+      expect(classes).toContain("bg-field")
+      expect(classes).toContain("border-field-edge")
+      expect(classes).toContain("hover:border-field-edge-hover")
+      expect(classes.filter((name) => /^(shadow|backdrop|glass)-/.test(name))).toEqual([])
     }
 
-    const inputClasses = attr(tagOf(samples[0][1], "input"), "class") ?? ""
-    const textareaClasses = attr(tagOf(samples[1][1], "textarea"), "class") ?? ""
-    const selectClasses = attr(tagOf(samples[3][1], "select-trigger"), "class") ?? ""
-    expect(inputClasses).toContain("placeholder:text-faint")
-    expect(inputClasses).toContain("selection:bg-signal")
-    expect(inputClasses).toContain("selection:text-signal-foreground")
-    expect(textareaClasses).toContain("placeholder:text-faint")
-    expect(textareaClasses).toContain("selection:bg-signal")
-    expect(selectClasses).toContain("data-[placeholder]:text-faint")
+    const classesOf = (at) => attr(tagOf(samples[at][1], samples[at][0]), "class") ?? ""
+    expect(classesOf(0)).toContain("placeholder:text-faint")
+    expect(classesOf(1)).toContain("placeholder:text-faint")
+    expect(classesOf(3)).toContain("data-[placeholder]:text-faint")
   })
 
-  test("checkbox and switch use border-border-strong unchecked and signal blue when checked", () => {
+  test("a checkbox and a switch are the command's blue with a white mark when on", () => {
     const checkbox = attr(tagOf(renderToStaticMarkup(h(Checkbox)), "checkbox"), "class") ?? ""
-    expect(checkbox).toContain("border-border-strong")
-    expect(checkbox).toContain("bg-control")
-    expect(checkbox).toContain("data-[state=checked]:bg-signal")
-    expect(checkbox).toContain("data-[state=checked]:text-signal-foreground")
-    expect(checkbox).not.toContain("border-control-edge")
+    expect(checkbox).toContain("rounded-check")
+    expect(checkbox).toContain("border-field-edge")
+    expect(checkbox).toContain("hover:border-field-edge-hover")
+    expect(checkbox).toContain("data-[state=checked]:bg-command")
+    expect(checkbox).toContain("data-[state=checked]:text-brand-foreground")
 
     const swHtml = renderToStaticMarkup(h(Switch))
     const sw = attr(tagOf(swHtml, "switch"), "class") ?? ""
-    expect(sw).toContain("data-[state=unchecked]:border-border-strong")
-    expect(sw).toContain("data-[state=unchecked]:bg-control")
-    expect(sw).toContain("data-[state=checked]:border-signal")
-    expect(sw).toContain("data-[state=checked]:bg-signal")
-    expect(sw).not.toContain("border-control-edge")
+    expect(sw).toContain("data-[state=unchecked]:bg-switch-off")
+    expect(sw).toContain("data-[state=checked]:bg-switch-on")
+    // 40 by 22 with a 24 by 18 thumb, which leaves 12px for it to cross.
+    expect(sw).toContain("data-[size=default]:h-5.5 data-[size=default]:w-10")
     const thumb = attr(tagOf(swHtml, "switch-thumb"), "class") ?? ""
-    expect(thumb).toContain("data-[state=checked]:bg-signal-foreground")
-    expect(thumb).toContain("data-[state=unchecked]:bg-muted-foreground")
+    expect(thumb).toContain("bg-signal-foreground")
+    expect(thumb).toContain("group-data-[size=default]/switch:h-4.5")
+    expect(thumb).toContain("group-data-[size=default]/switch:w-6")
+    expect(thumb).toContain("data-[state=checked]:translate-x-3")
   })
 
-  test("menus share Just Hub's concentric floating sheet, secondary rest ink and hairline separators", () => {
-    expect(menuSurfaceClasses).toContain("rounded-xl")
-    expect(menuSurfaceClasses).toContain("border-border")
-    expect(menuSurfaceClasses).toContain("bg-popover")
-    expect(menuSurfaceClasses).toContain("shadow-float")
+  test("menus share one leaf of glass, concentric rows and hairline separators", () => {
+    const menu = menuSurfaceClasses.split(" ")
+    expect(menu).toContain("glass-menu")
+    expect(menu).toContain("p-1.5")
+    expect(menu).toContain("concentric-1.5")
+    expect(menu).toContain("origin-(--radix-popper-transform-origin)")
+    // The glass brings its own ground, edge, corner and shadow.
+    expect(menu.filter((name) => /^(bg|border|rounded|shadow)-/.test(name))).toEqual([])
     expect(popoverSurfaceClasses).toContain(menuSurfaceClasses)
     expect(popoverSurfaceClasses).toContain("max-h-(--radix-popover-content-available-height)")
     expect(popoverSurfaceClasses).toContain("max-w-(--radix-popover-content-available-width)")
-    expect(menuItemClasses).toContain("rounded-lg")
-    expect(menuItemClasses).toContain("text-secondary-foreground")
-    expect(menuItemClasses).toContain("data-[highlighted]:text-foreground")
+    // A phone's page takes the same frame and is opaque.
+    expect(menuFrameClasses).not.toContain("glass")
+    expect(menuItemClasses).toContain("rounded-concentric")
+    expect(menuItemClasses).toContain("data-[highlighted]:glass-hover")
     expect(menuItemClasses).toContain("px-2.5")
     expect(menuSeparatorClasses).toContain("bg-hairline")
   })

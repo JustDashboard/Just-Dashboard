@@ -200,7 +200,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-my-1 pointer-fine:min-w-6 pointer-fine:py-1"
+        className="min-w-0 truncate rounded-sm font-id focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-my-1 pointer-fine:min-w-6 pointer-fine:py-1"
       >
         {hostOf(url)}
       </a>
@@ -208,9 +208,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
   if (!deployment.liveReleaseId) return null
   const literal = deployment.endpoint || deployment.hostPort || deployment.internalPort
   return (
-    <span className={cn("min-w-0 truncate", literal && "font-mono")}>
-      {reachableAt(deployment)}
-    </span>
+    <span className={cn("min-w-0 truncate", literal && "font-id")}>{reachableAt(deployment)}</span>
   )
 }
 
@@ -278,7 +276,7 @@ function SourceLine({ deployment: d }: { deployment: DeploymentSummary }) {
         <>
           {host && <ProductGlyph id={host} />}
           {d.sourceRepository && (
-            <span className="min-w-0 truncate font-mono">{d.sourceRepository}</span>
+            <span className="min-w-0 truncate font-id">{d.sourceRepository}</span>
           )}
           <BranchChip
             branch={d.sourceRef || "main"}
@@ -298,7 +296,7 @@ function SourceLine({ deployment: d }: { deployment: DeploymentSummary }) {
       line = (
         <>
           <ProductGlyph id={product ?? "docker"} />
-          <span className="min-w-0 truncate font-mono">{imageReference(d) || "Docker image"}</span>
+          <span className="min-w-0 truncate font-id">{imageReference(d) || "Docker image"}</span>
         </>
       )
       break
@@ -404,7 +402,7 @@ function Figure({ children, muted }: { children: React.ReactNode; muted?: boolea
   return (
     <span
       className={cn(
-        "numeric shrink-0 text-title leading-5 font-semibold tracking-tight",
+        "numeric shrink-0 text-title leading-5 font-semibold",
         muted ? "text-muted-foreground" : "text-foreground",
       )}
     >
@@ -458,7 +456,7 @@ export function ProjectCard({
                 card draws every part, so a row of them is one height with
                 nothing stretched and no gap opened where one project has
                 less to say than its neighbour. */}
-          <div className="flex min-w-0 flex-col gap-3 p-3.5 @max-3xs/project:px-1.5 pointer-coarse:gap-1.5 pointer-coarse:pt-0.5 pointer-coarse:pb-1">
+          <div className="flex min-w-0 flex-col gap-3 p-3.5 @max-3xs/project:px-2.5 pointer-coarse:gap-1.5 pointer-coarse:pt-0.5 pointer-coarse:pb-1">
             {/* The state sits under the name rather than beside it: four
                   cards to a row leave a name beside a state and two verbs
                   about a hundred pixels, and the name is what is read. The
@@ -472,7 +470,7 @@ export function ProjectCard({
               />
               <Link
                 href={base}
-                className="block max-w-full min-w-0 self-end truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring pointer-coarse:h-11 pointer-coarse:content-center @3xs/project:pointer-coarse:pt-4 pointer-fine:-mt-1 pointer-fine:pt-1"
+                className="block max-w-full min-w-0 self-end truncate rounded-sm text-title leading-tight font-semibold focus-ring pointer-coarse:h-11 pointer-coarse:content-center @3xs/project:pointer-coarse:pt-4 pointer-fine:-mt-1 pointer-fine:pt-1"
               >
                 {deployment.name}
               </Link>
@@ -494,7 +492,7 @@ export function ProjectCard({
           </div>
           {/* Reserve a second line for the stage or pending changes when
                 the strip and clock need a line of their own. */}
-          <div className="mt-auto flex h-9 min-w-0 items-center gap-3 border-t border-hairline px-3.5 text-hint whitespace-nowrap text-muted-foreground @max-3xs/project:h-14 @max-3xs/project:flex-wrap @max-3xs/project:gap-1 @max-3xs/project:px-1.5 @max-3xs/project:[&>[role=img]]:max-w-1/2">
+          <div className="mt-auto flex h-9 min-w-0 items-center gap-3 px-3.5 text-hint whitespace-nowrap text-muted-foreground @max-3xs/project:h-14 @max-3xs/project:flex-wrap @max-3xs/project:gap-1 @max-3xs/project:px-2.5 @max-3xs/project:[&>[role=img]]:max-w-1/2">
             {active ? (
               <InFlight deployment={deployment} work={work} now={now} />
             ) : (

@@ -25,7 +25,7 @@ const inspection = cn(
   "table-fixed @max-3xl/inspection:block @max-3xl/inspection:compact-toolbar",
   "@max-3xl/inspection:[&_tbody]:block @max-3xl/inspection:[&_thead]:sr-only",
   "@max-3xl/inspection:[&_tbody_tr]:items-baseline @max-3xl/inspection:[&_tbody_tr]:gap-x-3",
-  "@max-3xl/inspection:[&_tbody_tr]:gap-y-1 @max-3xl/inspection:[&_tbody_tr]:px-4 @max-3xl/inspection:[&_tbody_tr]:py-3",
+  "@max-3xl/inspection:[&_tbody_tr]:gap-y-1 @max-3xl/inspection:[&_tbody_tr]:px-5 @max-3xl/inspection:[&_tbody_tr]:py-3",
   "@max-3xl/inspection:[&_td]:min-w-0 @max-3xl/inspection:[&_td]:p-0",
   "[&_td]:wrap-anywhere [&_td]:whitespace-normal",
 )
@@ -41,13 +41,27 @@ export const LISTENER_TABLE = cn(
 )
 
 // At large type the old height cap left only the sticky heading in view.
-// Put the state and verbs under the job or timer in the same table row.
+// A narrow row is the shape of a service's or an application's: the name with
+// its state under it, and the verbs at the right of both. Where that leaves
+// the name no room (the smallest phones, enlarged type), the verbs move under
+// it beside the state.
 export const SCHEDULE_SCROLL = "@container/schedules max-h-[max(12rem,100svh-22rem)]"
 export const SCHEDULE_TABLE = cn(
   "table-fixed @max-lg/schedules:block @max-lg/schedules:compact-toolbar",
   "@max-lg/schedules:[&_tbody]:block @max-lg/schedules:[&_thead]:sr-only",
   "@max-lg/schedules:[&_tbody_tr]:grid @max-lg/schedules:[&_tbody_tr]:grid-cols-main-end",
-  "@max-lg/schedules:[&_td:first-child]:col-span-full @max-lg/schedules:[&_td:first-child]:pb-1",
-  "@max-lg/schedules:[&_td:not(:first-child)]:pt-1 @max-lg/schedules:[&_td:not(:first-child)]:whitespace-normal",
-  "@max-lg/schedules:[&_td:last-child]:col-end-3",
+  "@max-lg/schedules:[&_tbody_tr]:items-center @max-lg/schedules:[&_td]:whitespace-normal",
+  "@max-lg/schedules:[&_td:first-child]:pb-0 @max-xs/schedules:[&_td:first-child]:col-span-full",
+  "@max-lg/schedules:[&_td:last-child]:col-start-2 @max-lg/schedules:[&_td:last-child]:pl-0",
+  "@xs/schedules:@max-lg/schedules:[&_td:last-child]:row-span-2 @xs/schedules:@max-lg/schedules:[&_td:last-child]:row-start-1",
+)
+/** A narrow row's state or next run: on the name's own line of text, under it. */
+export const SCHEDULE_STATE =
+  "@max-lg/schedules:col-start-1 @max-lg/schedules:pt-1 @max-lg/schedules:pr-0 @max-lg/schedules:pl-16"
+/** The package files' table: no head over its one column, and a row across the frame. */
+export const SYSTEM_TABLE = cn(
+  "table-fixed @max-2xs/schedules:compact-toolbar",
+  "@max-2xl/schedules:block @max-2xl/schedules:[&_tbody]:block @max-2xl/schedules:[&_thead]:sr-only",
+  "@max-2xl/schedules:[&_tbody_td]:block @max-2xl/schedules:[&_tbody_tr]:block",
+  "@max-2xl/schedules:[&_tbody_td:not(:first-child)]:hidden",
 )

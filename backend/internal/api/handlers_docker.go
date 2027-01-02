@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
@@ -1020,16 +1021,13 @@ func (s *Server) handleVolumePrune(w http.ResponseWriter, r *http.Request) error
 // every network on every host, and the delete dialog read "nothing is attached
 // to it" over a network carrying a running stack.
 func (s *Server) handleNetworkList(w http.ResponseWriter, r *http.Request) error {
+	var self string
+	var wg sync.WaitGroup
+	wg.Go(func() { self = s.runningSelfProject(r.Context()) })
 	list, err := s.modules.docker.ListNetworks(r.Context())
+	wg.Wait()
 	if err != nil {
 		return s.dockerErr(err)
-	}
-	// The dashboard's own project is told by the data directory its backend
-	// mounts; with no container listing it is unknown, and its networks are
-	// labelled as the Compose networks they also are.
-	self := ""
-	if containers, err := s.modules.docker.ListContainers(r.Context(), false); err == nil {
-		self = s.selfProject(containers)
 	}
 	s.annotateNetworkOwners(r.Context(), list, self)
 	// Labels are read below system.admin as a container's are.
@@ -1047,13 +1045,13 @@ func (s *Server) handleNetworkList(w http.ResponseWriter, r *http.Request) error
 // other" is the commonest Docker problem there is and its answer is nearly
 // always here.
 func (s *Server) handleNetworkInspect(w http.ResponseWriter, r *http.Request) error {
+	var self string
+	var wg sync.WaitGroup
+	wg.Go(func() { self = s.runningSelfProject(r.Context()) })
 	n, err := s.modules.docker.NetworkDetail(r.Context(), httpx.URLParam(r, "id"))
+	wg.Wait()
 	if err != nil {
 		return s.dockerErr(err)
-	}
-	self := ""
-	if containers, err := s.modules.docker.ListContainers(r.Context(), false); err == nil {
-		self = s.selfProject(containers)
 	}
 	networks := []dockerx.Network{n.Network}
 	s.annotateNetworkOwners(r.Context(), networks, self)

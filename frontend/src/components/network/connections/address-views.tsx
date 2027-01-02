@@ -25,6 +25,7 @@ import { useNow } from "@/hooks/use-now"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { GroupSection } from "@/components/network/group-section"
 import {
   ProductGlyph,
   ProductLogo,
@@ -45,6 +46,7 @@ import {
 } from "@/components/network/connections/model"
 import { RecordedHistory } from "@/components/network/connections/recorded"
 import { portDestination, PortLinks } from "@/components/network/connections/rows"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const endpoint = (addr: string, port: number) =>
   addr.includes(":") ? `[${addr}]:${port}` : `${addr}:${port}`
@@ -85,8 +87,9 @@ export function AddressSummary({
   const waiting = <NoReading>Reading the connections…</NoReading>
   return (
     <section aria-label="Where it connects" className="min-w-0">
-      <ReadingLines>
+      <ReadingLines reflow>
         <ReadingLine
+          wrap
           mark={
             <WireMark tone={block ? "danger" : "logo"} size="md">
               {network.product ? <ProductGlyph id={network.product} /> : <Glyph aria-hidden />}
@@ -101,12 +104,13 @@ export function AddressSummary({
             )
           }
         >
-          <span className="font-mono">{address}</span>
+          <span className="font-id">{address}</span>
         </ReadingLine>
         <ReadingLine
+          wrap
           href={listener?.href}
           label={listener && `${listener.label} on this server`}
-          mark={<WireHost size="sm" />}
+          mark={<WireHost size="md" />}
           name="This server"
           hint={
             peer && (
@@ -119,7 +123,7 @@ export function AddressSummary({
           ) : !peer ? (
             "Not connected"
           ) : peer.ports.length > 0 ? (
-            <span className="font-mono">
+            <span className="font-id">
               {listener ? (
                 `:${peer.ports[0]}`
               ) : (
@@ -131,6 +135,7 @@ export function AddressSummary({
           )}
         </ReadingLine>
         <ReadingLine
+          wrap
           mark={
             <WireMark tone={programs.length > 0 ? "logo" : "neutral"} size="md">
               {hasProductLogo(product) ? <ProductGlyph id={product} /> : <Servers aria-hidden />}
@@ -206,84 +211,82 @@ export function AddressLive({
             <Notice title="TCP counters could not be read">{d.countersError}</Notice>
           )}
 
-          <Panel aria-label="Live sockets">
-            <PanelHeader
-              title="Live sockets"
-              actions={
-                d && (
-                  <span className="flex items-center gap-3 text-hint text-muted-foreground">
-                    {/* What TCP carried over every socket of the address. */}
-                    {tcp.length > 0 && <InOut rx={rx} tx={tx} unit="bytes" />}
-                    <span className="numeric">{d.sockets.length}</span>
-                  </span>
-                )
-              }
-            />
-            <PanelBody flush>
-              {!d ? (
-                <LoadingRows rows={2} />
-              ) : d.sockets.length === 0 ? (
-                <Quiet>No live socket at this read.</Quiet>
-              ) : (
-                <SocketList aria-label={`Connections with ${address}`}>
-                  {d.sockets.map((s) => (
-                    <SocketLine
-                      key={`${s.protocol}-${s.localAddress}-${s.localPort}-${s.remotePort}`}
-                      tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort}`}
-                      words={[
-                        s.process || "owner unknown",
-                        s.firstSeen && `seen ≥ ${duration((now - Date.parse(s.firstSeen)) / 1000)}`,
-                        s.rttMs !== undefined && `round trip ${millis(s.rttMs)}`,
-                      ]}
-                      state={s.status}
-                      carried={
-                        s.rxBytes === undefined ? (
-                          <span className="text-hint text-muted-foreground">
-                            {s.protocol === "udp" ? "no counters" : "—"}
-                          </span>
-                        ) : (
-                          <InOut rx={s.rxBytes} tx={s.txBytes} unit="bytes" />
-                        )
-                      }
-                    />
-                  ))}
-                </SocketList>
-              )}
-            </PanelBody>
-          </Panel>
+          <GroupSection
+            aria-label="Live sockets"
+            title="Live sockets"
+            actions={
+              d && (
+                <span className="flex items-center gap-3 text-hint text-muted-foreground">
+                  {/* What TCP carried over every socket of the address. */}
+                  {tcp.length > 0 && <InOut rx={rx} tx={tx} unit="bytes" />}
+                  <span className="numeric">{d.sockets.length}</span>
+                </span>
+              )
+            }
+            bodyClassName="px-5 py-2"
+          >
+            {!d ? (
+              <LoadingRows rows={2} />
+            ) : d.sockets.length === 0 ? (
+              <Quiet>No live socket at this read.</Quiet>
+            ) : (
+              <SocketList aria-label={`Connections with ${address}`}>
+                {d.sockets.map((s) => (
+                  <SocketLine
+                    key={`${s.protocol}-${s.localAddress}-${s.localPort}-${s.remotePort}`}
+                    tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort}`}
+                    words={[
+                      s.process || "owner unknown",
+                      s.firstSeen && `seen ≥ ${duration((now - Date.parse(s.firstSeen)) / 1000)}`,
+                      s.rttMs !== undefined && `round trip ${millis(s.rttMs)}`,
+                    ]}
+                    state={s.status}
+                    carried={
+                      s.rxBytes === undefined ? (
+                        <span className="text-hint text-muted-foreground">
+                          {s.protocol === "udp" ? "no counters" : "—"}
+                        </span>
+                      ) : (
+                        <InOut rx={s.rxBytes} tx={s.txBytes} unit="bytes" />
+                      )
+                    }
+                  />
+                ))}
+              </SocketList>
+            )}
+          </GroupSection>
 
-          <Panel aria-label="Closed in the last 15 minutes">
-            <PanelHeader
-              title="Closed in the last 15 minutes"
-              actions={
-                d && (
-                  <span className="numeric text-hint text-muted-foreground">{d.closed.length}</span>
-                )
-              }
-            />
-            <PanelBody flush>
-              {!d ? (
-                <LoadingRows rows={1} />
-              ) : d.closed.length === 0 ? (
-                <Quiet>Nothing was seen closing.</Quiet>
-              ) : (
-                <SocketList aria-label={`Closed connections with ${address}`}>
-                  {d.closed.slice(0, 20).map((c) => (
-                    <SocketLine
-                      key={`${c.protocol}-${c.localPort}-${c.remotePort}-${c.goneBy}`}
-                      tuple={`${c.protocol.toUpperCase()} ${endpoint(c.localAddress, c.localPort)} ↔ ${c.remotePort}`}
-                      words={[
-                        c.process || "owner unknown",
-                        `open at least ${duration(c.observedSeconds)}`,
-                      ]}
-                      closedBetween={`closed between ${clockAt(new Date(c.lastSeen))} and ${clockAt(new Date(c.goneBy))}`}
-                    />
-                  ))}
-                </SocketList>
-              )}
-              {d && <SamplingNote detail={d} />}
-            </PanelBody>
-          </Panel>
+          <GroupSection
+            aria-label="Closed in the last 15 minutes"
+            title="Closed in the last 15 minutes"
+            actions={
+              d && (
+                <span className="numeric text-hint text-muted-foreground">{d.closed.length}</span>
+              )
+            }
+            bodyClassName="px-5 py-2"
+          >
+            {!d ? (
+              <LoadingRows rows={1} />
+            ) : d.closed.length === 0 ? (
+              <Quiet>Nothing was seen closing.</Quiet>
+            ) : (
+              <SocketList aria-label={`Closed connections with ${address}`}>
+                {d.closed.slice(0, 20).map((c) => (
+                  <SocketLine
+                    key={`${c.protocol}-${c.localPort}-${c.remotePort}-${c.goneBy}`}
+                    tuple={`${c.protocol.toUpperCase()} ${endpoint(c.localAddress, c.localPort)} ↔ ${c.remotePort}`}
+                    words={[
+                      c.process || "owner unknown",
+                      `open at least ${duration(c.observedSeconds)}`,
+                    ]}
+                    closedBetween={`closed between ${clockAt(new Date(c.lastSeen))} and ${clockAt(new Date(c.goneBy))}`}
+                  />
+                ))}
+              </SocketList>
+            )}
+            {d && <SamplingNote detail={d} />}
+          </GroupSection>
         </>
       )}
 
@@ -363,7 +366,7 @@ function SocketLine({
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 py-3 sm:flex-nowrap">
       <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-        <span className="block truncate font-mono text-body font-medium" title={tuple}>
+        <span className="block truncate font-id text-body font-medium" title={tuple}>
           {tuple}
         </span>
         <span className="flex min-w-0 flex-col text-hint text-muted-foreground sm:flex-row">
@@ -372,7 +375,7 @@ function SocketLine({
           </span>
           {closedBetween && (
             <span className="shrink-0">
-              <span className="max-sm:hidden">{" · "}</span>
+              <span className="whitespace-pre max-sm:hidden">{" · "}</span>
               {closedBetween}
             </span>
           )}
@@ -448,7 +451,7 @@ function Layers({
   return (
     <Panel aria-label="Across the layers">
       <PanelHeader title="Across the layers" />
-      <PanelBody flush className="pt-3">
+      <PanelBody flush>
         <ChoiceList>
           <ChoiceRow
             leading={<LayerMark icon={FirewallCheck} />}
@@ -595,31 +598,31 @@ export function AddressPast({
       empty={
         rows.length ? undefined : (
           <>
-            Socket history kept nothing of{" "}
-            <span className="font-mono wrap-anywhere">{address}</span> in this hour.
+            Socket history kept nothing of <MonoValue value={address} /> in this hour.
           </>
         )
       }
     >
-      <SocketList
-        aria-label={`Recorded sockets with ${address}`}
-        className="border-t border-hairline"
-      >
-        {rows.map((row) => {
-          const s = row.socket
-          return (
-            <SocketLine
-              key={row.id}
-              tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort ?? "—"}`}
-              words={[
-                flowOwnerName(s.owner),
-                `seen ${relativeTime(row.firstSeen)} to ${relativeTime(row.lastSeen)}`,
-              ]}
-              carried={<InOut rx={row.rxBytes} tx={row.txBytes} unit="bytes" />}
-            />
-          )
-        })}
-      </SocketList>
+      <Panel framed>
+        <PanelBody flush>
+          <SocketList aria-label={`Recorded sockets with ${address}`} className="px-5 py-1">
+            {rows.map((row) => {
+              const s = row.socket
+              return (
+                <SocketLine
+                  key={row.id}
+                  tuple={`${s.protocol.toUpperCase()} ${endpoint(s.localAddress, s.localPort)} ↔ ${s.remotePort ?? "—"}`}
+                  words={[
+                    flowOwnerName(s.owner),
+                    `seen ${relativeTime(row.firstSeen)} to ${relativeTime(row.lastSeen)}`,
+                  ]}
+                  carried={<InOut rx={row.rxBytes} tx={row.txBytes} unit="bytes" />}
+                />
+              )
+            })}
+          </SocketList>
+        </PanelBody>
+      </Panel>
     </RecordedHistory>
   )
 }

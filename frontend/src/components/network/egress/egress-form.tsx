@@ -114,10 +114,10 @@ export function EgressGroupForm({
       size="lg"
       footer={
         <FlowActions
-          className="w-full border-0 p-0"
+          className="w-full p-0"
           secondary={
             <>
-              <Button variant="ghost" onClick={dismiss} disabled={busy}>
+              <Button variant="outline" onClick={dismiss} disabled={busy}>
                 Cancel
               </Button>
               {index > 0 && (

@@ -163,6 +163,7 @@ export function TailscaleOffers({
       }
     >
       <SettingSection
+        className="max-w-none"
         title="Exit node"
         status={settingStatus({ dirty: exitDirty, refused: Boolean(error) && exitDirty })}
         state={
@@ -219,6 +220,7 @@ export function TailscaleOffers({
       </SettingSection>
 
       <SettingSection
+        className="max-w-none"
         title="Subnet routes"
         status={settingStatus({ dirty: routesDirty, refused: Boolean(error) && routesDirty })}
         state={
@@ -247,7 +249,7 @@ export function TailscaleOffers({
                   <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1">
                     <span
                       className={cn(
-                        "min-w-0 font-mono text-body wrap-anywhere",
+                        "min-w-0 font-id text-body wrap-anywhere",
                         withdrawn && "text-muted-foreground line-through",
                       )}
                     >
@@ -303,7 +305,7 @@ export function TailscaleOffers({
               }
               placeholder="10.0.4.0/24"
               aria-label="A network to offer"
-              className="h-9 min-w-0 flex-1 font-mono sm:max-w-xs"
+              className="h-9 min-w-0 flex-1 font-id sm:max-w-xs"
             />
             <IconAction
               size="icon"

@@ -39,15 +39,21 @@ export function RunPhases({ phases, className }: { phases: RunPhase[]; className
                 are a hundred pixels each, and "Recreate the c…" is not one. */}
             <span
               className={cn(
-                "block min-w-0 text-xs leading-snug font-medium wrap-anywhere",
+                "flex min-w-0 items-start gap-1.5 text-xs leading-snug font-medium",
                 phase.state === "pending" && "text-muted-foreground",
                 (phase.state === "failed" || phase.state === "blocked") && "text-destructive",
                 phase.state === "warning" && "text-warning",
               )}
             >
-              <StepMark state={phase.state} className="mr-1.5 inline-flex align-middle" />
-              {running ? <TextShimmer className="inline">{phase.label}</TextShimmer> : phase.label}
-              <span className="sr-only">{stepStateLabel(phase.state)}</span>
+              <StepMark state={phase.state} className="mt-px inline-flex shrink-0" />
+              <span className="min-w-0 wrap-anywhere">
+                {running ? (
+                  <TextShimmer className="inline">{phase.label}</TextShimmer>
+                ) : (
+                  phase.label
+                )}
+                <span className="sr-only">{stepStateLabel(phase.state)}</span>
+              </span>
             </span>
           </li>
         )

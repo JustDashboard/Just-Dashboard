@@ -48,7 +48,7 @@ export function RehearsalView({ step, report }: { step: DeploymentStep; report: 
             <li key={task.name} className="min-w-0 space-y-1">
               <p className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-body">
                 <StepMark state={bad ? "failed" : "passed"} />
-                <span className="font-mono">{task.name}</span>
+                <span className="font-id">{task.name}</span>
                 <span className="numeric text-muted-foreground">{millis(task.durationMs)}</span>
                 <Tag mono tone={bad ? "danger" : "default"}>
                   exit {task.exitCode}
@@ -68,8 +68,8 @@ export function RehearsalView({ step, report }: { step: DeploymentStep; report: 
         <ul aria-label="Locks held against the copy" className="space-y-1.5 text-body">
           {locks.map((held) => (
             <li key={`${held.relation}:${held.mode}`} className="min-w-0">
-              <span className="font-mono">{lockMode(held.mode)}</span> on{" "}
-              <span className="font-mono">{held.relation}</span> for about{" "}
+              <span className="font-id">{lockMode(held.mode)}</span> on{" "}
+              <span className="font-id">{held.relation}</span> for about{" "}
               <span className="numeric">{millis(held.heldMs)}</span>
               <span className="text-muted-foreground">
                 {" "}
@@ -91,7 +91,7 @@ export function RehearsalView({ step, report }: { step: DeploymentStep; report: 
       {report.isolation && (
         <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
           {engineName(report.database?.engine)} copy of {report.database?.name} on{" "}
-          <span className="font-mono">{report.isolation.network}</span>, an internal network with no
+          <span className="font-id">{report.isolation.network}</span>, an internal network with no
           way out that only the task joined
           {report.isolation.published ? "" : "; nothing published"}
           {report.isolation.volumesMounted ? "" : ", no volumes mounted"}. The rehearsal did not

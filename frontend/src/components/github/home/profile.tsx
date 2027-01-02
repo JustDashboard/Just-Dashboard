@@ -148,7 +148,7 @@ function AccessEntry({ installation }: { installation: GitHubInstallation }) {
       className="flex min-h-8 min-w-0 items-center gap-2.5 text-body pointer-coarse:min-h-11"
     >
       <ForgeFace login={installation.account.login} provider="github" size="md" />
-      <span className="min-w-0 truncate font-mono">{installation.account.login}</span>
+      <span className="min-w-0 truncate font-id">{installation.account.login}</span>
       <span className="shrink-0 text-hint text-muted-foreground">
         {installation.suspended ? (
           <span className="text-warning">Suspended</span>

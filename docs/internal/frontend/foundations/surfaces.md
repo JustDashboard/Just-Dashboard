@@ -1,363 +1,238 @@
 # Surfaces
 
-## Reference
+The dashboard has two layers. **Content** is opaque and lies on one near-black window. **Glass** is
+the layer above it: the sidebar, bars, menus and dialogs. Apple calls this material Liquid Glass and
+draws the same two layers in macOS and iOS.
 
-**The frame.** The window is `--ground`: the rail, the phone's strip and, from `md` up, an 8px
-margin round the page. The page is a sheet on it, `--canvas` (`--background`), with its own edge
-(`--line`) and `rounded-xl` corners, so the work is always the lighter, framed thing and the
-navigation steps back (Just Hub's frame, 0.9.1). On a phone the sheet is the screen.
+The layer says what a thing is. Glass is what you navigate and act with. Opaque is what you read
+and work on. A table in glass or a menu without it would say the wrong thing.
 
-**The sheet is the frame. Nothing inside it draws another along its edge.** A page held to the
-window (a workbench: the maps, the terminal, Files, Git, a board, the network tools, a database's
-Data, Query, Schema and Diagram, a Remote Desktop session) runs its working surface to the sheet's
-edges, `bg-card` with no border and no radius, and divides its panes with hairlines (`Pane flush`).
-An [embedded Docker tool](../recipes/workbench.md#embedded-workbenches) shares its detail
-page's background. Hairlines separate its controls and panes. The controls, code wells and
-editor keep their own surfaces.
-A pane on a reading page stands on the page's gutter at its sides and its foot (32px from `md`).
-A Security page's Log is that pane on a page held to the window: `WorkbenchView`
-(`security/view-frame.tsx`) draws it as a framed `Pane` on the views' shared content column, as tall as the
-window leaves it, with the gutter at its sides and foot, and edge to edge on a phone, so a tab does
-not move the page sideways (*A page's views share one frame* in [`../standard.md`](../standard.md)).
-`design-system.spec.ts` holds `/security/ssh?tab=log` to it.
-When the sheet arrived, each workbench still drew the rounded border it had drawn from `lg`, 12px in
-from the window, and that border became a second edge 12px inside the sheet's: a frame in a frame.
-So a workbench page is `Page fill="workspace"`, which has no inset at any width; its loading state
-is `LoadingPanel plain className={WORKBENCH_WAITING}`, not a framed panel; and a notice above its
-surface stands in from the sheet's edges (a 12px margin, `NOTICE_ON_A_WORKBENCH` on a
-database's), not against them. Full screen and immersive modes are the screen, so the surface fills
-it with no frame either.
+## Which surface may be glass
 
-**Lines.** `--line-subtle`, `--line` and `--line-strong` are white at 6, 9 and 16%, so one edge reads
-the same on every ground. `--border` and `--input` are `--line`; `--hairline` is `--line-subtle`.
-
-**Grounds.** Read the page on `--canvas`, group content on `--card` and use
-`--popover` for a menu or sheet. Keep a large chooser close to the page with
-`--flow-surface`. A header uses `--surface-header`, a well uses `--surface-sunken`
-and adjacent rows share a `--hairline`.
-
-**Which blocks are framed.** A table, a `Pane`, a `Well`, a `Group`, and the danger zone. Everything
-else on a page is plain: a section is a title with space below it (D6). A framed block that is none of
-these carries a comment saying why. A table that is the whole page (`/docker/containers`) is the
-exception: it draws no frame, because the sheet is its frame, and its heading holds to the sheet's
-top (D7, 30 Nov 2026).
-
-**Elevation.** Shadows are for what floats, and nothing else.
-
-| Role | Utility | For |
-| --- | --- | --- |
-| none | — | every control and every block on the page |
-| flow focus | `shadow-sm` | register B's one focused surface |
-| float | `shadow-float` / `shadow-md` | menu, select, popover (`shadow-float`, with a 4% white top catch), hover card, chart tooltip |
-| dock | `shadow-lg` | the floating save bar, a dock, a floating toolbar, a sheet |
-| modal | `shadow-xl` | a dialog |
-
-**Radius.** `--radius` is 8px. Nesting runs outer to inner.
-
-| Role | Utility | px | For |
+| Surface | Utility | Blurs what is under it | Radius (px) |
 | --- | --- | --- | --- |
-| swatch | `rounded-xs` | 2 | a legend key, a bar cap, a tooltip arrow |
-| mark | `rounded-sm` | 4 | a mono `Tag` ground, a checkbox, inline code |
-| compact control | `rounded-md` | 6 | `xs` buttons, a tab trigger, a skeleton line |
-| control, menu item, well | `rounded-lg` | 8 | `Button`, `Input`, `Select`, `Textarea`, `InputGroup`, `Toggle`, `FilterChip`, a menu row, a well, a code block |
-| block, floating menu | `rounded-xl` | 12 | the page's sheet, `Panel`, `Pane`, a `ChoiceRow` card, floating menus/selects/popovers (concentric around `p-1` + `rounded-lg` items), the save bar, a dock |
-| tile mark | `rounded-tile-md`, `rounded-tile-lg` | 10, 14 | `WireMark` tiles |
-| round | `rounded-full` | full | a status dot, an avatar, a switch, a progress track |
+| The docked sidebar | `glass-panel` over `glass-ground` | no, nothing scrolls under it | 22 |
+| A floating bar: the save bar, the bar for picked rows, a phone's tab bar and its search button, a canvas's tools | `glass-bar` | yes | 28, a capsule at one line |
+| A menu, a popover, a select's list, a toast | `glass-menu` | yes | 20 |
+| A dialog, a sheet, the command palette, always over the scrim | `glass-sheet` | yes | 20 |
+| A panel that floats over a canvas: the map, a board, a remote screen | `glass-bar` or `glass-menu` | within the budget below | 20 |
+| Everything else | none, it is opaque | never | the ladder below |
+
+Everything else means the page, groups, rows, tables and their heads, logs, the terminal, code,
+charts, fields, chips, tooltips and every button in the page.
+
+```tsx
+// Right: the bar floats over the page, so it is glass.
+<div className="glass-bar px-3 py-2">…</div>
+
+// Wrong: a group is content.
+<section className="glass-menu">…</section>
+```
 
 | Rule | Held by |
 | --- | --- |
-| Nothing lifts: no gradient, no glow, no drop shadow on a block or a control. A control's face carries one lit pixel along its top (`--edge`), and nothing else. | convention |
-| The sheet is the frame: no box with a border on three sides or more runs along the sheet's side or foot closer than 20px. | spec `design-system.spec.ts` (*nothing on … draws a frame inside the sheet*, every page held to the window at 1440, measured by `tests/browser/sheet-frame.ts`) |
-| A bare `rounded` is `rounded-sm` spelled twice; use the named step. | lint `radius-bare` |
-| Only the steps above. | lint `radius-scale`, `radius-arbitrary` |
-| Press feedback is colour (`active:bg-control-active`), never movement or a shadow. | convention |
+| Only the six kinds of surface above are glass, and only through a `glass-*` utility. A blur is never typed by hand. | lint `glass-hand` |
+| No glass stands in glass. On glass, a chosen row is `glass-chosen`, the row under the pointer is `glass-hover`, and a segment, a field or a button is a flat fill. | spec `design-system.spec.ts` (*is glass, within the budget …*) |
+| Words on glass keep 4.5:1 over a white picture, a bright chart and a black page. | the same spec, on pixels (`tests/browser/ink-contrast.ts`) |
+| A live blur is counted: see the budget. | the same spec (`tests/browser/live-glass.ts`) |
+| Every glass surface has a solid colour for a reader who asks for it. | the same spec (*is solid, with an edge …*) |
+
+### The budget
+
+The browser composites a live blur again on every frame that something moves under it, so each one
+costs a share of every scroll.
+
+| When | Live surfaces |
+| --- | --- |
+| A page at rest, on a desk | one floating bar |
+| A page at rest, on a phone | two: the tab bar and the search button beside it |
+| With a menu or a dialog open | one more |
+
+Never give a live blur to something a page can repeat. Twenty-five blurred row buttons cost more
+than ten large surfaces.
+
+On a canvas the zoom or Fit bar, or a wide drawing's tool strip, gets the one live blur. Set
+`data-glass="solid"` on a secondary bar or its container to use the same material without another
+blur. Where the shell draws tabs and Search, the canvas bars, save bar, docks and compact
+session controls stay solid even in landscape.
+`tests/browser/live-glass.ts` uses the shell's `PHONE_SCREEN` query. The populated cases are in
+`map-panes.spec.ts`, `database-schema.spec.ts`, `boards-ui.spec.ts`, `shell-phone.spec.ts` and
+`remote-desktop.spec.ts`.
+
+### Three rules of the browsers
+
+1. **Write filter values out.** Safari on macOS 14 drops a `backdrop-filter` that contains `var()`.
+2. **Know where the blur sits.** An ancestor below full opacity, or with a mask or a filter, hides the
+   page from a blur inside it. So a bar blurs on its `::before`, where a menu inside the bar can
+   still blur the page. A menu fades in and scrolls, so it blurs on its own element. Never fade or
+   mask a wrapper around glass.
+3. **Draw what opens from glass in a portal.** A fixed child of an element with a `backdrop-filter` is
+   fixed to that element and not to the window.
+
+Two more follow from bugs that are still open. Never put `corner-shape` on an element that has a
+`backdrop-filter`. Never animate the radius of a blur: animate opacity and scale.
+
+`app/glass.css` holds the utilities and says why each value is what it is.
+
+Which surface lies above which is the [layer table](layout-phone.md#layers).
+
+### Words on glass
+
+Glass lets through what is under it, so the page's second grey and its blue cannot keep 4.5:1 there.
+The utilities change the ink tokens for everything inside them. A component writes
+`text-muted-foreground` or `text-brand` as anywhere else and gets the ink that reads.
+
+| Ink | In the page | On a menu, a dialog | In the sidebar | On a bar |
+| --- | --- | --- | --- | --- |
+| second, and faint | `#a1a1a9`, `#92929b` | `#b8b8c0` | `#c2c2ca` | `#e8e8ec` |
+| blue | `#3d9bff` | `#6cb6ff` | `#6cb6ff` | `#6cb6ff`, only on `glass-chosen` |
+| red | `#ff6259` | `#ff948c` | `#ff948c` | `#ff948c`, only on `glass-chosen` |
+
+The sidebar's is a step lighter because its Search is a fill in the brightest corner of the window.
+With *Increase contrast* the second and faint inks go up to `#ceced4` and `#c2c2ca` in the page and
+`#d6d6dc` on glass, which is 7:1 on the page's own grounds.
+
+A switcher's track on a menu or a dialog is darker than the glass, not lighter. White under the
+grey labels would take them below 4.5:1.
+
+### Solid
+
+A reader can ask for no see-through surfaces. The `glass-solid:` variant answers four questions at
+once: *Reduce transparency* in the system, *Increase contrast* in the system, a browser that cannot
+blur, and the dashboard's own **Reduce transparency** in the account menu. The last one sets
+`data-glass="solid"` on `<html>`. It is needed because Safari cannot say what its system is set to.
+
+| Surface | Solid colour |
+| --- | --- |
+| bar | `#242428` |
+| menu, dialog | `#29292e` |
+| sidebar | `#18181b` |
+
+The utilities do this by themselves. Use the variant for a layout that only makes sense under glass.
+Under forced colours each surface is the system's `Canvas` with a visible border.
+
+### Scroll edge
+
+Nothing draws a line where content passes under a bar. The content fades into the ground first.
+`scroll-edge-top-24` and `scroll-edge-bottom-32` are a sticky last child of the scroller, a gradient
+without a blur, there only while something is under the bar. Do not mask the page's scroller: that
+takes the blur from every glass control inside it.
+
+A box that scrolls between a title and its commands has no bar over it and holds no glass: the body
+of a dialog, a sheet or a flow step. It wears `scroll-fade`, a mask cut from its own padding, so
+nothing at rest is dimmed. `Modal`, `SidePanel` and `FlowPanelBody` do this by themselves. A caller
+that passes its own `bodyClassName` adds it only where the padding is at least 8px above and 12px
+below. `scroll-fade-foot` fades the lower edge alone. Where the glass is drawn solid, neither fades.
+
+## Grounds
+
+| Ground | Utility | Desk | Phone | For |
+| --- | --- | --- | --- | --- |
+| window | `bg-background` | `#0a0a0c` | `#000000` | the page. It has no sheet or frame of its own |
+| group | `bg-card` | `#18181b` | `#1c1c1e` | what belongs together: a list, a table, a form, a chart |
+| well | `bg-surface-sunken` | `#0f0f11` | `#0f0f11` | output you read: a log tail, a diff, a command's answer |
+| field | `bg-field` | `#202024` | `#2c2c2e` | what you type into |
+| fill | `bg-fill` | white 10% | white 10% | a grey button, a tile behind a logo |
+| solid panel | `bg-popover` | `#232327` | `#232327` | a small opaque thing that floats, such as a tooltip |
+
+### Groups
+
+A group holds what belongs together. It is opaque, it has a radius, and it has no border and no
+shadow. The step of ground says where it ends. Its heading stands above it, on the window, closer to
+its own group than to what comes before. In a form each section is a group, and its head is the first
+line inside it. A head never has a ground or a line of its own.
+
+What stands alone needs no group: a sentence, a chart, a few rows on a page with nothing beside them,
+a table that is the whole page.
+
+- **Never a box in a box.** Inside a group, a part is told by space, by a hairline between rows, or by a
+  well, which is a darker fill without an edge. `Panel` and `Pane` do this by themselves.
+- **Space parts sections.** There is no rule under a page's title and none between two sections.
+- **A hairline parts rows** of one list or table, starting where the text starts, and the two halves of
+  a split. It is never an edge around something.
+- **A workbench is one surface.** A page held to the window (the terminal, Files, a map, a database's
+  Data) runs its ground to the window's edges with no margin and no corner. Its panes are joined
+  with one hairline between them. [`recipes/workbench.md`](../recipes/workbench.md) has the parts.
+
+```tsx
+<Panel framed>
+  <PanelBody flush>
+    <Table>…</Table>
+  </PanelBody>
+</Panel>
+```
+
+### Lines
+
+`--line-subtle`, `--line` and `--line-strong` are white at 6, 8.5 and 20%, so one line reads the same
+on the window, on a group and on glass. `--hairline` is the first and `--border` the second.
 
 ## 2. Nothing lifts
 
-**A surface separates by what it is made of, not by pretending to float.**
+Nothing in the page has a shadow. A shadow means that something floats, so only glass and the few
+opaque things over a canvas have one, and their utility carries it. A page on which everything
+stands in front has no front.
 
-Cards, buttons, tabs, tiles and the sign-in panel used to carry `raised`: a gradient gloss, a light
-hairline on the top edge, a dark lip below, a drop shadow, and an inversion on `:active`. It is
-removed. Forty-nine surfaces all claiming to stand in front of the page is a page with no foreground,
-and the treatment spent five CSS properties saying what a one-pixel border already says.
+- A button is a flat fill. The one light on a face is the command's own (`command-face`).
+- In a page's own command row and on a workspace toolbar, a control may carry a thin light edge. The
+  row sets `--control-rim` and the control draws it with `shadow-rim`. It never blurs.
+- A press changes the fill. Under a finger the control also settles to 97%.
+- A destination answers the pointer with a step of ground, not with a lift.
 
-**Editable fields sit below the page.** Use `fieldSurface` from `ui/input.tsx` for
-an input, a textarea, a grouped input or a path being edited. Its `--field` fill
-(`#08090b`) and `--field-edge` border (`#626772`) stay distinct inside a card, a
-flow or a menu. Hover changes only the border. In increased contrast mode both the
-idle and hover borders get stronger. A group draws this edge once, on its outside.
-
-**Buttons sit above the page.** Outline buttons, select triggers and outline toggles
-use `--control` (`#1a1c20`) with a 9% white border and a 4% white inset pixel at
-the top (`shadow-edge`). Hover uses `--control-hover` (`#202226`) and a 16% white
-border. A press uses `--control-active` (`#15171a`). Coloured faces use
-`shadow-edge-brand` or `shadow-edge-danger`. A trigger without an outside border
-can use `border-t-edge`. Keycaps sit inside the control on `bg-ground/50`.
-
-What separates a surface now:
-
-- a step of ground — `--background` → `--card` → `--control`;
-- a border, and a `--hairline` between adjacent rows;
-- `shadow-*` **only** for the three things that genuinely float above the page: popover, dropdown,
-  dialog.
-
-**And not every block is a surface.** The 0.6.7 pass found the other failure: a page on which every
-block *was* framed read as a page of containers, and the frames stopped separating anything because
-there was nothing unframed left to separate from. The ground went darker (`--background` 0.145,
-`--card` 0.168) so the one step still reads, and the default flipped: **a block on a page is plain
-unless it can say why it needs an edge.** The host Overview ended 0.6.7 with no framed block at all
-above its Services row and none in it — see §15 for what that took. The edges it has gained since,
-in 0.7.1, are the Deployments section's project cards, and they are the lit edge of things you take
-(§16) rather than frames: each card opens its project. Three kinds of thing stopped
-taking a frame:
-
-- a run of figures. The Overview's Services used to be eight framed cards. Since 0.8.7 each
-  service is a sentence in a row you open (§15, §16). Security's daily figures were the
-  last tiles. SSH and fail2ban now show the day's counts as one group with no edge round any (`DayCounts`).
-- a list that is the whole of a section — `Panel` keeps the panel's anatomy (header, toolbar,
-  body, footer) and drops the border and ground, so the title and spacing mark the block. Recent
-  activity on the Overview, every chart, list and hardware reading on the
-  metrics page, every block on the Docker pages (the
-  overview's containers and activity, compose projects, cleanup and disk; the containers, stacks,
-  images, volumes and events lists with their toolbars; the attention
-  and storage blocks on a container's page), the
-  Security section's exposure facts, findings, probe forms and the Auth log, Firewall
-  log and Activity sections — each a title over the log's `Pane` (its tables, dashboard access
-  picture and Tools workbench retain frames), every block on the proxy pages (the overview's engine
-  facts, sites, certificates, recent changes and logs;
-  the sites, certificates and
-  streams inventories and the ports list with their toolbars; the Renewal view's sections on
-  Certificates and a certificate's own page; a site's own page, its route picture on the page's
-  ground and its logs one `Pane` under it; the TLS report's findings, protocol, certificate, chain, HTTP and
-  preload rows, and its deep scan's findings, suite list with its chip filters, key exchange and
-  connection rows; the password files and DNS provider lists),
-  the runtime-health bar, and every block of the deployment section — the fleet
-  and its archive, Credentials, Notifications, Secret stores and Log drains, a project's Overview, Deployments, Logs, Runtime
-  and Console, the run page, the nine settings pages and the create flow — are plain, with every
-  row in them that is *taken* rather than read (a project, a run, a credential, a channel, a drain, a
-  secret store, a service, a webhook, a schedule, a variable, a linked database) a lit card — a `ChoiceRow` in a
-  `ChoiceList`, or on the fleet's grid a project's own `SpotlightBorder` card with the same lit
-  edge (what kept a frame there was, first, a *picture*, on the argument that a picture needs an
-  edge to read as one thing — the settings pages' four were framed until 0.7.1 and then stood
-  unframed on the page's own ground, as below, each inside its section, until 14 Dec 2026 (issue
-  #721) took them out for a line of facts under each section's title: General's
-  push to a deployment, Runtime's where it
-  listens (the domain, this server, the container, with an amber *Anywhere* node when the port is
-  open on every interface), Databases' way the application reaches its databases (each engine, the
-  managed network, the application) and Automation's what deploys it (the watched branch, each
-  webhook and each schedule, the project, then production and the pull-request previews). Each
-  drew its lines with `ui/animated-beam` from the marks' own positions, and the line is the state:
-  dashed before the thing exists or where a hop is missing, still while it is paused, manual or
-  only a draft, amber where it works but should not be relied on (a branch that cannot be read, a
-  port that bypasses the proxy), red where a link has broken, a brand-to-signal pulse travelling
-  along it while it carries. Every picture draws this server as one mark (`WireHost`): the server
-  rack (`Servers`) in the brand's blue on `bg-wash-brand` inside a ring of `--rule-brand`, at the
-  size of the marks beside it. It was the J until 0.7.1, at the operator's request — the J is the
-  dashboard, a product on the machine, where every other mark in a picture is the thing itself —
-  and before that the filled brand face, which is a command's (§3); the tint and the ring say it
-  is a location, where the reader is standing. The other marks are one tile, too: every
-  `WireMark` stands on the same rounded square whatever its tone, a thing's own glyph on the
-  `logo` tone, and the only circle left in a picture is the dashed ring of a thing not added yet
-  (`WirePlaceholder`). The Databases map, Configuration's request path (rows since 14 Dec 2026), a
-  site's route map and the rollback dialog's picture (words since 14 Dec 2026) took the page's own ground with the rest in 0.7.1, the map giving up
-  the frame it kept as the last picture with one. Until 0.7.5 every picture stood over a dot grid
-  that faded out towards its edges (`wire-grid`); the Databases pictures gave it up first and then,
-  at the operator's request, every other picture did, and the class is gone: a picture stands on
-  the page's ground alone. The rollback dialog held a
-  small one of its own until 14 Dec 2026 — your domains wired
-  to the live release by a still line and to the release you are going back to by a dotted one;
-  it says the move in words now. The same vocabulary
-  (`components/wire/wire.tsx`) draws one more picture that sits *unframed* because it is inside a
-  block that already has its edge: the way a request reaches a project on the overview — source,
-  live release, runtime, domains, each drawn as its product — in the column beside the preview; each
-  mark paints the ground under its tint so the line never shows through it. It is the one picture
-  issue #721 kept. And, until 14 Dec 2026, two that were
-  unframed because each was its page's opening rather than a block on it: where an outcome goes on
-  Notifications — the projects on the left, this server in the middle, a mark per channel on the
-  right, dashed rings for the first kinds not yet added, until the column holds five — and the
-  GitHub App on Credentials — the
-  accounts that installed it, the App and this server, with its setup path under it — stood on the
-  page's own ground, as did the map a project's Runtime opened on (its domains,
-  the containers answering them, and the volumes, folders and databases those keep, in three lanes
-  with `shape="s"` wires, `deploy/runtime-map.tsx` (removed)). General's automatic deployment (the
-  repository, the watch with when it last looked, the deploys, and the last check's decision on
-  one line under them) took the same ground in 0.7.1 at the operator's request: its frame was the
-  one box on a page of hairlines, and the decision's sentence had sat in the section head's status
-  slot at the page's 16px, louder than the head itself. Runtime's, Databases' and Automation's
-  followed with the rest of the settings pages; all of these went on 14 Dec 2026. The firewall's inbound path
-  stood on the same ground from 0.7.1 until it went in 0.9.22 (`network/firewall-picture.tsx` (removed), #721).
-  The overview's picture of the ways onto the machine and sshd's doors went in 0.9.22; the overview's
-  layers are the framed Protection table now, and sshd's ways in are a framed table too. The
-  preview beside it is the
-  Overview's one framed block, a tile that *is* the website. Past the pictures, the build console
-  and the two shells, Docker's and a game server's, are `Pane`s, the run page's Details is one frame
-  around a rail of the run's steps and an inspector of the picked one (the Network Tools page's shape, the
-  rail deciding what the inspector shows), and a game's raw settings file is
-  a `Well`, for §7's reasons; and the Danger zone is one `border-rule-danger` panel, because
-  everything inside it changes what the deployment is, so one red edge says "careful" once where
-  four red cards said it four times. The release path on a deployment page is not a wiring
-  picture but a timeline: one bar in seven segments, each as long as its stage took,
-  `components/deploy/run-pipeline.tsx`), and so are the
-  Databases section's reading pages — the control center's identity line, its lines of what
-  protects the databases, fleet, picture and found servers, a database's home, its Performance, Advisor, Search
-  and Generate — each a title, a toolbar
-  and a hairline, with every database, found server, generator and search hit on them a lit card,
-  and every block on the four Processes pages — the live table under its picture of workloads over time, the
-  PM2 applications under their band of what PM2 takes of the machine, the systemd units
-  under their band of busy services and recent changes, and the cron jobs, timers and
-  system cron files on Scheduled, each a title and a toolbar, Scheduled's
-  under its next day drawn as one plain band, an hour chart over the schedules in the order they
-  run (what fires next counting down
-  at the end of its identity line), whose Cron log is a plain panel holding the log's
-  `Pane` and whose jobs and timers open sheets of their own — with a detail sheet built
-  from plain panels that opens on the thing's own mark, the unit's journal, a timer's runs and a
-  job's cron lines a `Pane` in their sheets, a PM2 application's logs a `Pane` on its page — and the
-  two System pages follow the same shape: on System users the identity line (counting who reaches
-  root, its chip narrowing the rows to them) and what to change over the accounts as one-line cards that open the account, each
-  account's page three views of plain lists of rows and one settings column, and on the audit
-  log the identity line and the day as one strip over its table and filters, where a request's outcome is a
-  `Status` dot and the code in its family's colour rather than a wash across the row; and
-  both of the dashboard's own pages — on Version the identity line, the update in flight and the
-  history (a timeline: the version in a sticky column, a rail with a mark per release, the notes at
-  a readable measure), and on Configuration the identity line with Restart and Rebuild behind its
-  `⋯`, the request's path, the restart record, and the settings as one centred column of
-  `SettingSection`s, each head over its fields — the framed things on those two pages are the
-  transcript console, which is a `Pane`, and the cards you pick; the Backups page —
-  an identity line, then the jobs as destination cards (a
-  `ChoiceList`, each drawn as the products it covers, with its destination's mark and its last
-  fourteen runs as a strip) and the coverage as lit cards under its filter chips and a meter of how
-  much is covered — every thing on it is taken, opening the job that covers it or a new backup with
-  it picked — with a job's own page opening on an identity line and what it takes, one line each, over its
-  reading, and its runs one frame around a rail of the runs and an inspector of the picked one,
-  the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over the
-  editable profile, session and key previews behind their counts, and a compact role comparison,
-  Sessions' identity line over this device and the remaining sessions, the keys as rows under
-  filters, the users' identity line over cards in a
-  `ChoiceList` under chips, Security's sections in one centred column (its picture of what a
-  sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
-  lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
-  sidebar's ground with a switch on each row it may hide; and the four views on
-  Packages in the shared view list or picker. Installed uses the page as its table's frame.
-  Updates and Add software use choice rows. Log fills the remaining height with its own
-  `Pane`, edge to edge on a phone. Reboot details open from the status on the identity line,
-  which also flags a stale index. The Git page has its repository list under its four readings (its workspace is one framed
-  workbench of three `Pane flush` columns with a strip across the top, the way the terminal page is
-  drawn);
-  the Databases workbenches — Data, Query, Schema, Diagram and Logs on a SQL engine, Keys and Console
-  on Redis, Documents, Aggregations and Schema on MongoDB — are each one frame, a pane's
-  (`rounded-xl border bg-card`) drawn once around the whole of it: a working region sized to the
-  window, a rail or an inspector beside a grid, an editor or a canvas, with a hairline between the
-  columns and no gutter. With nothing chosen a workbench is not blank: its pane opens on the figures
-  of what it would show (a schema's tables, rows and bytes; a Redis database's keys by type; a
-  MongoDB database's collections), which is §15's pass 2 taken inside the frame. A table
-  inside a plain panel bleeds by its cells' own padding (`-mx-4` around the `Table`) so its first
-  column starts where the title does; a row laid out by hand takes `ROW_BLEED` from `row-list.tsx`,
-  which is the same three classes `Row` applies to itself;
-- a panel's header sits on the panel's own ground. Space separates it from the body.
-  A plain head has 12px of bottom padding and a flush plain body adds 8px above its rows.
-  A pane's header and footer still use `--surface-header`.
-
-**A database's workbench has one head, and it is the frame's.** Data, Query, Schema and the Diagram
-stood under the database's strip and each opened on a toolbar of its own: two bars before the work,
-with unnamed glyphs among the commands. They now share one head inside the frame
-(`components/database/workbench/chrome.tsx`, `WorkbenchFrame`), the Git workspace's bar for a
-database: the way back to its Home, the engine's mark, the name as the switcher over one micro line
-(the environment and *protected* first, then engine, address and database, which give way before
-they do), whether it answers, then the page's verbs, Connect and one `⋯`. The shell draws no strip
-over these four (`shell/database-shell.tsx`, where the engine has the page). A part of the page hands
-its verbs up rather than the page being rebuilt around the head: `HeadVerbs` draws its children in
-the head's verb slot and `useHeadMenu` puts verbs in the menu, under the page's name and above the
-database's own. The rules it keeps: **one** brand-faced command on the page (Insert row, Add label
-or Edit in the head; MongoDB's Insert is outlined there because Find, in its query bar, is that
-page's; on Query it is Run, which stays between the statement and its result with Explain beside
-it, the row limit inside Run's menu and Format and Save in the head's); every
-icon-only control of a workbench (read again, show or hide a side column, lay out the other way,
-clear the transcript) is a word in the menu; an object's own verbs (a table's rename and drop) stay
-beside the object's name, not among the database's. What a schema or a table amounts to is one
-`FactsLine` under its name ("~9,000 rows · 3.2 MB · owned by app", `workbench/table-facts.ts`),
-never a strip of captioned figures, and a table's Statistics are sentences
-(`schema/stat-sentences.ts`). The Diagram's canvas is the maps': a zoom bar at its foot (out, the
-size as a figure, in, Fit, tidy), the inspector's toggle and full screen floating at its top right,
-the keys as caps at the foot of the inspector, and no minimap. Below the width where a side column
-lies over the work each is one pane with a `PaneBar` (`patterns/keyboard-and-place.md`).
-
-**A picture of things wired through one hub was `WireFlow` (removed)** from 0.8.7 until 0.9.22: a
-column of things, a hub, a column of things, a line from each to the hub, drawn from data with a
-`loading` shape that held the page still and a phone form of marks (`WireMarks` (removed)). Every
-page that drew one lost it under issue #721, and the parts were deleted once nothing drew them; the
-project Overview's chain is laid by hand on `WireNode`, `WireMark` and `AnimatedBeam`.
-`LinePlaceholder` (`components/network/identity-facts.tsx`) is the grey bar for a line of words
-that waits, a grey bar after a real space so the line box is the one the words will have, and the
-same file holds `IdentityFacts`, which keeps two lines' room for an identity line's facts on a
-phone, where four facts wrap and a single bar in their place did not.
-
-**A section page beside Notifications reads as Notifications does.** Log drains, Secret stores, Shared
-variables and Templates each open on their list: one-line `ChoiceRow`s, or the picker's cards for
-templates. Templates and server variables keep the inventory count and creation action
-on the identity line above their lists. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` (removed) picture of the projects, this
-server and its items; what it said that no row does is a line under the list (the projects no drain
-copies, the projects whose next run cannot read a key) or, for Templates, the chosen card's facts
-under the grid. A row's
-state is a dot and a word in a column of fixed width, with one figure or count after it, and the count of
-the whole list, with what needs a look, is on the section's head. What used to be a second and third line
-under a row (a destination's refusal in its own words, the variables that read a store) opens from that
-word or that count in a popover, so every row is one height in every state; a press inside the popover
-stops there, because the row around it opens the editor. The projects these pages name are asked once
-a minute through `deploy/use-fleet.ts`.
-
-**And one kind of block came back to the frame: a table.** The 2026-09-21 pass found what sweeping
-tables into the second bullet had cost. A table's container is `overflow-auto`, so at any width where
-its columns stop fitting the grid is *already* clipped — and with nothing drawn at the boundary, a row
-whose actions sit past the edge reads as a row that has no actions. The proxy Sites table shipped
-exactly that: the last site's verbs were beyond an edge nothing marked, on a page that looked
-finished. §7 frames a `Pane` for this very property, and the only thing separating the two is that a
-`Pane` is a region of a workspace while this one sits in a page's flow.
-
-So **a panel whose body is a table is framed, and every other block on the page stays plain.** That
-is not a retreat from this section's argument — it is the argument: the frame separates *because* the
-readings, findings and lists around it have none. Security's Logins is the shape to check a page
-against — since 0.8.7 one framed table, the login record, under a picture, a run of cards and a
-ranked list that have no frame, where it was three framed grids under an unframed `StatGrid`; the
-page reads as one table rather than as a stack of containers. A page on which the table is the
-only block is the other case, and since 30 Nov 2026 it goes the other way: the table is the page,
-inside the sheet that already frames it, so it draws no frame of its own ("build it inside the
-page, not a frame in the page", D7). Its rows bleed past their words as a plain panel's do, and
-its heading holds to the top of the sheet, on the sheet's own ground, as the page scrolls
-(`docker/container-list.tsx`). A page on which everything is a table has a different problem than
-this rule.
-
-The flip is one word at the call site plus one on the bleed. A table inside a *plain* panel is bled
-out so its cells' own padding lines the first column up with the title; measured from a framed
-panel's origin that same bleed put the grid fifteen pixels through its own border, which is what
-framing one of these looked like at first. The bleed is written three ways across the product —
-`-mx-4` on a wrapper, `-mx-5` on the body, and nothing at all — so rather than compensate for it
-centrally, each one now carries the `group-data-[plain]/panel:` variant and simply does not apply
-once the panel has an edge; the outer-column padding rule that was written for the plain case is
-what then lands the column on the panel's gutter. The same pass
-fixed the neighbouring defect: `.scroll-affordance` painted its cover gradient in `--card`
-unconditionally, so every table on a plain panel wore a faint lighter smear down both edges — the
-same mistake §8 records for the sticky header, missed here because the gradient *named* the colour
-instead of inheriting `--panel-ground`.
-
-A table inside a section that also holds its toolbar and states (Performance's views) stays on the
-section's ground and fits its column: `FIT_COLUMN` (`database/ops/performance-parts.tsx`) zeroes
-the outer cells' padding instead of bleeding the table out, so no row hairline runs past the
-title's.
-
-A panel that is also a destination takes `interactive`: its border steps up to `--border-strong`
-under the pointer, and nothing else moves.
-
-Press feedback is colour. A control with a face takes its own `active:` step — `active:bg-control-active`
-for the neutral faces, `active:bg-brand-active` for the brand command; a ghost or link button has no
-face to move and borrows the accent wash. Nothing translates, and nothing casts a shadow to say it was
-pressed.
+| Role | Utility | For |
+| --- | --- | --- |
+| none | none | everything in the page |
+| float | `shadow-md` | a tooltip, a chart's reading, a small tool over a canvas |
+| glass | in the utility | the sidebar, a bar, a menu, a dialog |
 
 ## 9. Radius
 
-`rounded-sm` (4) for a mark, `rounded-md` (6) for a compact control (`xs` button, tab trigger),
-`rounded-lg` (8) for a control (`Button`, `Input`, `Select`, `Textarea`, `InputGroup`, `Toggle`,
-`FilterChip`), a menu row or a well, `rounded-xl` (12) for a block or floating menu/popover. Nesting
-runs outer → inner in that order. Bare `rounded` and the steps outside this ladder are lint errors.
+One radius per level, and capsules for what you press. Nested corners are **concentric**: the inner
+radius is the outer one less the space between them, and never under 6px.
 
-Account avatars use `rounded-full` at every size (§4); their silhouette identifies a person rather
-than a control or a surface. `InitialsMark` and forge faces retain their compact mark radii.
+| Level | Utility | px | For |
+| --- | --- | --- | --- |
+| swatch | `rounded-xs` | 2 | a legend key, a bar's cap |
+| checkbox | `rounded-check` | 6 | a checkbox |
+| small control | `rounded-sm` | 8 | a control of 24 or 28px, a tag's ground, inline code |
+| tight row | `rounded-md` | 10 | a row in something narrow, a small tile |
+| field, well, row | `rounded-lg` | 12 | `Input`, `Select`, `Well`, a chosen row, a highlighted row |
+| tile | `rounded-tile-md`, `rounded-tile-lg` | 12, 14 | the square behind a logo |
+| choice | `rounded-choice` | 16 | a row or a card you pick |
+| group | `rounded-group` | 20, 26 on a phone | `Panel`, `Pane`, a block of the page. `rounded-xl` is the same corner |
+| menu, dialog | in the utility | 20 | what floats |
+| sidebar | in the utility | 22 | the docked sidebar |
+| capsule | `rounded-full` | half the height | a button, a view tab or a search field at 32px and up, a filter chip, a switch, a status dot, an account's picture |
+
+A control that holds one glyph is round. A control of 24 or 28px is a rounded rectangle, because a
+capsule that small reads as a tag. Controls that are joined keep their outer ends and square the
+corners between them.
+
+`concentric-N` goes on the outside and says how far in the children sit. `rounded-concentric` goes
+on the child.
+
+```tsx
+<div className="glass-menu p-1.5 concentric-1.5">
+  <a className="rounded-concentric">…</a>
+</div>
+```
+
+**Apple's corner.** Every opaque box of 12px and up (`rounded-lg`, `rounded-tile-*`, `rounded-choice`,
+`rounded-group`, `rounded-xl`) bends sooner and longer than a quarter circle, as Apple's own corners do. It
+is a superellipse at 1.3 times the radius and stays within a third of a pixel of the plain corner, so
+nothing moves in a browser that cannot draw it. The utilities do it: a call site only names the level.
+A capsule, a circle, a corner under 12px and glass keep a plain corner (Safari draws a `backdrop-filter`
+past a shaped corner). A frame laid over a box, or a child that fills it, takes `rounded-inherit`.
+
+| Rule | Held by |
+| --- | --- |
+| Only the steps above. A bare `rounded` is `rounded-sm` spelled twice. | lint `radius-bare`, `radius-scale`, `radius-arbitrary` |
+| Account pictures are circles at every size. `InitialsMark` and a forge's faces keep their small corner. | convention |
+
+## The sidebar
+
+`glass-ground` paints the window with a soft, nearly neutral light in two corners. `glass-panel` lies
+on it, `--shell-inset` (10px) from the window's edge. A reader who switches **Floating sidebar** off
+(Account, Workspace) sets that one token to zero, and the sidebar and the side panels run to the edges.
+Where the sidebar opens over the page instead of beside it, it is a `glass-menu`, because then content
+does pass under it.

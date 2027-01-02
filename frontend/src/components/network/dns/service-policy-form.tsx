@@ -21,6 +21,7 @@ import {
   type DNSRecordAction,
   type DNSRecordErrors,
 } from "@/lib/network/dns-service-policy"
+import { Group } from "@/components/panel"
 import { INLINE_LINK } from "@/components/inline-link"
 import { Field } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
@@ -257,7 +258,7 @@ function DomainFilterForm({
             disabled={Boolean(held) || busy}
           />
           {unavailableGroups.map((groupId) => (
-            <div key={groupId} className="min-w-0 space-y-2 rounded-md border p-3">
+            <Group key={groupId} className="space-y-2">
               <p className="text-body break-words">
                 Selected group ID {groupId} is absent from the current native inventory.
               </p>
@@ -273,7 +274,7 @@ function DomainFilterForm({
               >
                 Remove unavailable group ID {groupId}
               </Button>
-            </div>
+            </Group>
           ))}
           <p className="text-hint text-muted-foreground">
             {groups.length
@@ -428,7 +429,7 @@ function RecordForm({
                     key={`${index}-${record.fingerprint}`}
                     className="min-w-0 space-y-2 py-3 text-body"
                   >
-                    <p className="font-mono break-all">
+                    <p className="font-id wrap-anywhere">
                       {record.name} · {record.type} →{" "}
                       {record.value ?? "Native value outside this control"} · TTL {record.ttl}s ·{" "}
                       {record.disabled ? "Disabled" : "Enabled"}
@@ -481,7 +482,7 @@ function RecordForm({
             disabled={Boolean(problem) || busy}
             maxLength={253}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? `${id}-name-error` : undefined}
           />
@@ -516,7 +517,7 @@ function RecordForm({
             disabled={Boolean(problem) || busy}
             maxLength={64}
             spellCheck={false}
-            className="font-mono"
+            className="font-id"
             aria-invalid={Boolean(errors.value)}
             aria-describedby={errors.value ? `${id}-value-error` : undefined}
           />

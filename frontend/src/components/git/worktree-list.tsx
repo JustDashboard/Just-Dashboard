@@ -67,9 +67,7 @@ export function WorktreeSection({
               workspaceItem={{ id: tree.path, name: label }}
               leading={<RepoMark repo={main ?? tree} size="sm" />}
               title={
-                <span className={cn("font-mono text-xs", tree.detached && "text-destructive")}>
-                  {label}
-                </span>
+                <span className={cn("font-id", tree.detached && "text-destructive")}>{label}</span>
               }
               verb={`Open the worktree on ${label}`}
               description={
@@ -77,7 +75,7 @@ export function WorktreeSection({
                   <span className="shrink-0 font-medium text-foreground">
                     {main?.name ?? "worktree"}
                   </span>
-                  <span className="min-w-0 truncate font-mono text-micro" title={tree.path}>
+                  <span className="min-w-0 truncate font-id text-micro" title={tree.path}>
                     {tree.main ? worktreePlace(tree, tree.main) : tree.path}
                   </span>
                 </span>
@@ -90,7 +88,7 @@ export function WorktreeSection({
                       onClick={() => onOpenPull(tree.path, pull.number)}
                       title={pull.title}
                       aria-label={`Open pull request #${pull.number}`}
-                      className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-hint focus-ring hover:bg-accent"
+                      className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-hint focus-ring hover:bg-fill"
                     >
                       <PullStateMark pull={pull} className="size-3.5" />
                       <span className="numeric text-foreground">#{pull.number}</span>

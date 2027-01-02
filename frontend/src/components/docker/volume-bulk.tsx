@@ -148,7 +148,7 @@ export function useVolumeChoice({
               </>
             )}
           </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
+          <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
             {apply.map((v) => (
               <li key={v.name} className="flex min-w-0 justify-between gap-3">
                 <span className="truncate">{v.name}</span>
@@ -224,10 +224,9 @@ export function useVolumeChoice({
           <Button
             data-verb="delete"
             size="sm"
-            variant="outline"
+            variant="danger"
             disabled={chosen.size === 0 || busy !== undefined}
             aria-label={`Delete ${plural(chosen.size, "volume")}`}
-            className="text-destructive"
             onClick={run}
           >
             Delete

@@ -567,7 +567,7 @@ for (const width of [1280, 390]) {
       await route.fallback()
     })
     await page.goto(HOME)
-    await expect(header(page)).toContainText("Reading the engine")
+    await expect(header(page)).toContainText("Reading")
     await risen(page)
     const before = await box(header(page))
     const waiting = await box(engine(page).locator("[data-slot=page-views-waiting] > :last-child"))

@@ -20,7 +20,7 @@ const PAGES: { name: string; path: string; ready: string | RegExp; phone?: RegEx
   { name: "the overview", path: "/proxy", ready: /^up \d/ },
   { name: "Alerts", path: "/proxy/alerts", ready: "No rules on" },
   { name: "Streams", path: "/proxy/streams", ready: /forwards?$/, phone: /2 open to anyone$/ },
-  { name: "Ports", path: "/proxy/ports", ready: /listening$/ },
+  { name: "Ports", path: "/proxy/ports", ready: /listening$/, phone: /3 internet-facing$/ },
   { name: "Certificates", path: "/proxy/certificates", ready: /certificates?$/ },
   { name: "the TLS report", path: "/proxy/tls?domain=app.example.com", ready: /^grade / },
   { name: "TLS for every site", path: "/proxy/tls?view=fleet", ready: /names?$/ },

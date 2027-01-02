@@ -31,14 +31,13 @@ export function TerminalViewport({
   )
 }
 
-/** The shell normally clears the notch and the pane bar clears the home
+/** The shell normally clears the notch and the page's frame clears the home
  * indicator. Fullscreen takes the workspace out of both. */
 export function TerminalFrame({
   ref,
   rail,
   tools,
   immersive,
-  paneBar,
   onShortChange,
   children,
 }: {
@@ -46,7 +45,6 @@ export function TerminalFrame({
   rail: number
   tools: number
   immersive: boolean
-  paneBar: boolean
   onShortChange: (short: boolean) => void
   children: React.ReactNode
 }) {
@@ -57,8 +55,7 @@ export function TerminalFrame({
       style={{ "--jd-rail": `${rail}px`, "--jd-tools": `${tools}px` } as React.CSSProperties}
       className={cn(
         "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
-        immersive && "fixed inset-0 z-immersive bg-background pt-safe px-safe",
-        !paneBar && "pb-safe",
+        immersive && "fixed inset-0 z-immersive bg-background pt-safe px-safe pb-safe",
       )}
     >
       <TerminalViewport className="flex-1" onShortChange={onShortChange}>

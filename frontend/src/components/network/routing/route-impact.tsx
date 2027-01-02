@@ -2,9 +2,11 @@
 
 import type { NetworkImpactItem, NetworkRouteImpact } from "@/lib/types"
 import { plural } from "@/lib/format"
+import { Well } from "@/components/panel"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Warning } from "@/components/icons"
+import { MonoValue } from "@/components/wire/mono-value"
 
 const KIND_WORD: Record<string, string> = {
   client: "your connection",
@@ -41,15 +43,17 @@ export function RouteImpactList({ impact, title }: { impact: NetworkRouteImpact;
         </Notice>
       )}
       {changed + impact.unknown.length > 0 && (
-        <ul className="divide-y divide-hairline rounded-lg border border-hairline">
-          {[...impact.affected, ...impact.unknown].map((item, index) => (
-            <ImpactRow
-              key={`${item.kind}:${item.address}:${index}`}
-              item={item}
-              unknown={index >= changed}
-            />
-          ))}
-        </ul>
+        <Well plain className="p-0">
+          <ul className="divide-y divide-hairline">
+            {[...impact.affected, ...impact.unknown].map((item, index) => (
+              <ImpactRow
+                key={`${item.kind}:${item.address}:${index}`}
+                item={item}
+                unknown={index >= changed}
+              />
+            ))}
+          </ul>
+        </Well>
       )}
       <ul className="space-y-1 text-hint text-muted-foreground">
         {impact.limits.map((limit) => (
@@ -68,7 +72,7 @@ function ImpactRow({ item, unknown }: { item: NetworkImpactItem; unknown: boolea
           <Tag tone={item.kind === "client" ? "danger" : "default"}>
             {KIND_WORD[item.kind] ?? item.kind}
           </Tag>
-          <span className="font-mono text-xs break-all">{item.address}</span>
+          <MonoValue value={item.address} className="text-body" />
         </span>
         <span className="mt-0.5 block text-hint text-muted-foreground">{item.name}</span>
       </div>

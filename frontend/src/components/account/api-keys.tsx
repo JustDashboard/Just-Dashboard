@@ -73,7 +73,7 @@ import {
   grantsWithin,
 } from "@/components/database/fleet/mcp-server"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceField, ChoiceGrid } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { ProjectMark } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
@@ -215,7 +215,7 @@ function KeyRow({
           {usage}
         </span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 @max-3xs/choice:flex-col @max-3xs/choice:items-start @3xl/choice:flex-col @3xl/choice:items-start @3xl/choice:gap-y-0 @3xl/choice:border-0 @3xl/choice:pt-0">
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @max-3xs/choice:flex-col @max-3xs/choice:items-start @3xl/choice:flex-col @3xl/choice:items-start @3xl/choice:gap-y-0">
         {job ? (
           <Tag className={accessClass} hue={ROLE_HUE[token.role]}>
             {job}
@@ -291,7 +291,7 @@ function CallExample() {
         }
       />
       <PanelBody>
-        <Well className="break-all">
+        <Well className="wrap-anywhere">
           <ShellWords command={curlExample(origin)} />
         </Well>
       </PanelBody>
@@ -633,7 +633,7 @@ export function ApiKeysView({
             />
             <PanelBody flush>
               <ListToolbar
-                className="max-sm:*:w-full sm:pt-3"
+                className="pb-3 max-sm:*:w-full sm:pt-3"
                 search={
                   <SearchInput
                     aria-label="Search keys"
@@ -682,7 +682,7 @@ export function ApiKeysView({
               ) : shown.length === 0 ? (
                 <EmptyNote className="py-4">No active key matches these filters.</EmptyNote>
               ) : (
-                <ChoiceList className="mt-3 animate-rise">{shown.map(row)}</ChoiceList>
+                <ChoiceList className="animate-rise">{shown.map(row)}</ChoiceList>
               )}
             </PanelBody>
           </Panel>
@@ -725,7 +725,7 @@ export function ApiKeysView({
                 <CollapsibleContent>
                   <PanelBody flush>
                     {inactive.length > 0 ? (
-                      <ChoiceList className="pt-3">{inactive.map(row)}</ChoiceList>
+                      <ChoiceList>{inactive.map(row)}</ChoiceList>
                     ) : (
                       <EmptyNote className="py-4">No inactive key matches this search.</EmptyNote>
                     )}
@@ -994,104 +994,110 @@ function KeyDialog({
                 <CopyButton label="Copy command" text={curlExample(origin, secret, scope)} />
               }
             >
-              <Well className="break-all">{curlExample(origin, secret, scope)}</Well>
+              <Well className="wrap-anywhere">{curlExample(origin, secret, scope)}</Well>
             </Field>
             {deploying && <CliDownload />}
           </div>
         ) : (
-          <fieldset disabled={busy} className="min-w-0 space-y-5">
-            {replacement && (
-              <Notice title={`Replacing ${replacement.name}`}>
-                <span className="font-mono">{replacement.prefix}…</span>
-                {previousActive
-                  ? " keeps working until you revoke it. Create a new key, update your tool, then retire this one."
-                  : " is inactive. This creates a separate key; it does not reactivate the old one."}
-              </Notice>
-            )}
-            <Field
-              label="Name"
-              htmlFor="key-name"
-              hint="Where it will live — a CI pipeline, a cron job, a laptop — so it is recognisable in this list later."
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <ProductLogo id={keyProduct(name)} size="sm" fallback={Key} />
-                <Input
-                  id="key-name"
-                  value={name}
-                  autoFocus
-                  disabled={busy}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={kind === "deploy" ? "jd-laptop" : "github-actions"}
-                />
-              </div>
-            </Field>
-            {!replacement && admin && <KindChoice value={kind} onChange={setKind} />}
-            {scope === "mcp" ? (
-              <Notice title="Opens the MCP endpoint only">
-                The replacement reaches the same databases and deployments as the key it replaces,
-                and opens nothing else on this dashboard.
-              </Notice>
-            ) : scope === "deploy" ? (
-              <>
-                {replacement ? (
-                  <Notice title="Reaches the same deployments">
-                    The replacement reaches {deployReach(replacement)}, as the key it replaces does,
-                    and nothing outside Deployments.
-                  </Notice>
-                ) : (
-                  <DeploymentChoice
-                    every={every}
-                    onEvery={setEvery}
-                    chosen={chosen}
-                    onChosen={setChosen}
+          // The parts stand in a box of their own. As the fieldset's own children,
+          // Chromium gives the cards of a choice no height when a part beside them
+          // comes or goes.
+          <fieldset disabled={busy} className="min-w-0">
+            <div className="min-w-0 space-y-5">
+              {replacement && (
+                <Notice title={`Replacing ${replacement.name}`}>
+                  <span className="font-mono">{replacement.prefix}…</span>
+                  {previousActive
+                    ? " keeps working until you revoke it. Create a new key, update your tool, then retire this one."
+                    : " is inactive. This creates a separate key; it does not reactivate the old one."}
+                </Notice>
+              )}
+              <Field
+                label="Name"
+                htmlFor="key-name"
+                hint="Where it will live — a CI pipeline, a cron job, a laptop — so it is recognisable in this list later."
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <ProductLogo id={keyProduct(name)} size="sm" fallback={Key} />
+                  <Input
+                    id="key-name"
+                    value={name}
+                    autoFocus
+                    disabled={busy}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={kind === "deploy" ? "jd-laptop" : "github-actions"}
                   />
-                )}
-                <DeployKeyReach />
-              </>
-            ) : scope ? (
-              <Notice title="Reads database metrics only">
-                The replacement is limited the same way: it can scrape the metrics endpoint and
-                nothing else on this dashboard.
-              </Notice>
-            ) : (
-              <RoleChoice label="Can" value={role} onChange={setRole} roles={allowed} />
-            )}
-            <Field
-              label="Expires"
-              hint={
-                ttl === "0"
-                  ? "This key will keep working until you revoke it. Use an expiry for temporary jobs."
-                  : `The new key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
-              }
-            >
-              <Segments
+                </div>
+              </Field>
+              {!replacement && admin && <KindChoice value={kind} onChange={setKind} />}
+              {scope === "mcp" ? (
+                <Notice title="Opens the MCP endpoint only">
+                  The replacement reaches the same databases and deployments as the key it replaces,
+                  and opens nothing else on this dashboard.
+                </Notice>
+              ) : scope === "deploy" ? (
+                <>
+                  {replacement ? (
+                    <Notice title="Reaches the same deployments">
+                      The replacement reaches {deployReach(replacement)}, as the key it replaces
+                      does, and nothing outside Deployments.
+                    </Notice>
+                  ) : (
+                    <DeploymentChoice
+                      every={every}
+                      onEvery={setEvery}
+                      chosen={chosen}
+                      onChosen={setChosen}
+                    />
+                  )}
+                  <DeployKeyReach />
+                </>
+              ) : scope ? (
+                <Notice title="Reads database metrics only">
+                  The replacement is limited the same way: it can scrape the metrics endpoint and
+                  nothing else on this dashboard.
+                </Notice>
+              ) : (
+                <RoleChoice label="Can" value={role} onChange={setRole} roles={allowed} />
+              )}
+              <Field
                 label="Expires"
-                fill
-                value={ttl}
-                options={EXPIRY}
-                disabled={busy}
-                onChange={setTtl}
-              />
-            </Field>
-            {deploying ? (
-              <FormNote>
-                A deploy key works only while your account is an administrator: if it is demoted or
-                disabled, the key goes with it. Every change it makes is in the audit log under its
-                name.
-              </FormNote>
-            ) : (
-              <FormNote>
-                A key can do at most what your role can, and never more than it could at the time —
-                if your account is demoted or disabled, every key it made goes with it. Keys cannot
-                change passwords, make other keys or manage accounts; those need a real sign-in.
-                {replacement && " A replacement can keep or narrow the previous key’s role."}
-              </FormNote>
-            )}
-            {refused && (
-              <Notice tone="danger" live="alert" title="Could not create the key">
-                {refused}
-              </Notice>
-            )}
+                hint={
+                  ttl === "0"
+                    ? "This key will keep working until you revoke it. Use an expiry for temporary jobs."
+                    : `The new key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
+                }
+              >
+                <Segments
+                  label="Expires"
+                  fill
+                  value={ttl}
+                  options={EXPIRY}
+                  disabled={busy}
+                  onChange={setTtl}
+                />
+              </Field>
+              {deploying ? (
+                <FormNote>
+                  A deploy key works only while your account is an administrator: if it is demoted
+                  or disabled, the key goes with it. Every change it makes is in the audit log under
+                  its name.
+                </FormNote>
+              ) : (
+                <FormNote>
+                  A key can do at most what your role can, and never more than it could at the time
+                  — if your account is demoted or disabled, every key it made goes with it. Keys
+                  cannot change passwords, make other keys or manage accounts; those need a real
+                  sign-in.
+                  {replacement && " A replacement can keep or narrow the previous key’s role."}
+                </FormNote>
+              )}
+              {refused && (
+                <Notice tone="danger" live="alert" title="Could not create the key">
+                  {refused}
+                </Notice>
+              )}
+            </div>
           </fieldset>
         )}
       </Modal>
@@ -1124,8 +1130,7 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
  */
 function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyKind) => void }) {
   return (
-    <fieldset className="min-w-0 space-y-1.5">
-      <legend className="mb-1.5 text-body font-medium">Kind</legend>
+    <ChoiceField label="Kind">
       <ChoiceGrid mode="single" join="always" label="Kind">
         {KINDS.map(({ value: kind, title, hint, Mark }) => (
           <ChoiceCard
@@ -1139,7 +1144,7 @@ function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyK
           />
         ))}
       </ChoiceGrid>
-    </fieldset>
+    </ChoiceField>
   )
 }
 
@@ -1216,7 +1221,7 @@ export function DeploymentChoice({
               )}
               <ul
                 aria-label="Deployments"
-                className="max-h-64 divide-y divide-hairline overflow-y-auto rounded-lg border"
+                className="max-h-64 divide-y divide-hairline overflow-y-auto rounded-lg bg-surface-sunken"
               >
                 {shown.map((deployment) => {
                   const id = `${idPrefix}-${deployment.id}`

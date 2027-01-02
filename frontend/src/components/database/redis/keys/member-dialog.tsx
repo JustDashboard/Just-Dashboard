@@ -1,6 +1,7 @@
 "use client"
 
 import { FormFact, FormNote } from "@/components/form"
+import { DIALOG_ACTION } from "@/components/discard-guard"
 import { DialogSubject, Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { bytesLabel } from "@/components/database/redis/bytes"
@@ -63,10 +64,16 @@ export function MemberDialog({
       initialFocus={initialFocus}
       footer={
         <>
-          <Button variant="outline" onClick={onCancel} disabled={busy}>
+          <Button variant="outline" className={DIALOG_ACTION} onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form="redis-member-form" pending={busy} disabled={disabled}>
+          <Button
+            type="submit"
+            form="redis-member-form"
+            className={DIALOG_ACTION}
+            pending={busy}
+            disabled={disabled}
+          >
             {command}
           </Button>
         </>

@@ -3,7 +3,6 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { useState } from "react"
 import { grouped, minuteAt } from "@/lib/format"
-import { useEdgeFade } from "@/components/tabs"
 import { cn } from "@/lib/utils"
 import { DAY_HOURS, hourTone, hourWords, type DayReading } from "@/components/audit/day"
 
@@ -52,11 +51,10 @@ export function DayStrip({
   onRetry?: () => void
 }) {
   const [pointed, setPointed] = useState<number>()
-  const edge = useEdgeFade<HTMLDivElement>()
   const hours = day?.hours
   const shown = pointed !== undefined ? hours?.[pointed] : undefined
   return (
-    <div className="min-w-0" onPointerLeave={() => setPointed(undefined)}>
+    <div className="@container/day min-w-0" onPointerLeave={() => setPointed(undefined)}>
       <ol
         aria-label="Changes over the last 24 hours, by the hour"
         data-testid="audit-day"
@@ -87,17 +85,9 @@ export function DayStrip({
           )
         })}
       </ol>
-      <div
-        {...edge}
-        className={cn(
-          "mt-2 flex min-h-5 min-w-0 items-baseline justify-between gap-x-4 text-hint text-muted-foreground",
-          day &&
-            "[scrollbar-width:none] overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden",
-          edge.className,
-        )}
-      >
+      <div className="mt-2 flex min-h-5 min-w-0 items-baseline justify-between gap-x-4 text-hint text-muted-foreground">
         {shown ? (
-          <p key={shown.from} className="numeric shrink-0 animate-rise">
+          <p key={shown.from} className="numeric min-w-0 animate-rise truncate">
             <span className="font-medium text-foreground">
               {hourSpan(shown.from, pointed === DAY_HOURS - 1)}
             </span>{" "}
@@ -127,7 +117,10 @@ export function DayStrip({
         ) : day.sections.length === 0 ? (
           <p className="shrink-0">Nothing was changed</p>
         ) : (
-          <dl className="numeric flex shrink-0 gap-x-4">
+          // One line whatever the width: a part that does not fit is left out
+          // whole, the least busy first, rather than cut or scrolled to. Large
+          // type leaves room for one or two, so there they take their lines.
+          <dl className="numeric flex h-lh min-w-0 flex-wrap gap-x-4 overflow-hidden @max-3xs/day:h-auto">
             {day.sections.slice(0, 5).map((section) => (
               <div key={section.label} className="flex shrink-0 gap-1.5">
                 <dt>{section.label}</dt>

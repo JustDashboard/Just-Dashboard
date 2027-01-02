@@ -11,7 +11,7 @@ export function EditorStrip({ className, ...props }: React.ComponentProps<"div">
     <div
       data-slot="redis-editor-strip"
       className={cn(
-        "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-3 py-1.5 pointer-coarse:[&>button]:min-h-11",
+        "flex min-h-10 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-3 py-1.5 pointer-coarse:[&_[data-slot=button]]:rounded-full pointer-coarse:[&>button]:min-h-11",
         className,
       )}
       {...props}
@@ -55,7 +55,7 @@ export function FilterBox({
       autoComplete="off"
       stopEscape
       clearLabel="Clear the filter"
-      className="font-mono"
+      className="font-id"
       containerClassName="min-w-[min(10rem,100%)] flex-1 sm:w-auto sm:max-w-64"
       onApply={(text) => {
         const typed = text.trim()

@@ -1,6 +1,7 @@
 "use client"
 
 import { TextLink } from "@/components/inline-link"
+import { Group } from "@/components/panel"
 import { ArrowRight } from "@/components/icons"
 import { MessageMark } from "@/components/message-mark"
 import { plural } from "@/lib/format"
@@ -60,7 +61,7 @@ export function DetectionProposalPanel({
     proposal.databases.length === 0
   ) {
     return (
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-hairline p-3 text-body">
+      <Group className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
         <span className="min-w-0 flex-1">
           Detection reads the source the way the plan builds it
           {detected?.framework && (
@@ -77,18 +78,18 @@ export function DetectionProposalPanel({
             Dismiss
           </Button>
         )}
-      </div>
+      </Group>
     )
   }
   return (
-    <section aria-label={title} className="min-w-0 space-y-3 rounded-lg border border-hairline p-3">
+    <Group role="region" aria-label={title} className="space-y-3">
       <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="text-body font-medium">
             <MessageMark tone="warning" />
             {title}
           </p>
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {proposal.elsewhere && detected ? (
               // Another directory's or builder's commands would be wrong
               // here even where they differ, so none is offered.
@@ -133,19 +134,19 @@ export function DetectionProposalPanel({
         </div>
       </div>
       {changes.length > 0 && (
-        <ul className="divide-y divide-hairline border-y border-hairline">
+        <ul className="divide-y divide-hairline">
           {changes.map((change) => (
             <li
               key={change.field}
               className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-body"
             >
               <span className="w-36 shrink-0 font-medium">{change.label}</span>
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 font-mono text-xs">
-                <span className="break-all text-muted-foreground line-through decoration-muted-foreground/50">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 font-id">
+                <span className="wrap-anywhere text-muted-foreground line-through decoration-muted-foreground/50">
                   {proposedValue(change, change.saved)}
                 </span>
                 <ArrowRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                <span className="break-all">{proposedValue(change, change.detected)}</span>
+                <span className="wrap-anywhere">{proposedValue(change, change.detected)}</span>
                 {!change.changed && (
                   <span className="font-sans text-hint text-muted-foreground">
                     (set on purpose; detection has not changed)
@@ -168,11 +169,11 @@ export function DetectionProposalPanel({
         </ul>
       )}
       {(unset.length > 0 || proposal.databases.length > 0) && (
-        <p className="text-xs leading-relaxed text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {unset.length > 0 && (
             <>
               The code reads {plural(unset.length, "variable")} this project does not set:{" "}
-              <span className="font-mono text-foreground">
+              <span className="font-id text-foreground">
                 {unset.map((variable) => variable.name).join(", ")}
               </span>
               .{" "}
@@ -203,6 +204,6 @@ export function DetectionProposalPanel({
           )}
         </p>
       )}
-    </section>
+    </Group>
   )
 }

@@ -10,13 +10,14 @@ import { copyText } from "@/lib/clipboard"
 import { membersKnown, ownerConsequence, type NetworkChangePreview } from "@/lib/docker-networks"
 import { notify } from "@/lib/toast"
 import type { DockerNetwork, NetworkDetail } from "@/lib/types"
+import { TILE } from "@/components/tile"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useDetailTab } from "@/components/detail-page"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { DetailHead, READING } from "@/components/detail-frame"
-import { DOCKER_TOOL } from "./detail-views"
+import { DOCKER_SECTIONS, DOCKER_TOOL } from "./detail-views"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -313,7 +314,7 @@ function NetworkBody({
             )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={DOCKER_TOOL}>
+          <TabsContent value="configuration" className={DOCKER_SECTIONS}>
             {tab === "configuration" && !network && (
               <div aria-busy className="settings-column px-(--focus-inset) pt-0">
                 <LoadingRows rows={4} />
@@ -385,7 +386,7 @@ function NetworkBody({
 function PaneWaiting() {
   return (
     <div aria-busy className="flex min-h-0 flex-1 flex-col">
-      <div className="h-11 shrink-0 border-b border-hairline" />
+      <div className="h-11 shrink-0" />
       <div className="px-4 pt-4 md:px-6">
         <LoadingRows rows={4} />
       </div>
@@ -401,9 +402,8 @@ function NetworkHeadWaiting({ address }: { address: string }) {
   return (
     <IdentityHeader
       slot="network-identity"
-      className="border-b-0 pb-0"
       loading
-      logo={<Skeleton className="size-12 shrink-0 rounded-xl" />}
+      logo={<Skeleton className={cn("shrink-0", TILE.lg)} />}
       title={
         /^[0-9a-f]{64}$/.test(address) ? (
           <TextShimmer>Reading the network…</TextShimmer>
@@ -513,12 +513,12 @@ function NetworkHead({
     <IdentityHeader
       slot="network-identity"
       label={`About ${network.name}`}
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       logo={
         <ProductLogo
           id={bridged ? "docker" : undefined}
           fallback={network.driver === "host" ? Servers : linkGlyph(network.driver)}
-          className="size-12 rounded-xl [&_img]:size-7 [&_svg]:size-6"
+          size="lg"
         />
       }
       title={network.name}

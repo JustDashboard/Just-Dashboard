@@ -22,6 +22,8 @@ import { TRANSFER_TOTALS } from "@/components/network/reading-layout"
 import { MonoValue } from "@/components/wire/mono-value"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
+import { GroupSection } from "@/components/network/group-section"
+import { Panel, PanelBody } from "@/components/panel"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
@@ -32,7 +34,7 @@ import type { Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
 
 import { ClientConfig } from "./client-config"
-import { EditPeer, KillSwitchFile, SiteVerify } from "./peer-actions"
+import { CONFIG_ROW, EditPeer, KillSwitchFile, SiteVerify } from "./peer-actions"
 import { PeerHistory, PeerTraffic, useHistory } from "./record"
 import { handshakeReading, killSwitchOffered, type HistoryWindow } from "./record-logic"
 import { IdentitySkeleton } from "./tunnel-identity"
@@ -139,7 +141,7 @@ export function PeerPage() {
           action={
             <Link
               href={tunnel ? tunnelHref(tunnelName) : "/network/vpn"}
-              className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+              className="rounded-sm text-body font-medium underline-offset-2 focus-ring hover:underline"
             >
               {tunnel ? `Back to ${tunnelName}` : "Back to the VPN"}
             </Link>
@@ -224,8 +226,8 @@ function PeerIdentity({
         label={`About ${name}`}
         slot="peer-identity"
         fallback={peer.kind === "site" ? Location : DesktopDevice}
-        className="animate-rise border-b-0 pb-0"
-        title={<span className={peer.name ? "truncate" : "truncate font-mono"}>{name}</span>}
+        className="animate-rise"
+        title={<span className={peer.name ? "truncate" : "truncate font-id"}>{name}</span>}
         state={
           <>
             <Status tone={handshake.tone} label={handshake.label} />
@@ -242,7 +244,7 @@ function PeerIdentity({
           <>
             <Fact>
               a {peer.kind === "site" ? "site" : "device"} on{" "}
-              <span className="font-mono">{tunnel.name}</span>
+              <span className="font-id">{tunnel.name}</span>
             </Fact>
             <Fact mono className="truncate">
               {peer.address}
@@ -386,60 +388,72 @@ function PeerOverview({
           </ul>
         </Notice>
       )}
-      <DetailList stackOnNarrow>
-        <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
-        <Detail label="Address">
-          <span className="font-mono">{peer.address}</span>
-        </Detail>
-        {peer.address6 && (
-          <Detail label="IPv6 address">
-            <span className="font-mono break-all">{peer.address6}</span>
-          </Detail>
-        )}
-        <Detail label="Routes to it">
-          <span className="font-mono">{peer.allowedIps.join(", ") || "—"}</span>
-        </Detail>
-        <Detail label="Last handshake">
-          {peer.latestHandshake
-            ? relativeTime(new Date(peer.latestHandshake * 1000).toISOString())
-            : "never"}
-        </Detail>
-        {peer.endpoint && (
-          <Detail label="Connects from">
-            <MonoValue value={peer.endpoint} />
-          </Detail>
-        )}
-        <Detail label="Moved">
-          <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
-        </Detail>
-        <Detail label="Public key">
-          <span className="font-mono break-all">{peer.publicKey}</span>
-        </Detail>
-      </DetailList>
+      <Panel framed>
+        <PanelBody>
+          <DetailList stackOnNarrow>
+            <Detail label="Kind">{peer.kind === "site" ? "Site" : "Device"}</Detail>
+            <Detail label="Address">
+              <span className="font-id">{peer.address}</span>
+            </Detail>
+            {peer.address6 && (
+              <Detail label="IPv6 address">
+                <MonoValue value={peer.address6} />
+              </Detail>
+            )}
+            <Detail label="Routes to it">
+              <span className="font-id">{peer.allowedIps.join(", ") || "—"}</span>
+            </Detail>
+            <Detail label="Last handshake">
+              {peer.latestHandshake
+                ? relativeTime(new Date(peer.latestHandshake * 1000).toISOString())
+                : "never"}
+            </Detail>
+            {peer.endpoint && (
+              <Detail label="Connects from">
+                <MonoValue value={peer.endpoint} />
+              </Detail>
+            )}
+            <Detail label="Moved">
+              <InOut rx={peer.rxBytes} tx={peer.txBytes} unit="bytes" className={TRANSFER_TOTALS} />
+            </Detail>
+            <Detail label="Public key">
+              <span className="font-mono wrap-anywhere">{peer.publicKey}</span>
+            </Detail>
+          </DetailList>
+        </PanelBody>
+      </Panel>
 
-      <section aria-label="Configuration" className="flex min-w-0 flex-col gap-2">
-        <h2 className="text-title font-medium">Configuration</h2>
+      <GroupSection
+        aria-label="Configuration"
+        title="Configuration"
+        flush
+        bodyClassName="divide-y divide-hairline px-5"
+      >
         {peer.id === 0 ? (
-          <p className="text-hint text-muted-foreground">
+          <p className="py-4 text-hint text-muted-foreground">
             This peer is in the tunnel&rsquo;s own file; its configuration was never kept here.
           </p>
         ) : config ? (
-          <ClientConfig name={peer.name} config={config.config} qr={config.qr} />
+          <div className="py-5">
+            <ClientConfig name={peer.name} config={config.config} qr={config.qr} />
+          </div>
         ) : peer.hasConfig ? (
-          <div className="space-y-2">
-            {hub && (
-              <p className="text-hint text-muted-foreground">
-                Its configuration holds its key, and is shown to a session signed in on this server
-                itself.
-              </p>
-            )}
-            {destructive && (
-              <p className="text-hint text-muted-foreground">
-                Forgetting deletes only the saved copy. Removing {name} revokes its key and
-                disconnects it.
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
+          <div className={CONFIG_ROW}>
+            <div className="min-w-0 space-y-2">
+              {hub && (
+                <p className="text-hint text-muted-foreground">
+                  Its configuration holds its key, and is shown to a session signed in on this
+                  server itself.
+                </p>
+              )}
+              {destructive && (
+                <p className="text-hint text-muted-foreground">
+                  Forgetting deletes only the saved copy. Removing {name} revokes its key and
+                  disconnects it.
+                </p>
+              )}
+            </div>
+            <div className="flex max-w-full shrink-0 flex-wrap gap-2">
               {!hub && (
                 <Button
                   size="sm"
@@ -454,7 +468,7 @@ function PeerOverview({
               {destructive && (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="danger"
                   className="h-auto min-h-(--control-h) max-w-full py-1 text-balance whitespace-normal"
                   onClick={forget}
                 >
@@ -464,15 +478,15 @@ function PeerOverview({
             </div>
           </div>
         ) : (
-          <p className="text-hint text-muted-foreground">
+          <p className="py-4 text-hint text-muted-foreground">
             Its saved copy was forgotten here; the peer still has its own and stays connected until
             it is removed.
           </p>
         )}
-      </section>
-      {made && !hub && peer.hasConfig && killSwitchOffered(peer) && (
-        <KillSwitchFile tunnel={tunnel} peer={peer} />
-      )}
+        {made && !hub && peer.hasConfig && killSwitchOffered(peer) && (
+          <KillSwitchFile tunnel={tunnel} peer={peer} />
+        )}
+      </GroupSection>
       {made && peer.kind === "site" && <SiteVerify tunnel={tunnel} peer={peer} />}
       {dialog}
     </div>
