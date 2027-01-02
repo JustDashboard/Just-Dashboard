@@ -151,7 +151,7 @@ test("deployment fleet stays useful across the responsive contract", async ({ pa
 
 test("the empty state offers to start a project or clear the filters", async ({ page }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/?view=archived", (route) => json(route, []))
+  await page.route("**/api/v1/deploy/?view=archived&log=false", (route) => json(route, []))
   await page.route("**/api/v1/deploy/?view=fleet", (route) =>
     json(route, {
       deployments: [],
@@ -173,7 +173,9 @@ test("the empty state offers to start a project or clear the filters", async ({ 
   )
 
   // After archiving the last project the toolbar disappears. The archive must stay reachable.
-  await page.route("**/api/v1/deploy/?view=archived", (route) => json(route, [archivedProject]))
+  await page.route("**/api/v1/deploy/?view=archived&log=false", (route) =>
+    json(route, [archivedProject]),
+  )
   await page.goto("/deploy")
   await expect(page.getByText("No active projects", { exact: true })).toBeVisible()
   await empty.getByRole("link", { name: "Archived (1)" }).click()
@@ -630,7 +632,7 @@ test("archived list can be permanently deleted with confirmation and errors rema
   let deleted = false
   let refuse = true
   let calls = 0
-  await page.route("**/api/v1/deploy/?view=archived", (route) =>
+  await page.route("**/api/v1/deploy/?view=archived&log=false", (route) =>
     json(route, deleted ? [] : [{ ...archivedProject, archivedAt: now }]),
   )
   let purgeUrl = ""
@@ -714,7 +716,7 @@ test("a restored project clears a name conflict, then returns to the fleet", asy
   let restored = false
   let refused = true
   const unarchiveCalls: string[] = []
-  await page.route("**/api/v1/deploy/?view=archived", (route) =>
+  await page.route("**/api/v1/deploy/?view=archived&log=false", (route) =>
     json(route, restored ? [] : [{ ...archivedProject, archivedAt: now }]),
   )
   await page.route("**/api/v1/deploy/9/unarchive", (route) => {

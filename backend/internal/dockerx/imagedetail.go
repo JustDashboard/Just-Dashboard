@@ -290,7 +290,7 @@ func (c *Client) imageUsers(ctx context.Context, imageID string) []ImageUser {
 
 func (c *Client) listImageUsers(ctx context.Context, imageID string) ([]ImageUser, error) {
 	out := []ImageUser{}
-	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	list, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -797,7 +797,7 @@ func (c *Client) PruneBuildCache(ctx context.Context, all bool) (PruneReport, er
 // running, which is the list worth checking for updates: an image nothing uses
 // is one nobody needs told about.
 func (c *Client) containerImageRefs(ctx context.Context) []string {
-	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: true})
+	list, err := c.listContainerSummaries(ctx, true, nil)
 	if err != nil {
 		return nil
 	}

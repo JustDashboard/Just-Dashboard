@@ -1529,8 +1529,7 @@ func (s *Server) settleReplacedServer(ctx context.Context, through *dbConnection
 	moved := 0
 	var errs []error
 	for _, conn := range s.upgradeServerConnections(ctx, through, info) {
-		s.modules.dbs.Close(conn.ID)
-		s.dbConns.forget(conn.ID)
+		s.forgetDBTarget(conn.ID)
 		n, err := s.modules.deployDatabases.rebind(ctx, conn.ID)
 		moved += n
 		if err != nil {

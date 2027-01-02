@@ -13,18 +13,18 @@ export function useDeploymentReading<T>(
   path: string,
   environment: number | null | undefined,
   intervalMs: number,
-  { enabled, liveReleaseId }: { enabled: boolean; liveReleaseId?: number },
+  { enabled, liveReleaseId, log }: { enabled: boolean; liveReleaseId?: number; log?: false },
 ) {
   const [latest, setLatest] = useState<symbol>()
   const poll = usePoll(
     async (signal) => {
       const request = Symbol()
       setLatest(request)
-      const data = await get<T>(path, environment ? { environment } : undefined, signal)
+      const data = await get<T>(path, { environment: environment ?? undefined, log }, signal)
       return { request, data }
     },
     intervalMs,
-    [path, environment, liveReleaseId, enabled],
+    [path, environment, liveReleaseId, enabled, log],
     { enabled },
   )
   const data = poll.data?.data

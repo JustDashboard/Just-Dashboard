@@ -72,6 +72,12 @@ which separates fixes, warnings, the release plan and passed checks. *Review war
 first outstanding acknowledgement. After commit the flow shows the saved project and a route to
 its history if starting the first release fails (`new-project.tsx`, `new-project/configure.tsx`).
 
+**Project reads.** The project layout, run page, release comparison and request records ask for
+`log=false` on `GET /deploy/{id}`, keeping the chosen environment where applicable. The archive and
+the project pickers in Boards and Assistant settings ask for the same on `GET /deploy/`. The run
+page reads the transcript separately. The [project API](../../deployments/implementation.md)
+still returns the last run's log by default.
+
 **Release comparisons.** A release's menu on Deployments or on a run opens
 `/deploy/[id]/deployments/compare?environment=<id>&from=<id>&to=<id>`. Both releases are fixed
 when the link is made. The page reads the named environment independently of the project's

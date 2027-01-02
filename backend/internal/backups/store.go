@@ -639,6 +639,9 @@ const runCols = `id, job_id, started_at, ended_at, status, artifact, size_bytes,
  COALESCE((SELECT record_json FROM backup_restore_tests WHERE run_id=backup_runs.id ORDER BY id DESC LIMIT 1),'null'),
  imported, local_copy, hub_command_id, hub_server_id`
 
+// runColsNoLog is runCols with nothing where the log is.
+var runColsNoLog = strings.Replace(runCols, " log, ", " '', ", 1)
+
 func scanRun(row interface{ Scan(...any) error }, extra ...any) (*Run, error) {
 	var (
 		r             Run
@@ -710,11 +713,32 @@ func (s *Store) RecentRuns(ctx context.Context) (map[int64][]RunMark, error) {
 }
 
 func (s *Store) Runs(ctx context.Context, jobID int64, limit int) ([]*Run, error) {
+	return s.runs(ctx, jobID, limit, runCols)
+}
+
+// RunsWithoutLogs is Runs with every Log empty, for a list that is polled:
+// fifty logs of up to 16 kB each, of which a page shows one (RunLog).
+func (s *Store) RunsWithoutLogs(ctx context.Context, jobID int64, limit int) ([]*Run, error) {
+	return s.runs(ctx, jobID, limit, runColsNoLog)
+}
+
+// RunLog is one run's log, empty while the run is out: it is written when the
+// run ends.
+func (s *Store) RunLog(ctx context.Context, runID int64) (string, error) {
+	var log string
+	err := s.st.Reader().QueryRowContext(ctx, `SELECT log FROM backup_runs WHERE id = ?`, runID).Scan(&log)
+	if err == sql.ErrNoRows {
+		return "", ErrNotFound
+	}
+	return log, err
+}
+
+func (s *Store) runs(ctx context.Context, jobID int64, limit int, cols string) ([]*Run, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 50
 	}
 	rows, err := s.st.DB.QueryContext(ctx,
-		`SELECT `+runCols+` FROM backup_runs WHERE job_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`, jobID, limit)
+		`SELECT `+cols+` FROM backup_runs WHERE job_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`, jobID, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -131,7 +131,10 @@ an import's origin. A paused schedule still shows a running or failed attempt. O
 multiple actions, including **Resume schedule**, share one menu. For an rclone target the saved
 remote type identifies Azure Blob Storage or Files, Backblaze B2 and Google Cloud Storage
 (`rcloneProduct`). S3 and WebDAV alone cannot identify a provider. Open the job for its history,
-full schedule and archive totals.
+full schedule and archive totals. An open job reads its history every five seconds without the
+runs' logs. Once the selected run ends, `RunOutput` reads its log separately every fifteen seconds.
+A failed first read offers a retry. If a later read fails, `StaleNotice` shows when the retained log
+was last read and offers **Retry backup log** until a refresh succeeds.
 
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 

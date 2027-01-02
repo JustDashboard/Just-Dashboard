@@ -56,6 +56,11 @@ only renderer/executor/validation authority for their feature.
   from those columns, and a row written before the change (its text repeated in `data_json`) or by the
   0.6.6 migration still answers with the data it holds. `deploy_runs.log`, the bounded tail the 0.6.6
   run shape (`lastRun.log`, the legacy run list) still answers with, is rewritten once a batch.
+  `GET /deploy/` (legacy and archived lists) and `GET /deploy/{id}` include the project's
+  `lastRun.log` by default for sessions, keys and the assistant. An empty string means the run
+  has no output. The dashboard asks for `log=false` to skip reading the log and omit the field.
+  The fleet view and run history are unchanged. The project record and legacy history order runs
+  by `started_at DESC, id DESC` so a retry in the same second comes first.
 - What a run printed is the only part of deployment history that is ever removed, and it is removed
   in two steps (`deploy/run_history.go`). When a run ends, however it ends, the engine keeps its newest
   10,000 lines (`EngineConfig.HotLogLimit`, `compactFinished`; until 0.8.6 only a run that succeeded was
@@ -108,6 +113,10 @@ only renderer/executor/validation authority for their feature.
   refuses an archived project outright with `409 project_archived` rather than writing the requested name
   over that tombstone — a project's display name comes back only through `POST /deploy/{id}/unarchive`.
   Both shapes audit as `deploy.project.update`.
+- `Deployer.Inspect` reads a legacy checkout's commit, branch and working tree changes with one
+  `git status`. It shares `gitx.StatusContext` with checkout summaries so a slow scan leaves time to
+  read the commit and branch with `rev-parse`. A cancelled inspection or failure of all three commands
+  returns an error. A successful status before the first commit still reports an empty revision.
 - Deployment-selected paths use a dedicated `files.Service` scoped to `JD_DEPLOY_ROOTS`; Git, Docker,
   Compose and builder argv use `hostexec.CommandInDir`. The sole shell boundary remains an immutable,
   admin-authored stored release task (including migrated pre/post commands) with a resolved working
@@ -2131,7 +2140,8 @@ only renderer/executor/validation authority for their feature.
   `idx_deploy_runs_project_requested (project_id, requested_at DESC, id DESC)`, joined back to the
   whole rows it keeps, so `recentRuns[0]` is `lastRun` by construction. Ranking whole rows in a second
   window was the fleet read's most expensive statement and pushed its `-race` p95 against the
-  budget. A fleet read stays ten fixed statements, and eleven while anything is in flight (the step
+  budget. The run that made each live release comes from `idx_deploy_runs_release (release_id, id)`
+  alone: `release_id` is stored after a run's log, in a table that is never pruned. A fleet read stays ten fixed statements, and eleven while anything is in flight (the step
   read below), beside the active-work list's own reads of each run and its project; the counting
   tests measure a fleet at rest. A run that
   has not ended carries `currentStep` — the step it is running, else the one blocking it, else a

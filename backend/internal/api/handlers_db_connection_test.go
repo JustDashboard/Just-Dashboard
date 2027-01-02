@@ -2278,16 +2278,17 @@ func TestConnectErrorTakesThePasswordOutInEverySpelling(t *testing.T) {
 func TestAPingThatTimedOutDoesNotCloseThePool(t *testing.T) {
 	h := newConnHarness(t)
 	id := h.add("pooled", dbx.DriverSQLite, filepath.Join(h.s.Cfg.FileRoots[0], "pooled.db"))
-	if _, _, err := h.s.dbPool(context.Background(), id); err != nil {
+	pool, _, err := h.s.dbPool(context.Background(), id)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, err := range []error{context.Canceled, context.DeadlineExceeded, fmt.Errorf("ping: %w", context.DeadlineExceeded)} {
-		h.s.dropPoolAfter(id, err)
+		h.s.dropPoolAfter(id, pool, err)
 		if h.s.modules.dbs.Stats(id) == nil {
 			t.Fatalf("the pool was closed because a request went away (%v)", err)
 		}
 	}
-	h.s.dropPoolAfter(id, errors.New("connection refused"))
+	h.s.dropPoolAfter(id, pool, errors.New("connection refused"))
 	if h.s.modules.dbs.Stats(id) != nil {
 		t.Error("a pool whose server refused it was kept")
 	}

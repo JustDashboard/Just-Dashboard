@@ -184,6 +184,7 @@ async function mockStaging(
       )
     }
     if (path === "/deploy/7" && url.searchParams.get("environment") === "13") {
+      expect(url.searchParams.get("log")).toBe("false")
       return json(route, {
         project,
         running: false,
@@ -308,7 +309,7 @@ for (const motion of ["reduce", "no-preference"] as const) {
       return route.fallback()
     })
     const projectRead = page.waitForResponse((response) =>
-      response.url().endsWith("/api/v1/deploy/7"),
+      response.url().endsWith("/api/v1/deploy/7?log=false"),
     )
     await page.goto("/deploy/7", { waitUntil: "domcontentloaded" })
     await projectRead

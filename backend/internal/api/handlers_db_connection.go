@@ -76,11 +76,10 @@ func (s *Server) mountDatabaseConnectionRoutes(r chi.Router) {
 type dbConnState struct {
 	// identities is what each server said it is, by connection id.
 	identities sync.Map
-	// readings is each connection's last fleet dial, and locks the mutex
-	// that keeps several pages polling at once from dialling it several
-	// times over.
+	// readings is each connection's last fleet dial. The fleet shares the
+	// probes still running between polls, including retries that outlive one.
 	readings sync.Map
-	locks    sync.Map
+	fleet    fleetProbes
 	// importProgress is how far each import being streamed has got, by import
 	// id. It is a figure the page polls, so it is not worth a row.
 	importProgress sync.Map
@@ -110,24 +109,30 @@ type dbConnState struct {
 // forget drops everything kept about a connection, for a change after which
 // none of it can be trusted: a new DSN, the row's removal.
 func (st *dbConnState) forget(id int64) {
+	st.stale(id)
 	st.identities.Delete(id)
-	st.readings.Delete(id)
 	st.units.Delete(id)
 	st.power.Delete(id)
-	st.locks.Delete(id)
 }
 
 // stale drops a connection's last reading and keeps what its server said it
 // is: stopping a server changes whether it answers, not what it is, and the
 // tile of a stopped Valkey should still say Valkey.
 func (st *dbConnState) stale(id int64) {
+	st.fleet.mu.Lock()
+	defer st.fleet.mu.Unlock()
+	if probe := st.fleet.running[id]; probe != nil {
+		delete(st.fleet.running, id)
+		probe.cancel()
+	}
 	st.readings.Delete(id)
 }
 
-// lock is the mutex one connection's fleet dial is taken under.
-func (st *dbConnState) lock(id int64) *sync.Mutex {
-	mu, _ := st.locks.LoadOrStore(id, &sync.Mutex{})
-	return mu.(*sync.Mutex)
+// A probe queued at the pool manager must see its cancellation before
+// Close makes the ID available again.
+func (s *Server) forgetDBTarget(id int64) {
+	s.dbConns.forget(id)
+	s.modules.dbs.Close(id)
 }
 
 // storedConnection reads a connection the way the list does: a row that
@@ -324,8 +329,7 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 		// The dump list is part of the revision a cron callback must match.
 		defer s.modules.backupSched.Reload()
 	}
-	s.modules.dbs.Close(id)
-	s.dbConns.forget(id)
+	s.forgetDBTarget(id)
 	// Its assistant's chats go with it, as a deployment's do with the deployment:
 	// they are about something that is no longer there, and quote what was in it.
 	if _, err := s.Store.DB.ExecContext(ctx, `DELETE FROM assistant_chats WHERE scope_kind = 'database' AND database_id = ?`, id); err != nil {
@@ -348,11 +352,11 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 // using it: a ping queued behind a long read on SQLite's single connection
 // times out, and the read it was waiting behind is what gets its pool taken
 // away mid-catalogue.
-func (s *Server) dropPoolAfter(id int64, err error) {
+func (s *Server) dropPoolAfter(id int64, pool *sql.DB, err error) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return
 	}
-	s.modules.dbs.Close(id)
+	s.modules.dbs.Discard(id, pool)
 }
 
 // connectFailed is the answer to a server that could not be reached: what its
@@ -547,11 +551,22 @@ func (s *Server) lastIdentity(id int64, dsn string) (dbx.Identity, time.Time, bo
 // is kept. An answer with no version in it is a server that did not say, and
 // is not kept: the next asking may do better than the driver's default.
 func (s *Server) identityOf(id int64, dsn string, ask func() dbx.Identity) dbx.Identity {
+	return s.identityDuring(context.Background(), id, dsn, ask)
+}
+
+func (s *Server) identityDuring(ctx context.Context, id int64, dsn string, ask func() dbx.Identity) dbx.Identity {
 	if kept, at, ok := s.lastIdentity(id, dsn); ok && time.Since(at) < dbIdentityFresh {
 		return kept
 	}
 	identity := ask()
 	if identity.Number != "" {
+		// An edit can cancel a fleet probe while the engine is replying.
+		// Check under the same lock that invalidates the probe.
+		s.dbConns.fleet.mu.Lock()
+		defer s.dbConns.fleet.mu.Unlock()
+		if ctx.Err() != nil {
+			return identity
+		}
 		s.dbConns.identities.Store(id, dbIdentityKept{
 			dsn: sha256.Sum256([]byte(dsn)), at: time.Now(), identity: identity,
 		})
@@ -587,7 +602,7 @@ func (s *Server) dialConnection(ctx context.Context, conn *dbConnection, dsn str
 		err = pool.PingContext(ctx)
 	}
 	if err != nil {
-		s.dropPoolAfter(conn.ID, err)
+		s.dropPoolAfter(conn.ID, pool, err)
 		return dbx.Identity{}, err
 	}
 	return s.identityOf(conn.ID, dsn, func() dbx.Identity { return dbx.IdentifySQL(ctx, pool, conn.Driver) }), nil

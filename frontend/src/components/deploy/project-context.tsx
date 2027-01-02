@@ -242,7 +242,7 @@ export function ProjectProvider({
     `/deploy/${projectId}`,
     stagingId,
     inFlight ? RUN_IN_FLIGHT_POLL_MS : 5000,
-    { enabled: canRead },
+    { enabled: canRead, log: false },
   )
   // A failed poll retains its last success. A mismatched reply must instead
   // withdraw the previous commands and stop reads scoped to that environment.

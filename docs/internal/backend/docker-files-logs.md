@@ -44,11 +44,53 @@ and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe 
 and drops the snapshot.
 
 The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
-Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
+Overlapping reads of all containers marked `ReadToShow` (below), including a feed cycle, share one running Engine list with at
 most four concurrent inspections. The last reader leaving cancels that work, which also has a
-30-second deadline. The shared read keeps no completed result for a later request. Ownership and
-redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
-discovery can separately use `WithReadSnapshot` within one request.
+30-second deadline. A reader joins it only while nothing has overtaken it: one that arrives after an
+event, or after a change made here, starts its own. Ownership and redaction apply to copies. Mutation
+checks stay independent. Read-only database discovery can separately use `WithReadSnapshot` within
+one request.
+
+**The container listing is kept until the Engine reports a change** (`listing_cache.go`).
+`GET /containers/json` is the dearest question the dashboard asks: with the containerd image store the
+daemon reads every container's image manifests again for each listing, about half a processor-second
+for twenty-six containers, and every page here lists on a timer while the feed lists every two seconds.
+One unfiltered listing is kept while the event stream is connected, for fifteen seconds at most, and
+dropped by any event that could change a line of it (`changesListing`: a container's own events but
+not `exec_*`, `top` and the like; an image's, since a listing names the tag that is on it now; a
+network's) and by any change this client makes, once the Engine has answered it. That second rule is
+the client's HTTP transport (`engine_transport.go`), so a new mutation is covered without being told to,
+and `FollowCompose`, `RunCompose` and `RunComposeRelease` drop it when the compose process ends. A listing
+that was out when either came answers its own readers and is not kept. Nor is one asked for within a second
+of a network's join or leave, a pause or an unpause (`settlesLate`): the daemon reports those before it
+writes the state its listings are read from. (An inspection waits for the container's lock, which the daemon
+holds over both.) Running-only and labelled listings are picked
+from it as the Engine's filters would, and an age still said in seconds (`Up 5 seconds`) is counted on.
+**Only reads marked `ReadToShow` use it, the kept inspections below, or another reader's inventory.**
+`MarkGETs` marks every GET of the feature routes and takes the mark off every other request, and the feed
+and the server map mark their own; a deployment's checks, a mutation's preconditions and anything else
+unmarked ask the Engine for the listing and for each inspection, `InspectRunning` and `HostPortBindings`
+included. A GET that makes a change takes its mark off: the stack runner, which is a socket. A background
+loop that only shows or records what it lists may mark its own context. Never mark a read a change is
+decided on.
+
+The same transport gives a plain read (a container, network or volume list or inspection, `info`,
+`version`) one minute to be answered (`plainRead`), after which the page is told `504 timeout`. A daemon
+that takes a question and says nothing used to hold each open page's request for as long as the page was
+open. What streams, or walks a disk to answer, is not bounded there.
+
+**Inspections are kept until the Engine reports a change** (`inspect_cache.go`). A listing inspects
+every running container, for its uptime, limits and health, so forty containers were forty-one calls
+for each open page at each poll. The event log follows the daemon's stream anyway, and an inspection
+is now kept until an event names its container (a network's join or leave included, a health check's
+own `exec_*` events not). A kept inspection whose state, name, health or start contradicts the
+listing's own `Up 5 minutes (healthy)` is read again, so a restart made here shows even while its
+event is on the way. Nothing is kept while the stream is not connected,
+for the first second after it connects, past one minute, or when an event, or a limits,
+restart-policy or network change made here, came while the inspection was out. It serves the listings and
+the reads inside `WithReadSnapshot` of a context marked `ReadToShow`; whatever is unmarked, and an
+`Inspect` outside a snapshot (a container's page, a check before a change), has the Engine's answer of
+that moment.
 
 `GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
 image, state, Compose stack and service, and the masked OCI title and source labels when present.
@@ -709,7 +751,11 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
   guarding what validation cannot catch — a correct file that says the wrong thing. `DeclaredServices` costs a subprocess per stack and is read
-  on demand for administrators; other users receive the static declared-service list from discovery.
+  on demand for administrators, and again only when one of the files compose was given (the compose files,
+  their env files, the folder's `.env`) changes or the answer is a minute old (`dockerx/declared_cache.go`);
+  a stack whose files use `include` or `extends` is asked every time. The cache checks for those directives
+  with `ReadComposeFile` too. If that read finds a pipe or more than 8 MiB, the lookup stops before
+  Compose starts. Other users receive the static declared-service list from discovery.
   Compose config reads return a SHA-256 `revision`, and config saves may carry
   `expectedRevision`. The editor retains that revision with a draft across view changes; a forced
   save of invalid YAML still checks it. The write shares the Files path lock,

@@ -562,7 +562,7 @@ async function mockTwoCompletedReleases(page: import("@playwright/test").Page, p
     }
     return json(route, { runs, running: false })
   })
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, { project, running: false, deployment: { ...deployment, activeRun: undefined } }),
   )
 }
@@ -609,7 +609,7 @@ test("a retained release's row compares against the live one", async ({ page }) 
   await expect(comparison.getByRole("region", { name: "Retained artifacts" })).toBeVisible()
 
   // A changed live target and a different viewport do not change this saved pair.
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, { project, running: false, deployment: { ...deployment, liveReleaseId: 21 } }),
   )
   await page.setViewportSize({ width: 390, height: 844 })
@@ -1140,7 +1140,7 @@ test("the game workspace sends commands, moderates players and edits only declar
     observedAt: now,
   }
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1323,7 +1323,7 @@ test("a game server's console and settings are where their outlines were once th
     })
   }
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1406,7 +1406,7 @@ test("a game server that is not running draws each page as what it waits for, no
   page,
 }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1465,7 +1465,7 @@ test("a read-only account reads a game's settings and players and is offered no 
   await page.route("**/api/v1/auth/session", (route) =>
     json(route, { ...user, capabilities: ["read"] }),
   )
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1542,7 +1542,7 @@ test("a game server says what stands between a player and it, and opens the fire
   }
   const rules: Record<string, unknown>[] = []
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1625,7 +1625,7 @@ test("a game server says what stands between a player and it, and opens the fire
 
 test("a stopped project reads Stopped and starts from the primary button", async ({ page }) => {
   const dashboard = await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -1749,7 +1749,7 @@ test("Duplicate project refuses a name already in use", async ({ page }) => {
 
 test("Duplicate project is hidden for an archived project", async ({ page }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", async (route) => {
+  await page.route("**/api/v1/deploy/7?log=false", async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     await json(route, {
       project: { ...project, archivedAt: now },
@@ -1861,7 +1861,7 @@ test("a setting saved on its own page marks that page in the rail without a relo
     if (!response.url().endsWith("/deploy/7/environments/12/configuration")) return
     configuration = await response.json()
   })
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() !== "GET"
       ? route.fallback()
       : json(route, {
@@ -1901,7 +1901,7 @@ test("a setting saved on its own page marks that page in the rail without a relo
 
 test("a run in flight opens the overview as a card that follows it", async ({ page }) => {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() !== "GET"
       ? route.fallback()
       : json(route, {

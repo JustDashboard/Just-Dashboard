@@ -343,7 +343,7 @@ test.describe("an answer that is not a failure", () => {
     page,
   }) => {
     await mockProject(page)
-    await page.route("**/api/v1/deploy/1", (route) =>
+    await page.route("**/api/v1/deploy/1?log=false", (route) =>
       route.fulfill({
         status: 404,
         contentType: "application/json",
@@ -372,7 +372,7 @@ test.describe("an answer that is not a failure", () => {
   }) => {
     await mockProject(page)
     let paused = true
-    await page.route("**/api/v1/deploy/7", (route) =>
+    await page.route("**/api/v1/deploy/7?log=false", (route) =>
       paused
         ? route.fulfill({
             status: 429,
@@ -405,7 +405,7 @@ test.describe("an answer that is not a failure", () => {
     // When each read of the project was made, and when the last pause was asked for.
     const reads: number[] = []
     let pausedAt = 0
-    await page.route("**/api/v1/deploy/7", (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", (route) => {
       reads.push(Date.now())
       if (!paused) return route.fallback()
       pausedAt = Date.now()

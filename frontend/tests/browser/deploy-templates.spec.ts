@@ -166,7 +166,7 @@ test("a template added here is chosen from Your templates as a built-in is", asy
 
 async function imageDeployment(page: Page) {
   await mockProject(page)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,

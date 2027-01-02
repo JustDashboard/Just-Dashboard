@@ -230,8 +230,8 @@ func (s *Server) saveDBConnectionDSN(ctx context.Context, id int64, dsn string) 
 	if _, err := s.Store.DB.ExecContext(ctx, `UPDATE db_connections SET dsn_enc = ? WHERE id = ?`, sealed, id); err != nil {
 		return httpx.Internal(err)
 	}
-	s.modules.dbs.Close(id)
 	s.dbConns.stale(id)
+	s.modules.dbs.Close(id)
 	return nil
 }
 

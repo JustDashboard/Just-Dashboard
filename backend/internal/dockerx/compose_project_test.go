@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/docker/docker/client"
 )
@@ -571,4 +572,88 @@ func TestAListResolvesEachFolderOnce(t *testing.T) {
 	if limit := 2 * (folders + projects); calls > limit {
 		t.Fatalf("resolved %d paths for %d folders and %d projects, more than %d", calls, folders, projects, limit)
 	}
+}
+
+// The cache looks for includes after the project's argv has been checked.
+// The file at that path may already have changed hands.
+func TestDeclaredInputsRefuseAFileReplacedAfterValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want error
+	}{
+		{"oversized", ErrComposeTooLarge},
+		{"pipe", ErrComposeNotRegular},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st, dir := labelledStack(t)
+			base, err := StackProject(st).composeBase()
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := st.ConfigFiles[1]
+			if tc.want == ErrComposeTooLarge {
+				if err := os.Truncate(path, maxComposeRead+1); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := syscall.Mkfifo(path, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, _, err := declaredInputs(dir, base)
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if !errors.Is(err, ErrComposeProject) || !errors.Is(err, tc.want) {
+					t.Fatalf("cache inspection: %v, want refusal for %v", err, tc.want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("cache inspection blocked on a replaced file")
+			}
+		})
+	}
+}
+
+// A stack's page polls: compose is asked again when a file it reads changes,
+// and every time where the files bring in others.
+func TestDeclaredServicesAreAskedForWhenAFileChanges(t *testing.T) {
+	st, dir := labelledStack(t)
+	capture := fakeComposeBinary(t, "web\nworker\n")
+	c := New("")
+	declared := func(runs int) {
+		t.Helper()
+		got, err := c.DeclaredServices(context.Background(), StackProject(st))
+		if err != nil || !slices.Equal(got, []string{"web", "worker"}) {
+			t.Fatalf("declared %v, %v", got, err)
+		}
+		got[0] = "changed by the caller"
+		if ran := capturedRuns(t, capture); len(ran) != runs {
+			t.Fatalf("compose ran %d times, want %d", len(ran), runs)
+		}
+	}
+	declared(1)
+	declared(1)
+	writeFiles(t, dir, map[string]string{"compose.prod.yaml": "services:\n  worker: {image: changed}\n"})
+	declared(2)
+	writeFiles(t, dir, map[string]string{"prod.env": "TAG=changed\n"})
+	declared(3)
+	writeFiles(t, dir, map[string]string{".env": "COMPOSE_PROFILES=jobs\n"})
+	declared(4)
+	declared(4)
+	c.declaredMu.Lock()
+	for key, kept := range c.declared {
+		kept.at = kept.at.Add(-declaredAge)
+		c.declared[key] = kept
+	}
+	c.declaredMu.Unlock()
+	declared(5)
+	writeFiles(t, dir, map[string]string{"compose.prod.yaml": "include: [other.yaml]\n"})
+	declared(6)
+	declared(7)
 }

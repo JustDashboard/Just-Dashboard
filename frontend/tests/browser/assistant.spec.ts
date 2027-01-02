@@ -1444,7 +1444,7 @@ test("it offers to fix the failed deploy only when the last one failed", async (
   await expect(empty.getByRole("button", { name: /What happened lately\?/ })).toBeVisible()
   await expect(empty.getByRole("button", { name: /Fix the failed deploy/ })).toHaveCount(0)
 
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() === "GET"
       ? json(route, {
           project,

@@ -397,7 +397,7 @@ function AssistantSettingsView({
   const [choosing, setChoosing] = useState<AssistantMode>()
   const view = settings.data!
   const deployments = usePoll<DeploymentSummary[]>(
-    (signal) => get<DeploymentSummary[]>("/deploy/", undefined, signal),
+    (signal) => get<DeploymentSummary[]>("/deploy/", { log: false }, signal),
     0,
     [],
     { enabled: can("service.control") },

@@ -866,7 +866,7 @@ test("a Stop that succeeded reads as stopped and offers Start, not as a deploy t
     .filter((step) => ["start_candidate", "record_release", "notify"].includes(step.key))
     .map((step) => ({ ...step, state: "passed" as const, endedAt: now }))
   let readProject = { stopped: true, lastRun: { ...run, ...stop } }
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     route.request().method() === "GET"
       ? json(route, {
           project,
@@ -973,7 +973,7 @@ test("the success block waits for the project read, so it never flashes Supersed
   const gate = new Promise<void>((resolve) => {
     releaseProject = resolve
   })
-  await page.route("**/api/v1/deploy/7", async (route) => {
+  await page.route("**/api/v1/deploy/7?log=false", async (route) => {
     if (route.request().method() !== "GET") return route.fallback()
     await gate
     await route.fallback()

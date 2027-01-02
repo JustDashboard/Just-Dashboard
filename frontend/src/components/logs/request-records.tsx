@@ -271,7 +271,7 @@ function DeploymentRecord({ record, view, query, onQueryChange, openLog }: Recor
   const id = deployment.id
   const environment = deployment.environmentId
   const detail = usePoll(
-    (signal) => get<ProjectDetail>(`/deploy/${id}`, undefined, signal),
+    (signal) => get<ProjectDetail>(`/deploy/${id}`, { log: false }, signal),
     60_000,
     [id],
   )

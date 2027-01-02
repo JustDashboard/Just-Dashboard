@@ -189,11 +189,10 @@ export function RunPage() {
     (entry) => entry.id === snapshot?.run.environmentId,
   )
   const stagingId = environment?.kind === "staging" ? environment.id : undefined
-  // The project is read separately, on its own poll, purely to answer "is
-  // this run's release still the one live today" — the run itself never
-  // changes once it exists, but the project's live release does.
+  // Follow the project's live release separately. The run already supplies its own log.
   const project = useDeploymentReading<ProjectDetail>(`/deploy/${projectId}`, stagingId, 5000, {
     enabled: validIds,
+    log: false,
   })
   // Worth asking once the run has a release to place — the one it made, the
   // one it is making, or the one it rolls back to:

@@ -2383,7 +2383,7 @@ test.describe("Danger zone", () => {
 
   test("start replaces stop once the live release is stopped", async ({ page }) => {
     const dashboard = await mockProject(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project,
@@ -2437,7 +2437,7 @@ test.describe("Danger zone", () => {
 
   test("an archived project can remove a volume, then be deleted permanently", async ({ page }) => {
     await mockProject(page)
-    await page.route("**/api/v1/deploy/7", async (route) => {
+    await page.route("**/api/v1/deploy/7?log=false", async (route) => {
       if (route.request().method() !== "GET") return route.fallback()
       await json(route, {
         project: { ...project, archivedAt: now },

@@ -393,6 +393,7 @@ func (s *Server) resealOwnPassword(ctx context.Context, conn *dbConnection, dsn,
 	}
 	// The pool was opened with the old password; its idle connections still
 	// work, and the next one it dials would not.
+	s.dbConns.stale(conn.ID)
 	s.modules.dbs.Close(conn.ID)
 	return true
 }

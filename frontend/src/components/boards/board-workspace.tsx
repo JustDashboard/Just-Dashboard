@@ -632,7 +632,7 @@ function LoadedBoard({ board }: { board: Board }) {
 
   const loadCatalog = useCallback(async () => {
     const [projectResult, databaseResult] = await Promise.allSettled([
-      get<DeployProject[]>("/deploy/"),
+      get<DeployProject[]>("/deploy/", { log: false }),
       get<DbFleet>("/databases/fleet"),
     ])
     if (projectResult.status === "fulfilled") {

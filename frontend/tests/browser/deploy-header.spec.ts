@@ -28,7 +28,7 @@ test("the project header is one compact row that keeps its readings apart across
       },
     },
   }
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -85,7 +85,7 @@ test("the project header is one compact row that keeps its readings apart across
 
   // User-controlled repository and branch names must not widen the shared header.
   const longName = "a-very-long-repository-name-".repeat(8)
-  await page.route("**/api/v1/deploy/7", (route) =>
+  await page.route("**/api/v1/deploy/7?log=false", (route) =>
     json(route, {
       project,
       running: false,
@@ -114,7 +114,7 @@ test("on a phone the project header is one row over one line of facts, and holds
   await mockProject(page, { operations: healthyOperations })
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route("**/api/v1/deploy/7", async (route) => {
+  await page.route("**/api/v1/deploy/7?log=false", async (route) => {
     await held
     return route.fallback()
   })

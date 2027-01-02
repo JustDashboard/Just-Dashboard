@@ -948,15 +948,12 @@ func (s *Server) handleGitPullRequests(w http.ResponseWriter, r *http.Request) e
 		if err != nil {
 			return err
 		}
-		repo, err := s.modules.git.Summary(ctx, path)
-		if err != nil {
-			return gitErr(err)
-		}
-		if name := deploy.GitHubRepository(deploy.SourceIdentity{Kind: deploy.SourceGit, Remote: repo.Remote}); name != "" {
-			checkouts = append(checkouts, gitPullRequestRepo{Path: repo.Path})
+		remote := s.modules.git.Origin(ctx, path)
+		if name := deploy.GitHubRepository(deploy.SourceIdentity{Kind: deploy.SourceGit, Remote: remote}); name != "" {
+			checkouts = append(checkouts, gitPullRequestRepo{Path: path})
 		}
 	} else {
-		repos, err := s.modules.git.Discover(ctx)
+		repos, err := s.modules.git.Origins(ctx)
 		if err != nil {
 			return gitErr(err)
 		}

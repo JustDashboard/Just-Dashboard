@@ -3,6 +3,7 @@ package dockerx
 import (
 	"context"
 	"io"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -93,6 +94,10 @@ type Container struct {
 	// the data directory its backend mounts, where nothing else listed says
 	// so. Only the containers list and its live feed set it.
 	Own bool `json:"own,omitempty"`
+
+	// saidAt is when the Engine said this, which its "Up 3 minutes" counts
+	// from; a listing may be answered a moment later (listing_cache.go).
+	saidAt time.Time
 }
 
 func (c *Client) ListContainers(ctx context.Context, all bool) ([]Container, error) {
@@ -102,20 +107,20 @@ func (c *Client) ListContainers(ctx context.Context, all bool) ([]Container, err
 			index = 1
 		}
 		return snapshot.lists[index].get(ctx, snapshot.ctx, func(ctx context.Context) ([]Container, error) {
-			if all && snapshot.shareInventory {
+			if all && snapshot.shareInventory && readsToShow(ctx) {
 				return c.sharedInventory(ctx)
 			}
-			return c.listContainers(ctx, container.ListOptions{All: all}, false)
+			return c.listContainers(ctx, all, nil, false)
 		})
 	}
-	return c.listContainers(ctx, container.ListOptions{All: all}, false)
+	return c.listContainers(ctx, all, nil, false)
 }
 
 // ListContainerSummaries skips the uptime, limits and health inspections for
 // readers that need only names, products or Compose membership. A tag that
 // moved still needs the original image name from the container's own config.
 func (c *Client) ListContainerSummaries(ctx context.Context, all bool) ([]Container, error) {
-	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: all})
+	list, err := c.listContainerSummaries(ctx, all, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +131,7 @@ func (c *Client) ListContainerSummaries(ctx context.Context, all bool) ([]Contai
 		if !IsImageID(list[i].Image) {
 			continue
 		}
-		if insp, err := c.inspectContainer(ctx, list[i].ID); err == nil && insp.Config != nil && Pullable(insp.Config.Image) {
+		if insp, err := c.inspectListed(ctx, &list[i], time.Now()); err == nil && insp.Config != nil && Pullable(insp.Config.Image) {
 			list[i].Image = insp.Config.Image
 		}
 	}
@@ -136,7 +141,7 @@ func (c *Client) ListContainerSummaries(ctx context.Context, all bool) ([]Contai
 // ListContainersWithLabels filters at the daemon before uptime/health inspection,
 // so observing one deployment does not inspect every running container on the host.
 func (c *Client) ListContainersWithLabels(ctx context.Context, labels map[string]string) ([]Container, error) {
-	return c.listContainers(ctx, container.ListOptions{All: true, Filters: labelFilters(labels)}, false)
+	return c.listContainers(ctx, true, labels, false)
 }
 
 // ListContainersWithLastRun is ListContainersWithLabels that also inspects the
@@ -145,7 +150,7 @@ func (c *Client) ListContainersWithLabels(ctx context.Context, labels map[string
 // environment's, and the cleanup and recovery paths that share the labelled
 // listing have no use for a stopped container's last run.
 func (c *Client) ListContainersWithLastRun(ctx context.Context, labels map[string]string) ([]Container, error) {
-	return c.listContainers(ctx, container.ListOptions{All: true, Filters: labelFilters(labels)}, true)
+	return c.listContainers(ctx, true, labels, true)
 }
 
 func labelFilters(labels map[string]string) filters.Args {
@@ -156,26 +161,23 @@ func labelFilters(labels map[string]string) filters.Args {
 	return args
 }
 
-func (c *Client) listContainers(ctx context.Context, options container.ListOptions, inspectStopped bool) ([]Container, error) {
-	list, err := c.listContainerSummaries(ctx, options)
+func (c *Client) listContainers(ctx context.Context, all bool, labels map[string]string, inspectStopped bool) ([]Container, error) {
+	list, err := c.listContainerSummaries(ctx, all, labels)
 	if err != nil {
 		return nil, err
 	}
 	c.enrichUptime(ctx, list, inspectStopped)
-	if options.All && options.Filters.Len() == 0 {
+	if all && len(labels) == 0 {
 		c.keepOOMVerdicts(list)
+		c.inspections.keepListed(list)
 	}
 	return list, nil
 }
 
 // Membership joins and samplers need only the Engine summary. Keeping those
 // reads separate avoids inspecting every running container for unused fields.
-func (c *Client) listContainerSummaries(ctx context.Context, options container.ListOptions) ([]Container, error) {
-	cli, err := c.api(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items, err := cli.ContainerList(ctx, options)
+func (c *Client) listContainerSummaries(ctx context.Context, all bool, labels map[string]string) ([]Container, error) {
+	items, saidAt, err := c.engineList(ctx, all, labels)
 	if err != nil {
 		return nil, err
 	}
@@ -190,10 +192,11 @@ func (c *Client) listContainerSummaries(ctx context.Context, options container.L
 			State:     it.State,
 			Status:    it.Status,
 			CreatedAt: time.Unix(it.Created, 0).UTC(),
-			Labels:    it.Labels,
+			Labels:    maps.Clone(it.Labels),
 			SizeRw:    it.SizeRw,
 			Ports:     make([]Port, 0, len(it.Ports)),
 			Networks:  []string{},
+			saidAt:    saidAt,
 		}
 		if len(cn.Names) > 0 {
 			cn.Name = cn.Names[0]
@@ -272,7 +275,7 @@ func (c *Client) enrichUptime(ctx context.Context, list []Container, inspectStop
 			}
 			continue
 		}
-		insp, err := c.inspectContainer(ctx, list[i].ID)
+		insp, err := c.inspectListed(ctx, &list[i], now)
 		if err != nil {
 			continue
 		}
