@@ -27,7 +27,7 @@ export function PreviewHeader({
   onClose: () => void
 }) {
   return (
-    <PaneHeader className={cn("gap-2 px-3", wrap && "items-start")}>
+    <PaneHeader className={cn("gap-2 px-3 pointer-coarse:min-h-11", wrap && "items-start")}>
       {/* On a phone the preview is a page of its own, and leaving it is going
           back to the list rather than closing a column. */}
       <PaneBack onClick={onClose} />
@@ -51,7 +51,7 @@ export function PreviewHeader({
           <Button
             size="sm"
             variant="ghost"
-            className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground max-lg:hidden"
+            className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground max-lg:hidden pointer-coarse:size-11"
             aria-label="Close"
             onClick={onClose}
           >

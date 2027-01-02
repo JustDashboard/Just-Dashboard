@@ -44,7 +44,7 @@ export function StackApps({
         one.name === service.container?.name || (one.service && one.service === service.name),
     )?.containerId
   return (
-    <Panel plain data-slot="stack-apps">
+    <Panel data-slot="stack-apps">
       <PanelHeader title="Apps" count={state.services.length} />
       <PanelBody className="pt-3">
         <ChoiceList aria-label="Apps">
@@ -146,7 +146,7 @@ function AppAddress({ reach }: { reach: ReturnType<typeof appReach> }) {
 /** The apps' shape while the first read is in flight. */
 export function StackAppsSkeleton() {
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Apps" />
       <PanelBody className="pt-3">
         <ChoiceListSkeleton rows={4} />

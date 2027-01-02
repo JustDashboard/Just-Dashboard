@@ -167,11 +167,19 @@ export function ChangesPanel({
 
   const discardAll = (clean: boolean) =>
     confirm({
-      title: clean ? "Discard everything" : "Discard every change",
+      title: clean ? "Discard everything" : "Discard tracked changes",
       confirmLabel: "Discard all",
       description: (
         <p>
-          Every tracked file is put back to the last commit.{" "}
+          <span className="block font-mono wrap-anywhere">{repoPath}</span>
+          All staged and unstaged changes to tracked files
+          {status.data?.repo.branch ? (
+            <>
+              {" "}
+              on <span className="font-mono wrap-anywhere">{status.data.repo.branch}</span>
+            </>
+          ) : null}{" "}
+          are reset to the last commit.{" "}
           {clean ? "Untracked files are deleted as well." : "Untracked files are left alone."} This
           cannot be undone.
         </p>
@@ -397,12 +405,13 @@ export function ChangesPanel({
             </FormNote>
           )}
           <Textarea
+            aria-label={amend ? "Amended commit message" : "Commit message"}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canCommit) {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                void commit(false)
+                if (!busy && !e.repeat && canCommit) void commit(false)
               }
             }}
             placeholder={

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import type { Certificate, Listener, StreamStatus, VHost } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
@@ -96,7 +97,9 @@ function useProxyShortcuts({
   onRefresh: () => void
 }) {
   const router = useRouter()
-  const go = (href: string) => () => router.push(href)
+  const go = (href: string) => () => {
+    if (!holdNavigation(href)) router.push(href)
+  }
   useShortcuts({
     t: onTest && (() => onTest()),
     "Shift+R": () => onRefresh(),

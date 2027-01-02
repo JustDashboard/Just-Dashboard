@@ -11,7 +11,6 @@ import { AssistantOff } from "@/components/assistant/off"
 import { AssistantSettingsSheet } from "@/components/assistant/settings-sheet"
 import { assistantProduct, useAssistantSettings } from "@/components/assistant/settings"
 import { AgentChat, type AgentSuggestion } from "@/components/assistant/agent/chat"
-import { AgentChatList } from "@/components/assistant/agent/chat-list"
 import {
   useAgentChats,
   type AgentChatSummary,
@@ -199,22 +198,20 @@ export function SubjectAssistant({
               onNew={startNew}
             />
           }
-          chats={
-            <AgentChatList
-              chats={chats.data}
-              error={chats.error}
-              activeId={agentChatId(session)}
-              onNew={startNew}
-              onDeleted={(chat) => {
-                if (chat.id === wanted) router.replace(base, { scroll: false })
-              }}
-              onOpen={(chat) => {
-                if (chat.id === agentChatId(session)) return
-                router.replace(`${base}?chat=${encodeURIComponent(chat.id)}`, { scroll: false })
-              }}
-              environmentOf={environmentOf}
-            />
-          }
+          chats={{
+            chats: chats.data,
+            error: chats.error,
+            activeId: agentChatId(session),
+            onNew: startNew,
+            onDeleted: (chat) => {
+              if (chat.id === wanted) router.replace(base, { scroll: false })
+            },
+            onOpen: (chat) => {
+              if (chat.id === agentChatId(session)) return
+              router.replace(`${base}?chat=${encodeURIComponent(chat.id)}`, { scroll: false })
+            },
+            environmentOf,
+          }}
         />
       )}
       {can("system.admin") && (

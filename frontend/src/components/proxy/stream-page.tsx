@@ -328,7 +328,7 @@ function StreamMain({
         <TabsContent value="overview">
           {tab === "overview" && readable && (
             <div className="flex min-w-0 flex-col gap-8">
-              <Panel plain aria-label="Session activity">
+              <Panel aria-label="Session activity">
                 <PanelHeader title="Session activity" actions={windowChoice} />
                 <PanelBody flush className="space-y-4">
                   {window && <LogState traffic={window} settingsHref={settingsHref} />}
@@ -350,7 +350,7 @@ function StreamMain({
         </TabsContent>
         <TabsContent value="clients">
           {tab === "clients" && readable && (
-            <Panel plain aria-label="Busiest clients">
+            <Panel aria-label="Busiest clients">
               <PanelHeader
                 title="Busiest clients"
                 count={window?.clients.length}

@@ -1,20 +1,16 @@
 "use client"
 
-import { ActivityLines } from "@/components/database/home/activity-lines"
 import { BusiestStatements, FileFacts } from "@/components/database/home/busiest"
 import { CLICKHOUSE_VIEWS, SQL_VIEWS } from "@/components/database/home/charts"
 import { LargestTablesBlock, type LargestTables } from "@/components/database/home/largest"
-import { Pair } from "@/components/database/home/layout"
-import { ReadBy } from "@/components/database/home/readers"
+import { HomeSections } from "@/components/database/home/layout"
 import { read } from "@/components/database/home/read"
-import { ServerDatabases, ServerLines, useBackups } from "@/components/database/home/reference"
+import { ServerDatabases } from "@/components/database/home/reference"
 import { sqlSample } from "@/components/database/home/samples"
-import { ServerLog } from "@/components/database/home/server-log"
-import { StateRegion } from "@/components/database/home/state-region"
 import type { DbServerStats, DbTableStats } from "@/components/database/home/types"
 import { useSamples } from "@/components/database/home/use-samples"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { ErrorState, Notice } from "@/components/state"
+import { Notice } from "@/components/state"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import type { DbOverview } from "@/lib/types"
 
@@ -29,51 +25,31 @@ export function SqlHome() {
     engine.can("stats") && !file,
   )
   const largest = useLargestTables()
-  const backups = useBackups(engine.can("dump"))
-
   const answer = stats.answer
-  const samples = stats.samples
-  const unread = stats.error && samples.length === 0 ? stats.error : undefined
   const refused = answer && !answer.supported ? answer : undefined
+  const views = analytic ? CLICKHOUSE_VIEWS : SQL_VIEWS
 
   return (
-    <>
-      <StateRegion />
-      {refused && (
-        <Notice title="This server's statistics are not available">
-          <p className="wrap-anywhere">{refused.reason}</p>
-        </Notice>
-      )}
-      {unread && (
-        <ErrorState what="the server's statistics" error={unread} onRetry={stats.refresh} />
-      )}
-      <ServerLines
-        backups={engine.can("dump") ? backups : undefined}
-        uptimeSeconds={answer?.uptimeSeconds}
-      />
-      <ReadBy />
-      {engine.can("stats") && !file && (
-        <ActivityLines
-          hours={stats.hours}
-          onHours={stats.setHours}
-          retentionHours={stats.retentionHours}
-          views={analytic ? CLICKHOUSE_VIEWS : SQL_VIEWS}
-          samples={samples}
-          loading={stats.loading}
-          error={stats.error}
-        />
-      )}
-      {engine.has("logs") && <ServerLog />}
-      <Pair>
-        {engine.can("statements") ? (
-          <BusiestStatements />
-        ) : engine.can("sqliteFile") ? (
-          <FileFacts />
-        ) : null}
-        <LargestTablesBlock poll={largest} />
-      </Pair>
-      {engine.can("server") && <ServerDatabases />}
-    </>
+    <HomeSections
+      stats={stats}
+      views={engine.can("stats") && !file ? views : undefined}
+      uptimeSeconds={answer?.uptimeSeconds}
+      warning={
+        refused && (
+          <Notice title="This server's statistics are not available">
+            <p className="wrap-anywhere">{refused.reason}</p>
+          </Notice>
+        )
+      }
+      inventory={engine.can("server") && <ServerDatabases />}
+    >
+      {engine.can("statements") ? (
+        <BusiestStatements />
+      ) : engine.can("sqliteFile") ? (
+        <FileFacts />
+      ) : null}
+      <LargestTablesBlock poll={largest} />
+    </HomeSections>
   )
 }
 

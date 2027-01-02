@@ -35,7 +35,6 @@ import {
   networkStanding,
   removeRefusal,
 } from "@/components/docker/networks"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 /** A network's bridge as it is read every two seconds. */
 export type NetworkRate = {
@@ -65,13 +64,13 @@ type RowsProps = {
 // readings side by side. Keep room for both rates, even before a bridge
 // reports, and let long names and addresses add lines.
 const NARROW_ROW = cn(
-  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 sm:h-16 sm:grid-cols-[minmax(0,1fr)_17rem_auto] pointer-coarse:h-28 sm:pointer-coarse:h-18",
+  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 @lg/network-list:h-16 @lg/network-list:grid-cols-[minmax(0,1fr)_17rem_auto] pointer-coarse:h-28 @lg/network-list:pointer-coarse:h-18",
   "@max-3xs/network-list:h-auto! @max-3xs/network-list:min-h-44 @max-3xs/network-list:gap-x-2 @max-3xs/network-list:py-1.5 @max-3xs/network-list:wrap-anywhere",
 )
 const NARROW_MENU =
-  "col-start-2 row-start-1 grid size-11 place-items-center sm:col-start-3 @max-3xs/network-list:w-8 @max-3xs/network-list:self-start @max-3xs/network-list:[&>button]:size-8"
+  "col-start-2 row-start-1 grid size-11 place-items-center @lg/network-list:col-start-3 @max-3xs/network-list:w-8 @max-3xs/network-list:self-start @max-3xs/network-list:[&>button]:size-8"
 const FACTS = cn(
-  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1",
+  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 @lg/network-list:col-span-1 @lg/network-list:col-start-2 @lg/network-list:row-start-1",
   "@max-3xs/network-list:row-auto @max-3xs/network-list:grid-cols-1 @max-3xs/network-list:grid-rows-[auto_2rem] @max-3xs/network-list:justify-items-start @max-3xs/network-list:gap-1",
 )
 const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
@@ -79,7 +78,7 @@ const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
 /**
  * The networks, wide and narrow.
  *
- * Wide, from `xl`, a table with fixed columns, the network taking what is
+ * A wide table with fixed columns, the network taking what is
  * left: where it is in the address space, who is on it drawn as the products
  * they run, and what its bridge is carrying now.
  * The name is the link to the network's own page; the row is the pointer's
@@ -89,18 +88,19 @@ const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
  * same three facts in one line. Eleven networks are compared down their
  * columns — which is busy, which has nothing on it, which holds 172.20 — far
  * more than one is entered, as the containers table argued when it went back
- * to a table (§16). Below `xl` the same row is drawn down, nothing dropped.
+ * to a table (§16). Compact rows keep the same facts.
  *
  * A row holds its height as traffic changes: a network nothing is on and
  * one carrying megabytes take the same lines, so the row under the pointer
  * does not move when a bridge starts or stops carrying.
  */
 export function NetworkRows(
-  props: { loading: true } | (RowsProps & { rows: DockerNetwork[]; loading?: false }),
+  props: { wide: boolean } & (
+    { loading: true } | (RowsProps & { rows: DockerNetwork[]; loading?: false })
+  ),
 ) {
   const arrived = useArrivals(props.loading ? [] : props.rows.map((n) => n.id))
-  const wide = useBreakpoint("xl")
-  if (!wide) {
+  if (!props.wide) {
     return (
       <ul
         aria-label="Networks"

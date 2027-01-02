@@ -10,12 +10,14 @@ import { cn } from "@/lib/utils"
 import type { DbAlertKind, NotificationChannel } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceGrid } from "@/components/choice-card"
 import { useConfirm } from "@/components/confirm-dialog"
 import { toldBy } from "@/components/deploy/settings/traffic-alerts"
 import { ChoiceList, ChoiceListSkeleton } from "@/components/choice-row"
 import { Panel, PanelHeader } from "@/components/panel"
+import { ProductLogo } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -34,7 +36,7 @@ import {
   AlertRow,
   EventRow,
   GoesTo,
-  KindTile,
+  KIND_GLYPH,
   StarterCard,
 } from "@/components/database/ops/alerts-rows"
 import type { DbAlertRule, DbAlerts, DbAlertTest } from "@/components/database/ops/alerts-types"
@@ -56,6 +58,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
  */
 export function Alerts() {
   const { id, conn, engine } = useDatabase()
+  const [rulesPanel, width] = useColumnWidth("rem")
   const { can } = useAuth()
   const admin = can("system.admin")
   const mayDestroy = admin && can("destructive")
@@ -130,7 +133,7 @@ export function Alerts() {
   }
 
   const subjectFor = (rule: DbAlertRule) => ({
-    mark: <KindTile kind={rule.kind} />,
+    mark: <ProductLogo size="sm" fallback={KIND_GLYPH[rule.kind]} />,
     name: sentence(rule),
     facts: <span>{rule.connectionId === null ? "Every database" : conn.name}</span>,
   })
@@ -205,7 +208,7 @@ export function Alerts() {
 
   return (
     <SectionFrame section="alerts">
-      <Panel plain aria-label="Alert rules">
+      <Panel ref={rulesPanel} aria-label="Alert rules">
         <PanelHeader
           title="Alerts"
           count={data ? rules.length : undefined}
@@ -286,10 +289,14 @@ export function Alerts() {
             />
           )
         ) : (
-          <ChoiceList aria-label="Alert rules" className="animate-rise pt-3">
+          <ChoiceList
+            aria-label="Alert rules"
+            className="grid animate-rise auto-rows-fr gap-2 space-y-0 pt-3 [&>li]:grid [&>li>*]:grid"
+          >
             {rules.map((rule) => (
               <AlertRow
                 key={rule.id}
+                wide={width >= 52}
                 rule={rule}
                 subjects={subjectsOf(rule)}
                 away={
@@ -320,7 +327,7 @@ export function Alerts() {
       </Panel>
 
       {data && (
-        <Panel plain aria-label="Recent alerts">
+        <Panel aria-label="Recent alerts">
           <PanelHeader title="Recent alerts" />
           {data.events.length === 0 ? (
             <EmptyNote className="px-0 pt-3 pb-0 text-left">

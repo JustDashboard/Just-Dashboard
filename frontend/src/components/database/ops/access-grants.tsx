@@ -6,6 +6,7 @@ import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { usePoll } from "@/hooks/use-poll"
 import { FloatingBar } from "@/components/floating-bar"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
@@ -20,7 +21,9 @@ import { VerbMenu } from "@/components/verbs"
 import { nameHue } from "@/components/database/home/kinds"
 import { read } from "@/components/database/home/read"
 import {
+  accountKey,
   cellKey,
+  explicitGrantCount,
   heldLater,
   heldOn,
   levelPrivileges,
@@ -142,9 +145,13 @@ export function GrantsMatrix({
   const memberships = levels.some((level) => level.level === "role")
   // It opens on the level the account holds the most at: that is what the
   // reader came to see, and an empty first level reads as "holds nothing".
+  const counts = useMemo(
+    () =>
+      new Map(objectLevels.map(({ level }) => [level, explicitGrantCount(detail.grants, level)])),
+    [objectLevels, detail.grants],
+  )
   const [view, setView] = useState<ObjectLevel>(() => {
-    const count = (name: ObjectLevel) =>
-      detail.grants.filter((grant) => grant.level === name && !grant.future && !grant.owner).length
+    const count = (name: ObjectLevel) => counts.get(name) ?? 0
     return [...objectLevels].sort((a, b) => count(b.level) - count(a.level))[0]?.level ?? "database"
   })
   const level = objectLevels.find((one) => one.level === view) ?? objectLevels[0]
@@ -297,9 +304,6 @@ export function GrantsMatrix({
     level.level === "column"
       ? entries
       : [...entries].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label))
-  const domain = levelPrivileges(level)
-  // A level with one privilege has no "all" to press beside it.
-  const hasAll = domain.length > 1 && level.privileges.some((one) => one.toUpperCase() === "ALL")
   const loading =
     level.level === "database"
       ? !databases.data && !databases.error
@@ -313,23 +317,6 @@ export function GrantsMatrix({
       : level.level === "column"
         ? (catalog.error ?? columns.error)
         : catalog.error
-
-  // How many objects of each level it holds something on, for the strip.
-  const heldCount = (name: ObjectLevel) =>
-    new Set(
-      detail.grants
-        .filter((grant) => grant.level === name && !grant.future)
-        .map((grant) =>
-          [
-            grant.database,
-            grant.schema,
-            grant.table,
-            grant.routine,
-            grant.arguments,
-            grant.column,
-          ].join("\u0000"),
-        ),
-    ).size
 
   const press = (cell: Cell, privilege: string) =>
     setWanted((held) => toggled(held, cell, holds(cell), privilege))
@@ -352,21 +339,6 @@ export function GrantsMatrix({
       }, held)
     })
 
-  const memberNow = (role: string) => {
-    const staged = members.find((one) => one.role === role)
-    return staged ? staged.member : Boolean(detail.memberOf?.includes(role))
-  }
-  const pressMember = (role: string) =>
-    setMembers((held) => {
-      const was = Boolean(detail.memberOf?.includes(role))
-      const rest = held.filter((one) => one.role !== role)
-      const next = !memberNow(role)
-      return next === was ? rest : [...rest, { role, member: next }]
-    })
-
-  // The roles it is in — with one staged to be added — and the ones it could be put in.
-  const inRoles = [...new Set([...(detail.memberOf ?? []), ...members.map((one) => one.role)])]
-  const addable = roles.filter((role) => !inRoles.includes(role))
   const later =
     scoped && level.future
       ? heldLater(detail.grants, { level: level.level, schema: currentScope }, level)
@@ -377,8 +349,13 @@ export function GrantsMatrix({
     .filter((grant) => grant.level === "server")
     .flatMap((grant) => grant.privileges)
     .filter((privilege) => privilege.toUpperCase() !== "USAGE")
-  const heldObjects = objectLevels.reduce((sum, one) => sum + heldCount(one.level), 0)
-  const rowName = cn("w-40 shrink-0 pt-1 text-xs", editable && "sm:pointer-coarse:pt-2.5")
+  const heldObjects = [...counts.values()].reduce((sum, count) => sum + count, 0)
+  const inherited =
+    level.level === "column" && chosenTable
+      ? holds({ level: "table", schema: currentScope, table: chosenTable }).privileges.filter(
+          (one) => level.privileges.includes(one),
+        )
+      : []
   // The sticky bar already takes its own height. Only docks need extra
   // space above it for the last privilege to scroll clear.
   const foot = pending
@@ -387,118 +364,36 @@ export function GrantsMatrix({
 
   return (
     <div className="space-y-8" data-slot="grants-matrix">
-      {memberships && (roles.length > 0 || inRoles.length > 0) && (
-        <Panel plain aria-label="Member of" data-slot="memberships">
-          <PanelHeader
-            title="Member of"
-            actions={
-              <>
-                {inRoles.length > 0 && (
-                  <span className="numeric text-hint text-muted-foreground">{inRoles.length}</span>
-                )}
-                {editable && addable.length > 0 && (
-                  <VerbMenu
-                    align="end"
-                    verbs={addable.map((role) => ({
-                      key: role,
-                      label: role,
-                      icon: UserPlus,
-                      run: () => pressMember(role),
-                    }))}
-                    trigger={
-                      <Button size="sm" variant="outline">
-                        <Plus />
-                        Add to a role
-                      </Button>
-                    }
-                  />
-                )}
-              </>
-            }
-          />
-          <PanelBody className="space-y-2 pt-3">
-            <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-              {inRoles.length === 0 ? (
-                <span className="text-body text-muted-foreground">No other role.</span>
-              ) : editable ? (
-                <ChipStrip
-                  role="group"
-                  aria-label="Roles it is a member of: press one to take it out"
-                >
-                  {inRoles.map((role) => {
-                    const was = Boolean(detail.memberOf?.includes(role))
-                    const now = memberNow(role)
-                    return (
-                      <FilterChip
-                        key={role}
-                        selected={now}
-                        className={cn("font-mono", was && !now && "line-through")}
-                        style={
-                          now !== was
-                            ? { color: `var(--git-${now ? "added" : "deleted"})` }
-                            : undefined
-                        }
-                        onClick={() => pressMember(role)}
-                      >
-                        <span style={now === was ? { color: nameHue(role) } : undefined}>
-                          {role}
-                        </span>
-                      </FilterChip>
-                    )
-                  })}
-                </ChipStrip>
-              ) : (
-                <span className="flex flex-wrap gap-1.5">
-                  {inRoles.map((role) => (
-                    <Tag key={role} mono>
-                      {role}
-                    </Tag>
-                  ))}
-                </span>
-              )}
-            </div>
-            {detail.members.length > 0 && (
-              <FormNote>
-                Its own members: <span className="font-mono">{detail.members.join(", ")}</span>
-              </FormNote>
-            )}
-          </PanelBody>
-        </Panel>
+      {memberships && (
+        <GrantMemberships
+          detail={detail}
+          roles={roles}
+          members={members}
+          setMembers={setMembers}
+          editable={editable}
+        />
       )}
 
-      <Panel plain aria-label="Grants" className={foot}>
+      <Panel aria-label="Grants" className={foot}>
         <PanelHeader
           title="Grants"
           actions={
-            heldObjects > 0 && (
-              <span className="numeric text-hint text-muted-foreground">
-                {plural(heldObjects, "object")}
-              </span>
-            )
+            <span className="numeric text-hint wrap-anywhere text-muted-foreground">
+              {detail.grantsTruncated && "At least "}
+              {plural(heldObjects, "object")} with explicit grants
+            </span>
           }
         />
         <PanelBody className="space-y-3 pt-3">
           <ServerGrants privileges={server} superuser={detail.superuser} />
-          <ViewTabs
-            mode="buttons"
-            size="sm"
-            label="Grants by level"
-            className="flex min-w-0 gap-4 overflow-x-auto border-b border-hairline"
-            value={level.level}
-            onValueChange={(next) => {
+          <GrantLevelPicker
+            counts={counts}
+            current={level.level}
+            onChange={(next) => {
               setView(next)
               setScope("")
               setTable("")
             }}
-            views={objectLevels.map((one) => ({
-              key: one.level,
-              label: (
-                <>
-                  {LEVEL_WORD[one.level].tab}
-                  <ChipCount>{heldCount(one.level)}</ChipCount>
-                </>
-              ),
-            }))}
           />
 
           {scoped && scopes.length > 1 && (
@@ -508,12 +403,21 @@ export function GrantsMatrix({
                   key={name}
                   selected={name === currentScope}
                   className="font-mono"
-                  onClick={() => setScope(name)}
+                  onClick={() => {
+                    setScope(name)
+                    setTable("")
+                  }}
                 >
                   {name}
                 </FilterChip>
               ))}
             </ChipStrip>
+          )}
+          {scoped && currentScope && (
+            <FormNote className="wrap-anywhere">
+              {byDatabase ? "Database" : "Schema"}{" "}
+              <span className="font-mono text-foreground">{currentScope}</span>
+            </FormNote>
           )}
           {!byDatabase && level.level !== "database" && (
             <FormNote>
@@ -523,7 +427,7 @@ export function GrantsMatrix({
             </FormNote>
           )}
           {level.level === "column" && tables.length > 0 && (
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span id={`${tablePickerId}-label`} className="shrink-0 text-body font-medium">
                 Columns of
               </span>
@@ -531,7 +435,7 @@ export function GrantsMatrix({
                 value={chosenTable}
                 onValueChange={setTable}
                 aria-labelledby={`${tablePickerId}-label`}
-                className="h-8 w-56 max-w-full font-mono text-xs"
+                className="w-56 max-w-full font-mono text-xs"
               >
                 {tables.map((name) => (
                   <SelectItem key={name} value={name} className="font-mono text-xs">
@@ -542,7 +446,18 @@ export function GrantsMatrix({
             </div>
           )}
           {level.level === "column" && (
-            <FormNote>
+            <FormNote className="wrap-anywhere">
+              {chosenTable && (
+                <>
+                  Table <span className="font-mono text-foreground">{chosenTable}</span>.{" "}
+                </>
+              )}
+              {inherited.length > 0 && (
+                <>
+                  Inherited from the table:{" "}
+                  <span className="font-mono">{inherited.join(", ")}</span>.{" "}
+                </>
+              )}
               A privilege on the whole table covers every column of it. What is pressed here is held
               on the column alone, and a revoke here takes only that.
             </FormNote>
@@ -580,119 +495,18 @@ export function GrantsMatrix({
               .
             </FormNote>
           ) : (
-            <ul className="divide-y divide-hairline" aria-label={LEVEL_WORD[level.level].tab}>
-              {editable && level.allObjects && objects.length > 1 && (
-                <li className={PRIVILEGE_ROW}>
-                  <span className={cn(rowName, "font-medium")}>
-                    {LEVEL_WORD[level.level].every}
-                  </span>
-                  <span className={PRIVILEGE_SET}>
-                    {/* The rows under it open with ALL: this one keeps that
-                      column empty, so a privilege stands over itself. */}
-                    {hasAll && (
-                      <span
-                        aria-hidden
-                        className={cn("invisible inline-flex shrink-0 border", PRIVILEGE_CHIP)}
-                      >
-                        ALL
-                      </span>
-                    )}
-                    {domain.map((privilege) => {
-                      const everywhere = objects.every(({ cell }) => {
-                        return (
-                          wanted[cellKey(cell)]?.privileges ?? holds(cell).privileges
-                        ).includes(privilege)
-                      })
-                      return (
-                        <FilterChip
-                          key={privilege}
-                          selected={everywhere}
-                          className={PRIVILEGE_CHIP}
-                          aria-label={`${privilege} on every ${LEVEL_WORD[level.level].one} in ${currentScope}`}
-                          onClick={() => pressEvery(privilege)}
-                        >
-                          {privilege}
-                        </FilterChip>
-                      )
-                    })}
-                  </span>
-                </li>
-              )}
-              {objects.map(({ key: name, label, aria, cell }) => {
-                const held = holds(cell)
-                const want = wanted[cellKey(cell)]?.privileges
-                const now = want ?? held.privileges
-                if (!editable && held.privileges.length === 0 && held.other.length === 0)
-                  return null
-                const full = domain.every((one) => now.includes(one))
-                return (
-                  <li key={name} data-object={name} className={PRIVILEGE_ROW}>
-                    <span className={cn(rowName, "truncate font-mono")} title={label}>
-                      {label}
-                    </span>
-                    <span className={PRIVILEGE_SET}>
-                      {editable ? (
-                        <>
-                          {hasAll && (
-                            <FilterChip
-                              selected={full}
-                              className={PRIVILEGE_CHIP}
-                              aria-label={`ALL on ${aria}`}
-                              onClick={() => pressAll(cell)}
-                            >
-                              ALL
-                            </FilterChip>
-                          )}
-                          {domain.map((privilege) => {
-                            const was = held.privileges.includes(privilege)
-                            const is = now.includes(privilege)
-                            const owned = held.owned.includes(privilege)
-                            return (
-                              <FilterChip
-                                key={privilege}
-                                selected={is}
-                                disabled={owned}
-                                aria-label={`${privilege} on ${aria}`}
-                                className={cn(
-                                  PRIVILEGE_CHIP,
-                                  was && !is && "line-through",
-                                  owned && "opacity-60",
-                                )}
-                                style={
-                                  was !== is
-                                    ? { color: `var(--git-${is ? "added" : "deleted"})` }
-                                    : undefined
-                                }
-                                onClick={() => press(cell, privilege)}
-                              >
-                                {privilege}
-                              </FilterChip>
-                            )
-                          })}
-                        </>
-                      ) : (
-                        held.privileges.map((privilege) => (
-                          <Tag key={privilege} mono>
-                            {privilege}
-                          </Tag>
-                        ))
-                      )}
-                      {held.other.map((privilege) => (
-                        <Tag
-                          key={privilege}
-                          mono
-                          title="Listed by the server; changed in the console"
-                        >
-                          {privilege}
-                        </Tag>
-                      ))}
-                      {held.owned.length > 0 && <Tag>owner</Tag>}
-                      {held.grantable && <Tag>may grant it on</Tag>}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
+            <GrantRows
+              level={level}
+              objects={objects}
+              editable={editable}
+              currentScope={currentScope}
+              unlisted={unlisted}
+              wanted={wanted}
+              holds={holds}
+              press={press}
+              pressAll={pressAll}
+              pressEvery={pressEvery}
+            />
           )}
           {!editable &&
             !loading &&
@@ -735,7 +549,7 @@ export function GrantsMatrix({
               <Button variant="ghost" size="sm" onClick={clearPending}>
                 Discard
               </Button>
-              <Button size="sm" onClick={() => setReviewing(true)}>
+              <Button size="sm" disabled={!editable} onClick={() => setReviewing(true)}>
                 Review…
               </Button>
             </>
@@ -743,7 +557,7 @@ export function GrantsMatrix({
         />
       )}
 
-      {reviewing && (
+      {reviewing && editable && (
         <GrantsReview
           role={detail}
           plan={(options) =>
@@ -776,6 +590,319 @@ export function GrantsMatrix({
         />
       )}
     </div>
+  )
+}
+
+function GrantMemberships({
+  detail,
+  roles,
+  editable,
+  members,
+  setMembers,
+}: {
+  detail: DbRoleDetail
+  roles: string[]
+  editable: boolean
+  members: Membership[]
+  setMembers: React.Dispatch<React.SetStateAction<Membership[]>>
+}) {
+  const memberNow = (role: string) => {
+    const staged = members.find((one) => one.role === role)
+    return staged ? staged.member : Boolean(detail.memberOf?.includes(role))
+  }
+  const pressMember = (role: string) =>
+    setMembers((held) => {
+      const was = Boolean(detail.memberOf?.includes(role))
+      const rest = held.filter((one) => one.role !== role)
+      const next = !memberNow(role)
+      return next === was ? rest : [...rest, { role, member: next }]
+    })
+
+  // The roles it is in — with one staged to be added — and the ones it could be put in.
+  const inRoles = [...new Set([...(detail.memberOf ?? []), ...members.map((one) => one.role)])]
+  const addable = roles.filter((role) => !inRoles.includes(role))
+
+  if (roles.length === 0 && inRoles.length === 0) return null
+  return (
+    <Panel aria-label="Member of" data-slot="memberships">
+      <PanelHeader
+        title="Member of"
+        actions={
+          <>
+            {inRoles.length > 0 && (
+              <span className="numeric text-hint text-muted-foreground">{inRoles.length}</span>
+            )}
+            {editable && addable.length > 0 && (
+              <VerbMenu
+                align="end"
+                verbs={addable.map((role) => ({
+                  key: role,
+                  label: role,
+                  icon: UserPlus,
+                  run: () => pressMember(role),
+                }))}
+                trigger={
+                  <Button size="sm" variant="outline">
+                    <Plus />
+                    Add to a role
+                  </Button>
+                }
+              />
+            )}
+          </>
+        }
+      />
+      <PanelBody className="space-y-2 pt-3">
+        <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+          {inRoles.length === 0 ? (
+            <span className="text-body text-muted-foreground">No other role.</span>
+          ) : editable ? (
+            <ChipStrip role="group" aria-label="Roles it is a member of: press one to take it out">
+              {inRoles.map((role) => {
+                const was = Boolean(detail.memberOf?.includes(role))
+                const now = memberNow(role)
+                return (
+                  <FilterChip
+                    key={role}
+                    selected={now}
+                    className={cn("font-mono", was && !now && "line-through")}
+                    style={
+                      now !== was ? { color: `var(--git-${now ? "added" : "deleted"})` } : undefined
+                    }
+                    onClick={() => pressMember(role)}
+                  >
+                    <span style={now === was ? { color: nameHue(role) } : undefined}>{role}</span>
+                  </FilterChip>
+                )
+              })}
+            </ChipStrip>
+          ) : (
+            <span className="flex flex-wrap gap-1.5">
+              {inRoles.map((role) => (
+                <Tag key={role} mono>
+                  {role}
+                </Tag>
+              ))}
+            </span>
+          )}
+        </div>
+        {detail.members.length > 0 && (
+          <FormNote>
+            Its own members: <span className="font-mono">{detail.members.join(", ")}</span>
+          </FormNote>
+        )}
+      </PanelBody>
+    </Panel>
+  )
+}
+
+/** Every supported level stays one choice away. The object count describes
+ * explicit grants across the account, never the size of the catalogue. */
+function GrantLevelPicker({
+  counts,
+  current,
+  onChange,
+}: {
+  counts: Map<ObjectLevel, number>
+  current: ObjectLevel
+  onChange: (level: ObjectLevel) => void
+}) {
+  const [frame, width] = useColumnWidth("rem")
+  const levels = [...counts.keys()]
+  return (
+    <div ref={frame} className="min-w-0">
+      {width < levels.length * 8 ? (
+        <Select
+          phoneTitle="Grants by level"
+          aria-label="Grants by level"
+          value={current}
+          className="w-full"
+          onValueChange={(next) => {
+            const level = levels.find((item) => item === next)
+            if (level) onChange(level)
+          }}
+        >
+          {levels.map((level) => (
+            <SelectItem key={level} value={level}>
+              {LEVEL_WORD[level].tab} · {counts.get(level)} with grants
+            </SelectItem>
+          ))}
+        </Select>
+      ) : (
+        <ViewTabs
+          mode="buttons"
+          size="sm"
+          label="Grants by level"
+          className="flex min-w-0 gap-4 overflow-x-auto border-b border-hairline"
+          value={current}
+          onValueChange={onChange}
+          views={levels.map((level) => ({
+            key: level,
+            label: (
+              <>
+                {LEVEL_WORD[level].tab}
+                <ChipCount>
+                  {counts.get(level)}
+                  <span className="sr-only"> with explicit grants</span>
+                </ChipCount>
+              </>
+            ),
+          }))}
+        />
+      )}
+    </div>
+  )
+}
+
+function GrantRows({
+  level,
+  objects,
+  editable,
+  currentScope,
+  unlisted,
+  wanted,
+  holds,
+  press,
+  pressAll,
+  pressEvery,
+}: {
+  level: DbPrivilegeLevel & { level: ObjectLevel }
+  objects: Entry[]
+  editable: boolean
+  currentScope: string
+  unlisted: boolean
+  wanted: Wanted
+  holds: (cell: Cell) => Held
+  press: (cell: Cell, privilege: string) => void
+  pressAll: (cell: Cell) => void
+  pressEvery: (privilege: string) => void
+}) {
+  const rowName = cn(
+    "min-w-0 shrink-0 pt-1 text-xs sm:w-40 sm:max-w-[40%]",
+    editable && "sm:pointer-coarse:pt-2.5",
+  )
+  const domain = levelPrivileges(level)
+  // A level with one privilege has no "all" to press beside it.
+  const hasAll = domain.length > 1 && level.privileges.some((one) => one.toUpperCase() === "ALL")
+
+  return (
+    <ul className="divide-y divide-hairline" aria-label={LEVEL_WORD[level.level].tab}>
+      {editable && level.allObjects && objects.length > 1 && (
+        <li data-slot="whole-scope" className={PRIVILEGE_ROW}>
+          <span className={cn(rowName, "font-medium")}>
+            {unlisted
+              ? `Every listed ${LEVEL_WORD[level.level].one}`
+              : LEVEL_WORD[level.level].every}
+            {currentScope && (
+              <>
+                {" "}
+                in <span className="font-mono wrap-anywhere">{currentScope}</span>
+              </>
+            )}{" "}
+            ({objects.length})
+          </span>
+          <span className={PRIVILEGE_SET}>
+            {/* The rows under it open with ALL: this one keeps that
+                      column empty, so a privilege stands over itself. */}
+            {hasAll && (
+              <span
+                aria-hidden
+                className={cn("invisible inline-flex shrink-0 border", PRIVILEGE_CHIP)}
+              >
+                ALL
+              </span>
+            )}
+            {domain.map((privilege) => {
+              const everywhere = objects.every(({ cell }) => {
+                return (wanted[cellKey(cell)]?.privileges ?? holds(cell).privileges).includes(
+                  privilege,
+                )
+              })
+              return (
+                <FilterChip
+                  key={privilege}
+                  selected={everywhere}
+                  className={PRIVILEGE_CHIP}
+                  aria-label={`${privilege} on every ${unlisted ? "listed " : ""}${LEVEL_WORD[level.level].one} in ${currentScope}`}
+                  onClick={() => pressEvery(privilege)}
+                >
+                  {privilege}
+                </FilterChip>
+              )
+            })}
+          </span>
+        </li>
+      )}
+      {objects.map(({ key: name, label, aria, cell }) => {
+        const held = holds(cell)
+        const want = wanted[cellKey(cell)]?.privileges
+        const now = want ?? held.privileges
+        if (!editable && held.privileges.length === 0 && held.other.length === 0) return null
+        const full = domain.every((one) => now.includes(one))
+        return (
+          <li key={name} data-object={name} className={PRIVILEGE_ROW}>
+            <span className={cn(rowName, "font-mono wrap-anywhere")} title={label}>
+              {label}
+            </span>
+            <span className={PRIVILEGE_SET}>
+              {editable ? (
+                <>
+                  {hasAll && (
+                    <FilterChip
+                      selected={full}
+                      className={PRIVILEGE_CHIP}
+                      aria-label={`ALL on ${aria}`}
+                      onClick={() => pressAll(cell)}
+                    >
+                      ALL
+                    </FilterChip>
+                  )}
+                  {domain.map((privilege) => {
+                    const was = held.privileges.includes(privilege)
+                    const is = now.includes(privilege)
+                    const owned = held.owned.includes(privilege)
+                    return (
+                      <FilterChip
+                        key={privilege}
+                        selected={is}
+                        disabled={owned}
+                        aria-label={`${privilege} on ${aria}`}
+                        className={cn(
+                          PRIVILEGE_CHIP,
+                          was && !is && "line-through",
+                          owned && "opacity-60",
+                        )}
+                        style={
+                          was !== is
+                            ? { color: `var(--git-${is ? "added" : "deleted"})` }
+                            : undefined
+                        }
+                        onClick={() => press(cell, privilege)}
+                      >
+                        {privilege}
+                      </FilterChip>
+                    )
+                  })}
+                </>
+              ) : (
+                held.privileges.map((privilege) => (
+                  <Tag key={privilege} mono>
+                    {privilege}
+                  </Tag>
+                ))
+              )}
+              {held.other.map((privilege) => (
+                <Tag key={privilege} mono title="Listed by the server; changed in the console">
+                  {privilege}
+                </Tag>
+              ))}
+              {held.owned.length > 0 && <Tag>owner</Tag>}
+              {held.grantable && <Tag>may grant it on</Tag>}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -822,7 +949,9 @@ function PlannedLabel({ planned }: { planned: Planned }) {
   return (
     <>
       {planned.act}{" "}
-      <span className="font-mono tracking-normal text-foreground normal-case">{planned.on}</span>
+      <span className="font-mono tracking-normal wrap-anywhere text-foreground normal-case">
+        {planned.on}
+      </span>
     </>
   )
 }
@@ -881,6 +1010,16 @@ function GrantsReview({
           const answer = await post<DbPrivilegeResult>(path(one), one.body, {
             query: { preview: 1 },
           })
+          // A missing preview must leave the draft available and Apply disabled.
+          // An explicit empty list is valid when there is no statement to run.
+          if (
+            !Array.isArray(answer?.statements) ||
+            answer.statements.some((statement) => typeof statement !== "string")
+          ) {
+            throw new Error(
+              "The server did not return a list of statements. Cancel and review again.",
+            )
+          }
           return {
             planned: one,
             statements: answer.statements,
@@ -930,7 +1069,7 @@ function GrantsReview({
     <SqlReview
       open
       onOpenChange={(open) => !open && !running && onClose()}
-      title={`Change what ${role.name} holds`}
+      title={`Change what ${accountKey(role)} holds`}
       description="The statements the server will run for these grant changes"
       command="Apply"
       onRun={() => void apply()}
@@ -941,6 +1080,12 @@ function GrantsReview({
       failure={failure}
       note={
         <>
+          <span className="font-mono">{accountKey(role)}</span> ·{" "}
+          {planned.length === 1 && (
+            <>
+              <span className="font-mono">{planned[0].on}</span> ·{" "}
+            </>
+          )}
           {plural(planned.length, "request")}
           {revokes > 0 ? `, ${revokes} of them taking something away` : ""}.
         </>

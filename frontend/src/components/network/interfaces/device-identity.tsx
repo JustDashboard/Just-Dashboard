@@ -188,6 +188,7 @@ export function DeviceIdentity({
           destinations.length || changes.length ? (
             <VerbMenu
               label={`More for ${link.name}`}
+              phoneTitle={destinations.length ? link.name : undefined}
               groups={[destinations, changes]}
               contentClassName="[--menu-min:--spacing(52)]"
               note={changes.length ? link.guard : undefined}

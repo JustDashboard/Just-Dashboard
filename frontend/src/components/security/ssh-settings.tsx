@@ -250,7 +250,7 @@ export function SSHSettings({
 const sectionId = (title: string) => `ssh-section-${title.toLowerCase().replace(/\W+/g, "-")}`
 
 /** The width a row's control and the line under it share. */
-const CONTROL = "sm:w-52"
+const CONTROL = "@md/ssh-setting:w-52"
 
 /**
  * One directive on a hairline, as two lines on two columns: its name, its
@@ -287,15 +287,15 @@ function SettingRow({
     <div
       data-slot="ssh-setting"
       data-edited={changed || undefined}
-      className="grid min-h-[4.25rem] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5"
+      className="@container/ssh-setting grid min-h-[4.25rem] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5"
     >
       <div
         className={cn(
           "flex min-w-0 items-center gap-2",
-          control !== "switch" && "max-sm:col-span-2",
+          control !== "switch" && "@max-md/ssh-setting:col-span-2",
         )}
       >
-        <label htmlFor={id} className="min-w-0 text-sm leading-snug font-medium sm:truncate">
+        <label htmlFor={id} className="min-w-0 text-sm leading-snug font-medium wrap-anywhere">
           {setting.label}
         </label>
         {risk && (
@@ -309,7 +309,7 @@ function SettingRow({
             {risk.word}
           </span>
         )}
-        <Explain label={`About ${setting.label}`}>
+        <Explain layout="control" label={`About ${setting.label}`}>
           {setting.detail}
           {setting.risk && <span className="mt-1 block">{setting.risk}</span>}
           {(origin || note) && (
@@ -324,7 +324,7 @@ function SettingRow({
         className={cn(
           "flex min-h-8 min-w-0 items-center justify-end pointer-coarse:min-h-11",
           CONTROL,
-          control !== "switch" && "max-sm:col-span-2 max-sm:my-1",
+          control !== "switch" && "@max-md/ssh-setting:col-span-2 @max-md/ssh-setting:my-1",
         )}
       >
         {control === "switch" ? (
@@ -379,13 +379,13 @@ function SettingRow({
       {/* Always there, so a row is one height whatever it has to say. */}
       <p
         className={cn(
-          "numeric h-4 max-w-full truncate text-right text-hint leading-4 text-muted-foreground max-sm:max-w-36",
+          "numeric min-h-4 max-w-full text-right text-hint leading-4 wrap-anywhere text-muted-foreground @max-md/ssh-setting:max-w-36",
           CONTROL,
         )}
       >
         {changed && (
           <span style={{ color: "var(--git-modified)" }}>
-            sshd runs <span className="font-mono">{setting.value || "unset"}</span>
+            sshd runs <span className="align-top font-mono">{setting.value || "unset"}</span>
           </span>
         )}
       </p>

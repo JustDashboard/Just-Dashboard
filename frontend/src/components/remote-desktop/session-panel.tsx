@@ -7,7 +7,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { IconAction } from "@/components/icon-action"
 import { Explain } from "@/components/explain"
 import { PaneSection } from "@/components/panel"
-import { KEYCAP } from "@/components/command-search/keycaps"
+import { KEYCAP } from "@/components/keycaps"
 import { ProductGlyph } from "@/components/product-logo"
 import { ComputerMark } from "@/components/remote-desktop/marks"
 import { Notice } from "@/components/state"
@@ -56,14 +56,14 @@ const keyboardLock = Boolean(
 export function SessionPanel({
   computer,
   mode,
-  live,
+  docked,
   latencyMs,
   onMode,
   children,
 }: {
   computer: RdComputerView
   mode: SessionMode
-  live: boolean
+  docked: boolean
   latencyMs?: number
   onMode: (mode: SessionMode) => void
   children: React.ReactNode
@@ -72,7 +72,10 @@ export function SessionPanel({
     <aside
       aria-label="Session"
       data-slot="session-panel"
-      className="flex w-full shrink-0 flex-col overflow-y-auto border-hairline xl:w-80 xl:border-l"
+      className={cn(
+        "flex min-w-0 shrink-0 flex-col overflow-y-auto border-hairline",
+        docked ? "w-80 border-l" : "w-full",
+      )}
     >
       <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
         <ComputerMark os={computer.os} size="sm" />
@@ -83,7 +86,7 @@ export function SessionPanel({
             <span className="font-mono">{computer.peer?.address || computer.host}</span>
           </p>
         </div>
-        <RoundTrip ms={latencyMs} live={live} />
+        {latencyMs !== undefined && <RoundTrip ms={latencyMs} />}
       </div>
 
       <ChoiceGrid
@@ -146,8 +149,8 @@ function Readout({ items }: { items: { label: string; value: string }[] }) {
 }
 
 /** The round trip, coloured by how it will feel: green is not felt, amber is, red is in the way. */
-function RoundTrip({ ms, live }: { ms?: number; live: boolean }) {
-  const tone = !live || ms === undefined ? "idle" : ms < 60 ? "good" : ms < 120 ? "fair" : "slow"
+function RoundTrip({ ms }: { ms: number }) {
+  const tone = ms < 60 ? "good" : ms < 120 ? "fair" : "slow"
   return (
     <span
       data-tone={tone}
@@ -156,23 +159,14 @@ function RoundTrip({ ms, live }: { ms?: number; live: boolean }) {
         tone === "good" && "bg-wash-success text-success",
         tone === "fair" && "bg-wash-warning text-warning",
         tone === "slow" && "bg-wash-danger text-destructive",
-        tone === "idle" && "bg-control text-muted-foreground",
       )}
     >
       <StatusDot
-        tone={
-          tone === "idle"
-            ? "stopped"
-            : tone === "good"
-              ? "running"
-              : tone === "fair"
-                ? "warning"
-                : "danger"
-        }
-        live={live}
+        tone={tone === "good" ? "running" : tone === "fair" ? "warning" : "danger"}
+        live
         className="size-1.5"
       />
-      {live ? (latency(ms) ?? "live") : "idle"}
+      {latency(ms)}
     </span>
   )
 }

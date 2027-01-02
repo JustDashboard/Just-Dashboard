@@ -36,6 +36,20 @@ type CheckRun struct {
 // number would only add a read whose answer could differ from what is on
 // screen.
 func (s *Service) PullChecks(ctx context.Context, dir, nameWithOwner, headSHA string) ([]CheckRun, error) {
+	return s.pullChecks(ctx, dir, DefaultHost, nameWithOwner, headSHA)
+}
+
+// CheckoutPullChecks keeps a displayed commit on the repository and host
+// that supplied the pull request, including an Enterprise checkout.
+func (s *Service) CheckoutPullChecks(ctx context.Context, dir, repository, headSHA string) ([]CheckRun, error) {
+	repo, err := s.checkoutRepository(ctx, dir, repository)
+	if err != nil {
+		return nil, err
+	}
+	return s.pullChecks(ctx, dir, repo.host, repo.NameWithOwner, headSHA)
+}
+
+func (s *Service) pullChecks(ctx context.Context, dir, host, nameWithOwner, headSHA string) ([]CheckRun, error) {
 	if !s.Available() {
 		return nil, ErrNotInstalled
 	}
@@ -61,7 +75,7 @@ func (s *Service) PullChecks(ctx context.Context, dir, nameWithOwner, headSHA st
 			} `json:"app"`
 		} `json:"check_runs"`
 	}
-	if err := s.apiJSON(ctx, dir, DefaultHost, commit+"/check-runs?per_page=100", nil, &runs); err != nil {
+	if err := s.apiJSON(ctx, dir, host, commit+"/check-runs?per_page=100", nil, &runs); err != nil {
 		return nil, err
 	}
 	var combined struct {
@@ -76,7 +90,7 @@ func (s *Service) PullChecks(ctx context.Context, dir, nameWithOwner, headSHA st
 			} `json:"creator"`
 		} `json:"statuses"`
 	}
-	if err := s.apiJSON(ctx, dir, DefaultHost, commit+"/status?per_page=100", nil, &combined); err != nil {
+	if err := s.apiJSON(ctx, dir, host, commit+"/status?per_page=100", nil, &combined); err != nil {
 		return nil, err
 	}
 	checks := make([]CheckRun, 0, len(runs.CheckRuns)+len(combined.Statuses))

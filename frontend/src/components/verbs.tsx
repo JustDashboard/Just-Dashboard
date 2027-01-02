@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment } from "react"
+import { Fragment, useContext } from "react"
 import Link from "next/link"
 import { Check, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -18,7 +18,9 @@ import {
   ContextMenuSubTrigger,
 } from "@/components/ui/context-menu"
 import {
+  DestinationPath,
   DropdownMenu,
+  DropdownMenuBranch,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -270,6 +272,14 @@ export function VerbBar({
 /** Files groups commands with separators alone. Named sections use a flat list and `group`. */
 type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
 
+/** An unheaded first section can sit above the named ones. Inspect only the
+ * actions left after permissions and inline controls have taken their share.
+ * A separator between short commands alone doesn't make a section. */
+export function hasMenuSections(verbs: readonly MenuVerb[]) {
+  const first = verbs[0]?.group
+  return verbs.some((verb) => verb.group !== first)
+}
+
 /** An editor also has radio groups, checkboxes and commands that leave the menu open. */
 type MenuControls = {
   children: React.ReactNode
@@ -283,6 +293,7 @@ export function VerbMenu({
   align,
   side,
   label = "More actions",
+  phoneTitle,
   modal,
   trigger,
   variant = "ghost",
@@ -294,6 +305,8 @@ export function VerbMenu({
   /** A short toolbar can leave more room beside its trigger than above or below it. */
   side?: "top" | "right" | "bottom" | "left"
   label?: string
+  /** Give destinations a screen even when there is only one section. */
+  phoneTitle?: string
   /** Set false when a verb opens an inline field that takes focus during the press. */
   modal?: boolean
   /** A named trigger instead of the ellipsis, for a menu that stands alone in a header. */
@@ -320,6 +333,10 @@ export function VerbMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        phoneTitle={
+          phoneTitle ??
+          ("verbs" in entries && hasMenuSections(entries.verbs ?? []) ? label : undefined)
+        }
         align={align ?? "end"}
         side={side}
         className={cn("[--menu-min:--spacing(44)]", contentClassName)}
@@ -376,6 +393,16 @@ export type VerbMenuParts = {
  * down.
  */
 export function VerbItems({ kind, ...entries }: MenuEntries & { kind: "dropdown" | "context" }) {
+  const path = useContext(DestinationPath)
+  if (kind === "dropdown" && path?.levels.length) {
+    // Resolve against the live actions so a change of capability or selection
+    // also applies while a submenu is open.
+    let verbs = "groups" in entries ? entries.groups.flat() : entries.verbs
+    for (const level of path.levels) {
+      verbs = verbs.find((verb) => verb.key === level.key)?.submenu ?? []
+    }
+    return <VerbItemList verbs={verbs} parts={PARTS.dropdown} />
+  }
   return <VerbItemList {...entries} parts={PARTS[kind]} />
 }
 
@@ -417,6 +444,24 @@ export function VerbItemList({
  */
 function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const { Item, Shortcut, Sub, SubTrigger, SubContent } = parts
+  if (verb.submenu && parts === PARTS.dropdown) {
+    return (
+      <DropdownMenuBranch
+        title={verb.label}
+        branchKey={verb.key}
+        disabled={verb.disabled}
+        className="[--menu-min:--spacing(44)]"
+        trigger={
+          <>
+            {verb.mark}
+            <MenuItemText>{verb.label}</MenuItemText>
+          </>
+        }
+      >
+        <VerbItemList verbs={verb.submenu} parts={parts} />
+      </DropdownMenuBranch>
+    )
+  }
   if (verb.submenu) {
     return (
       <Sub>

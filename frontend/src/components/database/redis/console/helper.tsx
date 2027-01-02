@@ -48,14 +48,18 @@ export function CommandHelper({
 
   return (
     <Pane flush data-slot="redis-command-helper" className="min-w-0 flex-1">
-      <PaneHeader className="gap-1.5">
+      <PaneHeader className="gap-1.5 pointer-coarse:py-0">
         <span className="min-w-0 flex-1 truncate text-xs font-medium">Commands</span>
         {reference && (
           <span className="numeric text-hint text-muted-foreground">
             {reference.commands.length.toLocaleString()}
           </span>
         )}
-        <IconAction label="Hide the commands" className="size-7" onClick={onClose}>
+        <IconAction
+          label="Hide the commands"
+          className="size-7 pointer-coarse:size-11"
+          onClick={onClose}
+        >
           <SidebarRightClose />
         </IconAction>
       </PaneHeader>
@@ -93,7 +97,7 @@ export function CommandHelper({
                       held.includes(group) ? held.filter((g) => g !== group) : [...held, group],
                     )
                   }
-                  className="flex h-7 w-full items-center gap-1.5 px-2 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover disabled:hover:bg-transparent"
+                  className="flex h-7 w-full items-center gap-1.5 px-2 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover disabled:hover:bg-transparent pointer-coarse:h-11"
                 >
                   <Chevron aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate font-medium">{group}</span>
@@ -153,7 +157,7 @@ function CommandRow({
       aria-controls={open ? DETAIL_ID : undefined}
       onClick={onToggle}
       className={cn(
-        "flex h-7 w-full min-w-0 items-center gap-2 pr-2 pl-7 text-left focus-ring-inset transition-colors hover:bg-row-hover",
+        "flex h-7 w-full min-w-0 items-center gap-2 pr-2 pl-7 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11",
         open && "bg-accent hover:bg-accent",
       )}
     >

@@ -35,7 +35,7 @@ export function FlowsHours({ day, data }: { day: string; data?: FlowReport }) {
   const reading = byHour.get(chosen)
   const stamp = `${day}T${String(chosen).padStart(2, "0")}:00:00Z`
   return (
-    <Panel plain id="flow-hours" aria-label="Recorded hours" className="scroll-mt-6">
+    <Panel id="flow-hours" aria-label="Recorded hours" className="scroll-mt-6">
       <PanelHeader
         title="Recorded hours"
         count={
@@ -116,7 +116,7 @@ export function FlowsHours({ day, data }: { day: string; data?: FlowReport }) {
                     {reading.truncatedSources} capped · {reading.omittedSources} omitted sources ·{" "}
                     {reading.discardedIntervals} skipped intervals
                   </span>
-                  <Popover>
+                  <Popover phoneTitle="Retained observer gaps">
                     <PopoverTrigger asChild>
                       <Button size="xs" variant="ghost" className="ml-auto shrink-0">
                         Retained observer gaps

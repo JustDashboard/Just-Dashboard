@@ -17,7 +17,7 @@ A reading in words, a figure that moves, a rank, a share and a chart (D4, D10).
 | You are saying | Use | Not |
 | --- | --- | --- |
 | One reading the page is opened for, in words | `ReadingLine` with a `ReadingMark` | a grid of figures |
-| The last 24 hours on SSH and fail2ban | `DayCounts` with four labelled filter chips | a card and a separate control for each figure |
+| The last 24 hours on SSH and fail2ban | `DayCounts`, one group of four labels and figures you can press | a card, or an edge, round each figure |
 | A reading inside a log that filters its lines | `LensReadingLine` | a second control beside the reading |
 | How full something is, 0 to 100 | `Meter` | a hand-drawn track and fill |
 | What one whole is made of | `SplitBar` (with `legend` when nothing else names the parts) | four widths in a hand-built `flex` |
@@ -60,11 +60,23 @@ have a line of `1.375em`, with the hint's space held even when it is empty. Keep
 content such as the Overview's core bars within the text height. Give an unavailable value
 a reason in `NoReading` (“No reading yet”, “Not running”).
 
+Use `wrap` for a complete value or hint that needs several lines. The value and hint then
+grow beyond their usual minimum without clipping a link's focus ring. Where each entry
+has a separate link, as in the database backup schedules, leave a full touch target in
+the row for each link. A single command for the entire reading belongs in `action`.
+
 **Phone.** The meter hides below `sm`. Use `<ReadingLines reflow>` when enlarged type leaves
 less than `16rem` for the group and the operator needs the full value. The mark and name
 share one line. The reading, its detail and any separate action can each wrap across the
-full width below. Reserve at least `9rem` per reading from the first frame. Metrics, Traffic,
+full width below. Reserve at least `9rem` per reading from the first frame. Overview, Metrics, Traffic,
 DNS, database activity and site routes use this layout.
+
+**Host readings.** Inside `ReadingLines`, `HostReadings` renders CPU, memory, load, network and
+disk I/O from the caller's current `snapshot`. Pass `href` for the five independently named links
+on Overview or `comparisons` for the detail added by Metrics. An absent source says *Not reported*.
+Keep the history window, filesystem selection and graphics cards in their respective pages.
+Use the individual reading components for data with a different denominator, such as a container
+limit. The Overview and Metrics browser specs cover the first sample, later ticks and enlarged text.
 
 **Accessibility.** The mark is decorative. A meter has its own name. Use `label` to say
 where the link goes or what the button does. A named link is laid over the line as the button
@@ -102,17 +114,22 @@ filter. `logs-lens.spec.ts` and `forced-colours.spec.ts` check the pointer and k
 
 ## DayCounts and DayCountsWaiting
 
-SSH Overview and fail2ban show four [filter chips](tabs-chips-segments.md#filterchip-chipstrip-and-chipcount)
-under **Last 24 hours**. Each `FilterChip` keeps the sentence-case label and a right-aligned
-`ChipCount` together. Show zero when nothing happened and a dash when no reading is available.
-Use the chip's `title` for the hint. The accessible name gives the label, count and action.
+SSH Overview and fail2ban show four counts under **Last 24 hours** as one group: a sentence-case
+label with its figure right after it, four times over. Each is a
+[`FilterChip`](tabs-chips-segments.md#filterchip-chipstrip-and-chipcount) with a `ChipCount`, drawn
+without the chip's edge. An edge round each made four boxes of one reading, louder than the tables
+under them. The underline on the figure says it can be pressed, and hover washes the whole count.
+Show zero when nothing happened and a dash when no reading is available. Use the chip's `title`
+for the hint. The accessible name gives the label, count and action.
 
-All four stay visible. The group fits one, two or four chips across as its width allows.
-The count can wrap below its label at enlarged text sizes. Each chip is at least 44px high
-under a finger. `DayCountsWaiting` holds four places in the same layout.
+All four stay visible, on one, two or four columns of a set width as the space allows, so a figure
+landing moves no other. The group is at most 42rem wide, and its words keep the page's left edge
+while the wash reaches 8px past them. The count can wrap below its label at enlarged text sizes.
+Each is at least 44px high under a finger. `DayCountsWaiting` holds the same four places at the
+same size, without an edge.
 
-Pass `pressed={activeId ?? null}` on SSH. A check and `aria-pressed` identify the active
-filter. Its count inherits the label's ink, including HighlightText in forced colours.
+Pass `pressed={activeId ?? null}` on SSH. A check, the chosen fill and `aria-pressed` identify the
+active filter. Its count inherits the label's ink, including HighlightText in forced colours.
 A second press shows every log line again. On fail2ban, omit `pressed` so each chip opens
 the matching log lines as an action. `onPick` receives the reading in both cases.
 
@@ -192,6 +209,9 @@ button. **Not** `BarList`: bars of
 different lengths are white slabs with figures floating beside them (the `bar-list` lint rule).
 A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch` its legend.
 `RankSkeleton` waits at the list's own height. Pass `pressable={false}` for a read-only list.
+By default a short `hint` gives way to the name. When it carries a fact the reader needs,
+pass `wrapHint` to both `RankList` and `RankSkeleton`. The hint gets its own line below
+the name, wraps as needed and keeps the figures aligned. The skeleton reserves that second line.
 A row's `share` (0 to 1) is printed by
 `sharePercent` from `lib/format.ts` ("<1%", "42%", ">99%"), the one way the product says a share;
 the `percent` this file used to export is a deprecated name for it.
@@ -234,6 +254,8 @@ span**: as a plain text node it became an anonymous item of a flex parent and lo
 by 31.4GB"). `LandedFigures` marks figures that have already landed (a line that swaps which part it
 shows). `HUE` is each measure's colour wherever it is drawn; `SeriesKey` the key before a reading's
 name, a round dot in its series colour; `CoreBars` every core's share; `StreamState` whether the socket is live.
+Its `connectedLabel` defaults to **Live**. The server identity uses **Online** for the machine.
+Both show the same connecting and reconnecting states, and the dot breathes only while connected.
 
 **Enforced by** `live-figure.test.js`.
 
@@ -373,6 +395,9 @@ series.
 - `chart-panel.tsx` — the header/chart/legend shape and the empty state. A series with no numbers anywhere
   in the window is **dropped rather than drawn flat at zero**, which is what makes a kernel without PSI
   say so instead of reporting three healthy zeroes.
+- `ChartPanel` is a plain section. Its empty message stays on the same ground as the
+  plot. The chart body remounts when the first readings land and stays mounted on a
+  refresh. `ChartPlaceholder` still accepts `plain` when used on its own.
 - `ChartPanel` keeps its title as a heading even when `titleHidden` is set. Only hide it when
   a nearby selector visibly names the chart, as on a phone with several traffic devices.
 - `series-legend.tsx` — Min, Mean, Max and Now. Max reads the peak column where available so a

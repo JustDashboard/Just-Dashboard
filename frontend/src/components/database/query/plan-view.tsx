@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, Copy, Route, Sparkles } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
+import { RowPopover } from "@/components/row-popover"
 import { Segments } from "@/components/segments"
 import { Well } from "@/components/panel"
 import { EmptyState, Notice } from "@/components/state"
@@ -145,15 +146,18 @@ export function PlanView({
             </span>
           )}
           {plan && timed && form === "tree" && (
-            <Segments
-              label="Order of the steps"
-              value={order}
-              onChange={setOrder}
-              options={[
-                { value: "plan", label: "Plan order" },
-                { value: "slowest", label: "Slowest first" },
-              ]}
-            />
+            <div data-plan-order="" className="min-w-0">
+              <Segments
+                scrollable
+                label="Order of the steps"
+                value={order}
+                onChange={setOrder}
+                options={[
+                  { value: "plan", label: "Plan order" },
+                  { value: "slowest", label: "Slowest first" },
+                ]}
+              />
+            </div>
           )}
           {plan && raw && (
             <Segments
@@ -230,7 +234,10 @@ export function PlanView({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 animate-rise flex-col" key={explained.startedAt}>
+    <div
+      className="flex min-h-0 min-w-0 flex-1 animate-rise flex-col overflow-y-auto"
+      key={explained.startedAt}
+    >
       {head}
       {body}
     </div>
@@ -238,24 +245,20 @@ export function PlanView({
 }
 
 function PlanTree({ rows }: { rows: PlanRow[] }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [selected, setSelected] = useState<string>()
   const timed = rows.some((row) => row.timeMs !== undefined)
   const costed = rows.some((row) => row.cost !== undefined)
   const counted = rows.some(
     (row) => row.node.rows !== undefined || row.node.actualRows !== undefined,
   )
-  const toggle = (id: string) =>
-    setOpen((held) => {
-      const next = new Set(held)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
   return (
-    <div data-slot="plan-tree" className="@container min-h-0 flex-1 overflow-auto">
+    <div
+      data-slot="plan-tree"
+      className="@container min-h-[min(35svh,9rem)] flex-1 scroll-pt-8 overflow-auto"
+    >
       <div className="min-w-0">
-        <div className="sticky top-0 z-raised flex h-8 items-center gap-3 border-b border-hairline bg-card px-2.5 text-hint font-medium text-muted-foreground">
-          <span className="min-w-0 flex-1">Step</span>
+        <div className="sticky top-0 z-raised flex h-8 items-center gap-3 border-b border-hairline bg-card px-2.5 text-hint font-medium text-muted-foreground @max-sm:gap-1">
+          <span className="min-w-0 flex-1 @max-sm:sr-only">Step</span>
           {costed && <MeasureHead measure="cost" />}
           {counted && <MeasureHead measure="rows" wide />}
           {timed && <MeasureHead measure="time" />}
@@ -265,8 +268,10 @@ function PlanTree({ rows }: { rows: PlanRow[] }) {
             <PlanLine
               key={row.id}
               row={row}
-              open={open.has(row.id)}
-              onToggle={() => toggle(row.id)}
+              open={selected === row.id}
+              onOpenChange={(open) =>
+                setSelected((current) => (open ? row.id : current === row.id ? undefined : current))
+              }
               costed={costed}
               counted={counted}
               timed={timed}
@@ -280,7 +285,7 @@ function PlanTree({ rows }: { rows: PlanRow[] }) {
 
 /** A measure's column: a figure on a narrow pane, its bar beside it from a wide one. */
 const measureWidth = (wide?: boolean) =>
-  cn("shrink-0", wide ? "w-16" : "w-14", "@2xl:w-32 @5xl:w-52")
+  cn("shrink-0", wide ? "w-16" : "w-14", "@max-sm:min-w-0 @max-sm:flex-1 @2xl:w-32 @5xl:w-52")
 
 function MeasureHead({ measure, wide }: { measure: keyof typeof MEASURES; wide?: boolean }) {
   const spec = MEASURES[measure]
@@ -295,56 +300,73 @@ function MeasureHead({ measure, wide }: { measure: keyof typeof MEASURES; wide?:
 function PlanLine({
   row,
   open,
-  onToggle,
+  onOpenChange,
   costed,
   counted,
   timed,
 }: {
   row: PlanRow
   open: boolean
-  onToggle: () => void
+  onOpenChange: (open: boolean) => void
   costed: boolean
   counted: boolean
   timed: boolean
 }) {
   const { node, estimate } = row
   const readings = readingsOf(row)
-  const detailed = node.notes.length > 0 || node.facts.length > 0 || readings.length > 0
   const seen = node.actualRows ?? node.rows
   return (
     <li data-plan-step={row.id} className="border-b border-hairline last:border-b-0">
-      <div className="flex gap-3 px-2.5 hover:bg-row-hover">
-        <div className="flex min-w-0 flex-1">
+      <div
+        className={cn(
+          "flex gap-3 px-2.5 hover:bg-row-hover @max-sm:flex-col @max-sm:gap-0",
+          open && "bg-accent",
+        )}
+      >
+        <div className="flex min-w-0 flex-1 @max-sm:flex-auto">
           {/* The tree's rules: a line down through each level that still has
               steps to come, and an elbow into this one at its name's line. */}
           {row.rails.map((runs, index) => (
             <span
               key={index}
               aria-hidden
-              className={cn("w-4 shrink-0", runs && "border-l border-hairline")}
+              className={cn(
+                "w-4 max-w-[8%] shrink @max-sm:w-2",
+                runs && "border-l border-hairline",
+              )}
             />
           ))}
           {row.depth > 0 && (
             <span
               aria-hidden
-              className={cn("relative w-4 shrink-0", !row.last && "border-l border-hairline")}
+              className={cn(
+                "relative w-4 shrink-0 @max-sm:w-2",
+                !row.last && "border-l border-hairline",
+              )}
             >
               <span
                 className={cn(
-                  "absolute top-0 h-4 w-3 border-b border-hairline",
+                  "absolute top-0 h-4 w-3 border-b border-hairline @max-sm:w-1.5 pointer-coarse:min-h-[22px]",
                   row.last ? "left-0 rounded-bl-sm border-l" : "-left-px",
                 )}
               />
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <div className="flex h-8 min-w-0 items-center">
-              {detailed ? (
+            <RowPopover
+              open={open}
+              onOpenChange={onOpenChange}
+              title={node.title}
+              back="Back to the plan"
+              onInteractOutside={(event) => {
+                // Ordering the same steps keeps the inspector on its step.
+                if (event.target instanceof Element && event.target.closest("[data-plan-order]"))
+                  event.preventDefault()
+              }}
+              trigger={
                 <button
                   type="button"
-                  aria-expanded={open}
-                  onClick={onToggle}
-                  className="flex h-full min-w-0 items-center gap-1 rounded-sm text-left focus-ring-inset"
+                  className="flex h-8 w-full min-w-0 items-center gap-1 rounded-sm text-left focus-ring-inset pointer-coarse:min-h-[44px]"
                 >
                   {open ? (
                     <ChevronDown aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -353,32 +375,30 @@ function PlanLine({
                   )}
                   <StepName node={node} />
                 </button>
-              ) : (
-                <span className="flex min-w-0 items-center gap-1 pl-4">
-                  <StepName node={node} />
-                </span>
-              )}
-            </div>
+              }
+            >
+              <StepDetail row={row} readings={readings} />
+            </RowPopover>
             {/* What happened against what was planned, where the two are far
                 apart, is a fact of the step and is read with its name. */}
             {estimate?.farOff ? (
               <p
                 data-slot="plan-estimate"
-                className="numeric -mt-1.5 pb-1.5 pl-4 text-hint leading-snug text-warning"
+                className="numeric pb-1.5 pl-4 text-hint leading-snug text-warning pointer-fine:-mt-1.5"
               >
                 <span className="sr-only">Far from the planner&apos;s estimate: </span>
                 {estimateText(estimate)}
               </p>
             ) : (
               row.never && (
-                <p className="-mt-1.5 pb-1.5 pl-4 text-hint leading-snug text-muted-foreground">
+                <p className="pb-1.5 pl-4 text-hint leading-snug text-muted-foreground pointer-fine:-mt-1.5">
                   Never ran
                 </p>
               )
             )}
           </div>
         </div>
-        <div className="flex h-8 shrink-0 items-center gap-3">
+        <div className="flex h-8 shrink-0 items-center gap-3 @max-sm:h-auto @max-sm:gap-1 @max-sm:pb-1.5 pointer-coarse:min-h-[44px] @max-sm:pointer-coarse:min-h-0">
           {costed && (
             <Measure
               measure="cost"
@@ -421,21 +441,22 @@ function PlanLine({
           )}
         </div>
       </div>
-      {open && detailed && <StepDetail row={row} readings={readings} />}
     </li>
   )
 }
 
-/** What opens under a step: its conditions, then what it measured and what the engine said of it. */
+/** Give the whole target and figures even when the columns have had to shorten them. */
 function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string][] }) {
   const facts = [...readings, ...row.node.facts]
+  if (row.cost !== undefined) facts.push(["Cost", figure(row.cost)])
+  const rows = row.node.actualRows ?? row.node.rows
+  if (rows !== undefined) facts.push(["Rows", rowsText(rows)])
+  if (row.selfMs !== undefined && row.timeShare === undefined)
+    facts.push(["Time in this step", spanText(row.selfMs)])
   return (
-    <div
-      className="space-y-1.5 pr-2.5 pb-2 text-hint"
-      style={{
-        paddingLeft: `${0.625 + (row.rails.length + (row.depth > 0 ? 1 : 0)) * 1 + 1.25}rem`,
-      }}
-    >
+    <div className="space-y-2 px-3 py-2 text-hint wrap-anywhere">
+      {row.node.target && <p className="font-mono">{row.node.target}</p>}
+      {row.never && <p>Never ran</p>}
       {row.node.notes.map((note, index) => (
         <p key={index} className="font-mono leading-relaxed break-words text-muted-foreground">
           {note}
@@ -444,8 +465,11 @@ function StepDetail({ row, readings }: { row: PlanRow; readings: [string, string
       {facts.length > 0 && (
         <dl className="flex flex-wrap gap-x-4 gap-y-1">
           {facts.map(([label, value], index) => (
-            <div key={`${label}-${index}`} className="flex min-w-0 items-baseline gap-1.5">
-              <dt className="shrink-0 text-muted-foreground">{label}</dt>
+            <div
+              key={`${label}-${index}`}
+              className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
+            >
+              <dt className="max-w-full text-muted-foreground">{label}</dt>
               <dd className="min-w-0 font-mono break-all">{value}</dd>
             </div>
           ))}

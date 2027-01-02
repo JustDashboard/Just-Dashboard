@@ -21,6 +21,7 @@ export function AccountCard({
 >) {
   return (
     <ChoiceRow
+      wrapTitle
       href={accountHref(user.username)}
       verb={`Open ${user.username}`}
       leading={

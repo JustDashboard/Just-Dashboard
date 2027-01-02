@@ -185,7 +185,7 @@ export function TablesView() {
   )
 
   return (
-    <Panel plain aria-label={title} ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label={title} ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {maintenance.dialogs}
       <PanelHeader
         title={title}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { usePhoneScreen } from "@/hooks/use-mobile"
 import { useBelow } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 import type { FirewallRule, FirewallRuleFinding, FirewallStatus } from "@/lib/types"
@@ -108,6 +109,7 @@ export function FirewallRules({
   onDelete: (rule: FirewallRule) => void
 }) {
   const phone = useBelow("md")
+  const screen = usePhoneScreen()
   const findings = useMemo(() => findingsByRule(status), [status])
   const actions = [...new Set(rules.map((rule) => rule.action))]
   const filtered = Boolean(query.trim() || action)
@@ -227,6 +229,7 @@ export function FirewallRules({
                 finding={rule.id ? findings.get(rule.id) : undefined}
                 verbs={verbs(rule)}
                 history={admin && Boolean(rule.id)}
+                screen={screen}
                 hold={
                   !admin
                     ? "Only administrators can change rules."
@@ -396,6 +399,7 @@ function PhoneRule({
   finding,
   verbs,
   history,
+  screen,
   hold,
   limited,
 }: {
@@ -403,6 +407,7 @@ function PhoneRule({
   finding?: FirewallRuleFinding
   verbs: Verb[]
   history: boolean
+  screen: boolean
   hold?: string
   limited: boolean
 }) {
@@ -414,6 +419,7 @@ function PhoneRule({
   const label =
     rule.number !== undefined ? `rule ${rule.number}` : `configured rule for ${rule.to || source}`
   const historyOpen = open === "history" && history
+  const previous = historyOpen ? () => setOpen("actions") : undefined
   const heading = (
     <span className="flex min-w-0 items-baseline gap-1.5 @max-3xs/rows:flex-wrap @max-3xs/rows:gap-y-0">
       {name && name !== port && (
@@ -472,17 +478,19 @@ function PhoneRule({
               onOpenChange={(next) => {
                 if (!next) setOpen(null)
               }}
+              onBack={previous}
               title={historyOpen ? "Rule history" : heading}
-              className="max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
               bodyClassName="space-y-3 p-4"
               footer={
-                <Button
-                  variant="outline"
-                  className="h-11 w-full"
-                  onClick={() => setOpen(historyOpen ? "actions" : null)}
-                >
-                  {historyOpen ? "Back" : "Done"}
-                </Button>
+                previous && screen ? undefined : (
+                  <Button
+                    variant="outline"
+                    className="h-11 w-full"
+                    onClick={previous ?? (() => setOpen(null))}
+                  >
+                    {historyOpen ? "Back" : "Done"}
+                  </Button>
+                )
               }
             >
               {historyOpen ? (

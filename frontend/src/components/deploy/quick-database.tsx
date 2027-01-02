@@ -216,7 +216,7 @@ export function DatabaseQuickDeploy({
     ))
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="Start a database" />
       <PanelBody className="space-y-4">
         {failure && !options && <ErrorState error={failure} />}

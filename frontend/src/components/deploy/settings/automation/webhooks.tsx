@@ -1,6 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { CredentialValue } from "@/components/credential-value"
+import { useDiscardGuard } from "@/components/discard-guard"
+import { focusHeading, openerOf } from "@/hooks/use-focus-return"
 import Link from "next/link"
 import {
   Check,
@@ -38,7 +41,7 @@ import type {
   DeploymentTriggerOutcome,
 } from "@/lib/types"
 import { ChoiceGrid, ProductCard } from "@/components/choice-card"
-import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   Disclosure,
   Field,
@@ -51,9 +54,9 @@ import {
 } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { OutcomeStrip } from "@/components/outcome-strip"
-import { Panel, Well } from "@/components/panel"
 import { ProductGlyph, ProductGlyphs, ProductLogo, hostProduct } from "@/components/product-logo"
-import { Row, RowList, RowsSkeleton } from "@/components/row-list"
+import { Row } from "@/components/row-list"
+import { DeliveryDays, HistoryResults, HistorySheet } from "@/components/deploy/history-sheet"
 import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -69,7 +72,7 @@ import {
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/confirm-dialog"
-import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { VerbActions, type Verb } from "@/components/verbs"
 import { SettingSection } from "@/components/settings/setting-card"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { humanize, isActiveRun } from "@/components/deploy/vocabulary"
@@ -219,11 +222,21 @@ export function Webhooks({
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { triggers } = automation
   const [openId, setOpenId] = useState<number>()
-  const [rotated, setRotated] = useState<{ name: string; secret: string }>()
+  const [rotating, setRotating] = useState(false)
+  const [rotated, setRotated] = useState<{
+    name: string
+    secret: string
+    opener: HTMLElement | null
+  }>()
+  const rotation = useDiscardGuard({
+    oneTimePending: rotating,
+    oneTime: rotated ? "signing secret" : undefined,
+    onClose: () => setRotated(undefined),
+  })
   // A card's facts and readings share one line where the list's own column
   // has room for both, and the readings take a second line where it has not.
-  const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 560
+  const [column, columnWidth] = useColumnWidth("rem")
+  const wide = columnWidth >= 35
   const list = triggers.data ?? []
   const opened = list.find((trigger) => trigger.id === openId)
 
@@ -264,7 +277,8 @@ export function Webhooks({
       },
     })
 
-  const rotate = (trigger: DeploymentTrigger) =>
+  const rotate = (trigger: DeploymentTrigger) => {
+    const opener = openerOf(document.activeElement)
     confirm({
       title: `Rotate secret for ${trigger.name}`,
       confirmLabel: "Rotate secret",
@@ -278,12 +292,18 @@ export function Webhooks({
           ? "Whatever signs requests with the old secret is refused until it has the new one."
           : `${providerLabel(trigger)} keeps signing with the old secret until you paste the new one into its webhook; deliveries are refused until then.`,
       action: async () => {
-        const result = await post<{ secret: string }>(
-          `${base}/triggers/${trigger.id}/rotate-secret`,
-        )
-        setRotated({ name: trigger.name, secret: result.secret })
+        setRotating(true)
+        try {
+          const result = await post<{ secret: string }>(
+            `${base}/triggers/${trigger.id}/rotate-secret`,
+          )
+          setRotated({ name: trigger.name, secret: result.secret, opener })
+        } finally {
+          setRotating(false)
+        }
       },
     })
+  }
 
   const verbsFor = (trigger: DeploymentTrigger, inSheet = false): Verb[] => [
     {
@@ -410,14 +430,31 @@ export function Webhooks({
         verbs={opened ? verbsFor(opened, true) : []}
         onClose={() => setOpenId(undefined)}
       />
-      <Modal
-        open={Boolean(rotated)}
-        onOpenChange={(next) => !next && setRotated(undefined)}
-        title={rotated ? `New secret for ${rotated.name}` : "New secret"}
-        description="The new signing secret, shown once."
-        footer={<Button onClick={() => setRotated(undefined)}>Done</Button>}
-      >
-        {rotated && (
+      {rotated && (
+        <Modal
+          open
+          onOpenChange={rotation.dismiss}
+          onCloseAutoFocus={(event) => {
+            // Rotation finishes in a different dialog from the confirmation.
+            const opener = rotated.opener
+            if (
+              opener?.isConnected &&
+              opener.getClientRects().length &&
+              !opener.matches(":disabled")
+            ) {
+              event.preventDefault()
+              opener.focus()
+            } else if (!opened) {
+              const heading = document.querySelector<HTMLElement>("#webhooks h2")
+              if (!heading) return
+              event.preventDefault()
+              focusHeading(heading)
+            }
+          }}
+          title={`New secret for ${rotated.name}`}
+          description="The new signing secret, shown once."
+          footer={rotation.footer}
+        >
           <div className="space-y-4">
             <Notice
               tone="warning"
@@ -426,10 +463,10 @@ export function Webhooks({
             >
               It is not shown again. Deliveries signed with the old one are refused from now on.
             </Notice>
-            <SecretField label="Secret" value={rotated.secret} copied="Secret copied" />
+            <CredentialValue label="Secret" value={rotated.secret} />
           </div>
-        )}
-      </Modal>
+        </Modal>
+      )}
       {dialog}
     </SettingSection>
   )
@@ -693,14 +730,6 @@ function shortRef(ref: string | undefined) {
   return ref.replace(/^refs\/(heads|tags)\//, "")
 }
 
-/** The day a delivery arrived, spelled as the schedule sheet spells its firings. */
-function dayOf(iso: string) {
-  const day = (date: Date) =>
-    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
-  const days = Math.round((day(new Date()) - day(new Date(iso))) / 86_400_000)
-  return days === 0 ? "Today" : days === 1 ? "Yesterday" : zonedMoment(iso, browserZone()).day
-}
-
 type DecisionFilter = "all" | "accepted" | "suppressed" | "rejected"
 
 const FILTERS: { key: DecisionFilter; label: string }[] = [
@@ -761,15 +790,11 @@ function DeliveriesSheet({
   const log = deliveries.data ?? []
 
   return (
-    <SidePanel
-      open={Boolean(trigger)}
-      onOpenChange={(open) => !open && onClose()}
-      title={trigger ? `${trigger.name} · history` : "History"}
+    <HistorySheet
+      name={trigger?.name}
       description="Recent events this webhook received and what happened to each."
-      size="md"
-      actions={
-        trigger && <VerbBar verbs={verbs} menuLabel={`Actions for ${trigger.name} in its sheet`} />
-      }
+      verbs={verbs}
+      onClose={onClose}
     >
       {trigger && (
         <div className="space-y-6">
@@ -783,31 +808,31 @@ function DeliveriesSheet({
             </div>
           </div>
           {!viaApp(trigger) && (
-            <SecretField
+            <CredentialValue
               label="Payload URL"
               value={`${window.location.origin}${hookUrlFor(projectId, trigger)}`}
-              copied="Payload URL copied"
             />
           )}
 
-          {deliveries.error && !deliveries.data ? (
-            <ErrorState error={deliveries.error} onRetry={deliveries.refresh} />
-          ) : deliveries.loading && !deliveries.data ? (
-            <RowsSkeleton rows={4} />
-          ) : log.length === 0 ? (
-            <EmptyState
-              icon={Inbox}
-              title="No deliveries yet"
-              description={redeliverStep(trigger)}
-            />
-          ) : (
-            // One per webhook: the filter chosen on one is not carried to the
-            // next, and a log that has just been read has not "arrived".
+          <HistoryResults
+            source={deliveries}
+            subject="delivery history"
+            empty={
+              log.length === 0 && (
+                <EmptyState
+                  icon={Inbox}
+                  title="No deliveries yet"
+                  description={redeliverStep(trigger)}
+                />
+              )
+            }
+          >
+            {/* Each webhook keeps its own decision filter. */}
             <DeliveryLog key={trigger.id} projectId={projectId} log={log} />
-          )}
+          </HistoryResults>
         </div>
       )}
-    </SidePanel>
+    </HistorySheet>
   )
 }
 
@@ -822,13 +847,6 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
   const arrived = useArrivals(log.map((delivery) => delivery.deliveryId))
   const zone = browserZone()
   const shown = filter === "all" ? log : log.filter((delivery) => delivery.decision === filter)
-  const days: { label: string; rows: DeploymentTriggerDelivery[] }[] = []
-  for (const delivery of shown) {
-    const label = dayOf(delivery.receivedAt)
-    const day = days.at(-1)
-    if (day?.label === label) day.rows.push(delivery)
-    else days.push({ label, rows: [delivery] })
-  }
   const count = (decision: DecisionFilter) =>
     decision === "all" ? log.length : log.filter((one) => one.decision === decision).length
 
@@ -852,83 +870,53 @@ function DeliveryLog({ projectId, log }: { projectId: number; log: DeploymentTri
       {shown.length === 0 ? (
         <EmptyNote className="px-0 text-left">None of the last {log.length}.</EmptyNote>
       ) : (
-        <Panel plain className="space-y-4">
-          {days.map((day) => (
-            <section key={day.label} className="space-y-1">
-              <GroupRule label={day.label} count={day.rows.length} />
-              <RowList aria-label={`Deliveries, ${day.label}`}>
-                {day.rows.map((delivery) => {
-                  const event = eventOf(delivery.event)
-                  const decision = deliveryDecision(delivery.decision)
-                  const run = project.runs.find((one) => one.id === delivery.runId)
-                  const ref = shortRef(delivery.ref)
-                  return (
-                    <Row
-                      key={delivery.deliveryId}
-                      className={cn(
-                        "flex-wrap",
-                        arrived.has(delivery.deliveryId) && "animate-rise",
-                      )}
-                      leading={<ProductLogo size="sm" fallback={event.glyph} />}
-                      title={ref ? `${event.word} · ${ref}` : event.word}
-                      subtitle={[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      trailing={
-                        <>
-                          {/* On a phone the decision is the row's last word,
+        <DeliveryDays rows={shown} timestamp={(delivery) => delivery.receivedAt} label="Deliveries">
+          {(delivery) => {
+            const event = eventOf(delivery.event)
+            const decision = deliveryDecision(delivery.decision)
+            const run = project.runs.find((one) => one.id === delivery.runId)
+            const ref = shortRef(delivery.ref)
+            return (
+              <Row
+                key={delivery.deliveryId}
+                className={cn("flex-wrap", arrived.has(delivery.deliveryId) && "animate-rise")}
+                leading={<ProductLogo size="sm" fallback={event.glyph} />}
+                title={ref ? `${event.word} · ${ref}` : event.word}
+                subtitle={
+                  <span className="block wrap-anywhere whitespace-normal">
+                    {[delivery.reason, zonedMoment(delivery.receivedAt, zone).time]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                }
+                trailing={
+                  <>
+                    {/* On a phone the decision is the row's last word,
                               so every one ends at the same edge. */}
-                          <Status
-                            tone={decision.tone}
-                            label={decision.label}
-                            className="max-sm:order-last"
-                          />
-                          {/* From sm, a slot of its own whether or not there is a
-                              run, so the decisions stand in one column. */}
-                          <span className="flex w-28 justify-end max-sm:w-auto">
-                            {delivery.runId !== undefined && (
-                              <Button size="xs" variant="outline" asChild>
-                                <Link href={`/deploy/${projectId}/runs/${delivery.runId}`}>
-                                  {run ? `View run #${run.runNumber}` : "View run"}
-                                </Link>
-                              </Button>
-                            )}
-                          </span>
-                        </>
-                      }
+                    <Status
+                      tone={decision.tone}
+                      label={decision.label}
+                      className="max-sm:order-last"
                     />
-                  )
-                })}
-              </RowList>
-            </section>
-          ))}
-        </Panel>
+                    {/* From sm, a slot of its own whether or not there is a
+                              run, so the decisions stand in one column. */}
+                    <span className="flex w-28 justify-end max-sm:w-auto">
+                      {delivery.runId !== undefined && (
+                        <Button size="xs" variant="outline" asChild>
+                          <Link href={`/deploy/${projectId}/runs/${delivery.runId}`}>
+                            {run ? `View run #${run.runNumber}` : "View run"}
+                          </Link>
+                        </Button>
+                      )}
+                    </span>
+                  </>
+                }
+              />
+            )
+          }}
+        </DeliveryDays>
       )}
     </div>
-  )
-}
-
-/**
- * A value to copy: a secret shown once, a payload URL. The value is its own
- * element in a well, selectable in one press, with Copy at the label's end.
- */
-function SecretField({ label, value, copied }: { label: string; value: string; copied: string }) {
-  return (
-    <Field
-      label={label}
-      trailing={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          onClick={() => void copyText(value, copied)}
-        >
-          <Copy /> Copy
-        </Button>
-      }
-    >
-      <Well className="break-all select-all">{value}</Well>
-    </Field>
   )
 }
 
@@ -1006,7 +994,8 @@ export function WebhookSheet({
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { target, draft, setDraft } = sheet
   const editing = target?.mode === "edit" ? target.trigger : undefined
-  const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<"save" | "issue">()
+  const saving = pending !== undefined
   const [error, setError] = useState<string>()
   const [created, setCreated] = useState<{ provider: string; url: string; secret: string }>()
   // Read with the page rather than when the sheet opens, so whether GitHub
@@ -1039,9 +1028,17 @@ export function WebhookSheet({
     setError(undefined)
     sheet.close()
   }
+  const creation = useDiscardGuard({
+    oneTime: created ? "signing secret" : undefined,
+    oneTimePending: pending === "issue",
+    busy: saving,
+    acknowledge: "Done",
+    onClose: close,
+  })
 
   const save = async () => {
-    setSaving(true)
+    // A GitHub App status refresh cannot change how the submitted hook is delivered.
+    setPending(!editing && !deliversViaApp ? "issue" : "save")
     setError(undefined)
     const watchInclude = draft.watchedPaths
       .split("\n")
@@ -1097,7 +1094,7 @@ export function WebhookSheet({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
-      setSaving(false)
+      setPending(undefined)
     }
   }
 
@@ -1106,7 +1103,7 @@ export function WebhookSheet({
   return (
     <SidePanel
       open={Boolean(target) || Boolean(created)}
-      onOpenChange={(open) => !open && !saving && close()}
+      onOpenChange={creation.dismiss}
       title={title}
       description={
         editing
@@ -1115,9 +1112,7 @@ export function WebhookSheet({
       }
       size="md"
       footer={
-        created ? (
-          <Button onClick={close}>Done</Button>
-        ) : (
+        creation.footer ?? (
           <>
             <FormNote className="mr-auto basis-full sm:basis-auto">
               {deliversViaApp
@@ -1459,8 +1454,8 @@ function CreatedStep({ created }: { created: { provider: string; url: string; se
       <Notice tone="warning" icon={Warning} title="Copy this secret now">
         It is shown once. Rotate it from the webhook&rsquo;s menu if it is lost.
       </Notice>
-      <SecretField label="Payload URL" value={url} copied="Payload URL copied" />
-      <SecretField label="Secret" value={created.secret} copied="Secret copied" />
+      <CredentialValue label="Payload URL" value={url} />
+      <CredentialValue label="Secret" value={created.secret} />
       <FormSection
         title={
           <span className="inline-flex items-center gap-2">

@@ -55,7 +55,7 @@ export default function FeaturesPage() {
           facts={defaults.error ? <Fact>Your account</Fact> : undefined}
         />
       )}
-      <SaveBarProvider>
+      <SaveBarProvider guard="page">
         {defaults.data ? (
           <Editor initial={defaults.data} />
         ) : defaults.error ? (
@@ -190,6 +190,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             )}
             <div className="flex min-w-0 items-center gap-2">
               <Segments
+                activation="manual"
                 label="Starting point"
                 fill="auto"
                 className="sm:w-fit"
@@ -263,7 +264,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
               {[...tools, "zsh"].map((tool) => (
                 <Link
                   key={tool}
-                  className="text-body text-brand hover:underline"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-sm text-body text-brand focus-ring hover:underline pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
                   href={`/packages?q=${tool}`}
                 >
                   {tool}

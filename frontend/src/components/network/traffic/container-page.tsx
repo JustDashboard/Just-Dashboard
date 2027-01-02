@@ -259,7 +259,6 @@ function ContainerBody({
         className="flex min-h-[407px] min-w-0 flex-col md:min-h-[391px]"
       >
         <ChartPanel
-          plain
           title="Traffic"
           actions={picker}
           rows={rows}
@@ -313,7 +312,7 @@ function ContainerBody({
           }
         />
       </div>
-      <Panel plain aria-label={`Who ${name} talked to`}>
+      <Panel aria-label={`Who ${name} talked to`}>
         <PanelHeader
           title={
             <span className="inline-flex items-center gap-1.5">

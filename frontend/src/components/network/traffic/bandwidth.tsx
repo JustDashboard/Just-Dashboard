@@ -44,7 +44,7 @@ export function Bandwidth({
   const period = <TrafficRangePicker value={span} onChange={onSpan} />
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Panel plain aria-label="Bandwidth by device">
+      <Panel aria-label="Bandwidth by device">
         {phone ? (
           <div className="min-w-0">
             <h2 className="sr-only">Devices</h2>
@@ -87,7 +87,7 @@ export function Bandwidth({
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label="Traffic by workload">
+      <Panel aria-label="Traffic by workload">
         <PanelHeader title="Traffic by workload" />
         <PanelBody>
           <TrafficWorkloads span={span} range={range} containers={containers} />

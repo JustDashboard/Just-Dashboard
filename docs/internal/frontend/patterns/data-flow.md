@@ -280,7 +280,10 @@ are dated evidence, not proof of current attachment ownership.
   mounted while fetching its new ranking; response-local focus metadata keeps the footer truthful
   during that read. `components/procs/inspection-order.ts` holds row order during pointer or focus
   inspection across the Processes lists without freezing values or retaining exited processes.
-  Services and Live Processes use `useBreakpoint("xl")` to mount one layout. On lists over 40 rows,
+  Services and Live Processes use `useBreakpoint("xl")` to mount one layout. Live Processes
+  also checks for 59rem in its panel. That includes room for the ranked Disk or Network column
+  even while CPU leads, so a change of rank keeps the table and focus in place. At larger text
+  sizes a panel with less room uses the same stacked rows as a phone. On lists over 40 rows,
   React can paint the first 20 before finishing the rest. The full result determines matches,
   ordering, counts and meter scales from the start. Subsequent readings keep the list mounted.
   The names and primary controls stay in the document for search, keyboard traversal and place restoration.
@@ -364,7 +367,10 @@ are dated evidence, not proof of current attachment ownership.
   fleet's `useProjects` and the Containers list's staging and preview names, subscribe with
   `onWorkingStateCleared` so the next account in the tab never sees the last one's data. `useQuerySelection`
   keeps a sheet's selection in the address bar and, per page and key, in the session store, so
-  arriving on the rail's bare link puts the last selection back with `replaceState`. A database's
+  arriving on the rail's bare link puts the last selection back with `replaceState`. An entry
+  that showed the list records its selection key in `history.state.jdSelectionList`. Returning
+  to that entry with Back keeps the list open even when the browser reloads the document.
+  Forward still opens the item named in the address. A database's
   layout does the same for the reader's place inside it — `?schema=&table=`, `?db=&collection=` — per
   database (`databases.<id>.place`, `database/shell/place.ts`): a page's address holds only what that
   page can use, so the place the last address stated is kept, every link the shell builds
@@ -401,6 +407,11 @@ are dated evidence, not proof of current attachment ownership.
   record's question is kept under its owner's key (`deploy.<id>.requests`,
   `proxy.site.<name>.requests`), so a deployment's or a site's requests read the same question on its
   own page and on `/logs`.
+- `useLocationHash` reads the current fragment for DNS and the TLS report. Section links
+  subscribe with `subscribeHash` when they also need to move focus. A client link can change
+  the fragment without firing `hashchange`. On Back and Forward, wait for `popstate` before
+  opening the linked section so browser focus restoration cannot take focus away from it.
+
 - `useMetricsWindow` — the charts' window as a **stack**: zooming is exploratory, so the way out of five
   minutes is the hour it was inside, not the day you started from. Deliberately component state — a named
   range is a standing choice, a zoom is a question being asked now, and restoring yesterday's zoom shows an
@@ -513,8 +524,9 @@ are dated evidence, not proof of current attachment ownership.
   notice's links all go to that page, which is where the release notes are read; there is no second
   rendering of them in a sheet. Installing goes through `useUpdateDialog`, not the shared
   `ConfirmDialog`: that one is for acts that are awkward to undo and its command is always destructive
-  red, where an update is something taken, so its command is the brand face. It is a yes or a no and
-  nothing else to read — the notes are on the page. Both the notice and the page hold one.
+  red, where an update is something taken, so its command is the brand face. The dialog includes
+  the restart and manual steps for all releases on offer. Version owns the install command while
+  it is open. Other pages keep it on the notice.
 - `hooks/use-self-config.tsx` is the same shape for the dashboard's own settings, with one problem the
   update flow does not have: a change to the port or the address means the dashboard **does not come back
   here**. Nothing on the client can follow it, so the run record carries the new endpoint and
@@ -614,8 +626,10 @@ account ID retained in sessionStorage preserves owner isolation after an expiry/
 is unavailable, the in-memory owner covers the current document. A sign-in with unknown ownership
 clears shared working drafts conservatively. `api-auth-recovery.test.js` and `auth-recovery.spec.ts` cover this contract.
 
-API-key creation uses the same reset path for Done, dismissal and reopening, so one-time secrets do
-not become the next key's form. Session views use actual `authMethod` provenance rather than treating
+API-key creation keeps the one-time result in the dialog across list refreshes and accidental
+dismissal. `useDiscardGuard` asks in the footer and receives only the kind of credential.
+Acknowledgement and explicit **Close** reset the secret and its example command together.
+Confirming revocation updates only the previous key. Session views use actual `authMethod` provenance rather than treating
 an access-elevation bit as proof of a code; legacy provenance is unknown.
 
 The redesigned account identity, authenticator coverage band, user cards and account filters use the

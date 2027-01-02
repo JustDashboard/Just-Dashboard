@@ -84,18 +84,22 @@ place while profile data arrives.
   five open of one filter as rows, its section head counting GitHub's total and leading to the
   view. Nothing open is one quiet line.
 - *Public activity* (`home/activity.tsx`): the last ten of `GET …/events` (public events only:
-  the App asks for no account permission, so GitHub hands over nothing private), one fixed-height line
-  each: the event's mark in GitHub's colour (merged violet, opened green, closed red, a star
+  the App asks for no account permission, so GitHub hands over nothing private). Each event fits on
+  one line on a desk. It shows the event's mark in GitHub's colour (merged violet, opened green, closed red, a star
   amber), the sentence (`eventWords`) with its object linked to GitHub, the repository (here when
   the page lists it, else GitHub) and how long ago. On a phone the repository and the time take a
-  second line under the sentence, at one height for every event.
+  second line under the sentence. Give each line 44px on touch. The event object and the
+  repository are separate links. The links for the profile site and for changing each
+  installation’s access have independent press boxes too. `github-ui.spec.ts` checks
+  these targets at the default text size and the activity links at twice that size.
 
 **Repositories**: the toolbar and every repository as a card.
 
 - *The toolbar* (`ListToolbar`): the search, then Owner and Language selects (only when the list
   has more than one of either), the sort (`GITHUB_SORT_LABEL`), and a refresh that asks GitHub
-  again (`?refresh=1`). The chips are All, Public, Private and Archived with counts; a state
-  nothing is in gets no chip unless it is chosen. The filters live in
+  again (`?refresh=1`). All, Public and Private set visibility. **Archived** narrows any of
+  them independently. The counts cover the whole account. An old session with Archived
+  selected opens on all visibilities with that filter applied. The filters live in
   `useSessionState(GITHUB_LIST_FILTERS_KEY)` and go through `narrowRepositories`, so the way back
   from a repository's page finds the list as it was left.
 - *The cards* (`home/repo-card.tsx`, `RepoCard`), one, two then three to a row
@@ -134,6 +138,10 @@ the comment count and the author's face. A row in a repository the page lists op
 request or issue open (`?tab=pulls&pull=n`, `?tab=issues&issue=n`, `inboxHref`); any other opens on
 GitHub. Thirty a page, **Show more**. An `incomplete` search is a warning over the list.
 
+The selected relationship reserves space for its count while GitHub answers.
+On a touch screen the relationship and state rows have separate 44px press
+areas, including when the selected chip is scrolled into view.
+
 Nothing here polls: GitHub's rate limit is the reader's own. The App and the connections are read
 on arrival; the list, the profile and the events on arrival and on Refresh (each past the server's
 cache then); the pull requests and issues when their view or preview is drawn (the server keeps
@@ -166,7 +174,11 @@ Two of GitHub's own flows, both from the page:
   (`GET /github/connections/device/{flow}`) no faster than GitHub's `interval`, one ask at a time;
   `complete` lands on the new account, `denied`/`expired`/`failed` say so with Try again. An App
   without "Enable Device Flow" (`github_device_flow_disabled`) says where to tick it, with a link
-  to the App's settings. The device code never reaches the page; it holds an opaque flow id.
+  to the App's settings. The device code stays on the server. The page holds an opaque flow id.
+  Both the App and the checkout owner's GitHub CLI sign-in use `DeviceCode` for the user code,
+  copy, verification link and expiry. Returning from GitHub checks the actual elapsed time.
+  Cancel drops that attempt, including any local token input. Polling and credentials stay
+  separate between the two sign-ins.
 
 ## `/github/callback`
 
@@ -185,12 +197,16 @@ the owner (`create-options`; an owner that cannot take one is listed disabled wi
 selected-repositories installation's note is the field's hint), the name with GitHub's rule held as
 it is typed and the name GitHub will use said when it differs (`githubRepoName`), a description,
 visibility (`Segments`, Private first, with an `Explain`), Add a README (on), a `.gitignore`
-template and a licence. A `github_validation` refusal about the name lands on the field; anything
+template and a licence. The chosen owner, final repository name and visibility are repeated
+beside the template choices. A `github_validation` refusal about the name lands on the field; anything
 else is a `Notice`. On success the list is read again, and the page opens the new repository —
 unless `reachable` is false (an installation on selected repositories), when the dialog stays and
 says why.
 
 ## Clone to server
+
+GitHub and Local Git share `CloneDestination` for the configured root and folder. The App
+clone shows the selected GitHub account and repository, the branch and the clone depth.
 
 `CloneToServerDialog` (`components/github/clone-dialog.tsx`; its props are the contract the
 repository page opens it with): into one of Local Git's roots (`/git/roots`; only the roots, not a

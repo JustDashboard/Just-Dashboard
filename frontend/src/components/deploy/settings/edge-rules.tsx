@@ -524,7 +524,13 @@ function EdgeRuleRow({
         {/* At the rule's foot: it can be about any field here, and under Name
             it read as the name being wrong. */}
         {problem && (
-          <FormNote role="alert" tone="danger" className="animate-rise">
+          <FormNote
+            role="alert"
+            tone="danger"
+            className="animate-rise rounded-sm focus-ring"
+            data-fault={`Rule ${index + 1}`}
+            tabIndex={-1}
+          >
             {problem}
           </FormNote>
         )}

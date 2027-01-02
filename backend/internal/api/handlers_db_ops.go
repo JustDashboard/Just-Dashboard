@@ -473,19 +473,28 @@ func sensitiveSetting(driver dbx.Driver, name string) bool {
 	return driver == dbx.DriverPostgres && strings.Contains(name, ".") && sensitiveCustomSetting.MatchString(name)
 }
 
-// redactSettings blanks the values that may hold a credential for a viewer
-// who is not an administrator. The parameter stays in the list, marked, so
-// the list is complete and says what it is not showing.
-func redactSettings(driver dbx.Driver, list []dbx.Setting, admin bool) []dbx.Setting {
-	if admin {
-		return list
-	}
-	for i := range list {
-		if list[i].Value != "" && sensitiveSetting(driver, list[i].Name) {
-			list[i].Value, list[i].Default, list[i].Redacted = "", "", true
+type settingView struct {
+	dbx.Setting
+	Configured string `json:"configured,omitempty"`
+}
+
+// Only an administrator sees the saved value of a waiting setting, and
+// never for a name that can hold a credential. The running value keeps the
+// existing distinction between administrators and other viewers.
+func redactSettings(driver dbx.Driver, list []dbx.Setting, admin bool) []settingView {
+	out := make([]settingView, len(list))
+	for i, setting := range list {
+		sensitive := sensitiveSetting(driver, setting.Name)
+		if admin && !sensitive {
+			out[i].Configured = setting.RestartValue(driver)
 		}
+		if !admin && sensitive && (setting.Value != "" || setting.Default != "") {
+			setting.Value, setting.Default, setting.Redacted = "", "", true
+		}
+		setting.PendingValue = ""
+		out[i].Setting = setting
 	}
-	return list
+	return out
 }
 
 // handleDBSettingsList returns the server's parameters: the ones an operator
@@ -534,6 +543,11 @@ func (s *Server) handleDBSettingsList(w http.ResponseWriter, r *http.Request) er
 		return queryFailed(err)
 	}
 	admin := httpx.MustPrincipal(r).Can(auth.CapSystemAdmin)
+	if admin && all && conn.Driver == dbx.DriverPostgres {
+		dbx.ReadPostgresPending(ctx, pool, list, func(name string) bool {
+			return !sensitiveSetting(conn.Driver, name)
+		})
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"settings": redactSettings(conn.Driver, list, admin), "supported": true, "all": all,
 		// Whether the engine can persist a change at all; whether this

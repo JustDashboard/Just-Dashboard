@@ -118,7 +118,7 @@ export function BusiestCollections({ mongo }: { mongo: Mongo }) {
   ).length
 
   return (
-    <Panel plain data-slot="mongo-busiest">
+    <Panel data-slot="mongo-busiest">
       <PanelHeader
         title="Busiest collections"
         actions={

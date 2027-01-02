@@ -38,6 +38,14 @@ is the viewport.
 **Purpose.** The same frame as a `Panel` for a working region rather than a block of content; its
 header and footer strips keep a faint tint, and it does not lift. **Not** a block on a reading page.
 
+## Database panes
+
+Inside `WorkbenchFrame`, put the editor or grid in `WorkbenchMain`. Pass `covered`
+when a visible `WorkbenchSide` fills the work area. The content stays mounted and
+becomes inert until the pane closes or the columns fit next to one another. A second
+side pane can also cover an existing rail, so give that rail the same `covered` state.
+Keep the frame header and pane bar outside the covered region.
+
 ## WorkbenchHeader
 
 **Purpose.** The strip a workbench that opens one thing starts on: the board, Git's repository and
@@ -65,12 +73,20 @@ and the sync verbs as tools, the `⋯` and the GitHub account as the menu.
 
 ## Space for the work
 
-Terminal reserves at least 360px for its active pane, Git reserves 360px for the diff and
-Files reserves 480px for the listing when it shows side panes. `useWorkspaceWidth` measures
+At the default text size Terminal reserves 360px for its active pane, Git reserves 360px for the diff and
+Files reserves 480px for the listing when it shows side panes. `useColumnWidth` measures
 the row when the tool mounts and whenever its container changes, including when embedded. Files can open Details in a side panel. Terminal and
 Git can drop one column before switching to a single pane. Restore saved widths when the
 room returns. Database Data, Schema, Query and Diagram take the full sheet. Keep these
 surfaces free of an extra page navigation column. See `lib/workspace-columns.ts`.
+
+Use [`useColumnRoom()`](list-row.md#room-for-the-row) when the tool also needs to respond
+to a change in text size alone. Attach `rowRef` to the row. Compare `width` with a multiple
+of `rem` to decide when to move the panes.
+Keep saved column sizes in pixels. Until the row mounts, `width` is zero and `element.current` is null.
+Use `useColumnWidth` alone for a fixed pixel minimum. Terminal, Remote Desktop, the maps
+and Excalidraw use the additional measurement. Their browser specs check enlarged type and
+the reach of keyboard and touch controls.
 
 Embedded Docker and GitHub tools measure the space left after the page inset and local
 navigation. Use `@container/tool` on the active panel and `until="tool"` on its pane controls.
@@ -91,7 +107,8 @@ is a page of its own with the bar out of the way and a back arrow in its head (t
 one pane, a bottom bar, details as pages).
 
 **Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
-(`md`, `lg` or `tool`). Above it, every pane is visible.
+(`md`, `lg`, `tool` or `editor`). Above it, every pane is visible. The editor asks for
+both `lg` and 56rem inside the frame so the tree, history and comparison switch together.
 `PaneBar({ label, stops, active, onPick, until })` normally gives each stop 56px of height.
 On short touch screens the [bar](tabs-chips-segments.md#panebar) puts the glyph beside its
 label from 512px of bar width to leave more room for the pane. A `count` sits on the glyph's
@@ -107,7 +124,10 @@ keeps its own state for which pane is shown, and holds its frame to the window b
 
 Database workbenches set `until="measured"` on `PaneBar` and mount it only while they
 show one pane. A second window breakpoint can hide the switcher when a saved rail width
-leaves too little room for two columns, including on a wide tablet.
+leaves too little room for two columns, including on a wide tablet. The rail and
+assistant use the measured frame and root text scale. A change in text size can fold a
+side pane without changing its saved width. Both maps use the measured switch too so a
+narrow canvas can give way to its inspector and return to the same zoom.
 
 **Accessibility.** The bar is a `nav` named by `label` holding a button for each stop, the shown
 one `aria-current="page"` and its count as a description; `PaneBack` is named "Back to the list"
@@ -161,7 +181,9 @@ details or another credential prompt. Changing the query on a healthy connection
 `CodeEditor` is Monaco on the dashboard's palette, its ground the container's (`.monaco-host`), with
 one schema-aware completion provider per language. Both the editor and the read-only file comparison
 use `EditorLoading` while the browser loads the React component and then Monaco. The same spinner
-and **Loading editor** status stay in place until the text is ready.
+and **Loading editor** status stay in place until the text is ready. Both measure the newly
+visible pane at mount so wrapping and the first line reveal use the available width. Automatic
+layout handles resizing and rotation from there.
 
 Use `loadEditorModule` to import the React controls with the dashboard's versioned local
 assets configured. For the editor API alone, `loadMonaco` shares a single initialization
@@ -169,13 +191,17 @@ across SQL completions and Markdown code blocks.
 
 ## Canvases
 
-Both maps and the database diagram put `CanvasViewControls` at the top right. The inspector
+Both maps and the database diagram put `CanvasViewControls` at the top right by default.
+On touch screens and when enlarged text moves the map columns into panes, the maps put
+these controls at the bottom right to clear the frame buttons. On phones both maps offer **Fit**
+and a **Zoom to node** action for the selected box. The inspector
 and full-screen buttons each expose their pressed state. The shared `FLOAT` class gives each
 button its own 44px square on touch so adjacent press areas stay separate.
 
 Excalidraw keeps its own commands. `boards/board-touch.css` sizes its controls inside the
-drawing canvas. Under a finger the tools scroll horizontally with **More tools** pinned at
-the end. Menus scroll within the canvas height left below the workbench header. In short
+drawing canvas. When the tools outgrow the pane they scroll horizontally with **More tools**
+pinned at the end. The welcome actions can wrap and scroll in the space between the toolbars.
+Menus scroll within the canvas height left below the workbench header. In short
 landscape windows the library, lock and hand share the bottom edge with the canvas menu
 and undo controls so the hand stays reachable.
 

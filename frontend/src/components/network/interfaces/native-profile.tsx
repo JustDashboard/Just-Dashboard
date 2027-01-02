@@ -28,6 +28,7 @@ type DraftFamily = Omit<NativeFamily, "addresses" | "dns" | "domains"> & {
   domains: string
 }
 type NativeDraft = {
+  initial: string
   generation: string
   owner: string
   renderer?: string
@@ -56,10 +57,14 @@ const intentFamily = (family: DraftFamily): NativeFamily => ({
 
 /** Native ownership is a separate persistent owner, never a second managed profile. */
 export function NativeProfileEditor({
+  active,
   device,
+  onDirty,
   onChanged,
 }: {
+  active: boolean
   device: string
+  onDirty: (dirty: boolean) => void
   onChanged: () => void
 }) {
   const { can } = useAuth()
@@ -76,10 +81,18 @@ export function NativeProfileEditor({
       ),
     30_000,
     [device],
-    { enabled: can("system.admin") },
+    { enabled: active && can("system.admin") },
   )
   const view = profile.data
   const [draft, setDraft] = useState<NativeDraft>()
+  // A later poll can change the native owner or generation. Only edits to the
+  // fields the reader opened count towards the page's leave question.
+  const edited = draft && JSON.stringify([draft.ipv4, draft.ipv6]) !== draft.initial
+  useLayoutEffect(() => {
+    if (!edited) return
+    onDirty(true)
+    return () => onDirty(false)
+  }, [edited, onDirty])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const { confirm, dialog } = useConfirm()
@@ -90,7 +103,8 @@ export function NativeProfileEditor({
     draft.renderer === view.renderer &&
     draft.profile === view.profile
   const changed = draft && view && draft.generation !== view.generation
-  const blocked = !writable || !view?.editable || Boolean(profile.error) || changed || !sameOwner
+  const blocked =
+    !active || !writable || !view?.editable || Boolean(profile.error) || changed || !sameOwner
   const latestReview = useRef<{ draft?: NativeDraft; blocked: boolean }>({ blocked: true })
   useLayoutEffect(() => {
     latestReview.current = { draft, blocked }
@@ -98,13 +112,16 @@ export function NativeProfileEditor({
 
   const begin = () => {
     if (!view?.intent || !view.generation || profile.error) return
+    const ipv4 = draftFamily(view.intent.ipv4)
+    const ipv6 = draftFamily(view.intent.ipv6)
     setDraft({
+      initial: JSON.stringify([ipv4, ipv6]),
       generation: view.generation,
       owner: view.owner,
       renderer: view.renderer,
       profile: view.profile,
-      ipv4: draftFamily(view.intent.ipv4),
-      ipv6: draftFamily(view.intent.ipv6),
+      ipv4,
+      ipv6,
     })
     setError(undefined)
   }

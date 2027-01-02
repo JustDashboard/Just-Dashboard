@@ -20,7 +20,8 @@ import { Fact } from "@/components/fact-line"
 import { ProductLogo, ProductLogos, hasProductLogo, pm2Product } from "@/components/product-logo"
 import { EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -526,10 +527,7 @@ function AppIdentity({
       title={<span className="truncate">{app.name}</span>}
       state={
         busy ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-            <StatusDot tone="notice" />
-            <TextShimmer>{`${busy}…`}</TextShimmer>
-          </span>
+          <PendingStatus verb={busy} />
         ) : state.partial ? (
           <Status tone="warning" label={state.word} />
         ) : (

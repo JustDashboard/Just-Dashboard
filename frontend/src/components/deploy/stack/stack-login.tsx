@@ -73,7 +73,7 @@ export function StackLogin({
   }
 
   return (
-    <Panel plain data-slot="stack-login">
+    <Panel data-slot="stack-login">
       <PanelHeader
         title="One login for every app"
         actions={

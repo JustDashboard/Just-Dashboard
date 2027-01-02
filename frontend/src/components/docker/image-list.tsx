@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
+import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ROW_NAME } from "@/components/ui/table"
 import { BLEED, ROW, RUN_BLEED, RUN_FACTS, RUN_ROW } from "@/components/docker/owned-row"
@@ -23,7 +24,6 @@ import {
   type ImageSort,
   type ImageSortKey,
 } from "@/components/docker/images"
-import { useBreakpoint } from "@/lib/breakpoints"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { Container, DockerImage, ImageUpdateStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -40,11 +40,11 @@ import { cn } from "@/lib/utils"
  * each sorting, laid out as a grid so one template lines every row up and the
  * heading can stick to the page's scroll.
  *
- * From `xl` a row is one line across: the image (the product it is, its
+ * A wide row is one line across: the image (the product it is, its
  * reference, its id and the release its publisher stamped), the containers
  * made from it by name over how many run, the registry's answer over where it
  * comes from, its age, its size (with "reclaimable" under it where nothing
- * uses it, the rows Reclaim gives back), and its verbs. Below `xl` the same
+ * uses it, the rows Reclaim gives back), and its verbs. In a compact list the same
  * row is drawn down, its readings two lines of words under its name, its
  * verbs behind its menu, and nothing is chosen.
  */
@@ -89,12 +89,14 @@ const IMAGE_ID =
 const NAMED = 2
 
 export function ImageList({
+  wide,
   rows,
   sort,
   onSort,
   loading,
   ...rest
 }: ImageListProps & {
+  wide: boolean
   rows: DockerImage[]
   sort: ImageSort
   onSort: (key: ImageSortKey) => void
@@ -102,16 +104,31 @@ export function ImageList({
   loading?: boolean
 }) {
   const arrived = useArrivals(rows.map((image) => image.id))
-  const wide = useBreakpoint("xl")
   if (!wide) {
     return (
       <div
         data-slot="image-list"
+        data-compact-inventory=""
         aria-busy={loading || undefined}
         className="@container/images min-w-0"
       >
         {loading ? (
-          <NarrowGhosts />
+          <NarrowInventoryGhosts
+            slot="image-ghosts"
+            widths={GHOSTS.slice(0, 5)}
+            detail="w-24"
+            list={LIST}
+            row={CARD}
+            lines={[
+              cn("h-6 pointer-coarse:h-11", IMAGE_NAME),
+              cn("col-span-full row-start-2 mt-1 h-4", IMAGE_ID),
+            ]}
+          >
+            <span className={cn(RUN_FACTS, "space-y-1")}>
+              <GhostLine height="h-5" width="w-36" />
+              <GhostLine height="h-4" width="w-28" />
+            </span>
+          </NarrowInventoryGhosts>
         ) : (
           <ul aria-label="Images" className={LIST}>
             {rows.map((image) => (
@@ -142,7 +159,18 @@ export function ImageList({
         onChoose={rest.onChoose}
       />
       {loading ? (
-        <WideGhosts columns={columns} choosing={choosing} />
+        <WideInventoryGhosts
+          slot="image-ghosts"
+          widths={GHOSTS}
+          columns={columns}
+          choosing={choosing}
+          detail="w-24"
+        >
+          <Skeleton className="h-3 w-24 rounded-sm" />
+          <Skeleton className="h-3 w-20 rounded-sm" />
+          <Skeleton className="h-3 w-16 rounded-sm" />
+          <Skeleton className="ml-auto h-3 w-12 rounded-sm" />
+        </WideInventoryGhosts>
       ) : (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by
         <div role="rowgroup" onClick={(event) => pressInventoryRow(event, rest.onOpen)}>
@@ -274,7 +302,7 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
   )
 }
 
-/** A row drawn down rather than across, below `xl`: still a row, its readings two lines of words. */
+/** A compact row: still a row, its readings two lines of words. */
 function NarrowRow({ image, arrived, ...rest }: RowProps) {
   const tag = primaryTag(image)
   const state = rest.states.get(image.id) ?? "unknown"
@@ -354,14 +382,14 @@ function Identity({ image }: { image: DockerImage }) {
   const others = image.repoTags.filter((t) => t !== tag && t !== "<none>:<none>").length
   // The link fills its line because truncation clips a larger press box.
   const link =
-    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline max-xl:pointer-coarse:leading-11 @max-3xs/images:min-h-11 @max-3xs/images:content-center @max-3xs/images:leading-5! @max-3xs/images:whitespace-normal"
+    "max-w-full min-w-0 truncate rounded-sm text-left text-body leading-6 font-medium focus-ring hover:underline in-data-[compact-inventory]:pointer-coarse:leading-11 @max-3xs/images:min-h-11 @max-3xs/images:content-center @max-3xs/images:leading-5! @max-3xs/images:whitespace-normal"
   return (
-    <div className="contents min-w-0 flex-1 items-center gap-3 xl:flex">
+    <div className="flex min-w-0 flex-1 items-center gap-3 in-data-[compact-inventory]:contents">
       <ImageLogo image={image} />
-      <div className="min-w-0 flex-1 max-xl:contents">
+      <div className="min-w-0 flex-1 in-data-[compact-inventory]:contents">
         <div
           className={cn(
-            "flex h-6 min-w-0 items-center gap-2 max-xl:pointer-coarse:h-11",
+            "flex h-6 min-w-0 items-center gap-2 in-data-[compact-inventory]:pointer-coarse:h-11",
             IMAGE_NAME,
           )}
         >
@@ -392,7 +420,7 @@ function Identity({ image }: { image: DockerImage }) {
         </div>
         <p
           className={cn(
-            "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground max-xl:mt-1",
+            "col-span-full row-start-2 flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground in-data-[compact-inventory]:mt-1",
             IMAGE_ID,
           )}
         >
@@ -549,55 +577,6 @@ function Size({ image, used }: { image: DockerImage; used: boolean }) {
         {used ? " " : "reclaimable"}
       </span>
     </div>
-  )
-}
-
-/** Rows that have not arrived, at a row's own height, so nothing moves when they land. */
-function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean }) {
-  return (
-    <div role="rowgroup" aria-hidden data-slot="image-ghosts">
-      {GHOSTS.map((width, index) => (
-        <div key={index} className={cn(ROW, BLEED, columns)}>
-          {choosing && <span />}
-          <span className="flex min-w-0 items-center gap-3">
-            <Skeleton className="size-8 shrink-0 rounded-lg" />
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className={cn("h-3 rounded-sm", width)} />
-              <Skeleton className="h-2.5 w-24 rounded-sm" />
-            </span>
-          </span>
-          <Skeleton className="h-3 w-24 rounded-sm" />
-          <Skeleton className="h-3 w-20 rounded-sm" />
-          <Skeleton className="h-3 w-16 rounded-sm" />
-          <Skeleton className="ml-auto h-3 w-12 rounded-sm" />
-          <span />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** A narrow row's ghost, line for line, so every row lands where its ghost stood. */
-function NarrowGhosts() {
-  const line = (height: string, width: string) => (
-    <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
-    </span>
-  )
-  return (
-    <ul aria-hidden data-slot="image-ghosts" className={LIST}>
-      {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={CARD}>
-          <Skeleton className="size-8 shrink-0 rounded-lg" />
-          {line(cn("h-6 pointer-coarse:h-11", IMAGE_NAME), width)}
-          {line(cn("col-span-full row-start-2 mt-1 h-4", IMAGE_ID), "w-24")}
-          <span className={cn(RUN_FACTS, "space-y-1")}>
-            {line("h-5", "w-36")}
-            {line("h-4", "w-28")}
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }
 

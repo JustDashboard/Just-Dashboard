@@ -5,10 +5,11 @@ import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { FormFact, FormFacts, FormNote, Statement } from "@/components/form"
 import { Notice } from "@/components/state"
-import { Status } from "@/components/status-dot"
+import { SetupSequence } from "@/components/database/ops/setup-sequence"
 import { Button } from "@/components/ui/button"
-import { changePower, POWER, type PowerResponse } from "@/components/database/home/power"
+import { changePower, POWER } from "@/components/database/home/power"
 import { powerConfirmation } from "@/components/database/home/power-subject"
+import { requestRestart } from "@/components/database/home/restart"
 import { usePower } from "@/components/database/home/verbs"
 import { refusal as refusalWords } from "@/components/database/schema/change-dialog"
 import type { DdlRequest } from "@/components/database/schema/changes"
@@ -26,8 +27,6 @@ import {
 import { TaskDialog } from "@/components/database/ops/settings-dialog"
 import { useDatabase } from "@/components/database/shell/database-context"
 import type { DbConnectionSummary } from "@/components/database/shell/types"
-
-type StepState = "done" | "current" | "waiting" | "working"
 
 /**
  * Enabling an extension that works only once the server has loaded its
@@ -52,12 +51,15 @@ type StepState = "done" | "current" | "waiting" | "working"
 export function PreloadExtension({
   extension,
   preload,
+  ready,
   onClose,
   onChanged,
 }: {
   extension: DbExtension
   /** What the server loads now and from its next start, as the page last read it. */
   preload: PreloadState
+  /** The catalogue and restart review have both answered for this change. */
+  ready: boolean
   onClose: () => void
   /** The server's configuration or state changed: read it again. */
   onChanged: () => void
@@ -67,7 +69,7 @@ export function PreloadExtension({
   const library = extension.library ?? extension.name
   const stage = preloadStage(extension, preload)
   const [busy, setBusy] = useState<"load" | "restart" | "create">()
-  const [refusal, setRefusal] = useState<string>()
+  const [refusal, setRefusal] = useState<{ step: PreloadStage; message: string }>()
   // The step that has just been taken, until the server's answer moves the
   // dialog on: a second press in between would only be refused.
   const [taken, setTaken] = useState<PreloadStage>()
@@ -81,7 +83,6 @@ export function PreloadExtension({
   const loadPlan = usePreview<PreloadAnswer>(id, loadRequest)
   const createPlan = usePreview(id, createRequest)
   const restarting = busy === "restart" || power.change?.action === "restart"
-  const steps = extension.module ? 2 : 3
 
   const act = async (step: "load" | "restart" | "create", work: () => Promise<void>) => {
     setBusy(step)
@@ -89,7 +90,7 @@ export function PreloadExtension({
     try {
       await work()
     } catch (err) {
-      setRefusal(errorMessage(err))
+      setRefusal({ step, message: errorMessage(err) })
     } finally {
       setBusy(undefined)
     }
@@ -109,12 +110,12 @@ export function PreloadExtension({
     act("restart", async () => {
       try {
         const { settled } = await changePower(id, "restart", {
-          request: () => post<PowerResponse>(`/databases/${id}/power`, { action: "restart" }),
+          request: () => requestRestart(summary),
           read: async () => (await get<DbConnectionSummary>(`/databases/${id}`)).state,
         })
         if (!settled) {
           throw new Error(
-            `${conn.name} was restarted and is not answering yet. Its log says why; this step can be taken again once it answers.`,
+            `${conn.name} was restarted but did not answer within a minute. Check its log for details.`,
           )
         }
         notify.success(`${conn.name} ${POWER.restart.done}`, {
@@ -137,19 +138,70 @@ export function PreloadExtension({
       onClose()
     })
 
-  const stepState = (step: 1 | 2 | 3): StepState => {
+  const stepState = (step: 1 | 2 | 3): "passed" | "pending" | "running" | "failed" => {
     const at = { load: 1, restart: 2, create: 3, done: 4, blocked: 1 }[stage]
-    if (step < at) return "done"
-    if (step > at) return "waiting"
+    if (step < at) return "passed"
+    if (step > at) return "pending"
     if (
       (step === 1 && busy === "load") ||
       (step === 2 && restarting) ||
       (step === 3 && busy === "create")
     ) {
-      return "working"
+      return "running"
     }
-    return "current"
+    return refusal?.step === stage ? "failed" : "pending"
   }
+
+  const steps = [
+    {
+      label: "Load it at start",
+      state: stepState(1),
+      detail:
+        stage === "load" ? (
+          <LoadPlan plan={loadPlan} library={library} />
+        ) : (
+          <p>
+            shared_preload_libraries names {library}
+            {preload.configured.length > 1
+              ? `, beside ${listWords(preload.configured.filter((one) => one !== library))}`
+              : ""}
+            .
+          </p>
+        ),
+    },
+    {
+      label: `Restart ${conn.name}`,
+      state: stepState(2),
+      detail:
+        stage === "load" ? (
+          <p>The server reads the list only when it starts.</p>
+        ) : stage === "restart" ? (
+          power.can.restart && summary ? (
+            powerConfirmation("restart", engine, summary).description
+          ) : (
+            <p>
+              {summary?.power.restart
+                ? "Restarting it interrupts whatever is using it, and your role may not do that."
+                : (summary?.power.reason ?? "Nothing here can restart it.")}{" "}
+              Once it has been restarted where it runs, read it again.
+            </p>
+          )
+        ) : (
+          <p>It loaded {library} when it started.</p>
+        ),
+    },
+  ]
+  if (!extension.module)
+    steps.push({
+      label: "Create the extension",
+      state: stepState(3),
+      detail:
+        stage === "create" ? (
+          <PlanStatement plan={createPlan} waiting="Reading the statement from the server…" />
+        ) : (
+          <p>Once the server has loaded it, in {conn.database || conn.name}.</p>
+        ),
+    })
 
   const command =
     stage === "load"
@@ -183,7 +235,7 @@ export function PreloadExtension({
       }}
       dirty={false}
       busy={busy !== undefined}
-      refusal={refusal}
+      refusal={refusal?.message}
       cancelLabel={command ? "Cancel" : "Close"}
       secondary={
         stage === "restart" &&
@@ -193,6 +245,7 @@ export function PreloadExtension({
             variant="outline"
             onClick={() => {
               setTaken(undefined)
+              status.refresh()
               onChanged()
             }}
           >
@@ -202,7 +255,7 @@ export function PreloadExtension({
       }
       command={command?.label}
       destructive={command?.destructive}
-      disabled={!command?.ready}
+      disabled={!ready || !command?.ready}
       onRun={() => void command?.run()}
       onClose={onClose}
     >
@@ -216,99 +269,20 @@ export function PreloadExtension({
           {preload.reason}
         </Notice>
       ) : (
-        <ol
-          aria-label={`The ${steps} steps to enable ${extension.name}`}
-          className="divide-y divide-hairline"
-        >
-          <PreloadStep index={1} title="Load it at start" state={stepState(1)}>
-            {stage === "load" ? (
-              <LoadPlan plan={loadPlan} library={library} />
-            ) : (
-              <p>
-                shared_preload_libraries names {library}
-                {preload.configured.length > 1
-                  ? `, beside ${listWords(preload.configured.filter((one) => one !== library))}`
-                  : ""}
-                .
-              </p>
-            )}
-          </PreloadStep>
-          <PreloadStep index={2} title={`Restart ${conn.name}`} state={stepState(2)}>
-            {stage === "load" ? (
-              <p>The server reads the list only when it starts.</p>
-            ) : stage === "restart" ? (
-              power.can.restart && summary ? (
-                powerConfirmation("restart", engine, summary).description
-              ) : (
-                <p>
-                  {summary?.power.restart
-                    ? "Restarting it interrupts whatever is using it, and your role may not do that."
-                    : (summary?.power.reason ?? "Nothing here can restart it.")}{" "}
-                  Once it has been restarted where it runs, read it again.
-                </p>
-              )
-            ) : (
-              <p>It loaded {library} when it started.</p>
-            )}
-          </PreloadStep>
-          {!extension.module && (
-            <PreloadStep index={3} title="Create the extension" state={stepState(3)}>
-              {stage === "create" ? (
-                <PlanStatement plan={createPlan} waiting="Reading the statement from the server…" />
-              ) : (
-                <p>Once the server has loaded it, in {conn.database || conn.name}.</p>
-              )}
-            </PreloadStep>
-          )}
-        </ol>
+        <SetupSequence
+          label={`The ${steps.length} steps to enable ${extension.name}`}
+          steps={steps}
+        />
       )}
       {stage === "done" && (
         <FormNote tone="success" role="status">
           {extension.name} is loaded when the server starts.
         </FormNote>
       )}
+      {summary?.ok === false && (
+        <FormNote role="status">Waiting for {conn.name} to answer before continuing.</FormNote>
+      )}
     </TaskDialog>
-  )
-}
-
-/** One step, numbered, with its state at the far end and what it does under it. */
-function PreloadStep({
-  index,
-  title,
-  state,
-  children,
-}: {
-  index: number
-  title: string
-  state: StepState
-  children: React.ReactNode
-}) {
-  return (
-    <li className="flex min-w-0 gap-3 py-3 first:pt-0 last:pb-0" data-step={state}>
-      {/* The list says the order to a screen reader; the figure says it to the eye. */}
-      <span aria-hidden className="numeric w-3 shrink-0 text-body text-muted-foreground">
-        {index}
-      </span>
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <span className="text-body font-medium">{title}</span>
-          {state === "done" ? (
-            <Status verdict="ok" label="Done" />
-          ) : state === "working" ? (
-            <Status
-              tone="notice"
-              live
-              label={index === 2 ? POWER.restart.progressive : "Running…"}
-            />
-          ) : state === "current" ? (
-            <Status verdict="notice" label="Next" />
-          ) : (
-            <Status tone="stopped" label="Waiting" />
-          )}
-        </div>
-        <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">{children}</div>
-      </div>
-    </li>
   )
 }
 

@@ -275,6 +275,20 @@ only reflows rather than rearranging, a domain or a mount editor, uses a contain
 (`@container`, `@min-[40rem]` for a domain and `@min-[36rem]` for a mount) and draws nothing twice
 by construction.
 
+**A comparison switches to compact rows when the columns no longer fit.** Where the same
+cells can reflow, use a named container query, as the process inspection tables do. Where
+the controls move between a table and a list, `useComparisonTable(minRem)` returns a ref
+callback and a boolean. Put the ref on the stable pane around both layouts. Give it the sum
+of the fixed columns and enough space for the subject, in rem. The callback measures when
+the pane appears, including after a permission check, and reads the root font size when the
+pane resizes. Until then the compact layout is safe. Only mount one set of links, sort controls
+and actions so keyboard and assistive technology users have one destination per row.
+
+In `components/procs/services.tsx`, `const [measure, fits] = useComparisonTable(57)` keeps
+the name and commands readable even on a wide monitor with enlarged text. The phone still
+gets the compact view. Use `useColumnWidth` for a width in pixels. The enlarged-text cases
+in `processes-ui.spec.ts` and `system-users.spec.ts` check the name and menu rectangles.
+
 **A variable is read down its columns, and a value is revealed in place.** At the operator's request
 in 0.8.5 an environment's and a shared variable's card is `ChoiceRow columns`, one 44px line from
 600px: the name, the value, then an edge of one width on every row, with a state in the value's
@@ -315,6 +329,6 @@ The service name takes the remaining space beside the compose verbs in `DimActio
 The network column went with the Overview in 0.9.22. The row still opens its container through
 `onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
 answers the pointer with the row wash (§16). `useColumnWidth` measures what is left after navigation.
-At `TABLE_WIDTH` (48rem) the readings fit across with room for the service name. At 64rem the
+At `SERVICE_TABLE_REM` (48rem) the readings fit across with room for the service name. At 64rem the
 table gains the ports column. The Ports table below always gives each binding in full. Below
 48rem the state and figures run under the name and the row's verbs.

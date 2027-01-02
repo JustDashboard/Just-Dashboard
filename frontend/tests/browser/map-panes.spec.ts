@@ -10,6 +10,47 @@ for (const [path, query, id, name, mock] of [
   ["/map", "?system=system:project:1", "system:project:1/db:1", "shop-db", mockServerMap],
   ["/databases/map", "?database=1", "system:db:1/db:1", "shop", mockFleet],
 ] as const) {
+  test(`Large text leaves the map, selection and editing controls in reach on ${path}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mock(page)
+    await page.goto(path + query)
+    const canvas = page.locator("[data-slot=server-map]")
+    const bar = page.getByRole("navigation", { name: "Map panes" })
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    await expect(frame).toBeVisible({ timeout: 15000 })
+    await expect(bar).toHaveCount(0)
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%"
+      })
+      await expect(bar).toBeVisible()
+      await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(600)
+      const fit = canvas.getByRole("button", { name: "Fit", exact: true })
+      await fit.tap()
+      await stillFrame(page)
+      await expect(frame).toBeInViewport()
+      await expectPressBoxes(
+        canvas.getByRole("button", { name: /^(Zoom |Fit$|All$|Show the inspector|Full screen$)/ }),
+      )
+      const viewport = page.locator(".react-flow__viewport")
+      const transform = await viewport.evaluate((el) => getComputedStyle(el).transform)
+      await bar.getByRole("button", { name: "Inspector" }).tap()
+      await expect(page.getByRole("button", { name: /^Frame actions for / })).toBeInViewport()
+      await expect(canvas).toHaveAttribute("inert", "")
+      await page.goBack()
+      await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
+      await expect(viewport).toHaveCSS("transform", transform)
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("font-size")
+    })
+    await expect(bar).toHaveCount(0)
+    await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible()
+  })
+
   test(`Frame actions stay full size in the tablet inspector on ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
     await mock(page)
@@ -76,7 +117,8 @@ for (const [path, query, id, name, mock] of [
     const bar = page.getByRole("navigation", { name: "Map panes" })
     const foot = (await bar.boundingBox())!
     const system = (await frame.boundingBox())!
-    expect(system.y + system.height).toBeLessThanOrEqual(foot.y)
+    const fit = page.getByRole("button", { name: "Fit system" })
+    expect(system.y + system.height).toBeLessThanOrEqual((await fit.boundingBox())!.y)
     await page.locator(`.react-flow__node[data-id="${id}"]`).tap()
     const open = page.getByRole("link", { name: `Open ${name}`, exact: true })
     await expect(open).toBeInViewport({ ratio: 1 })
@@ -95,6 +137,48 @@ for (const [path, query, id, name, mock] of [
     await bar.getByRole("button").first().tap()
     await page.locator("[data-pane=systems] [data-system]").last().tap()
     await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
+  })
+
+  test(`A chosen node zooms to readable size and fits back into its system on ${path}`, async ({
+    page,
+  }) => {
+    await mock(page)
+    await page.goto(path + query)
+    const box = page.locator(`.react-flow__node[data-id="${id}"]`)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await stillFrame(page)
+    const viewport = page.locator(".react-flow__viewport")
+    const zoom = () => viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+    const initial = await zoom()
+    await box.tap()
+    const focus = page.getByRole("button", { name: `Zoom to node ${name}`, exact: true })
+    const fit = page.getByRole("button", { name: "Fit system", exact: true })
+    await expectPressBoxes(focus.or(fit))
+    await focus.tap()
+    await expect.poll(zoom).toBeGreaterThanOrEqual(1)
+    await stillFrame(page)
+    await expect(box).toBeInViewport({ ratio: 1 })
+    const selected = await zoom()
+    const bar = page.getByRole("navigation", { name: "Map panes" })
+    await bar.getByRole("button", { name: "Inspector" }).tap()
+    await expect(
+      page
+        .getByRole("complementary", { name: "Inspector" })
+        .getByRole("heading", { name, exact: true }),
+    ).toBeVisible()
+    await page.goBack()
+    await expect(focus).toBeVisible()
+    expect(await zoom()).toBeCloseTo(selected)
+    await fit.tap()
+    await expect.poll(zoom).toBeLessThanOrEqual(initial + 0.02)
+    await stillFrame(page)
+    const frame = page.locator(`.react-flow__node[data-id="frame:${id.split("/")[0]}"]`)
+    const system = (await frame.boundingBox())!
+    expect(system.y + system.height).toBeLessThanOrEqual((await fit.boundingBox())!.y)
+    await expect(page.getByRole("link", { name: `Open ${name}`, exact: true })).toHaveAttribute(
+      "href",
+      "/databases/1",
+    )
   })
 
   test(`Map and Back leave Inspector at the same box and zoom on ${path}`, async ({

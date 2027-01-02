@@ -195,6 +195,8 @@ export type SharedRecord = { title: string; detail: string; fingerprints?: strin
 export type SharedRow = {
   label: string
   value: string
+  /** A literal address the reader can copy as sent. */
+  copyLabel?: string
   /** The row is a moment: an ISO time the page can draw in the reader's locale. */
   time?: string
   /** A list of records under the row's count. */
@@ -336,6 +338,9 @@ const isRecordList = (value: unknown): value is unknown[] =>
 function row(path: string[], value: unknown): SharedRow {
   const key = path[path.length - 1]
   const label = fieldLabel(path)
+  if (key === "endpoint" && path.length === 1 && typeof value === "string" && value) {
+    return { label, value, copyLabel: "Copy endpoint" }
+  }
   if (!Array.isArray(value)) return { label, ...scalar(key, value) }
   if (value.length === 0) return { label, value: "none" }
   if (!isRecordList(value)) {

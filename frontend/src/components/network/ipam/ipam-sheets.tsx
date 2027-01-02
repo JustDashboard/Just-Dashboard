@@ -37,13 +37,15 @@ export function PoolSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="New pool"
       description="Set a network aside for planning."
       size="md"
       footer={
         <>
-          <FormNote className="mr-auto">Planning only. Nothing is written to the host.</FormNote>
+          <FormNote className="mr-auto @max-md/overlay:basis-full">
+            Planning only. Nothing is written to the host.
+          </FormNote>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
@@ -167,14 +169,14 @@ export function ReserveSheet({
   return (
     <SidePanel
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Reserve a block"
       description="Hold a block of a pool for a named owner."
       size="md"
       footer={
         <>
           {stale && (
-            <FormNote tone="warning" className="mr-auto">
+            <FormNote tone="warning" className="mr-auto @max-md/overlay:basis-full">
               The plan could not be refreshed.
             </FormNote>
           )}

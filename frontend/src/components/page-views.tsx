@@ -5,7 +5,10 @@ import { useBreakpoint } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
 
 /** The width belongs to the views, after shell navigation and both page gutters. */
-export function usePageViewLayout(mode: boolean | "focus" | "workbench" = true) {
+export function usePageViewLayout(
+  mode: boolean | "focus" | "workbench" = true,
+  choose?: (value: string) => void,
+) {
   const workbench = mode === "workbench"
   const frame = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(false)
@@ -29,6 +32,7 @@ export function usePageViewLayout(mode: boolean | "focus" | "workbench" = true) 
   return {
     frame,
     layout: {
+      choose,
       compact,
       workbench,
       pickerId,

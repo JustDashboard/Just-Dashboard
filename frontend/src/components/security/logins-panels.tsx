@@ -9,6 +9,7 @@ import { relativeTime, timestamp } from "@/lib/format"
 import type { MetricsState } from "@/lib/metrics/store"
 import type { AttackSummary, BlocksView, LoginHistory, LoginSession } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useMetricsValue } from "@/hooks/use-metrics"
@@ -120,6 +121,7 @@ export function LoginsPanels() {
   }, [sessions, history, summary, blocks, refreshFirewall])
 
   const failedCount = summary.data?.addresses
+  const compact = useBelow("lg")
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
       <Page fill="workspace">
@@ -132,7 +134,7 @@ export function LoginsPanels() {
             sessions={sessions}
             history={history}
             summary={summary}
-            admin={admin}
+            admin={admin && !compact}
             refresh={refresh}
           />
         </ViewHead>
@@ -145,6 +147,17 @@ export function LoginsPanels() {
           >
             <ViewTabList
               label="Views of the login record"
+              trailing={
+                admin && compact && tab !== "failed" ? (
+                  <button
+                    type="button"
+                    className="ml-auto min-h-11 min-w-0 flex-1 rounded-md text-right text-hint wrap-anywhere text-muted-foreground focus-ring hover:underline"
+                    onClick={() => setTab("failed")}
+                  >
+                    <FailedSummary summary={summary} />
+                  </button>
+                ) : undefined
+              }
               views={[
                 { key: "sessions", label: "Sessions", count: sessions.data?.length, countRoom: 2 },
                 { key: "history", label: "History" },
@@ -235,7 +248,6 @@ function LoginsIdentity({
   const records = history.data?.records
   const odd = list && unexpectedSession(list, records)
   const latest = records?.find((record) => record.kind === "login" && record.loginTime)
-  const attacks = summary.data
   const waiting = !list && !sessions.error
   return (
     <IdentityHeader
@@ -295,21 +307,7 @@ function LoginsIdentity({
             </Fact>
             {admin && (
               <Fact>
-                {attacks ? (
-                  <span className="numeric">
-                    <span className={cn(attacks.attempts > 0 && "text-foreground")}>
-                      {attemptsWords(attacks)}
-                    </span>{" "}
-                    failed {attacks.attempts === 1 ? "attempt" : "attempts"} in{" "}
-                    {windowWords(attacks.windowHours)}
-                  </span>
-                ) : noRecord(summary.error) ? (
-                  <span>no failed-login record</span>
-                ) : summary.error ? (
-                  <span className="text-warning">failed attempts unread</span>
-                ) : (
-                  <span>counting failed attempts</span>
-                )}
+                <FailedSummary summary={summary} />
               </Fact>
             )}
           </>
@@ -323,5 +321,25 @@ function LoginsIdentity({
         />
       }
     />
+  )
+}
+
+/** The switcher counts source addresses. This reading counts attempts,
+ * including the window and a lower bound when the record was capped. */
+function FailedSummary({ summary }: { summary: PollState<AttackSummary> }) {
+  const attacks = summary.data
+  return attacks ? (
+    <span className="numeric">
+      <span className={cn(attacks.attempts > 0 && "text-foreground")}>
+        {attemptsWords(attacks)}
+      </span>{" "}
+      failed {attacks.attempts === 1 ? "attempt" : "attempts"} in {windowWords(attacks.windowHours)}
+    </span>
+  ) : noRecord(summary.error) ? (
+    <span>no failed-login record</span>
+  ) : summary.error ? (
+    <span className="text-warning">failed attempts unread</span>
+  ) : (
+    <span>counting failed attempts</span>
   )
 }

@@ -14,6 +14,7 @@ import {
 } from "@/components/icons"
 import { del, post } from "@/lib/api"
 import { bytes } from "@/lib/format"
+import { holdNavigation } from "@/lib/link-guard"
 import { notify } from "@/lib/toast"
 import type { WGInterface } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -162,7 +163,10 @@ export function TunnelIdentity({
       key: "history",
       label: "History",
       icon: ClockRewind,
-      run: () => router.push(tunnelHref(tunnel.name, "history")),
+      run: () => {
+        const href = tunnelHref(tunnel.name, "history")
+        if (!holdNavigation(href)) router.push(href)
+      },
     })
   if (tunnel.managed) {
     if (!tunnel.up)

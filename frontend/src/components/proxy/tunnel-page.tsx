@@ -303,7 +303,7 @@ function Connected({
 
       <TunnelWay status={status} />
 
-      <Panel plain aria-label="Hostnames">
+      <Panel aria-label="Hostnames">
         <PanelHeader
           title="Hostnames"
           actions={
@@ -334,7 +334,7 @@ function Connected({
       </Panel>
 
       {manual && status.routes && status.routes.length > 0 && (
-        <Panel plain aria-label="Routes to add in Cloudflare">
+        <Panel aria-label="Routes to add in Cloudflare">
           <PanelHeader title="Routes to add in Cloudflare" />
           <PanelBody className="space-y-3 pt-4">
             <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
@@ -533,6 +533,7 @@ function Setup({
         ) : (
           <>
             <Segments
+              activation="manual"
               label="How to connect"
               scrollable
               value={way}

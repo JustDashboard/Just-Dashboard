@@ -64,7 +64,7 @@ export function RunResult({ run }: { run: DiagnosticRun }) {
         </div>
       )}
       {Boolean(run.result?.records?.length) && (
-        <Panel plain aria-label="Structured result">
+        <Panel aria-label="Structured result">
           <PanelHeader title="Structured records" />
           <PanelBody>
             <Well className="max-h-72 break-all whitespace-pre-wrap">
@@ -114,7 +114,7 @@ export function RunStages({ run }: { run: DiagnosticRun }) {
         const when = stage.endedAt ?? stage.startedAt
         const done = stage.status === "completed"
         return (
-          <li key={stage.id} className="flex min-w-0 items-center gap-2">
+          <li key={stage.id} className="flex min-w-0 flex-wrap items-center gap-2">
             {index > 0 && (
               <span
                 aria-hidden
@@ -132,6 +132,11 @@ export function RunStages({ run }: { run: DiagnosticRun }) {
               <span className="font-medium capitalize">{stage.id}</span>
               <span className={done ? "sr-only" : "text-muted-foreground"}>{stage.status}</span>
             </span>
+            {stage.status === "failed" && (stage.outcome || run.error) && (
+              <span className="min-w-0 wrap-anywhere text-destructive">
+                {stage.outcome?.replaceAll("_", " ") || run.error}
+              </span>
+            )}
           </li>
         )
       })}
@@ -213,7 +218,7 @@ export function RunDetails({ run }: { run: DiagnosticRun }) {
           </Detail>
         )}
       </DetailList>
-      <Panel plain aria-label="Bounded tool evidence">
+      <Panel aria-label="Bounded tool evidence">
         <PanelHeader title="Tool output" />
         <PanelBody className="space-y-3">
           {run.error && run.hasResult && (

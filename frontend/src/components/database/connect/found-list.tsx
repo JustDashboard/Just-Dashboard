@@ -632,9 +632,6 @@ function FoundRow({
  * stands in one width, so the readings beside them line up down the list.
  */
 function VerbFace({ word }: { word: string }) {
-  // On a phone the verb alone ("Start", "Open"): the noun after it took the
-  // room the name and its address needed.
-  const [verb, ...rest] = word.split(" ")
   return (
     <span className="flex shrink-0 justify-end sm:w-28">
       <span
@@ -642,11 +639,10 @@ function VerbFace({ word }: { word: string }) {
         data-slot="found-verb"
         className={cn(
           buttonVariants({ size: "xs", variant: "outline" }),
-          "text-foreground group-hover/choice:bg-accent",
+          "text-foreground group-hover/choice:bg-accent max-sm:h-auto max-sm:min-h-(--control-h) max-sm:max-w-[10ch] max-sm:text-center max-sm:whitespace-normal",
         )}
       >
-        {verb}
-        {rest.length > 0 && <span className="max-sm:hidden">{rest.join(" ")}</span>}
+        {word}
       </span>
     </span>
   )

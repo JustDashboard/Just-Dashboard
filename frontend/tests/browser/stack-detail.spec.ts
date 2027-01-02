@@ -4,6 +4,7 @@ import { expectRowIsOneStop } from "./row-name-stop"
 import {
   CONTAINERS,
   DETAIL,
+  EVENTS,
   idOf,
   mockStackDetail,
   NOW as fixtureTime,
@@ -378,6 +379,14 @@ test("a service's compose verbs run for that service", async ({ page }) => {
   await expect.poll(() => mocks.runs).toEqual(["restart:api", "recreate:api", "up:search"])
 })
 
+/** Layout and focus checks start with the stack response. The shell can render
+ * its title while it is still waiting for the list of services. */
+async function openServices(page: Page) {
+  const read = page.waitForResponse("**/api/v1/docker/stacks/shop")
+  await page.goto("/docker/stacks/shop")
+  await read
+}
+
 test("a service's row is one Tab stop, its name, and Tab goes straight on to its next control", async ({
   page,
 }) => {
@@ -385,7 +394,7 @@ test("a service's row is one Tab stop, its name, and Tab goes straight on to its
   // stayed a stop of its own beside the name: two presses of Tab a service.
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1900, height: 1000 })
-  await page.goto("/docker/stacks/shop")
+  await openServices(page)
   const row = page.locator("tr[data-workspace-item='api']")
   await expect(row).toBeVisible()
   await expectRowIsOneStop(page, row)
@@ -487,44 +496,47 @@ test("on a phone every service's row is one height, however many figures it has"
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
 })
 
-test("service names fit as the list becomes a table beside the view menu", async ({ page }) => {
-  await mockStackDetail(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/docker/stacks/shop")
-
-  const services = page.getByRole("region", { name: "Services" })
-  for (const [width, tag] of [
-    [820, "li"],
-    [1280, "tr"],
-    [1366, "tr"],
-    [1440, "tr"],
-    [1680, "tr"],
-  ] as const) {
-    await page.setViewportSize({ width, height: 900 })
-    await expect(services.locator(`${tag}[data-workspace-item]`)).toHaveCount(6)
-    if (tag === "tr") {
-      await expect(page.getByTestId("stack-readings")).toBeInViewport({ ratio: 0.99 })
-      const db = services.locator("tr[data-workspace-item='db']")
-      await expect(db.getByText("/ 512 MB")).toBeVisible()
-      const cpu = db.getByText(/^[0-9.]+%$/)
-      const mem = db.locator("td").nth(3)
-      const space = await mem.evaluate((cell) => {
-        const right = cell.previousElementSibling!.getBoundingClientRect().right
-        const left = cell.firstElementChild!.lastElementChild!.getBoundingClientRect().left
-        return left - right
-      })
-      await expect(cpu).toBeVisible()
-      expect(space).toBeGreaterThanOrEqual(4)
+for (const widths of [
+  [820, 1280, 1366],
+  [820, 1440, 1680],
+]) {
+  test(`service names fit as the list becomes a table beside the view menu at ${widths.join(", ")}`, async ({
+    page,
+  }) => {
+    await mockStackDetail(page, { live: false })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openServices(page)
+    const services = page.getByRole("region", { name: "Services" })
+    for (const width of widths) {
+      const tag = width === 820 ? "li" : "tr"
+      await page.setViewportSize({ width, height: 900 })
+      await expect(services.locator(`${tag}[data-workspace-item]`)).toHaveCount(6)
+      if (tag === "tr") {
+        await expect(page.getByTestId("stack-readings")).toBeInViewport({ ratio: 0.99 })
+        const db = services.locator("tr[data-workspace-item='db']")
+        await expect(db.getByText("/ 512 MB")).toBeVisible()
+        const cpu = db.getByText(/^[0-9.]+%$/)
+        const mem = db.locator("td").nth(3)
+        const space = await mem.evaluate((cell) => {
+          const right = cell.previousElementSibling!.getBoundingClientRect().right
+          const left = cell.firstElementChild!.lastElementChild!.getBoundingClientRect().left
+          return left - right
+        })
+        await expect(cpu).toBeVisible()
+        expect(space).toBeGreaterThanOrEqual(4)
+      }
+      await Promise.all(
+        ["api", "cache", "db", "web", "worker"].map(async (name) => {
+          const button = services
+            .locator(`${tag}[data-workspace-item='${name}']`)
+            .getByRole("button", { name, exact: true })
+          const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+          expect(fits, name).toBe(true)
+        }),
+      )
     }
-    for (const name of ["api", "cache", "db", "web", "worker"]) {
-      const button = services
-        .locator(`${tag}[data-workspace-item='${name}']`)
-        .getByRole("button", { name, exact: true })
-      const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
-      expect(fits, name).toBe(true)
-    }
-  }
-})
+  })
+}
 
 test("a stack nothing has been created for says so, and deploys", async ({ page }) => {
   const mocks = await mockStackDetail(page, {
@@ -803,7 +815,7 @@ test("a containers' socket that closes before its first frame holds nothing back
   await mockStackDetail(page)
   await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (socket) => socket.close())
   await page.setViewportSize({ width: 1440, height: 1600 })
-  await page.goto("/docker/stacks/shop")
+  await openServices(page)
   await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
   // Well inside the five seconds a socket that opens and says nothing is given.
   await expect(page.getByRole("region", { name: "Recent" })).toBeVisible({ timeout: 3_500 })
@@ -1031,7 +1043,9 @@ test("a stack's directory the dashboard may not open says so in the listing", as
 test("on a phone, what compose reads and the folder are panes", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })
+  const opened = page.waitForResponse("**/api/v1/files/list?**")
   await page.goto("/docker/stacks/shop?tab=files")
+  await opened
   const bar = page.getByRole("navigation", { name: "Files" })
   const listing = page.locator("[data-file-listing]")
   await expect(listing.locator('[data-entry-path="/srv/shop/backups"]')).toBeVisible()
@@ -1130,6 +1144,11 @@ test("Logs is a workbench of Output and Events, with a source for each service",
 test("Events names each row by its service, rows keep their height, and an exit opens its minute", async ({
   page,
 }) => {
+  // The newest exit stayed down. Open the last completed restart on its own
+  // day, even when the worker loaded the fixture before midnight.
+  const [, restarted] = EVENTS.filter((e) => e.service === "worker" && e.action === "die")
+  const exit = Date.parse(restarted.time)
+  await page.clock.setFixedTime(exit)
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   const asked = searches(page)
@@ -1164,10 +1183,10 @@ test("Events names each row by its service, rows keep their height, and an exit 
   const lastHistory = () => {
     const last = asked.filter((one) => one.get("limit") === "3000").at(-1)
     return (
-      last && [last.get("source"), Date.parse(last.get("until")!) - Date.parse(last.get("since")!)]
+      last && [last.get("source"), Date.parse(last.get("since")!), Date.parse(last.get("until")!)]
     )
   }
-  await expect.poll(lastHistory).toEqual(["stack:shop", 120_000])
+  await expect.poll(lastHistory).toEqual(["stack:shop", exit - 60_000, exit + 60_000])
 
   // With another service open, it is the service that exited.
   await source.click()
@@ -1176,7 +1195,7 @@ test("Events names each row by its service, rows keep their height, and an exit 
   await strip.getByRole("tab", { name: "Events" }).click()
   await loop.getByRole("button", { name: "Output around this" }).click()
   await expect(source).toHaveText("worker")
-  await expect.poll(lastHistory).toEqual(["stack:shop/worker", 120_000])
+  await expect.poll(lastHistory).toEqual(["stack:shop/worker", exit - 60_000, exit + 60_000])
 })
 
 // Rows in a list never grow: a loop's verbs wrapped Output to a line of its

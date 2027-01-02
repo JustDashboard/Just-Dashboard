@@ -178,7 +178,7 @@ export function IndexesView() {
     </span>
   )
   return (
-    <Panel plain aria-label="Indexes" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
+    <Panel aria-label="Indexes" ref={frame} className="focus-ring" {...RETURNS_FOCUS}>
       {maintenance.dialogs}
       <PanelHeader
         title="Indexes"
@@ -188,7 +188,8 @@ export function IndexesView() {
             <SearchInput
               dense
               aria-label="Filter the indexes"
-              placeholder="Filter by name, table or column"
+              placeholder="Filter indexes"
+              aria-description="Filter by name, table or column"
               value={filter}
               containerClassName="sm:w-60"
               onChange={(event) => setFilter(event.target.value)}
@@ -219,7 +220,7 @@ export function IndexesView() {
           ) : (
             <div className="animate-rise space-y-3 pt-3">
               <MaintenanceUnread maintenance={maintenance} />
-              <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 pointer-coarse:gap-y-4">
                 <ChipStrip role="group" aria-label="Indexes by what is wrong with them">
                   <FilterChip selected={!flag} onClick={() => select({ flag: null })}>
                     All

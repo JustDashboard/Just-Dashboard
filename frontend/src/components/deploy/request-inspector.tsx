@@ -4,11 +4,8 @@ import Link from "next/link"
 import { useAuth } from "@/hooks/use-auth"
 import {
   Bug,
-  ChevronDown,
-  ChevronUp,
   ClockRewind,
   Copy,
-  Cross,
   Filter,
   Globe,
   LockClosed,
@@ -25,9 +22,8 @@ import { crawlerOf, networkOf, parseAgent, refererProduct } from "@/lib/clients"
 import type { RequestEntry, RequestSummary } from "@/lib/types"
 import { latency, latencyBracket, latencyTone, requestURI, statusWord } from "@/lib/requests"
 import { ClientMark, NETWORK_GLYPH } from "@/components/client-mark"
-import { IconAction } from "@/components/icon-action"
-import { PaneHeader, PaneSection } from "@/components/panel"
-import { PaneBack } from "@/components/phone-panes"
+import { PaneSection } from "@/components/panel"
+import { InspectionHeader, type InspectionControls } from "@/components/logs/inspection"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -107,10 +103,9 @@ export function RequestInspector({
   base,
   scope,
   driver,
-  phone,
-  onClose,
-  onNewer,
-  onOlder,
+  controls,
+  site,
+  recordDetails,
   onFilterPath,
   onFilterClient,
   onBlock,
@@ -129,13 +124,11 @@ export function RequestInspector({
   scope?: Record<string, number>
   /** Which server wrote the record: they do not record the same things. */
   driver?: string
-  /** Drawn as the phone's pane: the way back in place of the close. */
-  phone?: boolean
-  onClose: () => void
-  /** The request above it in the list, when there is one. */
-  onNewer?: () => void
-  /** The request below it in the list, when there is one. */
-  onOlder?: () => void
+  controls: InspectionControls
+  /** The answering site in a record shared by several. */
+  site?: string
+  /** Only a deployment offers the additional record endpoint. */
+  recordDetails?: boolean
   onFilterPath?: (path: string) => void
   onFilterClient?: (ip: string) => void
   onBlock?: (ip: string) => void
@@ -161,7 +154,7 @@ export function RequestInspector({
   const url = urlOf(entry)
   const { can } = useAuth()
   const admin = can("system.admin")
-  const record = useRequestRecord(base, scope, entry, admin)
+  const record = useRequestRecord(base, scope, entry, Boolean(recordDetails && admin))
   const detail = record.data?.record
   const versions = entry.userAgent ? agentVersions(entry.userAgent) : undefined
   const blockable = Boolean(ip && onBlock && !isPrivate(ip))
@@ -249,6 +242,7 @@ export function RequestInspector({
         : "nothing",
     ],
   ]
+  if (site) facts.push(["Site", site, site])
   if (detail?.bytesRead !== undefined)
     facts.push(["Received", detail.bytesRead ? bytes(detail.bytesRead) : "no body"])
   if (entry.release)
@@ -288,26 +282,18 @@ export function RequestInspector({
       data-slot="request-inspector"
       className="@container/record flex min-h-0 min-w-0 flex-1 flex-col bg-card"
     >
-      <PaneHeader className="gap-1 pr-1 @max-2xs/record:compact-toolbar">
-        {phone && <PaneBack label="Back to the requests" until="lg" onClick={onClose} />}
-        <h2 className="min-w-0 flex-1 truncate text-xs font-medium">
-          Request
-          <span className="font-normal text-muted-foreground"> · {relativeTime(entry.time)}</span>
-        </h2>
-        <IconAction label="Newer request" tooltip="Newer · ↑" onClick={onNewer} disabled={!onNewer}>
-          <ChevronUp />
-        </IconAction>
-        <IconAction label="Older request" tooltip="Older · ↓" onClick={onOlder} disabled={!onOlder}>
-          <ChevronDown />
-        </IconAction>
-        {!phone && (
-          <IconAction label="Close the request" tooltip="Close · Esc" onClick={onClose}>
-            <Cross />
-          </IconAction>
-        )}
-      </PaneHeader>
+      <InspectionHeader
+        controls={controls}
+        back="Back to the requests"
+        closeLabel="Close the request"
+        previousLabel="Newer request"
+        nextLabel="Older request"
+      >
+        Request
+        <span className="font-normal text-muted-foreground"> · {relativeTime(entry.time)}</span>
+      </InspectionHeader>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div data-inspection-body="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* What it was and how it went: the answer in its family's colour
             and words, the time it took against the window, then the request
             line whole — the one place a long path is not cut. */}
@@ -418,13 +404,22 @@ export function RequestInspector({
         <AddressSection entry={entry} url={url} />
 
         <PaneSection title="Follow it">
-          <div className="flex flex-col gap-1.5 @max-2xs/record:[&_button]:h-auto @max-2xs/record:[&_button]:min-h-11 @max-2xs/record:[&_button]:py-1.5 @max-2xs/record:[&_button]:text-left @max-2xs/record:[&_button]:whitespace-normal">
+          <div className="flex flex-col gap-1.5 [&_button]:h-auto [&_button]:min-h-8 [&_button]:py-1.5 [&_button]:text-left [&_button]:whitespace-normal pointer-coarse:[&_button]:min-h-[44px]">
             {/* The questions a request raises, each one press, all on this
                 page: what the container printed then, what happened to it
                 then, and everything else to the same path or from the same
                 address. */}
             {onOutput && (
-              <Button size="sm" variant="outline" className="justify-start" onClick={onOutput}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="justify-start"
+                data-inspection-action="output"
+                onClick={() => {
+                  controls.remember("output")
+                  onOutput()
+                }}
+              >
                 <TerminalWindow className="size-3.5" />
                 Open in Output
               </Button>
@@ -434,7 +429,11 @@ export function RequestInspector({
                 size="sm"
                 variant="outline"
                 className="justify-start"
-                onClick={() => onEventsAround(entry)}
+                data-inspection-action="events"
+                onClick={() => {
+                  controls.remember("events")
+                  onEventsAround(entry)
+                }}
               >
                 <ClockRewind className="size-3.5" />
                 Container events around this moment
@@ -474,7 +473,7 @@ export function RequestInspector({
                   aria-label="More actions for this request"
                 >
                   <MoreHorizontal className="size-3.5" />
-                  Copy or block
+                  {blockable ? "Copy or block" : "Copy request"}
                 </Button>
               }
             />
@@ -494,7 +493,7 @@ export function RequestInspector({
         )}
 
         <StandingSection entry={entry} summary={summary} />
-        <RecordSections admin={admin} driver={driver} record={record} />
+        {recordDetails && <RecordSections admin={admin} driver={driver} record={record} />}
       </div>
     </section>
   )

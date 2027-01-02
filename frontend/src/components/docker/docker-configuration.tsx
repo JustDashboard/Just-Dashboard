@@ -1,11 +1,14 @@
 "use client"
 
 import Link from "next/link"
+import { plural } from "@/lib/format"
 import { Eye, EyeOff } from "@/components/icons"
+import { DETAIL_SCROLL } from "@/components/detail-frame"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { CODE, CodeLines } from "@/components/code"
 import { yamlPieces } from "@/components/docker/container-settings"
 
@@ -14,8 +17,7 @@ import { yamlPieces } from "@/components/docker/container-settings"
  * centred settings column aligned with the page views on desktop, while
  * allowing framed blocks (such as Docker inspect) to bleed cleanly on phones.
  */
-export const CONFIGURATION_SCROLL =
-  "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0px]"
+export const CONFIGURATION_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:0px]`
 
 /** Centred D8 reading column inside a Docker resource's Configuration view. */
 export const CONFIGURATION_COLUMN =
@@ -146,5 +148,47 @@ export function YamlLines({
       }
       className={className}
     />
+  )
+}
+
+/** Keep long labels behind the count. Images with visible publisher facts offer the remaining labels as “N more”. */
+export function LabelsButton({
+  labels,
+  more = false,
+}: {
+  labels: [string, string][]
+  more?: boolean
+}) {
+  const words = more ? `${labels.length} more` : "Show"
+  return (
+    <Popover phoneTitle="Labels">
+      <PopoverTrigger asChild>
+        <Button
+          size="xs"
+          variant="outline"
+          aria-label={
+            more
+              ? `${labels.length} more ${labels.length === 1 ? "label" : "labels"}`
+              : `Show ${plural(labels.length, "label")}`
+          }
+        >
+          {words}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="max-h-96 w-[min(32rem,calc(100vw-2rem))] overflow-auto p-3"
+      >
+        <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
+          {labels.map(([name, value]) => (
+            <li key={name} className="wrap-anywhere">
+              <span className={CODE.key}>{name}</span>
+              <span className={CODE.punct}>=</span>
+              <span className={CODE.string}>{value}</span>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   )
 }

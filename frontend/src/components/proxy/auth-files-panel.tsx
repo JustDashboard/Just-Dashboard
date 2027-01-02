@@ -117,7 +117,7 @@ export function AuthFilesPanel() {
 
   return (
     <>
-      <Panel plain aria-label="Password files">
+      <Panel aria-label="Password files">
         <PanelHeader
           title="Password files"
           actions={
@@ -351,6 +351,7 @@ function AuthUserDialog({
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
+    if (busy) return
     setBusy(true)
     try {
       await post("/proxy/auth-files/", { file: file.trim(), user: user.trim(), password })
@@ -371,7 +372,7 @@ function AuthUserDialog({
   return (
     <Modal
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       size="sm"
       title={target.change ? `Change the password of ${target.user}` : "Add a login"}
       description={
@@ -380,16 +381,27 @@ function AuthUserDialog({
           : "Creates the password file if it does not exist, and replaces the entry if the user is already in it."
       }
       footer={
-        <Button
-          onClick={submit}
-          disabled={busy || !file.trim() || !user.trim() || password.length < 8}
-          pending={busy}
-        >
-          Save
-        </Button>
+        <>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            onClick={submit}
+            disabled={busy || !file.trim() || !user.trim() || password.length < 8}
+            pending={busy}
+          >
+            Save
+          </Button>
+        </>
       }
     >
       <div className="grid gap-4">
+        {target.change && (
+          <p className="text-hint wrap-anywhere">
+            Replaces the password for <b>{target.user}</b> in <code>{target.file}</code> on every
+            site using this file.
+          </p>
+        )}
         {!target.change && (
           <>
             <Field

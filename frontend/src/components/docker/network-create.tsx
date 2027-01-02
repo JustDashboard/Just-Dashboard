@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post } from "@/lib/api"
@@ -10,11 +10,15 @@ import { Modal } from "@/components/modal"
 import { Group } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { FormNote } from "@/components/form"
-import { EMPTY_NETWORK, networkCreation, type NetworkDraft } from "./network-create-reading"
+import { Field, FormNote } from "@/components/form"
+import {
+  EMPTY_NETWORK,
+  NetworkFieldError,
+  networkCreation,
+  type NetworkDraft,
+} from "./network-create-reading"
 import { IPAMReservationPicker } from "@/components/network/ipam-reservation-picker"
 import type { IPAMReservation } from "@/lib/network/ipam"
 
@@ -70,9 +74,13 @@ export function NewNetworkDialog({
   const [ipamRefreshKey, setIPAMRefreshKey] = useState(0)
   const reading = useMemo(() => {
     try {
-      return { spec: networkCreation(draft, networks), error: "" }
+      return { spec: networkCreation(draft, networks) }
     } catch (error) {
-      return { spec: undefined, error: (error as Error).message }
+      return {
+        spec: undefined,
+        error: (error as Error).message,
+        field: error instanceof NetworkFieldError ? error.field : undefined,
+      }
     }
   }, [draft, networks])
   const update = <K extends keyof NetworkDraft>(key: K, value: NetworkDraft[K]) => {
@@ -150,12 +158,18 @@ export function NewNetworkDialog({
       setBusy(false)
     }
   }
-  const field = (key: keyof NetworkDraft, label: string, placeholder = "") => (
-    <div className="space-y-1.5">
-      <Label htmlFor={`network-${key}`} className="text-xs">
-        {label}
-      </Label>
+  const name = useRef<HTMLInputElement>(null)
+  const invalid = draft.name.trim() ? reading.field : undefined
+  const hiddenError = !advanced && invalid !== "name" && invalid !== "subnet"
+  const field = (key: keyof NetworkDraft, label: string, placeholder = "", hint?: string) => (
+    <Field
+      label={label}
+      htmlFor={`network-${key}`}
+      hint={hint}
+      error={invalid === key ? reading.error : undefined}
+    >
       <Input
+        ref={key === "name" ? name : undefined}
         id={`network-${key}`}
         list={key === "driver" && catalogue ? "network-driver-choices" : undefined}
         value={String(draft[key])}
@@ -165,7 +179,7 @@ export function NewNetworkDialog({
         disabled={busy}
         onChange={(event) => update(key, event.target.value)}
       />
-    </div>
+    </Field>
   )
   const toggle = (key: "internal" | "attachable" | "ipv6", label: string, hint: string) => (
     <Group className="flex items-start gap-3">
@@ -189,6 +203,7 @@ export function NewNetworkDialog({
       onOpenChange={(value) => !busy && onOpenChange(value)}
       size="md"
       title="Create network"
+      initialFocus={name}
       description="Choose how these containers connect. Docker owns the network and checks driver availability and address allocation when creating it."
       footer={
         <>
@@ -230,11 +245,12 @@ export function NewNetworkDialog({
           "Cut it off from the internet",
           "Containers on an internal network can reach its other members. Containers attached to additional networks may still use those paths.",
         )}
-        {field("subnet", "Subnet (optional)", "Docker picks an IPv4 range")}
-        <FormNote>
-          Choose an unused range. The preview checks the listed Docker networks; host, VPN and
-          provider ranges also need to be considered.
-        </FormNote>
+        {field(
+          "subnet",
+          "Subnet (optional)",
+          "Docker picks an IPv4 range",
+          "Choose an unused range. The preview checks the listed Docker networks. Check host, VPN and provider ranges too.",
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -271,7 +287,7 @@ export function NewNetworkDialog({
                 administrator permission.
               </FormNote>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 @md/overlay:grid-cols-2">
               {field("gateway", "IPv4 gateway (optional)", "192.0.2.1")}
               {field("ipRange", "IPv4 allocation range (optional)", "192.0.2.128/25")}
             </div>
@@ -288,40 +304,46 @@ export function NewNetworkDialog({
             {draft.ipv6 && (
               <>
                 {field("ipv6Subnet", "IPv6 subnet (optional)", "fd00:1::/64")}
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 @md/overlay:grid-cols-2">
                   {field("ipv6Gateway", "IPv6 gateway (optional)", "fd00:1::1")}
                   {field("ipv6Range", "IPv6 allocation range (optional)", "fd00:1::1000/116")}
                 </div>
               </>
             )}
-            {(["labels", ...(admin ? ["options"] : [])] as const).map((key) => (
-              <div className="space-y-1.5" key={key}>
-                <Label htmlFor={`network-${key}`} className="text-xs">
-                  {key === "labels" ? "Labels" : "Driver options"}
-                </Label>
-                <Textarea
-                  id={`network-${key}`}
-                  value={draft[key as "labels" | "options"]}
-                  disabled={busy}
-                  spellCheck={false}
-                  className="font-mono text-xs"
-                  placeholder={
-                    key === "labels" ? "purpose=application" : "com.docker.network.driver.mtu=1400"
+            {(["labels", "options"] as const)
+              .filter((key) => key === "labels" || admin)
+              .map((key) => (
+                <Field
+                  key={key}
+                  htmlFor={`network-${key}`}
+                  label={key === "labels" ? "Labels" : "Driver options"}
+                  error={invalid === key ? reading.error : undefined}
+                  hint={
+                    key === "labels"
+                      ? "One key=value per line. Compose and dashboard ownership labels are reserved."
+                      : "One key=value per line. Use options supported by the selected driver."
                   }
-                  onChange={(event) => update(key as "labels" | "options", event.target.value)}
-                />
-                <FormNote>
-                  One key=value per line.{" "}
-                  {key === "labels"
-                    ? "Compose and dashboard ownership labels are reserved."
-                    : "Use options supported by the selected driver."}
-                </FormNote>
-              </div>
-            ))}
+                >
+                  <Textarea
+                    id={`network-${key}`}
+                    value={draft[key]}
+                    disabled={busy}
+                    spellCheck={false}
+                    className="font-mono text-xs"
+                    placeholder={
+                      key === "labels"
+                        ? "purpose=application"
+                        : "com.docker.network.driver.mtu=1400"
+                    }
+                    onChange={(event) => update(key, event.target.value)}
+                  />
+                </Field>
+              ))}
           </div>
         )}
-        {draft.name.trim() && reading.error && (
-          <p role="alert" className="text-xs text-destructive">
+        {draft.name.trim() && reading.error && (!invalid || hiddenError) && (
+          <p role="alert" className="text-hint wrap-anywhere text-destructive">
+            {invalid && "Check Advanced settings. "}
             {reading.error}
           </p>
         )}

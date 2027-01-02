@@ -983,9 +983,10 @@ function AutomaticDeployment({
     [projectId, environmentId],
   )
   if (watch.loading && !watch.data) {
+    // The form replaces this heading. Only the lasting heading should
+    // receive focus from an Automatic deployment link.
     return (
       <SettingSection
-        id="automatic-deployment"
         title="Automatic deployment"
         state={<Skeleton className="h-4 w-72 max-w-full" />}
       >

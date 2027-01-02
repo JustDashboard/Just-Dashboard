@@ -44,7 +44,7 @@ export function ShellsPanel({ read }: { read: PollState<TerminalList> }) {
   const home = data?.login.home
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Terminal"
         actions={
@@ -144,7 +144,7 @@ export function RecentWorkPanel({ drawings }: { drawings: PollState<BoardSummary
   const failed = !drawings.data && drawings.error
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Drawings"
         actions={

@@ -26,6 +26,7 @@ import {
   testVerdict,
   type TestOrigin,
 } from "@/components/proxy/config-test"
+import { leaveNotification } from "@/components/proxy/nginx-output"
 import { Ago } from "@/components/ago"
 
 /** A test the panel shows: its result, when it began, and what ran it. */
@@ -120,6 +121,13 @@ export function useConfigTest({
             ? {
                 label: "Show output",
                 onClick: () => {
+                  leaveNotification()
+                  document
+                    .querySelector<HTMLElement>(
+                      `[data-proxy-test], [data-slot="host-identity"] [aria-label="More ${engine} actions"]`,
+                    )
+                    ?.focus({ preventScroll: true })
+                  setError(undefined)
                   setShown(next)
                   setOpen(true)
                 },
@@ -248,6 +256,7 @@ function TestPanel({
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
+      initialFocus="body"
       title={
         <>
           <ProductLogo id={engineProduct(status)} size="sm" />
@@ -343,7 +352,12 @@ function TestResult({
           open={diagnostics.length === 0}
           summary={`${validation.command || "Test"} output`}
         >
-          <Well className="max-h-64 break-words whitespace-pre-wrap">{validation.output}</Well>
+          <Well
+            tabIndex={0}
+            className="max-h-64 wrap-anywhere whitespace-pre-wrap focus-ring-inset select-text"
+          >
+            {validation.output}
+          </Well>
         </Disclosure>
       )}
     </div>

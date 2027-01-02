@@ -68,6 +68,42 @@ export function sessionGuard(session: Pick<SessionInfo, "authMethod" | "twoFacto
   }
 }
 
+/** The credential and the second-factor check are independent, including after a passkey. */
+export function factorLabel(
+  session: Pick<SessionInfo, "authMethod" | "twoFactorPassed" | "hubUser">,
+) {
+  if (!session.twoFactorPassed) {
+    const method =
+      session.authMethod === "passkey"
+        ? "passkey"
+        : session.authMethod === "password"
+          ? "password"
+          : "authentication method not recorded"
+    return `${method} · second factor pending`
+  }
+  switch (session.authMethod) {
+    case "password":
+      return "password only"
+    case "totp":
+      return "password and authenticator code"
+    case "recovery":
+      return "password and recovery code"
+    case "passkey":
+      return "passkey"
+    case "passkey+totp":
+      return "passkey and authenticator code"
+    case "passkey+recovery":
+      return "passkey and recovery code"
+    case "hub":
+      // "by hub user", as the grants on Settings → Hub say it: "as" would read as the account.
+      return session.hubUser
+        ? `signed in through Just Hub by hub user ${session.hubUser}`
+        : "signed in through Just Hub"
+    default:
+      return "authentication method not recorded"
+  }
+}
+
 export function expired(token: Pick<ApiToken, "expiresAt">, now: number) {
   return Boolean(token.expiresAt && new Date(token.expiresAt).getTime() < now)
 }

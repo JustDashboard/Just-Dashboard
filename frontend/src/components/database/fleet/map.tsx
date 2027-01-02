@@ -107,6 +107,7 @@ const DATABASES_BOARD: MapBoard = {
     }
   },
   home: busiest,
+  centerHome: true,
 }
 
 /** The engines a set of databases runs on, by name, in the rail's order. */

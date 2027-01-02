@@ -1,10 +1,7 @@
+import { cakeNumberProblem, type CakeNumbers } from "./cake-profile"
 import type { UploadProfile } from "@/lib/network/traffic"
 
-export type UploadDraft = Omit<UploadProfile, "overhead" | "mpu" | "rttMillis"> & {
-  overhead: string
-  mpu: string
-  rttMillis: string
-}
+export type UploadDraft = Omit<UploadProfile, "overhead" | "mpu" | "rttMillis"> & CakeNumbers
 
 /** A device's saved upload profile as the form's draft, or CAKE's egress defaults. */
 export function uploadDraft(profile?: UploadProfile): UploadDraft {
@@ -22,16 +19,8 @@ export function uploadDraft(profile?: UploadProfile): UploadDraft {
 }
 
 export function uploadProblem(draft: UploadDraft): string | undefined {
-  for (const [key, min, max, label] of [
-    ["overhead", -64, 256, "Overhead"],
-    ["mpu", 0, 256, "Minimum packet size"],
-    ["rttMillis", 10, 1000, "RTT"],
-  ] as const) {
-    const text = draft[key].trim()
-    const value = Number(text)
-    if (!/^-?\d+$/.test(text) || !Number.isSafeInteger(value) || value < min || value > max)
-      return `${label} must be a whole number from ${min} to ${max}.`
-  }
+  const numberProblem = cakeNumberProblem(draft)
+  if (numberProblem) return numberProblem
   if (
     !["besteffort", "diffserv3", "diffserv4"].includes(draft.diffserv) ||
     !["dual-srchost", "triple-isolate", "flows"].includes(draft.flowMode) ||

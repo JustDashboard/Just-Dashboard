@@ -104,20 +104,20 @@ export function TargetField({
         clearable
         clearLabel="Clear the target"
       />
-      <Popover>
+      <Popover phoneTitle="Route filters">
         <PopoverTrigger asChild>
           <Button
             type="button"
             variant="outline"
             size="icon-sm"
-            aria-label="Source and mark"
+            aria-label="Filters, source and mark"
             className={cn(
-              "max-sm:size-10 @max-3xs/decision:min-h-11 @max-3xs/decision:w-auto! @max-3xs/decision:px-3",
+              "@max-2xl/decision:min-h-11 @max-2xl/decision:w-auto! @max-2xl/decision:px-2",
               set && "border-border-strong bg-accent",
             )}
           >
             <SettingsSliders aria-hidden />
-            <span className="hidden @max-3xs/decision:inline">Source and mark</span>
+            <span className="hidden @max-2xl/decision:inline">Filters</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="space-y-3">

@@ -9,7 +9,9 @@ import { DashboardMark } from "@/components/logo"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { RowLink } from "@/components/row-link"
-import { Status, StatusDot } from "@/components/status-dot"
+import { PendingStatus } from "@/components/pending-status"
+import { Status } from "@/components/status-dot"
+import { GhostLine, NarrowInventoryGhosts, WideInventoryGhosts } from "./inventory-ghosts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ROW_NAME } from "@/components/ui/table"
@@ -20,9 +22,9 @@ import {
   ROW_PRESS,
   RUN_BLEED,
   RUN_FACTS,
-  RUN_MENU_GHOST,
   RUN_NAME,
   RUN_ROW,
+  MissingReading,
   RUN_USAGE,
 } from "@/components/docker/owned-row"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
@@ -31,12 +33,11 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
 import { bytes, duration, percent, plural, rate } from "@/lib/format"
-import { hueFor, LANES } from "@/lib/hue"
 import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
 import { useContainerVerbs, type PendingMap } from "@/components/docker/container-actions"
-import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
+import { ProjectDot, pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
 import {
   bucketTone,
   containerBucket,
@@ -70,11 +71,11 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * head its own rows, and the heading can stick to the page's scroll rather
  * than a scroll region of its own.
  *
- * From `xl` a row is one line across: the container (its product or its
+ * A wide row is one line across: the container (its product or its
  * project's mark, its name, and who it belongs to), its state and how long,
  * its CPU and memory against any limits,
- * from `2xl` its network, the first port it publishes, and its verbs. Below
- * `xl` the same row is drawn down, its readings a line of words under its
+ * from `2xl` its network, the first port it publishes, and its verbs. In a
+ * compact list the same row is drawn down, its readings a line of words under its
  * state. The network is hidden below `sm`.
  */
 
@@ -114,6 +115,8 @@ const COLUMNS = {
 }
 
 export function ContainerList({
+  wide,
+  maxPorts,
   rows,
   groups,
   sort,
@@ -121,6 +124,8 @@ export function ContainerList({
   loading,
   ...rest
 }: ListProps & {
+  wide: boolean
+  maxPorts: number
   rows: Container[]
   /** The same rows cut by owner, when the list is grouped. */
   groups?: ListGroup[]
@@ -134,15 +139,23 @@ export function ContainerList({
   const arrived = useArrivals(rows.map((c) => c.id))
   // One shape, chosen here, rather than a hidden twin of the other: a
   // reading that exists in a hidden copy is two answers to every query (§12).
-  const wide = useBreakpoint("xl")
   const widest = useBreakpoint("2xl")
-  const maxPorts = useBreakpoint("sm") ? 2 : 1
   const sections = groups ?? [{ owner: undefined, rows }]
   if (!wide) {
     return (
-      <div data-slot="container-list" className="@container/owned-list min-w-0">
+      <div
+        data-slot="container-list"
+        data-compact-inventory=""
+        className="@container/owned-list min-w-0"
+      >
         {loading ? (
-          <NarrowGhosts />
+          <NarrowInventoryGhosts slot="container-ghosts" widths={GHOSTS.slice(0, 5)} detail="w-40">
+            <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
+              <GhostLine height="h-5" width="w-28" />
+              <GhostLine height="h-4" width="w-44" />
+              <GhostLine height="h-5" width="w-20" />
+            </span>
+          </NarrowInventoryGhosts>
         ) : (
           sections.map((section) => (
             // Not named: a named section is a landmark, one a project, and
@@ -195,7 +208,21 @@ export function ContainerList({
         onChoose={rest.onChoose}
       />
       {loading ? (
-        <WideGhosts columns={columns} choosing={choosing} />
+        <WideInventoryGhosts
+          slot="container-ghosts"
+          widths={GHOSTS}
+          columns={columns}
+          choosing={choosing}
+          owned
+          detail="w-48"
+        >
+          {" "}
+          <Skeleton className="h-3 w-24 rounded-sm" />
+          <Skeleton className="ml-auto h-3 w-12 rounded-sm" />
+          <Skeleton className="ml-auto h-3 w-14 rounded-sm" />
+          <span className="hidden 2xl:block" />
+          <Skeleton className="h-3 w-20 rounded-sm" />
+        </WideInventoryGhosts>
       ) : (
         sections.map((section) => (
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the button a keyboard opens it by
@@ -356,7 +383,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
 }
 
 /**
- * A row drawn down rather than across, below `xl`: still a row, on a
+ * A compact row: still a row, on a
  * hairline, with its readings as a line of words under its state.
  */
 function NarrowRow({
@@ -410,7 +437,7 @@ function NarrowRow({
                 {limited ? ` of ${bytes(container.memoryLimit || stat.memLimit)}` : ", no limit"}
               </span>
               {net && (
-                <span className="max-sm:hidden">
+                <span className="@max-lg/owned-list:hidden">
                   ↓ {rate(net.rx)} ↑ {rate(net.tx)}
                 </span>
               )}
@@ -458,7 +485,7 @@ function Identity({
   const ownerWords =
     service && owner.kind !== "deployment" ? `${owner.name}/${service}` : owner.name
   return (
-    <div className="contents min-w-0 items-center gap-3 xl:flex">
+    <div className="flex min-w-0 items-center gap-3 in-data-[compact-inventory]:contents">
       <OwnerMark container={container} owner={owner} />
       <OwnedRowIdentity
         name={
@@ -491,13 +518,7 @@ function Identity({
                 owner.kind === "deployment" && "text-foreground",
               )}
             >
-              {owner.kind === "stack" && (
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ background: hueFor(owner.name, LANES) }}
-                />
-              )}
+              {owner.kind === "stack" && <ProjectDot name={owner.name} />}
               <span className="truncate">{ownerWords}</span>
             </button>
             {owner.kind === "deployment" && (service || release) && (
@@ -582,13 +603,7 @@ function GroupHead({
           className="mr-1"
         />
       )}
-      {owner.kind === "stack" && (
-        <span
-          aria-hidden
-          className="size-2 shrink-0 rounded-full"
-          style={{ background: hueFor(owner.name, LANES) }}
-        />
-      )}
+      {owner.kind === "stack" && <ProjectDot name={owner.name} large />}
       {href ? (
         <Link
           href={href}
@@ -606,9 +621,9 @@ function GroupHead({
       </span>
     </div>
   )
-  // Below `xl` (from `md`, the narrowest the list is cut) the groups are the
+  // In a compact list with room for grouping, the groups are the
   // page's sections under its title, so their heads are the next level down.
-  // From `xl` the head is a row of the table whose one cell spans every
+  // In a wide list the head is a row of the table whose one cell spans every
   // column, so a reader does not file the group's name under the first
   // column's heading (the box that chooses every row); its link and box stop
   // below the sticky heading going up, as a row's controls do.
@@ -715,10 +730,7 @@ function State({
   }
 
   const status = busy ? (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      <StatusDot tone="notice" />
-      <TextShimmer>{`${busy}…`}</TextShimmer>
-    </span>
+    <PendingStatus verb={busy} />
   ) : (
     <span title={container.status} className="inline-flex">
       <Status
@@ -779,9 +791,9 @@ function cpuInk(share: number, idle: boolean) {
  * reading, as memory does, with a warning as usage approaches the limit.
  */
 function CpuCell({ container, stat }: { container: Container; stat?: ContainerStats }) {
-  if (container.state !== "running") return <Dash />
+  if (container.state !== "running") return <MissingReading />
   if (!stat || stat.cpuReady === false) {
-    return <Dash title="Waiting for a second reading" />
+    return <MissingReading reason="Waiting for a second reading" />
   }
   const { limit, share } = cpuAgainstLimit(container, stat)
   const used = cores(stat.cpuPercent)
@@ -821,7 +833,7 @@ function CpuCell({ container, stat }: { container: Container; stat?: ContainerSt
  * rather than the host's RAM passed off as a budget.
  */
 function MemoryCell({ container, stat }: { container: Container; stat?: ContainerStats }) {
-  if (container.state !== "running" || !stat) return <Dash />
+  if (container.state !== "running" || !stat) return <MissingReading />
   const limited = stat.memLimited || (container.memoryLimit ?? 0) > 0
   const limit = container.memoryLimit || stat.memLimit
   const near = limited && stat.memPercent >= 85
@@ -856,76 +868,12 @@ function NetworkCell({
   stat?: ContainerStats
   rate?: NetRate
 }) {
-  if (!stat || container.state !== "running") return <Dash />
+  if (!stat || container.state !== "running") return <MissingReading />
   if (stat.networkAvailable === false) {
     return <p className="text-right text-hint text-muted-foreground">host network</p>
   }
-  if (!net) return <Dash />
+  if (!net) return <MissingReading />
   return <InOut unit="rate" layout="stacked" rx={net.rx} tx={net.tx} className="justify-end" />
-}
-
-function Dash({ title }: { title?: string }) {
-  return (
-    <p className="text-right font-mono text-faint" title={title}>
-      —
-    </p>
-  )
-}
-
-/** Rows that have not arrived, at a row's own height, so nothing moves when they land. */
-function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean }) {
-  return (
-    <div role="rowgroup" aria-hidden data-slot="container-ghosts">
-      {GHOSTS.map((width, index) => (
-        <div key={index} className={cn(ROW, BLEED, columns)}>
-          {choosing && <span />}
-          <div className="flex min-w-0 items-center gap-3">
-            <Skeleton className="size-8 shrink-0 rounded-lg" />
-            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
-              <Skeleton className="h-2.5 w-48 max-w-full rounded-sm" />
-            </OwnedRowIdentity>
-          </div>
-          <Skeleton className="h-3 w-24 rounded-sm" />
-          <Skeleton className="ml-auto h-3 w-12 rounded-sm" />
-          <Skeleton className="ml-auto h-3 w-14 rounded-sm" />
-          <span className="hidden 2xl:block" />
-          <Skeleton className="h-3 w-20 rounded-sm" />
-          <span />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/**
- * A narrow row's ghost, line for line: the name, who it belongs to, then the
- * state, the readings and the ports, each a bar in a box of that line's
- * height, so every row lands where its ghost stood.
- */
-function NarrowGhosts() {
-  const line = (height: string, width: string) => (
-    <span className={cn("flex items-center", height)}>
-      <Skeleton className={cn("h-2.5 max-w-full rounded-sm", width)} />
-    </span>
-  )
-  return (
-    <ul aria-hidden data-slot="container-ghosts" className={RUN_BLEED}>
-      {GHOSTS.slice(0, 5).map((width, index) => (
-        <li key={index} className={RUN_ROW}>
-          <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
-            <Skeleton className="h-2.5 w-40 max-w-full rounded-sm" />
-          </OwnedRowIdentity>
-          <span className={RUN_MENU_GHOST} />
-          <span className={cn(RUN_FACTS, "space-y-1.5 pointer-coarse:mt-2")}>
-            {line("h-5", "w-28")}
-            {line("h-4", "w-44")}
-            {line("h-5", "w-20")}
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 const GHOSTS = ["w-40", "w-32", "w-48", "w-36", "w-44", "w-28", "w-40", "w-32"]

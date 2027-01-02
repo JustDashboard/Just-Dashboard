@@ -83,10 +83,12 @@ function isMulticast(address: string) {
  * its own commands.
  */
 export function DeviceSettings({
+  active,
   link,
   links,
   onChanged,
 }: {
+  active: boolean
   link: NetworkLink
   links: NetworkLink[]
   onChanged: () => void
@@ -95,15 +97,20 @@ export function DeviceSettings({
   const admin = can("system.admin")
   const canEdit = admin && !link.guard
   const { ask, dialog } = useAsk()
-  const detail = useDeviceDetail(link.name)
+  const [nativeDirty, setNativeDirty] = useState(false)
+  const detail = useDeviceDetail(link.name, active)
   const isBridge = link.kind === "bridge"
   const switchName = isBridge ? link.name : link.managed ? link.master : undefined
-  const bridge = useBridge(switchName, !!switchName)
+  const bridge = useBridge(switchName, active)
   const view = bridge.data
   const refreshBridge = bridge.refresh
 
   return (
-    <SaveBarProvider>
+    <SaveBarProvider
+      guard="page"
+      guardEdits={nativeDirty ? ["Native persistent profile"] : []}
+      showBar={active}
+    >
       <div className="settings-column pb-(--form-foot-lg)">
         {admin && link.guard && (
           <FormNote className="mb-6 wrap-anywhere">
@@ -134,7 +141,13 @@ export function DeviceSettings({
             <FloodForm link={link} canEdit={admin} ask={ask} onChanged={onChanged} />
           )}
           {admin && !link.managed && (
-            <NativeProfileEditor key={link.name} device={link.name} onChanged={onChanged} />
+            <NativeProfileEditor
+              key={link.name}
+              active={active}
+              device={link.name}
+              onDirty={setNativeDirty}
+              onChanged={onChanged}
+            />
           )}
           {link.role !== "loopback" && (
             <div className="py-8 last:pb-0">
@@ -346,7 +359,7 @@ function BridgeForm({
       dirty={dirty}
       changes={dirty ? 1 : 0}
       saving={saving}
-      invalid={refused}
+      held={refused ? "the server refuses this move" : undefined}
       applies="immediately"
       onSave={save}
       onDiscard={() => setDraft(undefined)}

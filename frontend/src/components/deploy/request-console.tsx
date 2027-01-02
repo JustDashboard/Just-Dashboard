@@ -1,60 +1,27 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
 import { Fact, FactLine } from "@/components/fact-line"
-import {
-  BlendMode,
-  Bug,
-  ChevronDoubleUp,
-  ClockRewind,
-  Copy,
-  Filter,
-  Globe,
-  LockClosed,
-  LockOpen,
-  MoreHorizontal,
-  Pause,
-  Play,
-  Slash,
-  Terminal,
-  TerminalWindow,
-} from "@/components/icons"
+import { BlendMode, ChevronDoubleUp, Copy, Pause, Play } from "@/components/icons"
+import type { InspectionList } from "@/components/logs/inspection"
 import { cn } from "@/lib/utils"
 import { bytes, clock, timestamp } from "@/lib/format"
 import { copyText } from "@/lib/clipboard"
 import { setLogView, useLogView } from "@/lib/log/view"
-import { crawlerOf, networkOf, refererProduct } from "@/lib/clients"
-import type { RequestBlockState } from "@/components/deploy/request-blocks"
 import type { RequestEntry, RequestSummary } from "@/lib/types"
 import {
   latency,
-  latencyBracket,
   latencyShare,
   latencyTone,
-  requestIdentity,
   requestKey,
   requestURI,
   statusClass,
 } from "@/lib/requests"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { ClientMark, NETWORK_GLYPH, NetworkFact } from "@/components/client-mark"
 import { PaneFooter } from "@/components/panel"
-import { ProductGlyph, ProductLogo } from "@/components/product-logo"
-import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { ToolbarToggle } from "@/components/logs/toolbar-toggle"
-import { VerbMenu, type Verb } from "@/components/verbs"
-import {
-  Address,
-  ClientCell,
-  MethodWord,
-  RequestPath,
-  StatusCode,
-  clientName,
-  isPrivate,
-} from "@/components/deploy/request-marks"
-import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
+import { ClientCell, MethodWord, RequestPath, StatusCode } from "@/components/deploy/request-marks"
 
 /**
  * The requests, and the chrome that belongs to them.
@@ -79,7 +46,7 @@ import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
  *
  * On a phone a row is two lines rather than eight squeezed columns: the code,
  * the path and the time it took, then when, how, how big and from whom under
- * the path. The shape is chosen once (`useMediaQuery`), never drawn twice and
+ * the path. The pane chooses the shape once, never drawn twice and
  * hidden (§12).
  *
  * Two things carry over from the log console next door, because they were
@@ -93,8 +60,8 @@ import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
  * lands (§11 *arrived*); scrolled away or paused, rows are simply drawn.
  *
  * `content-visibility` rather than a virtualiser: the browser skips layout for
- * rows outside the viewport, and the scrollbar stays honest, the expanded row
- * keeps its real height, and the browser's own find still works.
+ * rows outside the viewport, and the scrollbar stays honest and the browser's
+ * own find still works.
  */
 export function RequestConsole({
   entries,
@@ -107,18 +74,8 @@ export function RequestConsole({
   paused,
   onPausedChange,
   held = 0,
-  onFilterPath,
-  onFilterClient,
-  onBlock,
-  blockState,
-  blockUnavailable,
-  onEventsAround,
-  outputFor,
-  traceLink,
-  renderInline,
   originOf,
-  selected,
-  onSelect,
+  list,
   paging,
 }: {
   entries: RequestEntry[]
@@ -133,87 +90,39 @@ export function RequestConsole({
   paused?: boolean
   onPausedChange?: (paused: boolean) => void
   held?: number
-  /** Narrowing to the path under the pointer, from the row itself. */
-  onFilterPath?: (path: string) => void
-  /** Narrowing to the address an opened row came from. */
-  onFilterClient?: (ip: string) => void
-  /** Deny an address at the firewall. Absent for a role that may not. */
-  onBlock?: (ip: string) => void
-  /** Saved and in-flight denies, shared with the Insights actions. */
-  blockState?: (ip: string) => RequestBlockState
-  blockUnavailable?: string
-  /** The Events view scoped to this request's minute. */
-  onEventsAround?: (entry: RequestEntry) => void
-  /**
-   * The Output view on the container's lines around this request's minute —
-   * for a request whose container is still there to read.
-   */
-  outputFor?: (entry: RequestEntry) => (() => void) | undefined
-  /**
-   * Where a request's trace opens in the service a log drain exports it
-   * to, when one names a link.
-   */
-  traceLink?: (traceId: string | undefined) => { href: string; label: string } | undefined
-  /**
-   * What the page knows about one request that the record does not — the
-   * lines written while it was in flight, a site's error log beside a failed
-   * one — drawn in the opened row under its verbs. Called only for the row
-   * that is open.
-   */
-  renderInline?: (entry: RequestEntry) => React.ReactNode
+  list: InspectionList
   /**
    * Which site answered, in a record read across several: a column after the
    * time at a desk, and the first of a phone row's facts. A record of one
    * route gives none, and the rows have no such column.
    */
   originOf?: (entry: RequestEntry) => string | undefined
-  /**
-   * The request the page's inspector shows. Given `onSelect`, a
-   * row is pressed to inspect it beside the list rather than to open under
-   * itself: the row keeps its height and the next one stays where it was.
-   */
-  selected?: RequestEntry | null
-  onSelect?: (entry: RequestEntry) => void
   /** Reading on past the window's newest rows, where the record can. */
   paging?: RequestPaging
 }) {
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const { scrollRef, wide, short, selected, select } = list
   const [following, setFollowing] = useState(true)
-  const [open, setOpen] = useState<string | null>(null)
   const { highlight } = useLogView()
   const plain = !highlight
-  const shortTouch = useShortTouch()
-  const wide = useBreakpoint(shortTouch ? "md" : "sm")
   const keys = entries.map((entry, i) => requestKey(entry, i))
   const arrived = useArrivals(keys)
   const rising = paused === false && following
-  const selectedId = selected ? requestIdentity(selected) : undefined
 
   const toTop = useCallback(() => {
     const el = scrollRef.current
     if (el) el.scrollTop = 0
-  }, [])
+  }, [scrollRef])
 
   // Newest first, so following means holding the *top* rather than the bottom.
   // A request log read from the bottom is a request log nobody reads.
   useLayoutEffect(() => {
-    if (following) toTop()
-  }, [entries, following, toTop])
+    if (following && selected === -1) toTop()
+  }, [entries, following, selected, toTop])
 
   const onScroll = () => {
     const el = scrollRef.current
     if (el) setFollowing(el.scrollTop < 24)
   }
-
-  // The request the inspector reads stays in the list's view as ↑ and ↓ walk
-  // it, the way a rail keeps its current item (`components/rail.tsx`): walked
-  // past the pane's edge, the row it lights was off its own list.
-  useEffect(() => {
-    if (!selectedId) return
-    scrollRef.current
-      ?.querySelector<HTMLElement>("[aria-pressed='true']")
-      ?.scrollIntoView({ block: "nearest" })
-  }, [selectedId])
 
   const away = (!following || Boolean(paging?.held)) && entries.length > 0
   const newest = () => {
@@ -250,16 +159,16 @@ export function RequestConsole({
   )
 
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col max-sm:overflow-y-auto">
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Two regions: the chips scroll sideways inside their own, and the
           controls keep a column of their own past a rule, so on a phone the
           last chip can run off the edge but Copy cannot. */}
-      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline @max-3xs:compact-toolbar pointer-coarse:min-h-11">
+      <div className="flex min-h-9 min-w-0 shrink-0 items-stretch border-b border-hairline @max-3xs:compact-toolbar pointer-coarse:min-h-11">
         <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-2 py-1 [&::-webkit-scrollbar]:hidden">
           {leading}
         </div>
-        <div className="flex shrink-0 items-center gap-0.5 border-l border-hairline px-1">
-          {shortTouch && away && (
+        <div className="scroll-affordance flex max-w-[62%] shrink-0 items-center gap-0.5 overflow-x-auto border-l border-hairline px-1">
+          {away && (
             <ToolbarToggle
               icon={ChevronDoubleUp}
               label="Jump to the newest"
@@ -303,9 +212,10 @@ export function RequestConsole({
 
       <div
         ref={scrollRef}
+        tabIndex={-1}
         onScroll={onScroll}
         data-slot="request-rows"
-        className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed @max-3xs:min-h-[min(35svh,9rem)]"
+        className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed"
       >
         {entries.length === 0 ? (
           <div className="flex min-h-full items-center justify-center p-6 font-sans">{empty}</div>
@@ -321,18 +231,20 @@ export function RequestConsole({
             {wide && (
               // Padded above as well as below, so once it sticks to the top
               // of the pane its labels stay centred in the band rather than
-              // pressed against the band's top edge.
-              <div className="sticky top-0 z-raised flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
+              // pressed against the band's top edge. Leave a pixel after
+              // the sticky band so rounding a fractional top cannot steal
+              // the first pixel of the first request.
+              <div className="sticky top-0 z-raised mb-px flex items-center gap-3 border-b border-hairline bg-surface-sunken py-1 pr-4 pl-3 font-sans text-hint font-medium text-muted-foreground">
                 <span className="w-16 shrink-0">Time</span>
                 {/* The origin's column, as wide as its cells: without it every
                     heading after Time stood one column to the left of its figures. */}
-                {originOf && <span className="hidden w-44 shrink-0 md:block">Site</span>}
+                {originOf && <span className="w-20 shrink-0 @lg:w-32 @3xl:w-44">Site</span>}
                 <span className="w-12 shrink-0">Method</span>
                 <span className="w-9 shrink-0 text-right">Code</span>
                 {latencyKnown && <span className="w-20 shrink-0 text-right">Took</span>}
                 <span className="min-w-0 flex-1">Path</span>
-                <span className="hidden w-16 shrink-0 text-right lg:block">Size</span>
-                <span className="hidden w-44 shrink-0 truncate xl:block">Client</span>
+                <span className="hidden w-16 shrink-0 text-right @2xl:block">Size</span>
+                <span className="hidden w-44 shrink-0 truncate @4xl:block">Client</span>
               </div>
             )}
 
@@ -340,35 +252,25 @@ export function RequestConsole({
               const key = keys[i]
               const klass = statusClass(entry.status)
               const face = cn(
-                // The margins keep the inspected row, walked to with ↑ and ↓,
-                // clear of the sticky head and of the way back that appears
-                // under the list once it has scrolled.
-                "flex min-h-6 cursor-default transition-colors hover:bg-row-hover aria-pressed:scroll-my-10 pointer-coarse:min-h-11",
+                "flex min-h-6 cursor-default transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
+                // In a short pane even a centred row can sit partly under
+                // the column labels. Protect the entire press before and
+                // after selection, including when walking with ↑ and ↓.
+                wide && "scroll-mt-7",
                 // A failed request is washed the way the log console washes an
                 // error line. A 4xx keeps its coloured code only: it is usually the
                 // caller's, and a scanner's forty refusals washed amber would
                 // bury the one 500 among them.
                 klass === "5xx" && !plain && "bg-wash-danger",
-                (onSelect ? selectedId === requestIdentity(entry) : open === key) &&
-                  "bg-accent hover:bg-accent",
+                selected === i && "bg-accent hover:bg-accent",
                 rising && arrived.has(key) && "animate-rise",
               )
-              const toggle = () => setOpen((current) => (current === key ? null : key))
-              // The face is a real button, so the opened row — and the
-              // client filter, Copy as curl and Block behind it — is one Tab
-              // and Enter away rather than reachable by pointer alone. It
-              // holds only text, so nothing interactive nests inside it.
-              const opener = onSelect
-                ? {
-                    type: "button" as const,
-                    onClick: () => onSelect(entry),
-                    "aria-pressed": selectedId === requestIdentity(entry),
-                  }
-                : {
-                    type: "button" as const,
-                    onClick: toggle,
-                    "aria-expanded": open === key,
-                  }
+              const opener = {
+                type: "button" as const,
+                onClick: () => select(i),
+                "data-inspect-row": i,
+                "aria-pressed": selected === i,
+              }
               return (
                 <div
                   key={key}
@@ -396,7 +298,7 @@ export function RequestConsole({
                         <span
                           data-slot="request-origin"
                           title={originOf(entry)}
-                          className="hidden w-44 shrink-0 truncate text-muted-foreground md:block"
+                          className="w-20 shrink-0 truncate text-muted-foreground @lg:w-32 @3xl:w-44"
                         >
                           {originOf(entry) ?? "—"}
                         </span>
@@ -415,7 +317,7 @@ export function RequestConsole({
                       <span className="flex min-w-0 flex-1" title={requestURI(entry)}>
                         <RequestPath path={entry.path} query={entry.query} plain={plain} />
                       </span>
-                      <span className="numeric hidden w-16 shrink-0 text-right text-faint lg:block">
+                      <span className="numeric hidden w-16 shrink-0 text-right text-faint @2xl:block">
                         {entry.size ? bytes(entry.size, 0) : "—"}
                       </span>
                       <ClientCell
@@ -423,7 +325,7 @@ export function RequestConsole({
                         userAgent={entry.userAgent}
                         user={entry.user}
                         plain={plain}
-                        className="hidden w-44 shrink-0 xl:flex"
+                        className="hidden w-44 shrink-0 @4xl:flex"
                       />
                     </button>
                   ) : (
@@ -484,44 +386,16 @@ export function RequestConsole({
                       </span>
                     </button>
                   )}
-
-                  {!onSelect && open === key && (
-                    <RequestDetail
-                      entry={entry}
-                      summary={summary}
-                      plain={plain}
-                      onFilterPath={onFilterPath}
-                      onFilterClient={onFilterClient}
-                      onBlock={onBlock}
-                      blockState={blockState}
-                      blockUnavailable={blockUnavailable}
-                      onEventsAround={onEventsAround}
-                      onOutput={outputFor?.(entry)}
-                      trace={traceLink?.(entry.traceId)}
-                      inline={renderInline?.(entry)}
-                    />
-                  )}
                 </div>
               )
             })}
             {paging && <ListEnd paging={paging} root={scrollRef} />}
           </div>
         )}
-        {shortTouch && totals}
+        {short && totals}
       </div>
 
-      {!shortTouch && away && (
-        <button
-          className="flex items-center justify-center gap-1.5 border-t border-hairline py-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
-          onClick={newest}
-        >
-          <ChevronDoubleUp className="size-3" />
-          Jump to the newest
-          {held > 0 && <span className="numeric">· {held.toLocaleString()} held</span>}
-        </button>
-      )}
-
-      {!shortTouch && totals}
+      {!short && totals}
     </div>
   )
 }
@@ -633,332 +507,6 @@ function Took({
         {latency(entry.durationMs)}
       </span>
     </span>
-  )
-}
-
-/**
- * One request, opened.
- *
- * Everything the row had no width for. It is a disclosure inside the row
- * rather than a drawer over the page, because the question it answers — "what
- * was this one" — is asked while scanning, and a panel that covers the list
- * makes the reader close it to ask the same question about the next row.
- *
- * It opens on who asked, in the account pages' own vocabulary (§14): the
- * browser as its mark with the system it runs on in the corner, what a person
- * would call it, and the network the address is on. The facts under it are
- * data rather than strings — the code with its word, the time with where it
- * sits in the window, the lock that says whether it was encrypted, the site
- * it came from as that site. The three questions a request raises are named
- * buttons; everything else is one menu (§13). Under them, what the page
- * knows was written while it was in flight — the container's lines, and on a
- * failure what the proxy said — so "why was this a 502" is answered in the
- * row that asked it rather than on another page.
- */
-export function RequestDetail({
-  entry,
-  summary,
-  plain,
-  onFilterPath,
-  onFilterClient,
-  onBlock,
-  blockState,
-  blockUnavailable,
-  onEventsAround,
-  onOutput,
-  trace,
-  inline,
-  className,
-}: {
-  entry: RequestEntry
-  summary: RequestSummary
-  plain: boolean
-  onFilterPath?: (path: string) => void
-  onFilterClient?: (ip: string) => void
-  onBlock?: (ip: string) => void
-  blockState?: (ip: string) => RequestBlockState
-  blockUnavailable?: string
-  onEventsAround?: (entry: RequestEntry) => void
-  onOutput?: () => void
-  /** The request's trace in the drain's own service. */
-  trace?: { href: string; label: string }
-  inline?: React.ReactNode
-  /** Where it stands: under its row (the default), or as the page's inspector. */
-  className?: string
-}) {
-  const ip = entry.remoteIp
-  const scanner = ip ? summary.scanners.some((s) => s.value === ip) : false
-  const bracket = latencyBracket(entry.durationMs, summary.latency)
-  const referer = entry.referer ? refererProduct(entry.referer) : undefined
-  const Lock = entry.tls ? LockClosed : LockOpen
-  const curl = curlOf(entry)
-  // Who asked, drawn as the row draws it: a crawler as the engine that sends
-  // it — a smartphone Googlebot names Chrome and Android too, and drawing
-  // those beside the word "Googlebot" was the mark and the name disagreeing
-  // — and a request with no agent as where it came from.
-  const crawler = entry.userAgent ? crawlerOf(entry.userAgent) : undefined
-  const network = ip ? networkOf(ip) : undefined
-  const mark = crawler ? (
-    <ProductLogo id={crawler.product} size="sm" fallback={Bug} />
-  ) : entry.userAgent ? (
-    <ClientMark userAgent={entry.userAgent} />
-  ) : (
-    <ProductLogo
-      id={network?.product}
-      size="sm"
-      fallback={network ? NETWORK_GLYPH[network.kind] : Globe}
-    />
-  )
-
-  const facts: [string, React.ReactNode, string?][] = [
-    ["When", timestamp(entry.time)],
-    [
-      "Request",
-      <span key="r" className="flex min-w-0 items-baseline gap-2">
-        <MethodWord method={entry.method} plain={plain} className="shrink-0" />
-        <RequestPath path={entry.path} query={entry.query} plain={plain} />
-      </span>,
-      `${entry.method} ${requestURI(entry)}`,
-    ],
-    ["Status", <StatusCode key="s" status={entry.status} word plain={plain} />],
-    [
-      "Took",
-      <span key="t" className="flex min-w-0 items-baseline gap-2">
-        <span
-          className={cn(
-            "numeric shrink-0",
-            latencyTone(entry.durationMs) === "warning" && "font-medium text-warning",
-          )}
-        >
-          {latency(entry.durationMs)}
-        </span>
-        {bracket && <span className="truncate font-sans text-muted-foreground">{bracket}</span>}
-      </span>,
-    ],
-    ["Sent", entry.size ? bytes(entry.size) : "nothing"],
-    ...(entry.user
-      ? ([
-          [
-            "Tailnet login",
-            <span key="u" className="truncate">
-              {entry.user}
-            </span>,
-            entry.user,
-          ],
-        ] as [string, React.ReactNode, string?][])
-      : []),
-    ["Host", entry.host ?? "—"],
-    [
-      "Protocol",
-      <span key="p" className="flex min-w-0 items-center gap-1.5">
-        <Lock
-          aria-hidden
-          className={cn("size-3 shrink-0", entry.tls ? "text-muted-foreground" : "text-warning")}
-        />
-        <span className="truncate">
-          {[entry.proto, entry.tls ? "TLS" : "plaintext"].filter(Boolean).join(" · ")}
-        </span>
-      </span>,
-    ],
-    ["Agent", entry.userAgent || "—", entry.userAgent],
-    [
-      "Referer",
-      entry.referer ? (
-        <span key="f" className="flex min-w-0 items-center gap-1.5">
-          {referer ? (
-            <ProductGlyph id={referer} />
-          ) : (
-            <Globe aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          )}
-          <span className="truncate">{entry.referer}</span>
-        </span>
-      ) : (
-        "—"
-      ),
-      entry.referer,
-    ],
-  ]
-  // The trace the ingress sent the application: what its own spans are
-  // under, and a link to it where a drain exports it somewhere with one.
-  if (entry.traceId)
-    facts.push([
-      "Trace",
-      <span key="trace" className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate font-mono">{entry.traceId}</span>
-        {trace && (
-          <a
-            href={trace.href}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="shrink-0 rounded-sm font-sans font-medium text-foreground focus-ring hover:underline"
-          >
-            {trace.label}
-          </a>
-        )}
-      </span>,
-      entry.traceId,
-    ])
-
-  const verbs: Verb[] = [
-    ...(ip && onFilterClient
-      ? [
-          {
-            key: "client",
-            label: "Show every request from this client",
-            icon: Filter,
-            run: () => onFilterClient(ip),
-          },
-        ]
-      : []),
-    {
-      key: "json",
-      label: "Copy as JSON",
-      icon: Copy,
-      run: () => void copyText(JSON.stringify(entry, null, 2), "Request copied"),
-    },
-    ...(curl
-      ? [
-          {
-            key: "curl",
-            label: "Copy as curl",
-            icon: Terminal,
-            run: () => void copyText(curl, "Copied as curl"),
-          },
-        ]
-      : []),
-    ...(ip && onBlock && !isPrivate(ip)
-      ? [
-          {
-            key: "block",
-            // A deny takes a round trip, and a verb that sits still while it
-            // runs is pressed twice — which writes the rule twice (§13).
-            label:
-              blockState?.(ip) === "saved"
-                ? "Deny rule saved"
-                : blockState?.(ip) === "blocking"
-                  ? "Blocking…"
-                  : "Block this address",
-            icon: Slash,
-            danger: true,
-            disabled: Boolean(blockUnavailable) || Boolean(blockState?.(ip)),
-            progressive: "Blocking…",
-            run: () => onBlock(ip),
-          },
-        ]
-      : []),
-  ]
-
-  const action = "w-full font-sans max-sm:h-9 sm:w-auto"
-
-  return (
-    // Its facts are laid out by the width it is given, not the window's: in the
-    // logs page's workbench it stands beside the source rail, and three
-    // columns chosen by the viewport cut every value there.
-    <div
-      className={cn(
-        "@container animate-rise border-y border-hairline bg-background px-4 py-3 pl-[1.125rem]",
-        className,
-      )}
-    >
-      <div className="flex items-center gap-x-2 border-b border-hairline pb-2 font-sans text-xs">
-        <FactLine className="flex-1">
-          <Fact>
-            <span className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 align-top">
-              {mark}
-              <span className="text-body font-medium">
-                {entry.userAgent ? clientName(entry.userAgent) : "No user agent"}
-              </span>
-            </span>
-          </Fact>
-          {ip && (
-            <Fact>
-              <NetworkFact ip={ip} glyph address={<Address ip={ip} plain={plain} />} />
-            </Fact>
-          )}
-        </FactLine>
-        {scanner && (
-          <Tag tone="warning" className="shrink-0">
-            scanner
-          </Tag>
-        )}
-      </div>
-
-      <dl className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-1.5 @lg:grid-cols-2 @4xl:grid-cols-3">
-        {facts.map(([label, value, title]) => (
-          <div key={label} className="flex min-w-0 gap-2">
-            <dt className="w-20 shrink-0 font-sans text-hint leading-5 text-muted-foreground">
-              {label}
-            </dt>
-            <dd
-              className="min-w-0 truncate"
-              title={title ?? (typeof value === "string" ? value : undefined)}
-            >
-              {value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="mt-3 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center">
-        {/* The two questions a failing request raises, each one press: what
-            did the container print then, and what happened to it then. Both
-            stay on this page, in the views beside this one. */}
-        {onOutput && (
-          <Button size="xs" variant="outline" className={action} onClick={onOutput}>
-            <TerminalWindow className="size-3" />
-            Open in Output
-          </Button>
-        )}
-        {onEventsAround && (
-          <Button
-            size="xs"
-            variant="outline"
-            className={action}
-            onClick={() => onEventsAround(entry)}
-          >
-            <ClockRewind className="size-3" />
-            Container events around this moment
-          </Button>
-        )}
-        {onFilterPath && (
-          <Button
-            size="xs"
-            variant="outline"
-            className={action}
-            onClick={() => onFilterPath(entry.path)}
-          >
-            <Filter className="size-3" />
-            Show every request to this path
-          </Button>
-        )}
-        <VerbMenu
-          verbs={verbs}
-          align="start"
-          label="More actions for this request"
-          trigger={
-            <Button
-              size="xs"
-              variant="outline"
-              className={action}
-              aria-label="More actions for this request"
-            >
-              <MoreHorizontal className="size-3" />
-              <span className="sm:hidden">More</span>
-            </Button>
-          }
-        />
-      </div>
-
-      {ip && onBlock && !isPrivate(ip) && blockUnavailable && (
-        <p className="mt-2 font-sans text-xs text-muted-foreground">
-          {blockUnavailable}{" "}
-          <Link href="/network/firewall" className="text-link hover:underline">
-            Open Firewall
-          </Link>
-        </p>
-      )}
-      {inline}
-    </div>
   )
 }
 

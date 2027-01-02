@@ -1,24 +1,21 @@
 "use client"
 
-import { PromptDialog } from "@/components/prompt-dialog"
+import { CommitPrompt } from "@/components/git/commit-prompt"
 import { useEffect, useState } from "react"
 import {
   ClockRewind,
   Copy,
   CornerUpLeft,
   Cross,
-  FloppyDisk,
   RotateCounterClockwise,
   GitTag,
 } from "@/components/icons"
-import { notify } from "@/lib/toast"
-import { ApiError, get, post, put } from "@/lib/api"
+import { get, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
-import { bytes, relativeTime, timestamp } from "@/lib/format"
+import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { gitStyle, type GitTone } from "@/lib/git-status"
 import type {
-  FileContent,
   GitChangedFile,
   GitCommit,
   GitCommitDetail,
@@ -28,9 +25,9 @@ import type {
 } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
-import { CodeEditor } from "@/components/code-editor"
-import { ContentConflict } from "@/components/files/content-conflict"
-import { unifiedDiff } from "@/lib/diff"
+import { GraphPanel } from "@/components/git/graph-panel"
+import { FilePreview } from "@/components/git/file-preview"
+import type { GitFileDraft, GitFileDrafts } from "@/components/git/file-drafts"
 import { DiffView } from "@/components/diff-view"
 import type { GitRun } from "@/components/git/run"
 import { PreviewHeader } from "@/components/git/preview-header"
@@ -55,6 +52,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 /** What the preview column is showing. */
 export type GitPreview =
+  | { kind: "graph" }
   | { kind: "partial"; file: string; staged: boolean }
   | { kind: "conflict"; file: string }
   | {
@@ -79,11 +77,9 @@ export type GitPreview =
   | { kind: "workflow"; id: number }
 
 /** What every preview gets from the workspace. */
-export type GitFileDraft = { content: string; original: FileContent }
-
 export type PreviewContext = {
-  fileDrafts?: Record<string, GitFileDraft>
-  onFileDraft?: (path: string, draft?: GitFileDraft) => void
+  fileDrafts: GitFileDrafts
+  onFileDraft: (path: string, update: (current?: GitFileDraft) => GitFileDraft | undefined) => void
   repoPath: string
   branch: string
   canWrite: boolean
@@ -132,6 +128,8 @@ export function PreviewPanel({
     )
   }
   switch (preview.kind) {
+    case "graph":
+      return <GraphPanel repoPath={ctx.repoPath} onClose={onClose} onSelect={ctx.onSelect} />
     case "partial":
       return (
         <PartialPreview
@@ -227,187 +225,6 @@ export function PreviewPanel({
     case "forge":
       return <ForgePreview ctx={ctx} onClose={onClose} />
   }
-}
-
-function FilePreview({
-  ctx,
-  path,
-  canWrite,
-  onClose,
-  onChanged,
-}: {
-  ctx: PreviewContext
-  path: string
-  canWrite: boolean
-  onClose: () => void
-  onChanged: () => void
-}) {
-  const [held] = useState(() => ctx.fileDrafts?.[path])
-  const [file, setFile] = useState<FileContent | undefined>(held?.original)
-  const [draft, setDraft] = useState(held?.content ?? "")
-  const [error, setError] = useState<Error>()
-  const [saving, setSaving] = useState(false)
-  const [conflict, setConflict] = useState(false)
-  const [reviewing, setReviewing] = useState(false)
-
-  // Keyed on the path by the caller, so it mounts fresh per file and this only
-  // ever fetches.
-  useEffect(() => {
-    const controller = new AbortController()
-    get<FileContent>("/files/read", { path }, controller.signal)
-      .then((f) => {
-        if (controller.signal.aborted) return
-        setFile(held?.original ?? f)
-        setDraft(held?.content ?? f.content)
-        if (held && held.original.revision !== f.revision) setConflict(true)
-      })
-      .catch((err) => !controller.signal.aborted && setError(err))
-    return () => controller.abort()
-  }, [held, path])
-
-  const dirty = file !== undefined && draft !== file.content
-
-  const save = async () => {
-    if (!file || file.binary || !canWrite || saving) return
-    setSaving(true)
-    try {
-      const result = await put<{ revision?: string }>("/files/write", {
-        path,
-        content: draft,
-        expectedRevision: file.revision,
-      })
-      notify.success("Saved", { description: path })
-      setFile((f) => (f ? { ...f, content: draft, revision: result.revision } : f))
-      ctx.onFileDraft?.(path)
-      setConflict(false)
-      setReviewing(false)
-      // A save can change the working tree, so let the status refresh.
-      onChanged()
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "content_conflict") setConflict(true)
-      else notify.error("Could not save", err)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const refresh = async (discard = false) => {
-    try {
-      const current = await get<FileContent>("/files/read", { path })
-      if (current.binary && !discard)
-        throw new Error("The file is now binary. Reload it to inspect the current version.")
-      setFile(current)
-      if (discard) {
-        setDraft(current.content)
-        ctx.onFileDraft?.(path)
-      } else
-        ctx.onFileDraft?.(
-          path,
-          draft === current.content ? undefined : { content: draft, original: current },
-        )
-      setReviewing(!discard)
-      setConflict(false)
-    } catch (err) {
-      if (discard) throw err
-      notify.error("Could not read the current file", err)
-    }
-  }
-  const discard = () =>
-    ctx.confirm({
-      title: "Discard your changes",
-      description: <p>Your draft is discarded and the current file is read from disk.</p>,
-      confirmLabel: "Discard",
-      action: async () => refresh(true),
-    })
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PreviewHeader
-        title={path.split("/").pop() ?? path}
-        subtitle={path}
-        onClose={onClose}
-        trailing={
-          <>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() =>
-                ctx.onFileHistory(path.slice(ctx.repoPath.replace(/\/$/, "").length + 1))
-              }
-            >
-              History
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() =>
-                ctx.onSelect({
-                  kind: "blame",
-                  file: path.slice(ctx.repoPath.replace(/\/$/, "").length + 1),
-                })
-              }
-            >
-              Blame
-            </Button>
-            {dirty && (
-              <>
-                <Tag tone="warning">unsaved</Tag>
-                <Button size="xs" variant="ghost" onClick={() => setReviewing((value) => !value)}>
-                  Review changes
-                </Button>
-                <Button size="xs" variant="ghost" onClick={discard}>
-                  Discard draft
-                </Button>
-              </>
-            )}
-            {file && !file.binary && canWrite && (
-              <Button size="xs" onClick={save} disabled={!dirty || saving} pending={saving}>
-                <FloppyDisk className="size-3.5" />
-                Save
-              </Button>
-            )}
-          </>
-        }
-      />
-      {conflict && (
-        <ContentConflict busy={saving} onReview={() => void refresh()} onReload={discard} />
-      )}
-      <div className="min-h-0 flex-1">
-        {error && <ErrorState error={error} className="m-3" />}
-        {!file && !error && <LoadingRows className="p-3" rows={8} />}
-        {file?.binary && (
-          <div className="p-4 text-xs text-muted-foreground">
-            This is a binary file ({bytes(file.size)}); it is not shown here.
-          </div>
-        )}
-        {file && !file.binary && reviewing && (
-          <DiffView
-            body={
-              unifiedDiff(file.content, draft, path.split("/").pop() ?? path) ??
-              "Too many changes to summarise."
-            }
-            singleFile
-            className="h-full"
-          />
-        )}
-        {file && !file.binary && !reviewing && (
-          <CodeEditor
-            className="h-full"
-            value={draft}
-            onChange={(content) => {
-              setDraft(content)
-              ctx.onFileDraft?.(
-                path,
-                content === file.content ? undefined : { content, original: file },
-              )
-            }}
-            language={file.language}
-            readOnly={!canWrite || saving}
-          />
-        )}
-      </div>
-    </div>
-  )
 }
 
 const CHANGE_TONE: Record<string, GitTone> = {
@@ -590,7 +407,7 @@ function CommitPreview({
                       <button
                         key={p}
                         type="button"
-                        className="hover:text-foreground hover:underline"
+                        className="min-h-6 px-1 focus-ring-inset hover:text-foreground hover:underline pointer-coarse:min-h-11"
                         onClick={() => ctx.onSelect({ kind: "commit", sha: p })}
                       >
                         {p.slice(0, 7)}
@@ -604,7 +421,7 @@ function CommitPreview({
               <VerbBar verbs={verbs} />
             </div>
 
-            <div className="sticky top-0 z-raised flex h-8 items-center gap-2 border-b border-hairline bg-card px-3">
+            <div className="sticky top-0 z-raised flex min-h-8 items-center gap-2 border-b border-hairline bg-card px-3 pointer-coarse:min-h-11">
               <span className="eyebrow">Files</span>
               <span className="flex-1" />
               <button
@@ -612,7 +429,7 @@ function CommitPreview({
                 aria-pressed={file === ""}
                 onClick={() => setFile(file === "" ? null : "")}
                 className={cn(
-                  "rounded-sm px-1.5 py-0.5 text-hint transition-colors",
+                  "min-h-6 rounded-sm px-1.5 py-0.5 text-hint focus-ring-inset transition-colors pointer-coarse:min-h-11",
                   file === ""
                     ? "bg-accent text-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -656,45 +473,15 @@ function CommitPreview({
         )}
       </div>
 
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={naming === "branch"}
-        onOpenChange={(o) => !o && setNaming(null)}
-        title="Branch from this commit"
-        label="Branch name"
-        hint="Letters, digits, dots, dashes and slashes. You switch to it straight away."
-        placeholder="fix/the-thing"
-        facts={[{ label: "from", value: sha.slice(0, 7), mono: true }]}
-        verb="Create and switch"
-        onSubmit={async (name) => {
-          await ctx.run(`Created ${name}`, () =>
-            post<GitResult>("/git/branch", { ref: name, from: sha }, { query: q }),
-          )
-        }}
-      />
-      <PromptDialog
-        refusal="git refused"
-        mono
-        open={naming === "tag"}
-        onOpenChange={(o) => !o && setNaming(null)}
-        title="Tag this commit"
-        label="Tag name"
-        hint="v1.2.0 is the usual shape. Tags are local until they are pushed."
-        placeholder="v1.0.0"
-        facts={[{ label: "at", value: sha.slice(0, 7), mono: true }]}
-        message={{
-          label: "Message",
-          hint: "With a message the tag records who made it and when — what a release wants. Leave it empty for a plain marker.",
-          placeholder: "Release notes, or what this point is",
-        }}
-        verb="Create tag"
-        onSubmit={async (name, message) => {
-          await ctx.run(`Tagged ${name}`, () =>
-            post<GitResult>("/git/tag", { name, ref: sha, message }, { query: q }),
-          )
-        }}
-      />
+      {naming && (
+        <CommitPrompt
+          kind={naming}
+          repoPath={ctx.repoPath}
+          sha={sha}
+          run={ctx.run}
+          onClose={() => setNaming(null)}
+        />
+      )}
     </div>
   )
 }
@@ -714,7 +501,7 @@ function ChangedFileRow({
   return (
     <li
       className={cn(
-        "group flex min-w-0 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-row-hover",
+        "group flex min-w-0 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-row-hover pointer-coarse:py-0",
         active && "bg-accent",
       )}
       style={gitStyle(tone)}
@@ -735,7 +522,7 @@ function ChangedFileRow({
         onClick={onClick}
         aria-pressed={active}
         className={cn(
-          "min-w-0 flex-1 truncate text-left font-mono text-xs focus-ring-inset hover:underline",
+          "min-h-6 min-w-0 flex-1 truncate text-left font-mono text-xs focus-ring-inset hover:underline pointer-coarse:min-h-11",
           file.status === "deleted" && "text-muted-foreground line-through",
         )}
       >
@@ -756,7 +543,7 @@ function ChangedFileRow({
             size="sm"
             variant="ghost"
             aria-label={`History of ${file.path}`}
-            className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+            className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
             onClick={onHistory}
           >
             <ClockRewind className="size-3.5" />
@@ -858,7 +645,12 @@ function StashPreview({
         onClose={onClose}
       />
       {verbs.length > 0 && (
-        <div className="shrink-0 border-b border-hairline px-3 py-2">
+        <div className="shrink-0 space-y-2 border-b border-hairline px-3 py-2">
+          {ctx.canControl && (
+            <p className="text-hint text-muted-foreground">
+              Apply keeps the stash. Pop removes it after a successful apply.
+            </p>
+          )}
           <VerbBar verbs={verbs} />
         </div>
       )}
@@ -936,7 +728,7 @@ function ComparePreview({
         {cmp.loading && !d && <LoadingRows className="p-3" rows={5} />}
         {d && (d.changes?.length ?? 0) > 0 && (
           <>
-            <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">
+            <div className="flex min-h-8 items-center gap-2 border-b border-hairline px-3 pointer-coarse:min-h-11">
               <span className="eyebrow min-w-0 flex-1">Files</span>
               <Button
                 size="xs"

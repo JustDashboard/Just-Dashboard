@@ -70,7 +70,7 @@ export function Namespaces({
     })
   const shown = [...named, ...(showContainers ? containers : [])]
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Namespaces"
         actions={

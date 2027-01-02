@@ -32,3 +32,11 @@ test("clamp holds a value to its range", () => {
   expect(clamp(-1, 1, 3)).toBe(1)
   expect(clamp(2, 1, 3)).toBe(2)
 })
+
+test("enlarged text moves a saved column aside before it starves the main panel", () => {
+  const room = 2 * WORK_BESIDE_SIDE + RAIL_SIZE.base
+  expect(sideBeside(room - 1, RAIL_SIZE.base, true, 2)).toBe(false)
+  expect(sideBeside(room, RAIL_SIZE.base, true, 2)).toBe(true)
+  expect(sideMax(room, RAIL_SIZE, 2)).toBe(RAIL_SIZE.base)
+  expect(sideMax(room, RAIL_SIZE)).toBe(RAIL_SIZE.max)
+})

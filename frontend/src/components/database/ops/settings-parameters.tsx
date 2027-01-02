@@ -1,13 +1,14 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { RotateCounterClockwise } from "@/components/icons"
 import { errorMessage, put } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { useDebounced } from "@/hooks/use-debounced"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
@@ -15,6 +16,7 @@ import { GroupRule } from "@/components/choice-row"
 import { Disclosure, FormNote, OptionList, OptionRow, Statement } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
+import { Stale } from "@/components/stale"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -28,12 +30,14 @@ import { EngineGlyph } from "@/components/database/kit"
 import { isDown } from "@/components/database/ops/performance-parts"
 import {
   configBody,
-  parameterChanges,
+  parameterReport,
   rangeWords,
+  reviewParameterDraft,
   settingBody,
   shownValue,
   startValue,
   valueFacts,
+  type ParameterDraft,
   type ParameterEdit,
   type ParameterEdits,
 } from "@/components/database/ops/settings-parameters-edit"
@@ -53,7 +57,7 @@ import {
   type RedisConfig,
   type RedisConfigChange,
 } from "@/components/database/ops/settings-parameters-model"
-import { usePendingReport } from "@/components/database/ops/settings-pending"
+import { usePendingReport, useRestartReview } from "@/components/database/ops/settings-pending"
 import { useDatabase } from "@/components/database/shell/database-context"
 
 /** Where the list came from, which decides how one of its parameters is set. */
@@ -61,6 +65,7 @@ type Source = "settings" | "config"
 
 type Listed = {
   source: Source
+  revision: number
   supported: boolean
   reason?: string
   parameters: Parameter[]
@@ -69,6 +74,60 @@ type Listed = {
   /** A key–value server: a change can also be written to its config file. */
   rewritable?: boolean
   configFile?: string
+}
+
+function useParameterList(id: number, keyvalue: boolean, admin: boolean, down: boolean) {
+  const { target } = useRestartReview()
+  // PostgreSQL reloads a moment after the write returns. Pause the poll
+  // through that delay, then accept only a read begun after the last write.
+  const [revision, setRevision] = useState(0)
+  const afterReload = useDebounced(revision, 1200)
+  const list = usePoll<Listed>(
+    async (signal) => {
+      if (keyvalue) {
+        const config = await read<RedisConfig>(
+          `/databases/${id}/redis/config`,
+          (answer) => Array.isArray(answer.groups),
+          undefined,
+          signal,
+        )
+        return {
+          source: "config",
+          revision,
+          supported: config.supported,
+          reason: config.reason,
+          parameters: fromRedisConfig(config),
+          writable: true,
+          rewritable: config.rewritable,
+          configFile: config.configFile,
+        }
+      }
+      const settings = await read<DbSettings>(
+        `/databases/${id}/settings`,
+        (answer) => Array.isArray(answer.settings),
+        { all: 1 },
+        signal,
+      )
+      return {
+        source: "settings",
+        revision,
+        supported: settings.supported,
+        reason: settings.reason,
+        parameters: fromSettings(settings.settings, admin),
+        writable: Boolean(settings.writable),
+      }
+    },
+    120_000,
+    [id, keyvalue, admin, target, down],
+    { enabled: !down && Boolean(target) && afterReload === revision },
+  )
+  const { data } = list
+  return {
+    ...list,
+    target,
+    ready: !down && !list.error && data?.revision === revision && data.supported,
+    afterWrite: () => setRevision((value) => value + 1),
+  }
 }
 
 /** What one change did, kept on the page beside the statements that ran. */
@@ -123,59 +182,24 @@ const SHOWN = 120
  * can be put back to what it was, from the line that reports it.
  */
 export function ParametersSection() {
-  const { id, conn, engine, readOnly, status, param, select } = useDatabase()
+  const { id, conn, engine, readOnly, status, summary, param, select } = useDatabase()
   const { can } = useAuth()
   const keyvalue = engine.kind === "keyvalue"
-  const down = isDown(status.state)
+  const down = isDown(status.state) || summary?.ok === false
   const [search, setSearch] = useState(() => param("q"))
   const only = (param("only") || "") as ParameterFilter
   const [all, setAll] = useState(false)
   const [opened, setOpened] = useState<string[]>([])
-  const [edits, setEdits] = useState<ParameterEdits>({})
+  const [draft, setDraft] = useState<ParameterDraft>()
   const [refusals, setRefusals] = useState<Record<string, string>>({})
   const [held, setHeld] = useState<Held>({ against: undefined, values: {} })
-  const [done, setDone] = useState<Done[]>([])
-  const [rewrite, setRewrite] = useState(true)
+  const [lastSave, setLastSave] = useState<{ target: string; done: Done[] }>()
+  const [skipRewriteFor, setSkipRewriteFor] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [undoing, setUndoing] = useState<string>()
 
-  const list = usePoll<Listed>(
-    async (signal) => {
-      if (keyvalue) {
-        const config = await read<RedisConfig>(
-          `/databases/${id}/redis/config`,
-          (answer) => Array.isArray(answer.groups),
-          undefined,
-          signal,
-        )
-        return {
-          source: "config",
-          supported: config.supported,
-          reason: config.reason,
-          parameters: fromRedisConfig(config),
-          writable: true,
-          rewritable: config.rewritable,
-          configFile: config.configFile,
-        }
-      }
-      const settings = await read<DbSettings>(
-        `/databases/${id}/settings`,
-        (answer) => Array.isArray(answer.settings),
-        { all: 1 },
-        signal,
-      )
-      return {
-        source: "settings",
-        supported: settings.supported,
-        reason: settings.reason,
-        parameters: fromSettings(settings.settings),
-        writable: Boolean(settings.writable),
-      }
-    },
-    120_000,
-    [id, keyvalue],
-    { enabled: !down },
-  )
+  const admin = can("system.admin")
+  const list = useParameterList(id, keyvalue, admin, down)
 
   // The search is the field's own text; the address follows it a moment
   // later, so a link to this page can name a parameter. The writer is held in
@@ -215,11 +239,25 @@ export function ParametersSection() {
     [filtering, all, matches, parameters],
   )
 
-  const mayEdit =
-    can("system.admin") &&
+  const target = !down && summary?.ok ? list.target : undefined
+  const writable =
+    Boolean(target) &&
+    admin &&
     !readOnly &&
-    Boolean(data?.writable) &&
+    !list.error &&
+    Boolean(data?.supported && data.writable) &&
     (data?.source === "settings" || engine.can("settingsWrite"))
+  // What was just saved is what a row shows until the list that carries it is read.
+  const kept = held.against === data ? held.values : {}
+  const review = reviewParameterDraft(draft, target, parameters, kept, writable)
+  if (review.draft !== draft) setDraft(review.draft)
+  const mayEdit = writable && !review.held
+  const edits: ParameterEdits = mayEdit && draft ? draft.edits : {}
+  const done = lastSave && lastSave.target === target && admin ? lastSave.done : []
+  const count = draft ? Object.keys(draft.edits).length : 0
+  const dirty = count > 0
+  const { changes } = review
+  const invalid = changes.some((change) => change.problem)
   const editable = (parameter: Parameter) => mayEdit && parameter.editable && !parameter.redacted
 
   // A list with no default and no row marked as changed is one the server
@@ -227,24 +265,30 @@ export function ParametersSection() {
   const resets =
     data?.source === "settings" &&
     parameters.some((one) => one.changed || one.default !== undefined)
+  const rewrite = skipRewriteFor !== target
   const rewrites = data?.source === "config" && Boolean(data.rewritable) && rewrite
 
-  // What was just saved is what a row shows until the list that carries it is read.
-  const kept = held.against === data ? held.values : {}
-  const changes = parameterChanges(parameters, edits, kept)
-  const invalid = changes.some((change) => change.problem)
-  const dirty = changes.length > 0
+  // A summary can fail or change between two writes in the same Save.
+  const writeTarget = mayEdit && list.ready && !undoing ? target : undefined
+  const current = useRef(writeTarget)
+  useLayoutEffect(() => {
+    current.current = writeTarget
+    return () => {
+      current.current = undefined
+    }
+  }, [writeTarget])
 
   // A file has no server: its parameters are the file's own.
   const title = engine.can("fileBased") ? "Parameters" : "Server parameters"
   const noun = "parameter"
 
   const edit = (name: string, next: ParameterEdit | undefined) => {
-    setEdits((all) => {
-      const rest = { ...all }
+    if (!target || !mayEdit) return
+    setDraft((before) => {
+      const rest = { ...before?.edits }
       if (next) rest[name] = next
       else delete rest[name]
-      return rest
+      return { target, edits: rest }
     })
     setRefusals((all) => {
       if (!(name in all)) return all
@@ -256,14 +300,14 @@ export function ParametersSection() {
 
   /** The bar's Save: one request a row, in the list's order; a refused one keeps its draft. */
   const save = async () => {
-    if (!data || changes.length === 0) return true
-    if (invalid) return false
+    if (!data || !target || current.current !== target || !changes.length || invalid) return false
     setSaving(true)
     const report: Done[] = []
     const left = { ...edits }
     const refused: Record<string, string> = {}
     const taken: Record<string, string> = {}
     for (const change of changes) {
+      if (current.current !== target) break
       const { parameter } = change
       try {
         if (data.source === "config") {
@@ -307,21 +351,19 @@ export function ParametersSection() {
         refused[parameter.name] = errorMessage(err)
       }
     }
-    setEdits(left)
+    const complete = Object.keys(left).length === 0
+    setDraft(complete ? undefined : { target, edits: left })
     setRefusals(refused)
     setHeld({ against: data, values: { ...kept, ...taken } })
-    if (report.length > 0) {
-      setDone(report)
-      // PostgreSQL applies a change after its reload signal, a moment after
-      // the route answers: the list is read again then, not now.
-      window.setTimeout(list.refresh, 1200)
-    }
+    if (report.length > 0) setLastSave({ target, done: report })
+    list.afterWrite()
     setSaving(false)
-    return Object.keys(refused).length === 0
+    return complete
   }
 
   const putBack = async (change: Done) => {
-    if (change.previous === undefined || !data) return
+    if (change.previous === undefined || !data || !target || current.current !== target || saving)
+      return
     setUndoing(change.name)
     try {
       let next: Done
@@ -352,26 +394,21 @@ export function ParametersSection() {
           tone: answer.restartRequired ? "warning" : "default",
         }
       }
-      setDone((all) => all.map((one) => (one.name === change.name ? next : one)))
+      setLastSave({ target, done: done.map((one) => (one.name === change.name ? next : one)) })
       setHeld({ against: data, values: { ...kept, [change.name]: change.previous } })
       notify.success(`Put ${change.name} back`)
-      window.setTimeout(list.refresh, 1200)
     } catch (err) {
       notify.error(`Could not put ${change.name} back`, err)
     } finally {
+      list.afterWrite()
       setUndoing(undefined)
     }
   }
 
   usePendingReport("parameters", {
-    waiting: pending.map((one) => ({ name: one.name, mono: true, state: "restart" })),
-    edits: changes.map((change) => ({
-      name: change.parameter.name,
-      mono: true,
-      state: "reset" in change.edit ? "reset" : "changed",
-    })),
+    ...parameterReport(pending, changes),
     refresh: list.refresh,
-    ready: data !== undefined || down || list.error !== undefined,
+    ready: list.ready && !review.held && !saving && !undoing,
   })
 
   const rows = (parameters: Parameter[]) => (
@@ -385,7 +422,7 @@ export function ParametersSection() {
           resets={Boolean(resets)}
           edit={edits[parameter.name]}
           held={kept[parameter.name]}
-          refusal={refusals[parameter.name]}
+          refusal={edits[parameter.name] ? refusals[parameter.name] : undefined}
           busy={saving}
           onEdit={(next) => edit(parameter.name, next)}
         />
@@ -398,13 +435,14 @@ export function ParametersSection() {
       name={title}
       onSave={save}
       dirty={dirty}
-      changes={changes.length}
+      changes={count}
       saving={saving}
       invalid={invalid}
       canEdit={mayEdit}
+      held={review.held ?? (!writeTarget ? "Waiting for fresh parameters" : undefined)}
       applies="immediately"
       onDiscard={() => {
-        setEdits({})
+        setDraft(undefined)
         setRefusals({})
       }}
     >
@@ -429,7 +467,10 @@ export function ParametersSection() {
             </span>
           ) : undefined
         }
-        status={settingStatus({ dirty, refused: Object.keys(refusals).length > 0 })}
+        status={settingStatus({
+          dirty,
+          refused: changes.some(({ parameter }) => Boolean(refusals[parameter.name])),
+        })}
       >
         {down ? (
           <FormNote>
@@ -448,6 +489,12 @@ export function ParametersSection() {
           </Notice>
         ) : (
           <div className="animate-rise space-y-4">
+            <Stale
+              form="strip"
+              error={list.error}
+              subject="the parameters"
+              onRetry={list.refresh}
+            />
             {done.length > 0 && (
               <div className="space-y-1.5" data-slot="parameter-change" role="status">
                 {done.some((one) => one.statements.length > 0) && (
@@ -465,18 +512,22 @@ export function ParametersSection() {
                     <FormNote tone={one.tone} className="min-w-0 flex-1">
                       <span className="font-mono text-foreground">{one.name}</span>: {one.words}
                     </FormNote>
-                    {mayEdit && !resets && one.previous !== undefined && (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        pending={undoing === one.name}
-                        disabled={Boolean(undoing)}
-                        onClick={() => void putBack(one)}
-                      >
-                        Put back <span className="font-mono">{one.previous || "empty"}</span>
-                      </Button>
-                    )}
+                    {!resets &&
+                      one.previous !== undefined &&
+                      parameters.some(
+                        (row) => row.name === one.name && editable(row) && !row.secret,
+                      ) && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          pending={undoing === one.name}
+                          disabled={!writeTarget || saving}
+                          onClick={() => void putBack(one)}
+                        >
+                          Put back <span className="font-mono">{one.previous || "empty"}</span>
+                        </Button>
+                      )}
                   </div>
                 ))}
               </div>
@@ -535,7 +586,7 @@ export function ParametersSection() {
                 <OptionRow
                   title="Write changes to the configuration file too, so they survive a restart"
                   checked={rewrite}
-                  onCheckedChange={setRewrite}
+                  onCheckedChange={(checked) => setSkipRewriteFor(checked ? undefined : target)}
                 />
               </OptionList>
             )}
@@ -691,7 +742,9 @@ function ParameterRow({
             </Tag>
           )}
           {parameter.changed && !parameter.pending && <Tag className="shrink-0">changed</Tag>}
-          {parameter.restart && <Tag className="shrink-0">restart to apply</Tag>}
+          {parameter.restart && !parameter.pending && (
+            <Tag className="shrink-0">restart to apply</Tag>
+          )}
           {unsaved && (
             <Tag tone="warning" className="shrink-0">
               {resetting ? "resets" : "unsaved"}
@@ -709,6 +762,11 @@ function ParameterRow({
                 {range && ` · ${range}${parameter.unit ? ` ${parameter.unit}` : ""}`}
                 {parameter.context && ` · set by ${parameter.context}`}
               </span>
+              {parameter.pending && (
+                <span className="block wrap-anywhere">
+                  Configured · {parameter.configured ?? "Value unavailable"}
+                </span>
+              )}
               {parameter.restart && (
                 <span className="block">
                   A change is stored at once and takes effect when the server is restarted.
@@ -722,9 +780,16 @@ function ParameterRow({
         </p>
         <p
           className="truncate text-xs leading-relaxed text-muted-foreground @max-3xs/parameter:whitespace-normal"
-          title={parameter.description}
+          title={parameter.pending ? undefined : parameter.description}
         >
-          {parameter.description || " "}
+          {parameter.pending ? (
+            <>
+              Configured ·{" "}
+              <span className="font-mono">{parameter.configured ?? "Value unavailable"}</span>
+            </>
+          ) : (
+            parameter.description || " "
+          )}
         </p>
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 sm:items-end">

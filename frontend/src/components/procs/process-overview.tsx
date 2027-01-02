@@ -71,6 +71,7 @@ export type OverviewProps = {
   memTotal: number
   onOpen: (pid: number) => void
   onTab: (tab: string) => void
+  onDeletedFiles: () => void
 }
 
 /**
@@ -130,7 +131,7 @@ export function ProcessOverview(props: OverviewProps) {
   )
 }
 
-function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: OverviewProps) {
+function ProcessNotices({ process: row, gone, inspect, onOpen, onDeletedFiles }: OverviewProps) {
   const kind = uncontrollable(row)
   const stale = staleCode(inspect)
   const warnings = gone ? [] : processWarnings(row, inspect)
@@ -241,7 +242,7 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
       >
         <p>{warning.body}</p>
         {warning.key === "deleted" && (
-          <Button size="xs" variant="outline" className="mt-2" onClick={() => onTab("files")}>
+          <Button size="xs" variant="outline" className="mt-2" onClick={onDeletedFiles}>
             Show the files
           </Button>
         )}

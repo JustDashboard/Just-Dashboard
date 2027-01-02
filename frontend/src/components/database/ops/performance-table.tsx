@@ -231,7 +231,11 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
           }
           command={
             <Button size="sm" asChild>
-              <Link href={href("data", { schema: table.schema, table: table.table })}>
+              <Link
+                href={href("data", { schema: table.schema, table: table.table })}
+                aria-label={`Open in Data: ${qualified(table.schema, table.table)}`}
+                title={`Open in Data: ${qualified(table.schema, table.table)}`}
+              >
                 <GridSquare />
                 <span>
                   <span className="max-sm:sr-only">Open in </span>Data
@@ -262,7 +266,7 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
             <MaintenanceUnread maintenance={maintenance} />
             {housekept && <Housekeeping table={table} columns={every} />}
             {verbs.length > 0 && (
-              <Panel plain aria-label="Maintenance">
+              <Panel aria-label="Maintenance">
                 <PanelHeader title="Run" />
                 {/* The list's own top rule is the title's hairline. */}
                 <PanelBody flush className="[&>ul]:border-t-0">
@@ -316,7 +320,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
   const rowsKept = columns.has("dead") || counted(table.inserts) !== undefined
   return (
     <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2 [&>*]:min-w-0" data-slot="table-figures">
-      <Panel plain aria-label="Size" className="lg:col-span-2">
+      <Panel aria-label="Size" className="lg:col-span-2">
         <PanelHeader
           title="Size"
           actions={<span className="numeric text-hint">{bytes(table.totalBytes)}</span>}
@@ -362,7 +366,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
       </Panel>
 
       {rowsKept && (
-        <Panel plain aria-label="Rows">
+        <Panel aria-label="Rows">
           <PanelHeader
             title="Rows"
             actions={
@@ -405,7 +409,7 @@ function Figures({ table, columns }: { table: DbTableStat; columns: ReadonlySet<
       )}
 
       {columns.has("scans") && (
-        <Panel plain aria-label="How it is read">
+        <Panel aria-label="How it is read">
           <PanelHeader
             title="How it is read"
             actions={
@@ -457,7 +461,7 @@ function Housekeeping({
       <span className="text-muted-foreground">never</span>
     )
   return (
-    <Panel plain aria-label="Housekeeping">
+    <Panel aria-label="Housekeeping">
       <PanelHeader title="Housekeeping" />
       <PanelBody>
         <DetailList>

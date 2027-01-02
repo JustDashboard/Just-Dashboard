@@ -92,16 +92,19 @@ describe("keyOwnedElsewhere", () => {
     },
   })
 
-  test("an open menu, dialog or alert dialog owns the keyboard", () => {
+  test("an open menu, dialog, alert dialog or Select listbox owns the keyboard", () => {
     expect(keyOwnedElsewhere(root([node("menu", { state: "open" })]))).toBe(true)
     expect(keyOwnedElsewhere(root([node("dialog")]))).toBe(true)
     expect(keyOwnedElsewhere(root([node("alertdialog", { state: "open" })]))).toBe(true)
+    expect(keyOwnedElsewhere(root([node("listbox", { state: "open" })]))).toBe(true)
   })
 
   test("one closing, one not drawn, and other roles do not", () => {
     expect(keyOwnedElsewhere(root([node("menu", { state: "closed" })]))).toBe(false)
     expect(keyOwnedElsewhere(root([node("dialog", { drawn: false })]))).toBe(false)
-    expect(keyOwnedElsewhere(root([node("listbox", { state: "open" })]))).toBe(false)
+    expect(keyOwnedElsewhere(root([node("listbox", { state: "closed" })]))).toBe(false)
+    expect(keyOwnedElsewhere(root([node("listbox", { drawn: false })]))).toBe(false)
+    expect(keyOwnedElsewhere(root([node("combobox", { state: "open" })]))).toBe(false)
     expect(keyOwnedElsewhere(root([]))).toBe(false)
     expect(keyOwnedElsewhere(null)).toBe(false)
   })

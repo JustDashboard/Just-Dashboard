@@ -111,7 +111,7 @@ export function ModelPicker({
     )
   }
   return (
-    <Popover open={open} onOpenChange={(next) => void opened(next)}>
+    <Popover phoneTitle="Choose a model" open={open} onOpenChange={(next) => void opened(next)}>
       <PopoverTrigger asChild>
         <Button
           type="button"

@@ -6,12 +6,20 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
 import { FloatingBar, SaveKey } from "@/components/floating-bar"
+import { DiscardDialog } from "@/components/discard-guard"
+import { useFocusTrail } from "@/hooks/use-focus-return"
+import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
 import { Button } from "@/components/ui/button"
+import { INLINE_LINK } from "@/components/inline-link"
+import { keyOwnedElsewhere } from "@/lib/keys"
+import { cn } from "@/lib/utils"
+import { showFault, useFaultName } from "@/components/settings/save-bar-fault"
 import { appliesLine, pendingLine, type SettingApplies } from "@/components/settings/save-bar-words"
 
 /**
@@ -44,8 +52,9 @@ import { appliesLine, pendingLine, type SettingApplies } from "@/components/sett
  * dashboard") and may name the command (`verb`: "Apply and restart"); those
  * stand for the whole bar, so a page has one such form, and the note is
  * where that form says why it cannot be saved (the password form's "The new
- * passwords do not match yet"). A form without one gets the bar's own words
- * for a value that cannot be saved.
+ * passwords do not match yet"). A form without one is told which field is in
+ * the way, by its label, and pressing that goes to the field
+ * (`save-bar-fault.ts`).
  *
  * A proxy site's form keeps a bar of its own (`proxy/site-settings.tsx`): it
  * is one draft with two saves whose difference matters (reload or not), where
@@ -74,11 +83,17 @@ type EntryState = {
    * kind of `applies` says it: "Restarts the dashboard".
    */
   note?: string
+  /**
+   * The form's element, where the bar finds the field that holds the save.
+   * Left out by a form that is never `invalid`, or says why in its `note`.
+   */
+  form?: HTMLElement | null
 }
 
 type EntryActions = {
   /** Resolves true when the form's save went through. */
   save: () => Promise<boolean>
+  saveLast?: boolean
   discard?: () => void
 }
 
@@ -104,15 +119,62 @@ function sameEntry(a: EntryState | undefined, b: EntryState) {
     a.invalid === b.invalid &&
     a.applies === b.applies &&
     a.verb === b.verb &&
-    a.note === b.note
+    a.note === b.note &&
+    a.form === b.form
+  )
+}
+
+/** Put the question with the owner of the draft. A page that holds edits across
+ * views can outlive the view that draws the bar. Pass section names only. */
+export function SettingsExit({ edits, view = false }: { edits: string[]; view?: boolean }) {
+  const [leaving, setLeaving] = useState<() => void>()
+  const active = edits.length > 0
+  useUnloadGuard(active)
+  useRouteGuard(
+    active,
+    (go) => setLeaving(() => go),
+    (to) => {
+      const here = new URL(window.location.href)
+      return (
+        to.origin === here.origin &&
+        (to.pathname !== here.pathname ||
+          (view && to.searchParams.get("tab") !== here.searchParams.get("tab")))
+      )
+    },
+  )
+  return (
+    <DiscardDialog
+      open={leaving !== undefined}
+      title="Unsaved changes"
+      discard="Discard and go on"
+      onStay={() => setLeaving(undefined)}
+      onDiscard={() => {
+        setLeaving(undefined)
+        leaving?.()
+      }}
+    >
+      Leaving discards the unsaved edits to {edits.join(", ")}.
+    </DiscardDialog>
   )
 }
 
 export function SaveBarProvider({
   children,
   inline,
+  guard,
+  guardEdits = [],
+  showBar = true,
+  onReveal,
 }: {
-  children: React.ReactNode
+  /** Forms that must stay fixed through successive writes can lock their fields for the whole Save. */
+  children: React.ReactNode | ((saving: boolean) => React.ReactNode)
+  guard?: "page" | "view"
+  /** Show a retained settings view before the bar focuses a field in it. */
+  onReveal?: () => void
+  /** Other edited sections covered by the question. Save and Discard remain their own. */
+  guardEdits?: string[]
+  /** Keep the leave guard on a retained view while its bar and shortcuts are hidden. */
+  showBar?: boolean
   /**
    * The bar holds to the foot of the column it is in rather than floating
    * over the content area: for a settings column that shares the area with
@@ -160,7 +222,7 @@ export function SaveBarProvider({
   }, [])
 
   const saveAll = useCallback(async () => {
-    if (phaseRef.current === "saving") return
+    if (!showBar || phaseRef.current === "saving") return
     const dirty = Object.entries(latest.current).filter(([, entry]) => entry.dirty)
     if (dirty.length === 0 || dirty.some(([, entry]) => entry.invalid)) return
     phaseRef.current = "saving"
@@ -170,12 +232,20 @@ export function SaveBarProvider({
     // One after another, in page order: two forms on one page write the same
     // configuration, and the second has to be sent after the first's
     // revision came back.
+    // A write that changes the page's address would unmount any refused drafts.
+    // Hold it until the other forms have all succeeded, regardless of mount order.
+    const last: string[] = []
     for (const [id] of dirty) {
-      const ok = await actions.current.get(id)?.current.save()
-      if (!ok) everyone = false
+      const action = actions.current.get(id)?.current
+      if (action?.saveLast) last.push(id)
+      else if (!(await action?.save())) everyone = false
+    }
+    for (const id of last) {
+      if (!everyone) break
+      everyone = Boolean(await actions.current.get(id)?.current.save())
     }
     setPhase(everyone ? "saved" : "idle")
-  }, [])
+  }, [showBar])
 
   useEffect(() => {
     if (phase !== "saved") return
@@ -187,18 +257,32 @@ export function SaveBarProvider({
 
   return (
     <SaveBarContext.Provider value={value}>
-      {children}
-      <SaveBar
-        entries={entries}
-        phase={phase}
-        saved={saved}
-        inline={inline}
-        onSave={() => void saveAll()}
-        onDiscard={() => {
-          for (const [id, entry] of Object.entries(entries))
-            if (entry.dirty) actions.current.get(id)?.current.discard?.()
-        }}
-      />
+      {typeof children === "function" ? children(phase === "saving") : children}
+      {guard && (
+        <SettingsExit
+          view={guard === "view"}
+          edits={[
+            ...Object.values(entries)
+              .filter((entry) => entry.dirty)
+              .map((entry) => entry.name),
+            ...guardEdits,
+          ]}
+        />
+      )}
+      {showBar && (
+        <SaveBar
+          entries={entries}
+          phase={phase}
+          saved={saved}
+          inline={inline}
+          onReveal={onReveal}
+          onSave={() => void saveAll()}
+          onDiscard={() => {
+            for (const [id, entry] of Object.entries(entries))
+              if (entry.dirty) actions.current.get(id)?.current.discard?.()
+          }}
+        />
+      )}
     </SaveBarContext.Provider>
   )
 }
@@ -219,11 +303,11 @@ export function useSaveBarEntry(
   useEffect(() => {
     ref.current = entryActions
   })
-  const { name, dirty, changes, saving, invalid, applies, verb, note } = state
+  const { name, dirty, changes, saving, invalid, applies, verb, note, form } = state
   useEffect(() => {
     if (!bar || !enabled) return
-    bar.register(id, { name, dirty, changes, saving, invalid, applies, verb, note }, ref)
-  }, [bar, enabled, id, name, dirty, changes, saving, invalid, applies, verb, note])
+    bar.register(id, { name, dirty, changes, saving, invalid, applies, verb, note, form }, ref)
+  }, [bar, enabled, id, name, dirty, changes, saving, invalid, applies, verb, note, form])
   useEffect(() => {
     if (!bar || !enabled) return
     return () => bar.unregister(id)
@@ -236,6 +320,7 @@ function SaveBar({
   phase,
   saved,
   inline,
+  onReveal,
   onSave,
   onDiscard,
 }: {
@@ -243,20 +328,43 @@ function SaveBar({
   phase: Phase
   saved: EntryState[]
   inline?: boolean
+  onReveal?: () => void
   onSave: () => void
   onDiscard: () => void
 }) {
   const all = Object.values(entries)
   const dirty = all.filter((entry) => entry.dirty)
-  const changes = dirty.reduce((sum, entry) => sum + Math.max(entry.changes, 1), 0)
-  const invalid = dirty.some((entry) => entry.invalid)
+  const wrong = dirty.find((entry) => entry.invalid)
+  const field = useFaultName(wrong?.form)
+  // A URL-backed view may still be hidden on the next animation frame.
+  // Follow its render and only focus the form the reader asked for.
+  const pendingFault = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const form = pendingFault.current
+    if (!form) return
+    if (form === wrong?.form && form.closest("[hidden], [inert]")) return
+    pendingFault.current = null
+    if (form === wrong?.form) showFault(form)
+  })
+  const fix = () => {
+    const form = wrong?.form
+    if (!form) return
+    if (onReveal && form.closest("[hidden], [inert]")) {
+      pendingFault.current = form
+      onReveal()
+    } else showFault(form)
+  }
   const saving = phase === "saving" || all.some((entry) => entry.saving)
   const visible = dirty.length > 0 || phase !== "idle"
+  // A review can open after Save has become disabled and lost focus. Keep
+  // its place until the review closes and the same draft is editable again.
+  useFocusTrail()
 
   useEffect(() => {
     if (dirty.length === 0) return
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        if (event.defaultPrevented || keyOwnedElsewhere()) return
         event.preventDefault()
         onSave()
       }
@@ -271,9 +379,13 @@ function SaveBar({
   // until its saved value is read back — and that is not an edit left over.
   const done = phase === "saved"
   const shown = done || dirty.length === 0 ? saved : dirty
+  const changes = shown.reduce((sum, entry) => sum + Math.max(entry.changes, 1), 0)
   // A form that says these itself is the only one on its page that does.
   const verb = shown.find((entry) => entry.verb)?.verb ?? "Save"
   const note = shown.find((entry) => entry.note)?.note
+  const line = done
+    ? (note ?? appliesLine(shown.map((entry) => entry.applies)))
+    : pendingLine(shown, wrong && (field || wrong.name))
 
   return (
     <FloatingBar
@@ -291,10 +403,26 @@ function SaveBar({
               : `${changes} unsaved changes`
       }
       note={
-        done
-          ? (note ?? appliesLine(shown.map((entry) => entry.applies)))
-          : pendingLine(shown, invalid)
+        !done && !note && wrong?.form ? (
+          <button
+            type="button"
+            onClick={fix}
+            // Its press box grows up over the headline, which is only words:
+            // centred on a line this small it would lie over Discard and Save
+            // where the bar wraps.
+            className={cn(
+              INLINE_LINK,
+              "relative text-left wrap-anywhere text-foreground after:absolute after:inset-x-0 after:-bottom-1 after:h-6 pointer-coarse:after:h-[44px]",
+            )}
+          >
+            {line}
+          </button>
+        ) : (
+          line
+        )
       }
+      // The name of a field cut at the bar's edge would not say which it is.
+      noteWraps={Boolean(wrong?.form)}
       actions={
         !done && (
           <>
@@ -305,8 +433,11 @@ function SaveBar({
               type="button"
               size="sm"
               pending={saving}
-              disabled={invalid}
-              onClick={onSave}
+              disabled={wrong !== undefined}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true })
+                onSave()
+              }}
               aria-keyshortcuts="Control+S Meta+S"
             >
               {verb}

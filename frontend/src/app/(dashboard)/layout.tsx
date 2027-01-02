@@ -26,6 +26,8 @@ import { HubLinkProvider, useShellHub } from "@/hooks/use-hub-link"
 import { signInAddress } from "@/lib/sign-in-return"
 import { waitingReason } from "@/lib/session-probe"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
+import { focusHeading } from "@/hooks/use-focus-return"
+import { SectionLinks } from "./section-links"
 
 /**
  * The page's name in the tab is what tells a row of dashboard tabs apart. This
@@ -122,6 +124,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <HeldSessionsProvider>
               <CommandPaletteProvider>
                 <SkipToContent />
+                <SectionLinks />
                 {/* Owns the metrics socket for the whole shell, so the Overview and
               Metrics charts keep filling while you are on another page. Renders
               nothing. */}
@@ -151,7 +154,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               height, so a full-height workspace still fits below. Keep the
               same control size after rotation, when the strip can be wide
               enough to leave its compact layout even at double text. */}
-                  <header className="@container/app-strip shrink-0 bg-ground pt-safe xl:hidden">
+                  <header className="@container/app-strip shrink-0 bg-ground pt-safe group-data-[drawer]/sidebar-wrapper:block xl:hidden">
                     <div className="flex h-12 items-center gap-0.5 border-b px-1 @max-2xs/app-strip:compact-toolbar pointer-coarse:[@media(height<30rem)]:compact-toolbar">
                       <SidebarTrigger
                         aria-haspopup="dialog"
@@ -171,12 +174,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                     </div>
                   </header>
                   <SidebarInset id={CONTENT_ID} className="min-h-0 overflow-hidden">
-                    {/* The scroll lives here rather than on the document, which lets a
-              page ask for the remaining height (`<Page fill>`) instead of
-              growing past the viewport. */}
+                    {/* Keep absolute form inputs and screen reader text in this
+                        scrolling pane. If they extend the outer main, a section link
+                        can scroll both boxes and leave a blank area below the page. */}
                     <div
                       data-workspace-shell-scroll
-                      className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+                      className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
                     >
                       {/* A folder coloured in Files is that colour on every page
                   that draws it, not only on the one that coloured it. */}
@@ -248,9 +251,8 @@ function SkipToContent() {
         const target = main?.querySelector<HTMLElement>("h1") ?? main
         if (!target) return
         event.preventDefault()
-        target.tabIndex = -1
-        target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true })
-        target.focus()
+        focusHeading(target)
+        target.scrollIntoView({ block: "nearest" })
       }}
       // Held above the window's edge rather than clipped to a pixel, so it is
       // its real size when the focus brings it down: a finger's height, since

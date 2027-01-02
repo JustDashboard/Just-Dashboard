@@ -148,7 +148,7 @@ export function ShapeSheet({
   return (
     <SidePanel
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !busy && onClose()}
       size="sm"
       // The first field holds the queue in force; landing in it would read
       // as a choice already being made.

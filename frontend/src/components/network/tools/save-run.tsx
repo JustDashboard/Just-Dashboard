@@ -2,21 +2,20 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Field } from "@/components/form"
-import { Modal } from "@/components/modal"
-import { ErrorState } from "@/components/state"
+import { PromptDialog } from "@/components/prompt-dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import type { PathRequest } from "@/lib/network/investigator-types"
 import { post } from "@/lib/api"
 import {
   diagnosticNameProblem,
+  resultReading,
   type DiagnosticRequest,
+  type DiagnosticResult,
   type DiagnosticRun,
 } from "@/lib/network/diagnostics"
 import { runHref } from "@/components/network/saved-runs"
 
-/** Save an explicit new run from the draft; opening the dialog emits no probe. */
+/** Save an explicit new run from the draft. Opening the prompt emits no probe. */
 export function SaveDiagnosticRun({
   request,
   label,
@@ -29,213 +28,143 @@ export function SaveDiagnosticRun({
   return <SaveRunSnapshot snapshot={{ kind: "probe", request }} label={label} disabled={disabled} />
 }
 
+type Snapshot =
+  { kind: "probe"; request: DiagnosticRequest } | { kind: "investigation"; request: PathRequest }
+
+function runScope(draft: Snapshot) {
+  if (draft.kind === "investigation") {
+    const { sourceKind, containerId, family, protocol, port, sourceAddress, mark, measure } =
+      draft.request
+    return [
+      sourceKind === "container" ? `container ${containerId?.slice(0, 12)}` : "this host",
+      family === "inet6" ? "IPv6" : "IPv4",
+      protocol.toUpperCase(),
+      port && `port ${port}`,
+      sourceAddress && `source ${sourceAddress}`,
+      mark && `mark ${mark}`,
+      measure ? "bounded TCP measurement requested" : "evidence without connection measurement",
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  }
+  const { port, record, option, verify } = draft.request
+  return [
+    record,
+    option,
+    verify
+      ? `verify ${verify} ${port ? `on TCP port ${port}` : "with ICMP"}`
+      : port && `port ${port}`,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
 export function SaveRunSnapshot({
   snapshot,
   label,
   disabled,
 }: {
-  snapshot:
-    { kind: "probe"; request: DiagnosticRequest } | { kind: "investigation"; request: PathRequest }
+  snapshot: Snapshot
   label: string
   disabled: boolean
 }) {
+  const [draft, setDraft] = useState<Snapshot>()
+  const scope = draft && runScope(draft)
   const router = useRouter()
-  const [draft, setDraft] = useState<typeof snapshot>()
-  const [name, setName] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<Error>()
-  const problem = diagnosticNameProblem(name)
-  const run = async () => {
-    if (!draft || problem || busy) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      const saved = await post<DiagnosticRun>(
-        draft.kind === "investigation"
-          ? "/network/diagnostics/investigate"
-          : "/network/diagnostics/",
-        {
-          name: name.trim(),
-          ...(draft.kind === "investigation"
-            ? { investigation: draft.request }
-            : { request: draft.request }),
-        },
-      )
-      router.push(runHref(saved.id))
-      setDraft(undefined)
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)))
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
     <>
       <Button
         type="button"
         variant="outline"
         disabled={disabled}
-        onClick={() => {
-          setName(`${label} · ${snapshot.request.target || "this host"}`)
+        onClick={() =>
           setDraft(
             snapshot.kind === "probe"
               ? { kind: "probe", request: { ...snapshot.request } }
               : { kind: "investigation", request: { ...snapshot.request } },
           )
-          setError(undefined)
-        }}
+        }
       >
         Run and save
       </Button>
       {draft && (
-        <Modal
+        <PromptDialog
           open
           title="Save a diagnostic run"
-          onOpenChange={(open) => !open && !busy && setDraft(undefined)}
-          footer={
+          onOpenChange={(open) => !open && setDraft(undefined)}
+          label="Run name"
+          initial={`${label} · ${draft.request.target || "this host"}`}
+          validate={diagnosticNameProblem}
+          verb="Run and save"
+          hint={
             <>
-              <Button variant="outline" onClick={() => setDraft(undefined)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button onClick={run} disabled={Boolean(problem) || busy} pending={busy}>
-                Run and save
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-4">
-            <Field label="Run name" htmlFor="diagnostic-run-name" error={problem}>
-              <Input
-                id="diagnostic-run-name"
-                autoFocus
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                aria-invalid={Boolean(problem)}
-              />
-            </Field>
-            <p className="text-body text-muted-foreground">
-              {label} ·{" "}
-              <span className="font-mono break-all">{draft.request.target || "this host"}</span>
-              {draft.request.port ? ` · port ${draft.request.port}` : ""}
-              {draft.kind === "investigation" && (
-                <span>
-                  {" "}
-                  ·{" "}
-                  {draft.request.sourceKind === "container"
-                    ? `container ${draft.request.containerId?.slice(0, 12)}`
-                    : "this host"}{" "}
-                  · {draft.request.family === "inet6" ? "IPv6" : "IPv4"} ·{" "}
-                  {draft.request.protocol.toUpperCase()}
-                  {draft.request.sourceAddress ? ` · source ${draft.request.sourceAddress}` : ""}
-                  {draft.request.mark ? ` · mark ${draft.request.mark}` : ""}
-                  {draft.request.measure
-                    ? " · bounded TCP measurement requested"
-                    : " · evidence without connection measurement"}
-                </span>
-              )}
-              {draft.kind === "probe" && draft.request.record ? ` · ${draft.request.record}` : ""}
-              {draft.kind === "probe" && draft.request.option ? ` · ${draft.request.option}` : ""}
-            </p>
-            <p className="text-hint text-muted-foreground">
+              <span className="mb-2 block text-body wrap-anywhere text-foreground">
+                {label} · <span className="font-mono">{draft.request.target || "this host"}</span>
+                {scope && ` · ${scope}`}
+              </span>
               {draft.kind === "investigation"
                 ? "Investigates the selected source and tuple with a 30-second operation deadline, retaining each layer’s evidence and unknowns."
                 : "Starts one explicit test from this server with a 90-second deadline and retains its bounded result."}{" "}
-              Leaving the page keeps it running; a backend restart interrupts it without rerunning
+              Leaving the page keeps it running. A backend restart interrupts it without rerunning
               it.
-            </p>
-            {error && <ErrorState error={error} />}
-          </div>
-        </Modal>
+            </>
+          }
+          onSubmit={async (name) => {
+            const saved = await post<DiagnosticRun>(
+              draft.kind === "investigation"
+                ? "/network/diagnostics/investigate"
+                : "/network/diagnostics/",
+              draft.kind === "investigation"
+                ? { name, investigation: draft.request }
+                : { name, request: draft.request },
+            )
+            router.push(runHref(saved.id))
+          }}
+        />
       )}
     </>
   )
 }
 
-/**
- * Keep a quick result exactly as it was shown. The server held it briefly
- * under an ID; saving sends no new traffic, and an expired hold says so rather
- * than quietly running the tool again.
- */
-export function SaveHeldResult({
-  resultId,
-  label,
-  target,
-}: {
-  resultId: string
-  label: string
-  target: string
-}) {
+/** A held result can expire. Saving its ID must never fall back to running a new test. */
+export function SaveHeldResult({ result, label }: { result: DiagnosticResult; label: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<Error>()
-  const problem = diagnosticNameProblem(name)
-  const save = async () => {
-    if (problem || busy) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      const saved = await post<DiagnosticRun>("/network/diagnostics/results", {
-        resultId,
-        name: name.trim(),
-      })
-      router.push(runHref(saved.id))
-      setOpen(false)
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { resultId, target, summary, duration } = result
+  if (!resultId) return null
+  const verdict = resultReading(result, result.tool === "wol" ? "packet sent" : undefined)
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          setName(`${label} · ${target || "this host"}`)
-          setError(undefined)
-          setOpen(true)
-        }}
-      >
+      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
         Save this result
       </Button>
-      {open && (
-        <Modal
-          open
-          title="Save this result"
-          onOpenChange={(next) => !next && !busy && setOpen(false)}
-          footer={
-            <>
-              <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button onClick={save} disabled={Boolean(problem) || busy} pending={busy}>
-                Save result
-              </Button>
-            </>
-          }
-        >
-          <div className="space-y-4">
-            <Field label="Run name" htmlFor="held-result-name" error={problem}>
-              <Input
-                id="held-result-name"
-                autoFocus
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                aria-invalid={Boolean(problem)}
-              />
-            </Field>
-            <p className="text-hint text-muted-foreground">
-              Saves the result shown above to Saved runs without running the tool again. Results are
-              held for fifteen minutes after they arrive.
-            </p>
-            {error && <ErrorState error={error} />}
-          </div>
-        </Modal>
-      )}
+      <PromptDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Save this result"
+        label="Run name"
+        initial={`${label} · ${target || "this host"}`}
+        validate={diagnosticNameProblem}
+        verb="Save result"
+        hint={
+          <>
+            <span className="mb-2 block text-body wrap-anywhere text-foreground">
+              {label} · <span className="font-mono">{target || "this host"}</span> · {verdict.label}
+              {duration && ` · ${duration}`}
+              {summary && <span className="mt-1 block text-hint">{summary}</span>}
+            </span>
+            Saves this result without running the tool again. Results are held for fifteen minutes
+            after they arrive.
+          </>
+        }
+        onSubmit={async (name) => {
+          const saved = await post<DiagnosticRun>("/network/diagnostics/results", {
+            resultId,
+            name,
+          })
+          router.push(runHref(saved.id))
+        }}
+      />
     </>
   )
 }

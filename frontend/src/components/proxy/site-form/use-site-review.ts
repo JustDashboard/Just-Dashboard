@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useShortcuts } from "@/hooks/use-shortcuts"
 import { errorMessage, post } from "@/lib/api"
+import { keyOwnedElsewhere } from "@/lib/keys"
 import type { SitePreview, SiteSpec, SitePreflight } from "@/lib/types"
 import { sendableSpec } from "@/components/proxy/site-save"
 
@@ -105,23 +107,28 @@ export function useSiteSaveKey({
   const pending = useRef<SiteSpec | null>(null)
   const submit = useEffectEvent(save)
   const enabled = !ignore && !blocked
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    const key = event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)
-    if (!key || event.altKey || event.shiftKey || ignore) return
-    event.preventDefault()
-    if (event.repeat || blocked) return
-    pending.current = checking ? spec : null
-    if (ready && !checking) submit()
-  })
+  useShortcuts(
+    {
+      "Mod+s": (event) => {
+        if (event.repeat || blocked) return
+        pending.current = checking ? spec : null
+        if (ready && !checking) save()
+      },
+    },
+    { enabled: !ignore },
+  )
   useEffect(() => {
-    const listener = (event: KeyboardEvent) => press(event)
-    window.addEventListener("keydown", listener)
-    return () => window.removeEventListener("keydown", listener)
+    // A dialog can take the keyboard and close again before the checks finish.
+    const cancel = () => {
+      if (pending.current && keyOwnedElsewhere()) pending.current = null
+    }
+    document.addEventListener("focusin", cancel, true)
+    return () => document.removeEventListener("focusin", cancel, true)
   }, [])
   useEffect(() => {
     if (pending.current === spec && enabled && checking) return
     const requested = pending.current
     pending.current = null
-    if (requested === spec && enabled && ready) submit()
+    if (requested === spec && enabled && ready && !keyOwnedElsewhere()) submit()
   }, [spec, enabled, checking, ready])
 }

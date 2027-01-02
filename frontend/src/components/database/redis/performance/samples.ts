@@ -1,4 +1,4 @@
-import type { RedisCounter, RedisStats } from "@/components/database/redis/types"
+import type { RedisCommandStat, RedisCounter, RedisStats } from "@/components/database/redis/types"
 
 /**
  * The server's counters, sampled, as readings that move.
@@ -149,4 +149,11 @@ export function micros(us: number): string {
   if (us >= 1_000_000) return `${(us / 1_000_000).toFixed(us >= 10_000_000 ? 0 : 1)} s`
   if (us >= 1000) return `${(us / 1000).toFixed(us >= 10_000 ? 0 : 1)} ms`
   return `${us >= 10 ? Math.round(us) : us.toFixed(1)} µs`
+}
+
+/** Older servers do not report failed or rejected calls. Zero has to be measured. */
+export function failedCalls({ failed, rejected }: RedisCommandStat): number | undefined {
+  return failed === undefined && rejected === undefined
+    ? undefined
+    : (failed ?? 0) + (rejected ?? 0)
 }

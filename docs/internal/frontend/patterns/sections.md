@@ -16,7 +16,7 @@ say why it is there.
 
 | Where | Use |
 | --- | --- |
-| A block on a page | `Panel plain` with a `PanelHeader` (`title`, `count`, `link`, `actions`) and a `PanelBody` |
+| A block on a page | `Panel` with a `PanelHeader` (`title`, `count`, `link`, `actions`) and a `PanelBody` |
 | A group of blocks under one name | `Section` |
 | A part of a form or a settings page | `FormSection` in `FormSections`; on a settings page `SettingSection` |
 | A group inside a pane (an inspector, a side column) | `PaneSection`, an eyebrow head |
@@ -48,7 +48,7 @@ All of them draw the same head: `text-title`, 15px, weight 600. The props are in
 ## Held by
 
 `design-system.spec.ts` (*a settings page's sections are the level under its title*),
-`src/components/panel.test.js` (`framed` and `plain`, `PaneSection`'s anatomy). The rest is review.
+`src/components/panel.test.js` (the plain default and `framed`, `PaneSection`'s anatomy). The rest is review.
 
 ## Related
 

@@ -67,7 +67,7 @@ export function ConnectionsReadings({
       data-loading={waiting || undefined}
       className="flex min-w-0 flex-col gap-8 max-sm:order-last"
     >
-      <Panel plain aria-label="Where the callers are">
+      <Panel aria-label="Where the callers are">
         <PanelHeader
           title="Where the callers are"
           actions={
@@ -105,7 +105,7 @@ export function ConnectionsReadings({
           </ReadingLines>
         </PanelBody>
       </Panel>
-      <Panel plain aria-label="What they reached">
+      <Panel aria-label="What they reached">
         <PanelHeader title="What they reached" count={data ? programs.length : undefined} />
         <PanelBody>
           {!waiting && programs.length === 0 ? (

@@ -171,8 +171,14 @@ export function QueryBar({
                 <ClockRewind />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
-              <DropdownMenuLabel>Earlier queries of this collection</DropdownMenuLabel>
+            <DropdownMenuContent
+              phoneTitle="Earlier queries"
+              align="end"
+              className="w-96 max-w-[calc(100vw-2rem)]"
+            >
+              <DropdownMenuLabel className="phone-screen:hidden">
+                Earlier queries of this collection
+              </DropdownMenuLabel>
               {history.length === 0 ? (
                 <p className="px-2 py-3 text-hint text-muted-foreground">
                   A query is kept here once it has been run, until the tab is closed.

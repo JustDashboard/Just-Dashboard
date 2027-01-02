@@ -24,6 +24,8 @@ export type PromptOptions = {
   hint?: React.ReactNode | ((value: string) => React.ReactNode)
   placeholder?: string
   initial?: string
+  /** A rename needs a different value. A suggested name for a new item is already usable. */
+  requireChange?: boolean
   /** The one word on the button: Rename, Create, Tag. */
   verb: string
   /** What the name is given to, as data under the title. */
@@ -95,6 +97,7 @@ function PromptBody({
   hint,
   placeholder,
   initial = "",
+  requireChange,
   verb,
   facts,
   message,
@@ -111,9 +114,10 @@ function PromptBody({
   const form = useId()
   const name = value.trim()
   const invalid = validate?.(value)
+  const disabled = busy || !name || !!invalid || (requireChange && name === initial.trim())
 
   const submit = async () => {
-    if (busy || !name || invalid) return
+    if (disabled) return
     setBusy(true)
     setRefused(undefined)
     try {
@@ -145,7 +149,7 @@ function PromptBody({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={busy || !name || !!invalid} pending={busy}>
+          <Button type="submit" form={form} disabled={disabled} pending={busy}>
             {verb}
           </Button>
         </>

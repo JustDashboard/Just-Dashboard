@@ -148,7 +148,7 @@ export function StackComposeTab({
               </span>
             }
             actions={
-              <span className="flex min-h-7 items-center gap-1.5 pointer-coarse:min-h-11">
+              <span className="flex min-h-7 min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:[&_button]:min-w-11">
                 {stack.configPath && file.disk !== undefined && (
                   <>
                     <span className="mr-2 @max-split/tool:hidden">

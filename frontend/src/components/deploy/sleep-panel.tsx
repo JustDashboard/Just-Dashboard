@@ -71,7 +71,7 @@ export function SleepPanel({
   const week = sleepWeek(status)
   const share = `Asleep ${spanLength(status.asleepSeconds)} of the last 7 days, ${percent(asleepShare(status) * 100, 0)}`
   return (
-    <Panel plain data-testid="sleep-block">
+    <Panel data-testid="sleep-block">
       <PanelHeader
         title={wakingNow ? "Waking up" : "Asleep"}
         actions={

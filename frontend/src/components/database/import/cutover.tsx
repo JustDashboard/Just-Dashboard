@@ -5,7 +5,7 @@ import { ApiError, errorMessage, post } from "@/lib/api"
 import type { Job } from "@/lib/types"
 import { FormFact, FormNote, OptionList, OptionRow } from "@/components/form"
 import { TaskDialog, databaseSubject } from "@/components/database/ops/settings-dialog"
-import { lagWords } from "@/components/database/import/model"
+import { type importStage, lagWords } from "@/components/database/import/model"
 import type { DbImportLive } from "@/components/database/import/types"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -19,11 +19,13 @@ import { useDatabase } from "@/components/database/shell/database-context"
  */
 export function CutoverDialog({
   live,
+  stage,
   onStarted,
   onRunning,
   onClose,
 }: {
   live: DbImportLive
+  stage: ReturnType<typeof importStage>
   onStarted: (job: Job) => void
   onRunning: (jobId: string) => void
   onClose: () => void
@@ -35,6 +37,7 @@ export function CutoverDialog({
   const [refusal, setRefusal] = useState<string>()
 
   const run = async () => {
+    if (!stopped || !stage.ready || busy) return
     setBusy(true)
     setRefusal(undefined)
     try {
@@ -63,6 +66,7 @@ export function CutoverDialog({
             {imp.database}
           </FormFact>
           <FormFact label="From" mono>
+            {imp.source.database && `${imp.source.database} on `}
             {imp.source.address}
           </FormFact>
           <FormFact label="Behind">{lagWords(live.lag)}</FormFact>
@@ -71,17 +75,20 @@ export function CutoverDialog({
       dirty={stopped}
       busy={busy}
       refusal={refusal}
-      note="Nothing is changed on the source."
+      note={stage.ready ? "The source data stays in place." : stage.note || "The import has ended."}
       command="Cut over"
-      disabled={!stopped}
+      disabled={!stopped || !stage.ready}
       onRun={() => void run()}
       onClose={onClose}
     >
       <FormNote>
-        The cutover waits until {imp.database} has everything the source wrote up to the moment it
-        starts. What the source writes after that is not copied, so stop whatever writes to it first
-        — stop the application, or put it in maintenance — and leave it stopped until it is pointed
-        at {imp.database}.
+        Stop writes to the source database first. Changes made after cutover starts may be missed.
+        Keep the application stopped or in maintenance until you point it at {imp.database}.
+      </FormNote>
+      <FormNote>
+        Other databases on the same server can keep the live lag above zero. Cutover records the
+        source’s WAL position once and waits up to 15 minutes for {imp.database} to reach it. If the
+        wait times out, replication stays in place and you can try again.
       </FormNote>
       <OptionList>
         <OptionRow

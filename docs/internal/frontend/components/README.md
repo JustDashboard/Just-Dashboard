@@ -45,7 +45,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Section` | [Section head](section-head.md) | `components/section.tsx` | A titled group of blocks inside a page: the title and content. | keep |
 | `Page`, `PAGE_FOOT` | [Surfaces](surfaces.md) | `components/page.tsx` | The frame every page renders into: one measure, gutter and rhythm; `fill` for a page whose content is the viewport. | keep |
 | `WORKBENCH_WAITING` | [Workbench](workbench.md) | `components/page.tsx` | A workbench page's loading state, as the class list of a `LoadingPanel plain`: the surface's ground with rows, no frame against the sheet's edge. | keep |
-| `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The content block: a header on its own ground; `plain` drops the frame. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
+| `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | A plain content block. Use `framed` for an edge. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
 | `Pane`, `PaneHeader`, `PaneFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The framed working region of a page (a rail, a tree, a console), its strips tinted. | keep |
 | `PaneSection` | [Surfaces](surfaces.md) | `components/panel.tsx` | An eyebrow-titled section inside a pane, a hairline under each. | keep |
 | `Well` | [Surfaces](surfaces.md) | `components/panel.tsx` | A recessed ground inside a body, for a value set apart. | keep |
@@ -63,7 +63,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ROW_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a row takes inside a plain panel, for a list laid out by hand. | keep |
 | `RowsSkeleton` | [List row](list-row.md) | `components/row-list.tsx` | Rows that have not arrived, at a `Row`'s own pitch, so a list is as tall loading as loaded. | keep |
 | `TABLE_BLEED` | [List row](list-row.md) | `components/row-list.tsx` | The bleed a table takes inside a plain panel, so its first column starts on the panel title's edge. | keep |
-| `useColumnWidth` | [List row](list-row.md) | `hooks/use-column-width.ts` | The width a list is drawn in, for a row that sets its readings beside its name or under it. | keep |
+| `useComparisonTable` | [Tables](table.md) | `hooks/use-comparison-table.ts` | Whether a mounted pane has enough room in rem for all comparison columns, including after text enlargement. | keep |
+| `useColumnWidth`, `useColumnRoom`, `useTextScale` | [List row](list-row.md) | `hooks/use-column-width.ts` | Measure the available width, the width and text scale together, or just the text scale for a surface that measures its own width. | keep |
 | `ChoiceList`, `ChoiceRow` | [Card row](card-row.md) | `components/choice-row.tsx` | The card row you take: a project to enter, a site to open; no arrow (the standard's *No arrow on a card*). | keep |
 | `GroupRule` | [Card row](card-row.md) | `components/choice-row.tsx` | What the next run of cards is and how many, as a rule over them. | keep |
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
@@ -72,6 +73,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
+| `FleetCardSurface` | [Card row](card-row.md#fleet-cards) | `components/fleet-card-surface.tsx` | The shared press and busy edge of a project or database card. | keep |
 | `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | A shelf card with a link for a destination or a button for an action. | keep |
 | `DetailPage`, `useDetailTab` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
 | `BackLink` | [Page header](page-header.md) | `components/detail-page.tsx` | The re-export where a copy was drawn; `BackLink` from `components/page.tsx` is the one. | retired (0.9.0) |
@@ -82,10 +84,12 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FilterChoices` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/filter-choices.tsx` | One filter at a time. The same choices appear as chips on a desk and a counted menu on a phone. | keep |
 | `FilterChip`, `ChipStrip`, `ChipCount` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/chips.tsx` | A filter, a strip of chips that scrolls on a phone, and a count beside a label. | keep |
 | `Segments`, `SegmentOption` (type), `SegmentsSize` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments.tsx` | One choice from a fixed set of short labels, usually two to five. | keep |
+| `segmentDestination`, `segmentTabStop` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments-model.ts` | Choose the next enabled option and the group's single tab stop. | keep |
 | `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |
 | `ViewTabs`, `PageViewLinks`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | In-page choices with counts and status, or links between routes. Both use a vertical list or view picker. | keep |
 | `PageViewsWaiting`, `PageViewContext`, `usePageViewLayout` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/page-views.tsx` | The space for local views, measured on their container and reserved during loading. | keep |
-| `DetailFrame`, `DetailHead`, `READING`, `WORKBENCH_PANE` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.tsx` | The shared resource header, gutters and Focus for Docker, virtual machines and GitHub. An intrusion jail also uses the header. | keep |
+| `DetailWorkspace`, `useDetailRefresh` | [Tabs, chips, segments](tabs-chips-segments.md#detailworkspace) | `components/detail-workspace.tsx` | A resource workspace with refresh shortcuts that follow the active detail. | keep |
+| `DetailFrame`, `DetailHead`, `DETAIL_SCROLL`, `READING_SCROLL`, `READING`, `WORKBENCH_PANE` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.tsx` | The shared resource header, scrolling panels, gutters and Focus for Docker, virtual machines and GitHub. An intrusion jail also uses the header. | keep |
 | `CompactViews` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The account preference for a shorter list of tabs. |
 | `ViewTabList` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip alone, inside a `Tabs` the caller holds, whose `TabsContent` are the panels. | keep |
 | `useEdgeFade` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip's sideways scroll for any row of presses: the edge shaded where it runs on, a focused press scrolled clear. The Shell's keys use it. | keep |
@@ -110,6 +114,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `EmptyState` | [States](states.md) | `components/state.tsx` | An empty list, drawn as what it would hold, with the next step. | keep |
 | `EmptyNote` | [States](states.md) | `components/state.tsx` | "Nothing here" inside something already: a rail, a filtered body; takes an `action` and `dense`. | keep |
 | `ErrorState` | [States](states.md) | `components/state.tsx` | A failed read, said calmly when it is an absence; `what` names the thing, `every` the cadence, and the retry shows it is pending. | keep |
+| `ServerEvidence` | [States](states.md) | `components/server-evidence.tsx` | The server's own text behind a disclosure, with a bounded, keyboard-scrollable body. | keep |
 | `Notice` | [States](states.md) | `components/state.tsx` | An inline fact with an optional explanation and action. | keep |
 | `MessageMark` | [States](states.md) | `components/message-mark.tsx` | The shape and colour shared by notices, errors, inline results and toasts. | keep |
 | `NeedsAdmin`, `needsVerb` | [States](states.md) | `components/state.tsx` | The closed door under a page's identity line for a page only an administrator opens. | keep |
@@ -118,6 +123,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `RunStrip`, `OutcomeStrip`, `OUTCOME_FILL`, `OutcomeTone` (type), `Outcome` (type) | [Status and tags](status-tag.md) | `components/outcome-strip.tsx` | The last few attempts at something as a square each in how it ended, oldest first. | keep |
 | `StateMark`, `StateCorner` | [Status and tags](status-tag.md) | `components/product-logo.tsx` | A product's tile with its status dot in the corner, on one size ladder. | keep |
 | `Status`, `DotTone` (type), `Verdict` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The one live-state indicator: a coloured dot and its word. | keep |
+| `VerdictButton` | [Status and tags](status-tag.md) | `components/verdict-button.tsx` | An identity line's status that opens the rows it counts. Pass `pressed` for a reversible filter. | keep |
+| `PendingStatus` | [Status and tags](status-tag.md#pendingstatus) | `components/pending-status.tsx` | The current action while the row or header waits for its new state. | keep |
 | `StatusDot`, `CornerSize` (type) | [Status and tags](status-tag.md) | `components/status-dot.tsx` | The dot alone, for a place that already says the state; `corner` sets it in a mark's corner. | keep |
 | `StatusWords` | [Status and tags](status-tag.md) | `components/status-dot.tsx` | A state in words in a polite live region that is not drawn, for a header or a console whose state is not a `Status`. | keep |
 | `toneFor`, `DOT_COLOR` | [Status and tags](status-tag.md) | `components/status-dot.tsx` | Maps docker, systemd and pm2 states onto one tone, and each tone's fill as a colour; re-exported from `tone.ts`. | keep |
@@ -139,11 +146,11 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FolderColourProvider`, `useFolderColour`, `FolderSwatch`, `folderColourOf`, `defaultFolderColour`, `validFolderColour`, `FOLDER_COLOURS`, `FOLDER_COLOUR_NAMES`, `FolderColour` (type) | [Values](values.md) | `components/file-icon.tsx` | A folder's label colour: the labels a tree is drawn under, the colour one folder takes (its own, else the global choice, its kind, then blue), and the swatch a colour menu offers. | keep |
 | `Markdown`, `MarkdownFiles`, `MarkdownResolve` (types) | [Values](values.md) | `components/markdown.tsx` | A description or a comment drawn as the Markdown it was written in, on this product's type ladder; `repoUrl` links `#123` and `@name` to the forge, `code` draws a fenced block the caller's way, `files` reads a file on this server, whose scheme-less references are the files beside it, and `resolve` makes a scheme-less reference a whole address as the text is read (asked only about what is drawn as a link or a picture, by which it is, never about code; a GitHub README's `readmeAddresses`). An HTML tag's attributes are read one at a time from the name on, as HTML reads a well-formed tag: `data-src` is no `src`, a quoted value needs no space after it and may hold a `>`, an unquoted one runs to a space, and `data-open` is no fold's `open`; a tag's name ends at a space, `/` or `>`, so `<img-card>` is no picture. A tag may cross a line end, and so may a quoted value after `=`, on its line or the next (a long `alt` wraps and is read as one line; an address loses its line ends, tabs and the indent or quote marks the block puts on a wrapped line, as a browser and Markdown read it), but never a blank line; a quote standing alone stays on its line, and a `<br>` never leaves its line. A tag holding a `<` (in a quoted value too) or a quote left open stays words, as does one with a quote inside an unquoted value (`title=it's`) unless another closes it on its line, so a run of tags, quotes or spaces that never close is read once; comments go in one pass. Its links open a new tab unless the caller passes `sameTab` (this tab, `rel="noopener noreferrer"`, no arrow out), which a GitHub repository's README and its pull request and issue bodies do since 0.9.22. | keep |
 | `MediaImage`, `MediaGrid`, `MediaLightbox` | [Values](values.md) | `components/markdown-media.tsx` | A picture or video from a Markdown body, served through this server; pictures alone in a paragraph side by side; and the lightbox that steps through a body's pictures (those that load as pictures, the ones the page has not loaded yet asked for when it opens, never a recording). A picture left as its link follows `Markdown`'s `sameTab`. | keep |
-| `CopyButton`, `CopyAction`, `CopyValue` | [Values](values.md) | `components/copy.tsx` | Copying: a button that says Copied, an icon action that ticks, a mono value with its copy. | keep |
+| `CopyButton`, `CopyAction`, `CopyValue`, `CopyIdentifier` | [Values](values.md) | `components/copy.tsx` | Copying: a button that says Copied, an icon action that ticks, a mono value with its copy, a press on an identifier to copy its full value. | keep |
+| `CredentialValue` | [Values](values.md) | `components/credential-value.tsx` | Selectable result, Copy and optional download action for credentials. | keep |
 | `DiffCount` | [Values](values.md) | `components/diff-count.tsx` | Lines added and removed, in git's two colours. | keep |
 | `InOut`, `RX`, `TX`, `formatRate`, `axisRate`, `inOutSeries` | [Values](values.md) | `components/in-out.tsx` | In and out as one pair in their two hues, and the rate formatters every network figure takes. | keep |
-| `Keycaps`, `ShortcutList`, `SingleKeySwitch`, `KEYCAP`, `keyWays`, `useLauncherKeys`, `KeyPiece` (type), `ShortcutGroup` (type) | [Values](values.md) | `components/keycaps.tsx` | A shortcut as one cap per key, Ctrl or ⌘ by platform and hidden on touch unless `touch="show"`; a help sheet's list; the single-key switch; the cap's class, a written shortcut as what to draw, and the palette's own shortcut. | keep |
-| `Keycaps`, `KEYCAP`, `useLauncherKeys` | [Values](values.md) | `components/command-search/keycaps.tsx` | The palette's first copy of the caps. | deprecated (use `components/keycaps.tsx`) |
+| `Keycaps`, `KeyHint`, `ShortcutList`, `SingleKeySwitch`, `KEYCAP`, `keyWays`, `useLauncherKeys`, `KeyPiece` (type), `ShortcutGroup` (type) | [Values](values.md) | `components/keycaps.tsx` | A shortcut as one cap per key, Ctrl or ⌘ by platform and hidden on touch unless `touch="show"`; an inline legend entry; a help sheet's list; the single-key switch; the cap's class, a written shortcut as what to draw, and the palette's own shortcut. | keep |
 | `TextLink`, `INLINE_LINK`, `ONWARD_LINK` | [Section head](section-head.md) | `components/inline-link.tsx` | A link drawn as text: `inline`, underlined at rest in the sentence's ink, and `onward`, with its arrow (what `SectionLink` draws); the two classes are for a Radix `asChild` link that cannot be a `TextLink`. | keep |
 | `LanguageMark` | [Values](values.md) | `components/language-icon.tsx` | A repository's language as its logo and its name. | keep |
 | `Logo`, `LogoGlyph`, `LogoStacked`, `LogoMark` | [Values](values.md) | `components/logo.tsx` | The product's own lockups and mark, inline on `currentColor`. | keep |
@@ -167,7 +174,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useStackOccupant`, `useBottomStack`, `stackOffsets`, `STACK_EDGE`, `STACK_GAP`, `StackLayer` (type), `StackOccupant` (type) | [Overlays](overlays-confirm.md) | `components/dock.tsx` | The bottom stack: what floats at the window's foot, measured, so a bar, a dock and a toast never cover one another. | keep |
 | `Explain`, `ExplainEntry` (type), `ExplainProps` (type) | [Overlays](overlays-confirm.md) | `components/explain.tsx` | The one toggletip for an explanation: an ⓘ, a dotted term or a wrapped control. | keep |
 | `ImageLightbox`, `LightboxImage` (type) | [Overlays](overlays-confirm.md) | `components/image-lightbox.tsx` | A picture as large as the window allows, over a dark ground. | keep |
-| `Modal`, `PaletteModal`, `PaletteCancel`, `OverlaySize` (type) | [Overlays](overlays-confirm.md) | `components/modal.tsx` | The centred task surface, the search overlay and its phone Cancel button, and the sizes dialogs and sheets share. | keep |
+| `Modal`, `PaletteModal`, `PaletteCancel`, `OverlaySize` (type) | [Overlays](overlays-confirm.md) | `components/modal.tsx` | Tasks and search fill the phone screen. Wider screens use a centred task or a search palette. Dialogs and sheets share sizes. | keep |
 | `ModalDescription` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | An alert dialog's sentence, drawn in its body and read as its description. | keep |
 | `StageModal`, `STAGE_CONTROL` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | A viewer that takes the whole window on a dark ground (a picture), and a control in its strip. | keep |
 | `DialogSubject` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | What a dialog acts on, as a mark, a name and its facts. | keep |
@@ -177,19 +184,27 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator` | [Overlays](overlays-confirm.md) | `components/ui/command.tsx` | cmdk's command list, under the command palette. | keep |
 | `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger` | [Overlays](overlays-confirm.md) | `components/ui/dialog.tsx` | Radix dialog, assembled only in `modal.tsx` (and `ui/command`); a page opens a `Modal`. | keep |
 | `DialogBareContent` | [Overlays](overlays-confirm.md) | `components/ui/dialog.tsx` | The dialog's content with no face, for `StageModal`. | keep |
+| `OverlayClose` | [Overlays](overlays-confirm.md#the-phone) | `components/ui/overlay-close.tsx` | The return control that dialogs and sheets share. | keep |
+| `DestinationHeader` | [Overlays](overlays-confirm.md#the-phone) | `components/ui/destination-header.tsx` | A title and Back for full-screen lists of destinations and sections. | keep |
 | `OVERLAY_FORM`, `OVERLAY_BODY`, `OVERLAY_FOOTER` | [Overlays](overlays-confirm.md) | `components/ui/overlay-styles.ts` | Common scroll behavior and command layout for dialogs and sheets. | keep |
 | `OVERLAY_CLOSE`, `OVERLAY_GROUND` | [Overlays](overlays-confirm.md) | `components/ui/overlay-styles.ts` | One close button for dialogs, sheets and toasts, and a dim ground for dialogs and sheets. | keep |
 | `HoverCard`, `HoverCardTrigger`, `HoverCardContent` | [Overlays](overlays-confirm.md) | `components/ui/hover-card.tsx` | A card shown on hover, for a preview a pointer asks for. | keep |
 | `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription`, `keepMovedFocus`, `useOverlayOpening` | [Overlays](overlays-confirm.md) | `components/ui/popover.tsx` | A floating panel, one of the three things that may cast a shadow. Popovers and dropdowns share `useOverlayOpening` to renew the focus scope and `keepMovedFocus` to return focus only when it has nowhere else to be. | keep |
-| `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription` | [Overlays](overlays-confirm.md) | `components/ui/sheet.tsx` | Radix sheet, assembled only in `SidePanel` (and the sidebar's phone drawer). | keep |
+| `RowPopover` | [Overlays](overlays-confirm.md#rowpopover) | `components/row-popover.tsx` | A bounded sample or a step’s facts with a visible return to the row. | keep |
+| `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription` | [Overlays](overlays-confirm.md) | `components/ui/sheet.tsx` | Radix sheet used by `SidePanel` and sidebar navigation. Navigation fills the phone screen. | keep |
 | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` | [Overlays](overlays-confirm.md) | `components/ui/tooltip.tsx` | A label for an icon-only control; an explanation is an `Explain`. | keep |
-| `useFocusReturn`, `firstReachable`, `claimFocusReturn` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | Where the keyboard goes when a dialog closes. | keep |
+| `useFocusReturn`, `firstReachable`, `claimFocusReturn`, `focusReturnClaimed`, `focusHeading` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | Return focus to a surviving launcher, let a page choose the destination for one dialog, or focus a heading for one visit. | keep |
+| `DiscardDialog`, `useDiscardGuard`, `useMoved`, `DIALOG_ACTION` | [Overlays](overlays-confirm.md) | `components/discard-guard.tsx` | Ask before discarding a draft or the only copy of a result. Keep the question and complete actions in the footer. `useMoved` is the `dirty` of a form that is mounted when its dialog opens. | keep |
+| `usePhonePaneBack` | [Overlays](overlays-confirm.md) | `hooks/use-phone-pane-back.ts` | A phone Back step for a local detail only while its pane or return control is visible. | keep |
 | `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`, `holdTraversal`, `CONFIRMED_TRAVERSAL` | [Overlays](overlays-confirm.md) | `hooks/use-phone-overlay.ts` | Fit the overlay above the keyboard, give the top layer first chance at Back and let page guards resume a confirmed move. | keep |
 | `menuOpener`, `openerOf` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | The one walk from a menu item back to the control that opened its menu, and the control a press came from. | keep |
 | `useFocusTrail` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | A page's fallback for the keyboard when a dialog's opener went with what it did. | keep |
+| `useRouteGuard`, `useUnloadGuard`, `guardHistory` | [Keyboard and place](../patterns/keyboard-and-place.md) | `hooks/use-route-guard.ts` | Ask before closing a page that holds unsaved edits and continue the exact move the reader accepted. | keep |
 | `IconAction`, `RevealGroup` (type) | [Menus](menus.md) | `components/icon-action.tsx` | An icon-only control with a real tooltip label. | keep |
 | `PlainActions`, `RowActions`, `DimActions`, `rowReveal`, `ROW_REVEAL`, `ROW_DIM` | [Menus](menus.md) | `components/icon-action.tsx` | Shared action spacing for always visible, revealed and dimmed controls in a row. | keep |
 | `ContextMenu`, `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuGroup`, `ContextMenuPortal`, `ContextMenuSub`, `ContextMenuSubContent`, `ContextMenuSubTrigger`, `ContextMenuRadioGroup` | [Menus](menus.md) | `components/ui/context-menu.tsx` | The right-click menu, drawn as the dropdown is. | keep |
+| `DestinationPath` | [Menus](menus.md#the-phone) | `components/ui/dropdown-menu.tsx` | Remember the calling item and scroll position for each level of a full-screen menu. | keep |
+| `DropdownMenuBranch` | [Menus](menus.md#the-phone) | `components/ui/dropdown-menu.tsx` | Open choices inside the same phone screen or beside a desktop menu. | keep |
 | `DropdownMenu`, `DropdownMenuPortal`, `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuGroup`, `DropdownMenuLabel`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `DropdownMenuRadioItem`, `DropdownMenuSeparator`, `DropdownMenuShortcut`, `DropdownMenuSub`, `DropdownMenuSubTrigger`, `DropdownMenuSubContent` | [Menus](menus.md) | `components/ui/dropdown-menu.tsx` | The dropdown, drawn from `menu-styles`; a row's or a page's verbs are a `VerbMenu`. | keep |
 | `MenuItemText` | [Menus](menus.md) | `components/ui/menu-item-text.tsx` | An option's name and its metadata in one text column. | keep |
 | `menuSurfaceClasses`, `popoverSurfaceClasses`, `menuItemClasses`, `menuDangerClasses`, `menuLabelClasses`, `menuIndicatorClasses`, `menuShortcutClasses`, `menuSeparatorClasses` | [Menus](menus.md) | `components/ui/menu-styles.ts` | The floating surface, popover bounds, rows, labels, marks and dividers for pickers, menus and explanations. | keep |
@@ -197,11 +212,14 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `VerbActions`, `VerbBar`, `VerbMenu`, `VerbActionsMode` (type) | [Menus](menus.md) | `components/verbs.tsx` | A row's icon verbs, a detail's verb bar, and the overflow menu where a verb is a word; `VerbActions` takes `mode` (`reveal`, `dim` or `plain`); its `reveal` and `dim` booleans are deprecated. | keep |
 | `MenuVerb` (type), `VerbSpec` (type), `Verb` (type), `DANGER_AT_REST` | [Menus](menus.md) | `components/verbs.tsx` | A verb declared once for a menu, row or bar, and the ink a danger verb keeps at rest. | keep |
 | `VerbItems`, `VerbItemList`, `VerbMenuParts` (type) | [Menus](menus.md) | `components/verbs.tsx` | One list of verbs drawn into a dropdown or a context menu, or with parts of the caller's. | keep |
+| `hasMenuSections` | [Menus](menus.md) | `components/verbs.tsx` | Checks whether the remaining actions span more than one group, so `VerbMenu` can open a full screen on a phone. | keep |
 | `FloatingBar`, `SaveKey`, `useFloatingBarHost`, `saveShortcut` | [Forms and settings](forms.md) | `components/floating-bar.tsx` | The floating bar a save or a pending change stands in, the keycap at its command's end, where it is drawn, and the save shortcut's words. | keep |
 | `Field`, `FieldRow`, `useField`, `useFieldControl`, `FieldControl` (type) | [Forms and settings](forms.md) | `components/form.tsx` | A label, a control and one line under it; two or three on a line; what a control reads from its field. | keep |
 | `FieldChecks`, `FieldCheck` | [Forms and settings](forms.md) | `components/form.tsx` | The rules a value has to meet, lit as they are met and spoken as they change. | keep |
 | `FormSection`, `FormSections` | [Forms and settings](forms.md) | `components/form.tsx` | A titled part of a longer form, and a run of them held to the fields' width. | keep |
 | `Disclosure` | [Forms and settings](forms.md) | `components/form.tsx` | A part of a form folded away until it is wanted. | keep |
+| `HSTSFields` | [Forms and settings](forms.md#hsts) | `components/hsts-fields.tsx` | Controlled lifetime, coverage and preload confirmation for a site or deployment route. | keep |
+| `HSTSValues` (type), `HSTS_MAX_AGES`, `HSTS_DEFAULT_MAX_AGE`, `HSTS_PRELOAD_MAX_AGE`, `withPreload` | [Forms and settings](forms.md#hsts) | `components/hsts-fields-model.ts` | Shared HSTS lifetimes and the dependent settings when preload is confirmed. | keep |
 | `OptionList`, `OptionRow` | [Forms and settings](forms.md) | `components/form.tsx` | A switch with its sentence, in a run ruled apart. | keep |
 | `FormFacts`, `FormFact` | [Forms and settings](forms.md) | `components/form.tsx` | What a form operates on, as data under its title. | keep |
 | `Statement` | [Forms and settings](forms.md) | `components/form.tsx` | The statement a form will run, shown before it runs. | keep |
@@ -215,7 +233,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `DangerRow`, `DangerRows` | [Forms and settings](forms.md) | `components/settings/danger-row.tsx` | One destructive verb in a settings page's danger zone, with its sentence, and the one edge around them all. | keep |
 | `PendingStrip`, `PendingItem` (type) | [Forms and settings](forms.md) | `components/settings/pending-strip.tsx` | What is saved and not in force yet, at the head of a settings column. | keep |
 | `appliesLine`, `namesLine`, `pendingLine`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar-words.ts` | The save bar's second line in words. | keep |
-| `SaveBarProvider`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's floating save bar and its forms. In SSH Settings, `inline` keeps the bar at the foot of the form beneath the Jump to menu. `saveShortcut` in `floating-bar.tsx` supplies the shortcut text. | keep |
+| `useFaultName`, `showFault` | [Forms and settings](forms.md) | `components/settings/save-bar-fault.ts` | The first field in a form that holds its save, by its label (`aria-invalid` or `data-fault`), and going to it. The save bar's own. | keep |
+| `SaveBarProvider`, `SettingsExit`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's floating save bar and its forms. Use `SettingsExit` at the draft owner when the bar unmounts between views. `guardEdits` adds section names with separate commands to one leave question. `showBar={false}` keeps the guard and disables the bar and Save shortcut. In SSH Settings, `inline` keeps the bar at the foot of the form beneath the Jump to menu. `saveShortcut` in `floating-bar.tsx` supplies the shortcut text. | keep |
 | `useSaveBarHost` | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | Where the save bar is drawn; `useFloatingBarHost` is. | retired (0.9.0) |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
 | `SettingForm`, `SettingSection`, `settingStatus` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | One form of a settings page, one section, and where a section stands against what is live. | keep |
@@ -236,7 +255,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Switch` | [Forms and settings](forms.md) | `components/ui/switch.tsx` | An on/off switch; in a form it sits in an `OptionRow` or `SwitchRow`. | keep |
 | `Textarea` | [Forms and settings](forms.md) | `components/ui/textarea.tsx` | A multi-line text field. | keep |
 | `settleOrder`, `sameOrder`, `OVERTAKE` | [Readings](readings.md) | `lib/settle-order.ts` | The order that holds between frames: a part moves up only once it clearly passes the one above. The Docker overview's cards hold their order by it. | keep |
-| `ChartPanel`, `ChartPlaceholder` | [Readings](readings.md) | `components/chart-panel.tsx` | A chart's head, plot and legend, and its empty state. | keep |
+| `ChartPanel`, `ChartPlaceholder` | [Readings](readings.md) | `components/chart-panel.tsx` | A plain chart section with its head, plot, legend and empty state. | keep |
 | `LiveFigure`, `LiveBytes`, `LandedFigures` | [Readings](readings.md) | `components/live-figure.tsx` | A socket-fed figure that glides to each value, its unit kept beside it. | keep |
 | `HUE` | [Readings](readings.md) | `components/live-figure.tsx` | Each measure's colour, wherever it is drawn. | keep |
 | `CoreBars`, `SeriesKey`, `StreamState` | [Readings](readings.md) | `components/live-figure.tsx` | Every core's share, the key before a reading's name, and whether the socket is live. | keep |
@@ -275,9 +294,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ResizeHandle` | [Workbench](workbench.md) | `components/resize-handle.tsx` | The grab strip between a side column and the work, by pointer or by keys. | keep |
 | `WorkbenchHeader`, `WorkbenchBack` (type) | [Workbench](workbench.md) | `components/workbench-header.tsx` | A workbench's top strip: the way back (always an arrow), the mark, the name with its state, the tools, one command and the `⋯`. | keep |
 | `XtermPane`, `XtermActions` (type) | [Workbench](workbench.md) | `components/xterm-pane.tsx` | An xterm.js terminal wired to a PTY over a socket. | keep |
-| `useFullscreen` | [Workbench](workbench.md) | `hooks/use-fullscreen.ts` | Full screen, or an immersive overlay where the browser refuses it, with Escape and focus return. | keep |
-| `useWorkspaceWidth` | [Workbench](workbench.md) | `hooks/use-workspace-width.ts` | Measures the mounted tool row so saved pane widths always leave space to work. | keep |
-| `useIsPhone`, `useIsMobile`, `useMediaQuery` | [Workbench](workbench.md) | `hooks/use-mobile.ts` | A phone, the drawer's width, and any media query, as state. | keep |
+| `useFullscreen`, `inertOthers` | [Workbench](workbench.md) | `hooks/use-fullscreen.ts` | Full screen or an immersive overlay with Escape and focus return. Keep the surface behind a full workspace out of the tab order. | keep |
+| `useIsPhone`, `usePhoneScreen`, `useIsMobile`, `useMediaQuery` | [Phone layout](../foundations/layout-phone.md) | `hooks/use-mobile.ts` | Phone width, phone screens including landscape, whether the rail fits and any media query as state. | keep |
 | `useRevealOnWheel` | [Workbench](workbench.md) | `hooks/use-reveal-on-wheel.ts` | The page moves first to bring a partly shown region on screen before the wheel scrolls it. | keep |
 | `ConsoleView`, `ConsoleState` (type), `ConsoleLine` (type) | [Feedback](feedback.md) | `components/console-view.tsx` | A command's output as it runs, for a job or a compose run: the title, the state as a `Status` word spoken when it changes, Stop or Dismiss, and one `log` well that follows the newest line. | keep |
 | `JobConsole`, `useJobConsole`, `RecentJobs` | [Feedback](feedback.md) | `components/job-console.tsx` | Watching an operation that outlives the page, drawn through `ConsoleView`, and the ones that ran recently. | keep |
@@ -332,6 +350,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `createFleetStore`, `EMPTY_FLEET`, `FRESH_MS`, `RETRIES` | [Data and reads](../patterns/data-flow.md) | `hooks/fleet-store.ts` | The store `useProjects` reads: one shared fleet read, its retries capped, and forgotten when the tab's account signs out. Unit-tested without React or the network. | keep |
 | `useSettled` | [Data and reads](../patterns/data-flow.md) | `hooks/use-settled.ts` | Whether what a part of a page waits for has landed, or a wait has run out without it, latched once true: a part drawn only once the reads above it answer lands under nothing that moves (D11), and one whose read hangs is drawn anyway. A stack's Overview and its Files' side column wait with it. | keep |
 | `useFeedDropped` | [Data and reads](../patterns/data-flow.md) | `hooks/use-feed-dropped.ts` | Whether a socket's feed is arriving: `flowing` while frames come (a dot may breathe), `dropped` once it is closed past its grace or, for a paced feed, open and gone quiet by its own pace (`lib/feed-pace.ts`). The Docker overview and the Containers page read the containers feed through it. | keep |
+| `useLocationHash`, `subscribeHash` | [Data and reads](../patterns/data-flow.md) | `hooks/use-location-hash.ts` | Follow the active fragment when a link opens a section or the browser goes Back or Forward. | keep |
 | `useQuerySelection`, `openRepoPull`, `closeRepo`, `workspaceTab` | [Data and reads](../patterns/data-flow.md) | `hooks/use-query-selection.ts` | A selection held in the address, and the git workspace's own. | keep |
 | `useSelfConfig`, `configPhaseLabel` | [Data and reads](../patterns/data-flow.md) | `hooks/use-self-config.tsx` | The dashboard's own settings and the restart that applies a change, its phases in words. | keep |
 | `useSelfUninstall` | [Data and reads](../patterns/data-flow.md) | `hooks/use-self-uninstall.tsx` | Removing the dashboard, watched from the page it removes. | keep |
@@ -361,13 +380,20 @@ where they are used); a page in that area takes them instead of drawing a copy.
 
 | Export | Family or area | File | One line | Status |
 | --- | --- | --- | --- | --- |
-| `KindTile`, `KindCard`, `KindCards`, `AlertsWatched`, `RuleSheet`, `RuleForm`, `PAIRED_HEAD` | [Alerts](../features/host.md) | `components/alerts/kit.tsx` | The alerts pages' kit: a kind as a tile and as a card, what the rules watch as a reading line an area, and a rule's sheet and form. | keep |
-| `AlertKinds` (type), `AlertKindSpec` (type), `AlertArea` (type), `areaOf`, `kindProduct`, `reaches`, `alertCounts`, `isAlertKind` | [Alerts](../features/host.md) | `components/alerts/kinds.ts` | What a page's alert kinds are, the area and product each belongs to, which channels a rule reaches, and the counts the line says. | keep |
-| `AllClear`, `SubjectCard`, `HistoryRow`, `NothingTold`, `ChannelTests` | [Alerts](../features/host.md) | `components/alerts/alert-parts.tsx` | The parts that do not know a page's kinds: the all-clear, a subject's card, a line of history, nobody told, the channels with their tests. | keep |
+| `AlertChoice` | [Alerts](alerts.md) | `components/alerts/alert-choice.tsx` | The compact starter or radio for a database or traffic rule. | keep |
+| `AlertChannels` | [Alerts](alerts.md) | `components/alerts/alert-channels.tsx` | The four rule editors' named group of channel switches. | keep |
+| `RuleEditor` | [Alerts](alerts.md) | `components/alerts/rule-editor.tsx` | The form, its spoken rule and the sheet footer that submits that form. | keep |
+| `AlertList` | [Alerts](alerts.md) | `components/alerts/alert-list.tsx` | Active readings, rule rows and quiet mutes, with space for the page’s history and channels. | keep |
+| `AlertHistory` | [Alerts](alerts.md) | `components/alerts/alert-history.tsx` | Recent transitions, including past kinds and removed rules. | keep |
+| `AlertChannelPanel` | [Alerts](alerts.md) | `components/alerts/alert-channel-panel.tsx` | Channel tests with a link to Notifications and an independent loading state. | keep |
+| `useRuleSheet` | [Alerts](alerts.md) | `components/alerts/use-rule-sheet.ts` | The host and proxy sheet’s current selection and fresh form key. | keep |
+| `KindTile`, `KindCard`, `KindCards`, `AlertsWatched`, `RuleSheet`, `RuleForm`, `PAIRED_HEAD`, `ALERT_CARDS` | [Alerts](alerts.md) | `components/alerts/kit.tsx` | The alerts pages' kit: a kind as a tile and as a card, what the rules watch as a reading line an area, and a rule's sheet and form. | keep |
+| `AlertKinds` (type), `AlertKindSpec` (type), `AlertArea` (type), `areaOf`, `kindProduct`, `reaches`, `alertCounts`, `groupSubjects`, `isAlertKind` | [Alerts](alerts.md) | `components/alerts/kinds.ts` | What a page's alert kinds are, the area and product each belongs to, which channels a rule reaches, and the counts the line says. | keep |
+| `AllClear`, `SubjectCard`, `HistoryRow`, `NothingTold`, `ChannelTests` | [Alerts](alerts.md) | `components/alerts/alert-parts.tsx` | The parts that do not know a page's kinds: the all-clear, a subject's card, a line of history, nobody told, the channels with their tests. | keep |
 | `ConnectionString` | [Databases](../features/databases.md) | `components/database/kit/connection-string.tsx` | A connection string in its shapes, with Copy and the password's eye: the Connect popover and an account's snippet. | keep |
 | `EnvironmentTag`, `ProtectedTag` | [Databases](../features/databases.md) | `components/database/kit/environment-tag.tsx` | What the operator said a database is for, as a tag in its one hue, and that a connection is protected (`compact` is the lock alone). | keep |
 | `DatabaseMissingPage` | [States](states.md) | `components/database/shell/missing-page.tsx` | An address under a database that no page claims, its rail the nearest pages. | keep |
-| `WorkbenchFrame`, `ObjectHead`, `WorkbenchSide`, `useSideColumn`, `NOTICE_ON_A_WORKBENCH` | [Workbench](workbench.md) | `components/database/workbench/chrome.tsx` | The database workbenches' one head: the surface (run to the sheet's edges, no frame of its own), the open-object strip, the side column (256px opening width), the one rule for when it stands beside the work, and the inset of a notice above it. | keep |
+| `WorkbenchFrame`, `WorkbenchMain`, `ObjectHead`, `WorkbenchSide`, `useSideColumn`, `NOTICE_ON_A_WORKBENCH` | [Workbench](workbench.md) | `components/database/workbench/chrome.tsx` | The database workbenches' one head: the surface (run to the sheet's edges, no frame of its own), the open-object strip, the side column (256px opening width), the one rule for when it stands beside the work, and the inset of a notice above it. | keep |
 | `RailHead`, `RailFind`, `RailGroupHead`, `RailRow`, `RailSkeleton`, `RailNoMatch` | [Workbench](workbench.md) | `components/database/workbench/rail.tsx` | The database workbenches' one rail kit: the head, the find box, a group's head, a row, the skeleton and no match. | keep |
 | `ContainerPicker` | [Databases](../features/databases.md) | `components/database/kit/container-picker.tsx` | Which container a workbench is looking at (a schema of a SQL database, a MongoDB database) and the way to another. | keep |
 | `NameMark` | [Databases](../features/databases.md) | `components/database/kit/marks.tsx` | A container's own colour, stable for its name, as a small square before it. | keep |
@@ -384,12 +410,14 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `streamExport`, `settledExport`, `exportBlob`, `exportName`, `saveExport` | [Databases](../features/databases.md) | `lib/stream-export.ts` | The database exports' stream, record and save. | keep |
 | `exitWords`, `changeWords`, `crashed` | [Docker](../features/host.md) | `components/docker/words.ts` | What an exit code and a file change read as, and whether an exit was a crash. | keep |
 | `Definition`, `GLOSSARY` | [Docker](../features/host.md) | `components/docker/explain.tsx` | A Docker term as a dotted word or a `?` on the shared `Explain` toggletip, and the terms it knows. | keep |
+| `HostReadings` | [Readings](readings.md) | `components/metrics/host-readings.tsx` | Renders the five live host readings with Overview links or Metrics comparisons. | keep |
+| `hostResourceValues` | [Metrics](../features/host.md) | `components/metrics/host-resource-values.ts` | Aggregates one host frame and marks unreported measurements separately from zero. | keep |
 | `cpuModes` | [Metrics](../features/host.md) | `components/metrics/cpu-modes.ts` | Where the processor's time went, as the one line said under CPU: "12% user · 4% sys · 1% wait". | keep |
 | `ScaledPair` | [Readings](readings.md) | `components/metrics/hardware-panels.tsx` | Two sides of one quantity as one bar against the largest beside it, for a table cell: the shared `SplitBar` with `total`. | keep |
 | `RoleTag`, `ROLE_NAME` | [Workspace](../features/workspace.md) | `components/account/role.tsx` | An account's role as a tag, and the name each role is said by. | keep |
 | `ViewHead`, `ViewBody`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `PANEL_INSET`, `HEAD_LINE` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | A stable header, content column and scrollbar allowance for Packages and Security. | keep |
 | `SettingsIndex`, `IndexedSection` (type) | [Forms and settings](forms.md) | `components/security/settings-index.tsx` | Jump to a section of the SSH settings form with the current section, directive counts and draft marks. | keep |
-| `DayCounts`, `DayCountsWaiting` | [Readings](readings.md#daycounts-and-daycountswaiting) | `components/security/day-counts.tsx` | Four filter chips open the matching logs. SSH marks the active filter and a second press clears it. Loading holds four places in the same layout. | keep |
+| `DayCounts`, `DayCountsWaiting` | [Readings](readings.md#daycounts-and-daycountswaiting) | `components/security/day-counts.tsx` | One group of four labels and figures, each a press into the matching log lines, with no edge round any. SSH marks the active filter and a second press clears it. Loading holds four places in the same layout. | keep |
 | `LensReadingLine` | [Readings](readings.md) | `components/logs/lens-reading-line.tsx` | A log lens's reading as a `ReadingLine` whose press narrows the log to the lines it counts. | keep |
 | `lineDiff`, `diffCounts`, `unifiedBody` | [Values](values.md) | `lib/line-diff.ts` | Two texts as a line diff, its added and removed counts, and a unified body `DiffView` can draw. `exact` (a drift repair's file change) treats an empty file as no lines and keeps trailing whitespace and a missing final newline as changes. | keep |
 | `useAddressTab`, `ViewTabs`, `StepArrows`, `View` (type) | [Rail](rail.md) | `components/system-users/detail-shell.tsx` | System users now use `useDetailTab`, `ViewTabList` and `TabView`. The stepping arrows were removed. | retired (0.9.0) |
@@ -441,11 +469,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   44px and a line of its own below `sm`). **None of the heading primitives takes a
   `description`** — see rule 5 in [`design-system.md`](../design-system.md).
 - `components/panel.tsx` — `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter`; `Pane`,
-  `PaneHeader`, `PaneFooter`; `Well`. A **panel** is *the* content block: a framed surface with a header
-  on its own ground, with space below the title. `Panel plain` is the same anatomy with no frame, for a list that is the
-  whole of a section — but **not for a table**, whose panel keeps its frame because the grid owns a
-  scroll region and a boundary you cannot see is one that lies about where the data ends (§2);
-  `interactive` is the hover a panel-as-link takes. A **pane** is the same frame,
+  `PaneHeader`, `PaneFooter`; `Well`. A **panel** is a plain block of content
+  with space below its title. Use `Panel framed` for a scrolling table so the reader can
+  see where its rows end (§2). A destination uses `framed interactive` for its hover. A **pane** is the same frame,
   for a working region of the page rather than a block of content on it — a session rail, a file
   tree, a log console — and its strips keep a faint tint. Neither lifts; the distinction is semantic
   and shows in how the two are composed and in their header heights.
@@ -530,8 +556,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   never a page's approximation of it.
 - `components/explain.tsx` — `Explain`, the one toggletip for an explanation (ⓘ, dotted term, or
   wrapped control), opened by hover, focus, press or tap.
-- `components/security/day-counts.tsx` — `DayCounts` pairs each `FilterChip` with a `ChipCount`
-  under **Last 24 hours**. All four filters stay visible as the available width changes.
+- `components/security/day-counts.tsx` — `DayCounts` is the day's four counts under **Last 24
+  hours**, each a `FilterChip` with a `ChipCount` drawn without its edge. All four stay visible as
+  the available width changes.
   Use `DetailList` for static label and value pairs, such as a remote session's frame rates.
 - `components/outcome-strip.tsx` — `OutcomeStrip`, the last few attempts at something as a square per
   attempt in the colour of how it ended, oldest first: a backup job's runs, a project's runs, a
@@ -552,9 +579,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   (`hooks/use-copy.ts`) sets a `copied` flag for 1.6 s, for an inline tick that says *that* it worked
   without moving the reader's eye (a chip about to be pasted) or where a toast would sit on what was
   copied (a set of recovery codes). The tick controls are `CopyButton`, `CopyAction` and
-  `CopyValue` in `components/copy.tsx` ([values](values.md#copy)).
-- `components/finding-list.tsx` — `FindingList`, a `RowList` of findings whose evidence opens in a
-  popover off the title. Plain findings share a row with the remedy when it fits.
+  `CopyValue`. With `CopyIdentifier` the value itself is the button. See `components/copy.tsx` ([values](values.md#copy)).
+- `components/finding-list.tsx` — `FindingList`, a `RowList` of findings whose titles open evidence
+  on a phone screen or in a desktop popover. Plain findings share a row with the remedy when it fits.
   Automatic attention panels, routine settings
   recommendations and navigation attention marks were removed in 0.7.5. Pending-edit marks still
   represent saved changes. Operational error messages and diagnostic evidence remain visible.

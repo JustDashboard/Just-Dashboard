@@ -120,6 +120,7 @@ export function SettingsIndex({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
+          phoneTitle="Jump to section"
           aria-label={label}
           align="start"
           className="w-60"

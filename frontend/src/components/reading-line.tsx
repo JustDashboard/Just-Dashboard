@@ -73,6 +73,7 @@ export function ReadingLine({
   hint,
   meter,
   action,
+  wrap = false,
   className,
 }: ReadingPress & {
   href?: string
@@ -81,6 +82,8 @@ export function ReadingLine({
   name: React.ReactNode
   children: React.ReactNode
   hint?: React.ReactNode
+  /** Allow a complete value and hint to grow, including any inline press targets. */
+  wrap?: boolean
   /** A part of a known whole, such as the share of a configured limit. */
   meter?: React.ReactNode
   /**
@@ -92,6 +95,9 @@ export function ReadingLine({
 }) {
   const reading = useId()
   const measure = useId()
+  const row = wrap
+    ? "block min-h-[1.375em] wrap-anywhere whitespace-normal"
+    : "block h-[1.375em] truncate"
   // A link named by `label` ("CPU on Metrics") is laid over the line, as the
   // button is, rather than wrapped around it: around the reading and its
   // detail it held words its name did not, and a voice user who says what
@@ -123,12 +129,10 @@ export function ReadingLine({
               the mono face sits on its own baseline and grew the row a pixel,
               so a line with one stood taller than its bone and than a line
               without. */}
-          <span className="block h-[1.375em] truncate text-body leading-snug font-medium">
-            {children}
-          </span>
+          <span className={cn(row, "text-body leading-snug font-medium")}>{children}</span>
           {/* The line's third row holds its place when there is no detail, so
               a line with a hint and one without are the same height. */}
-          <span className="block h-[1.375em] truncate text-hint leading-snug text-muted-foreground">
+          <span className={cn(row, "text-hint leading-snug text-muted-foreground")}>
             {hint ?? " "}
           </span>
         </span>

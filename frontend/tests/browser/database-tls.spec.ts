@@ -265,17 +265,38 @@ test("a server with TLS off says so, and turning it on says what it does before 
   await expect(tls(page)).toContainText("Just Dashboard database CA")
 })
 
-test("the connection string for another machine carries the mode that verifies the certificate", async ({
+test("a loopback connection string names this server and verifies its certificate", async ({
   page,
 }) => {
   await mockTLS(page, { state: { 1: TLS_ON } })
   await visit(page, NETWORK)
   await expect(tls(page)).toContainText("sslmode=verify-full&sslrootcert=ca.pem")
   await expect(tls(page)).toContainText("jd:<password>@127.0.0.1:5432")
+  await expect(tls(page)).toContainText("From this server")
+  await expect(tls(page)).not.toContainText("From another machine")
   // The password is a placeholder, never the real one.
   await expect(tls(page)).not.toContainText("s3cret")
   await expect(tls(page).getByRole("button", { name: "Copy connection string" })).toBeVisible()
   await expect(tls(page).getByRole("button", { name: "Copy command" })).toBeVisible()
+})
+
+test("a public address names another machine and still checks the certificate", async ({
+  page,
+}) => {
+  const host = "192.0.2.8"
+  const client = {
+    ...TLS_ON.client,
+    host,
+    url: TLS_ON.client.url.replace("127.0.0.1", host),
+    command: TLS_ON.client.command.replace("127.0.0.1", host),
+  }
+  await mockTLS(page, {
+    state: { 1: { ...TLS_ON, exposure: "public", names: [...TLS_ON.names, host], client } },
+  })
+  await visit(page, NETWORK)
+  await expect(tls(page)).toContainText("From another machine")
+  await expect(tls(page)).toContainText(client.url)
+  await expect(tls(page)).toContainText(client.command)
 })
 
 test("requiring TLS is saved by the bar, warns the deployments that connect by name, and sends the choice", async ({

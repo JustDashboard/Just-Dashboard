@@ -88,12 +88,12 @@ export function AgentChatList({
     : [{ key: "all", label: "", icon: Servers, chats: chats ?? [] }]
   return (
     <section data-slot="agent-chats-list" aria-label="Chats" className="space-y-1.5">
-      <div className="flex h-7 items-center justify-between gap-2">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         <h2 className="eyebrow">Chats</h2>
         <Button
           size="xs"
           variant="ghost"
-          className="text-muted-foreground"
+          className="text-muted-foreground pointer-coarse:min-h-[44px]"
           data-slot="agent-new-chat"
           onClick={onNew}
         >
@@ -111,7 +111,7 @@ export function AgentChatList({
         ) : (
           <div aria-hidden className="space-y-1">
             {[0, 1, 2].map((at) => (
-              <Skeleton key={at} className="h-9 w-full rounded-md" />
+              <Skeleton key={at} className="h-9 w-full rounded-md pointer-coarse:min-h-[44px]" />
             ))}
           </div>
         )
@@ -239,7 +239,7 @@ function ChatRow({
       data-waiting={chat.waiting || undefined}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "group/row relative flex h-9 min-w-0 items-center rounded-md transition-colors",
+        "group/row relative flex h-9 min-w-0 items-center rounded-md transition-colors pointer-coarse:min-h-[44px]",
         active ? "bg-accent" : "hover:bg-row-hover",
         arrived && "animate-rise",
       )}
@@ -308,7 +308,10 @@ function ChatRow({
               size="icon-sm"
               variant="ghost"
               aria-label={`More for ${title}`}
-              className={cn("size-7 shrink-0 text-muted-foreground", rowReveal("row"))}
+              className={cn(
+                "size-7 shrink-0 text-muted-foreground pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]",
+                rowReveal("row"),
+              )}
             >
               <MoreHorizontal className="size-3.5" />
             </Button>

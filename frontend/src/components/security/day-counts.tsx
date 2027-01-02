@@ -9,11 +9,14 @@ import { PanelHeader } from "@/components/panel"
 import type { LensReading } from "@/lib/log/lenses"
 import { cn } from "@/lib/utils"
 
-// All four filters stay visible, including the last one when there is no room
-// for a scrolling strip. At large text sizes the figure can take its own line.
+// One group of label and figure rather than four boxes: the counts are one
+// reading of the day, and an edge round each drew them as four controls louder
+// than the tables they lead to. All four stay visible, on one, two or four
+// columns of a set width, so a figure landing moves no other. The wash of a
+// pressed or hovered count reaches past the words, which keep the page's edge.
 const filters =
-  "grid min-w-0 max-w-2xl grid-cols-1 gap-2 @3xs/counts:grid-cols-2 @2xl/counts:grid-cols-4"
-const size = "min-h-9 min-w-0 pointer-coarse:min-h-11"
+  "-ml-2 grid min-w-0 max-w-2xl grid-cols-1 gap-x-2 @3xs/counts:grid-cols-2 @2xl/counts:grid-cols-4"
+const size = "min-h-9 min-w-0 px-2 pointer-coarse:min-h-11"
 const title = "Last 24 hours"
 
 type Props = {
@@ -24,7 +27,7 @@ type Props = {
   actions: React.ReactNode
 }
 
-/** Each count opens its log lines. Press the selected SSH filter to clear it. */
+/** Each count opens its log lines, as its underline says. Press the selected SSH filter to clear it. */
 export function DayCounts({ readings, pressed, onPick, actions }: Props) {
   return (
     <section data-slot="day-counts" className="@container/counts flex min-w-0 flex-col">
@@ -46,7 +49,7 @@ export function DayCounts({ readings, pressed, onPick, actions }: Props) {
                 <FilterChip
                   className={cn(
                     size,
-                    "h-full w-full flex-wrap justify-between gap-y-0.5 py-1.5 text-left whitespace-normal pointer-coarse:justify-between",
+                    "h-full w-full flex-wrap content-center items-baseline gap-y-0.5 border-0 py-1.5 text-left whitespace-normal pointer-coarse:justify-start",
                   )}
                   aria-label={`${reading.label} ${count}, ${action}`}
                   title={figure ? reading.hint : "No reading yet"}
@@ -54,15 +57,22 @@ export function DayCounts({ readings, pressed, onPick, actions }: Props) {
                   onClick={() => onPick(reading)}
                 >
                   <span className="min-w-0 wrap-anywhere">{reading.label}</span>{" "}
-                  {selected && <Check aria-hidden className="size-3.5 shrink-0 text-current" />}
                   <ChipCount
                     className={cn(
-                      "ml-auto min-w-0 text-body font-semibold wrap-anywhere",
+                      "min-w-0 text-body font-semibold wrap-anywhere",
                       !selected && figure && value > 0 ? "text-foreground" : "text-current",
                     )}
                   >
-                    <span data-slot="day-count-figure">{count}</span>
+                    <span
+                      data-slot="day-count-figure"
+                      className="underline decoration-1 underline-offset-2"
+                    >
+                      {count}
+                    </span>
                   </ChipCount>
+                  {selected && (
+                    <Check aria-hidden className="size-3.5 shrink-0 self-center text-current" />
+                  )}
                 </FilterChip>
               </li>
             )
@@ -79,9 +89,9 @@ export function DayCountsWaiting({ actions }: Pick<Props, "actions">) {
       <PanelHeader plain title={title} actions={actions} />
       <ul data-slot="day-filters" className={filters}>
         {Array.from({ length: 4 }, (_, index) => (
-          <li key={index} className={cn(size, "flex items-center gap-3 rounded-lg border px-2.5")}>
+          <li key={index} className={cn(size, "flex items-center gap-1.5")}>
             <Bone className="w-20 max-w-2/3" />
-            <Bone className="ml-auto w-4" />
+            <Bone className="w-4" />
           </li>
         ))}
       </ul>

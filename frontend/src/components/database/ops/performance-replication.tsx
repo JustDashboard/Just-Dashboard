@@ -63,7 +63,7 @@ export function ReplicationView() {
   const { id, engine } = useDatabase()
   const replication = usePoll((signal) => readReplication(id, signal), 15_000, [id])
   return (
-    <Panel plain aria-label="Replication">
+    <Panel aria-label="Replication">
       <PanelHeader title="Replication" actions={<Stale poll={replication} />} />
       <Read
         patience

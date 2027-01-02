@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Archive, CloudUpload, Pencil, Trash, Warning } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -8,13 +8,45 @@ import { notify } from "@/lib/toast"
 import type { GitRemoval, GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useConfirm } from "@/components/confirm-dialog"
-import { FormFact } from "@/components/form"
 import { SourceBranch } from "@/components/git/glyphs"
 import { RepoMark } from "@/components/git/languages"
-import { BranchChip, branchLabel } from "@/components/git/marks"
+import { branchLabel } from "@/components/git/marks"
 import { Modal } from "@/components/modal"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
+
+function CheckoutFacts({ checkout }: { checkout: GitRepo }) {
+  return (
+    <span className="min-w-0 font-mono wrap-anywhere text-foreground">
+      {checkout.path}
+      <span className="block">{branchLabel(checkout.branch, checkout.detached)}</span>
+    </span>
+  )
+}
+
+/** A worktree read names a revision without the full repository status. The
+ * deletion preview always reads the actual losses before asking for a phrase. */
+export function checkoutFromWorktree(
+  main: string,
+  tree: { path: string; branch: string },
+  dirty = false,
+): GitRepo {
+  return {
+    path: tree.path,
+    name: tree.path.split("/").pop() ?? tree.path,
+    branch: tree.branch,
+    dirty,
+    changes: 0,
+    staged: 0,
+    untracked: 0,
+    conflicts: 0,
+    ahead: 0,
+    behind: 0,
+    detached: !tree.branch,
+    worktree: true,
+    main,
+  }
+}
 
 /**
  * Taking a checkout off this server: removing a linked worktree, and deleting
@@ -37,6 +69,7 @@ import { Button } from "@/components/ui/button"
  * server refuse after the name was typed.
  */
 export function useCheckoutRemoval(onRemoved: (path: string) => void) {
+  const close = useRef<HTMLButtonElement>(null)
   const { confirm, dialog } = useConfirm()
   const [checking, setChecking] = useState<string>()
   const [blocked, setBlocked] = useState<{ repo: GitRepo; removal: GitRemoval }>()
@@ -54,18 +87,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
         subject: {
           mark: <RepoMark repo={repo} size="sm" />,
           name: repo.name,
-          facts: (
-            <>
-              <FormFact label="at" mono>
-                {repo.path}
-              </FormFact>
-              {!repo.detached && repo.branch && (
-                <FormFact label="on" mono>
-                  {repo.branch}
-                </FormFact>
-              )}
-            </>
-          ),
+          facts: <CheckoutFacts checkout={repo} />,
         },
         description: <Losses removal={removal} />,
         phrase: removal.name,
@@ -94,11 +116,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
       subject: {
         mark: <RepoMark repo={worktree} size="sm" />,
         name: branchLabel(worktree.branch, worktree.detached),
-        facts: (
-          <FormFact label="at" mono>
-            {worktree.path}
-          </FormFact>
-        ),
+        facts: <CheckoutFacts checkout={worktree} />,
       },
       description: (
         <p>
@@ -122,8 +140,9 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
       onOpenChange={(open) => !open && setBlocked(undefined)}
       title={`${blocked.repo.name} cannot be deleted yet`}
       size="sm"
+      initialFocus={close}
       footer={
-        <Button variant="outline" onClick={() => setBlocked(undefined)}>
+        <Button ref={close} variant="outline" onClick={() => setBlocked(undefined)}>
           Close
         </Button>
       }
@@ -136,7 +155,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
           {blocked.removal.nested.length > 0 && (
             <ul className="space-y-1">
               {blocked.removal.nested.map((path) => (
-                <li key={path} className="truncate font-mono text-hint text-muted-foreground">
+                <li key={path} className="font-mono text-hint wrap-anywhere text-muted-foreground">
                   {path}
                 </li>
               ))}
@@ -152,10 +171,14 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
           </p>
           <ul className="divide-y divide-hairline rounded-lg border border-hairline">
             {blocked.removal.worktrees.map((tree) => (
-              <li key={tree.path} className="flex min-w-0 items-center gap-2 px-3 py-2">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <BranchChip branch={tree.branch || "detached"} className="max-w-full" />
-                  <p className="truncate font-mono text-hint text-muted-foreground">{tree.path}</p>
+              <li key={tree.path} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
+                <div className="min-w-0 basis-full space-y-0.5 sm:flex-1">
+                  <p className="font-mono text-body wrap-anywhere">
+                    {tree.branch || "detached HEAD"}
+                  </p>
+                  <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
+                    {tree.path}
+                  </p>
                 </div>
                 {tree.dirty && <span className="shrink-0 text-hint text-warning">changes</span>}
                 <Button
@@ -164,22 +187,7 @@ export function useCheckoutRemoval(onRemoved: (path: string) => void) {
                   onClick={() => {
                     const main = blocked.repo.path
                     setBlocked(undefined)
-                    const repo: GitRepo = {
-                      path: tree.path,
-                      name: tree.path.split("/").pop() ?? tree.path,
-                      branch: tree.branch,
-                      dirty: tree.dirty,
-                      changes: 0,
-                      staged: 0,
-                      untracked: 0,
-                      conflicts: 0,
-                      ahead: 0,
-                      behind: 0,
-                      detached: !tree.branch,
-                      worktree: true,
-                      main,
-                    }
-                    removeWorktree(repo, main)
+                    removeWorktree(checkoutFromWorktree(main, tree, tree.dirty), main)
                   }}
                 >
                   <Trash />

@@ -1,14 +1,22 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState } from "react"
-import { CheckCircle, Download, GitTag } from "@/components/icons"
+import { CheckCircle, Download } from "@/components/icons"
 import { post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Definition } from "@/components/docker/explain"
-import { foldPull, pullShare, type PullFrame, type PullLayer } from "@/components/docker/images"
-import { Disclosure, FormNote } from "@/components/form"
+import {
+  foldPull,
+  pullShare,
+  suggestTag,
+  tagError,
+  type PullFrame,
+  type PullLayer,
+} from "@/components/docker/images"
+import { Disclosure, Field } from "@/components/form"
+import { PromptDialog } from "@/components/prompt-dialog"
 import { Modal } from "@/components/modal"
 import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
@@ -142,26 +150,29 @@ export function PullDialog({
         </>
       }
     >
-      <div className="space-y-2">
+      <Field
+        label="Image reference"
+        hint={
+          <>
+            Leave the version off and you get <span className="font-mono">latest</span>, which is{" "}
+            <Definition name="tag">whatever the publisher last pushed</Definition>.
+          </>
+        }
+      >
         <Input
           value={ref}
           spellCheck={false}
           placeholder="nginx:alpine"
-          aria-label="Image reference"
           className="font-mono"
           disabled={pull.active}
           onChange={(e) => setRef(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && ref.trim() && !pull.active && start()}
         />
-        <FormNote>
-          Leave the version off and you get <span className="font-mono">latest</span>, which is{" "}
-          <Definition name="tag">whatever the publisher last pushed</Definition>.
-        </FormNote>
-      </div>
+      </Field>
       {started && (
         <section aria-label="Pull progress" className="space-y-3">
-          <div className="flex min-w-0 items-baseline justify-between gap-3 border-b border-hairline pb-2">
-            <p className="min-w-0 truncate text-body">
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-3 border-b border-hairline pb-2">
+            <p className="min-w-0 text-body wrap-anywhere">
               {pull.error ? (
                 <span className="text-destructive">{pull.error}</span>
               ) : pull.active ? (
@@ -267,72 +278,32 @@ export function TagDialog({
   onClose: () => void
   onTagged: () => void
 }) {
-  const [tag, setTag] = useState("")
-  const [busy, setBusy] = useState(false)
-  // Enter pressed twice lands before `busy` has drawn, and each press posted.
-  const sending = useRef(false)
-  const [seeded, setSeeded] = useState<string | null>(null)
-  const suggestion = image ? suggestTag(image.name) : ""
-  if (image && seeded !== image.id) {
-    setSeeded(image.id)
-    setTag(suggestion)
-  }
+  const sending = useRef<Promise<void> | null>(null)
+  if (!image) return null
 
-  const submit = async () => {
-    if (!image || !tag.trim() || sending.current) return
-    sending.current = true
-    setBusy(true)
-    try {
-      await post(`/docker/images/${encodeURIComponent(image.id)}/tag`, { tag: tag.trim() })
-      notify.success(`Tagged as ${tag.trim()}`)
-      onTagged()
-      onClose()
-    } catch (err) {
-      notify.error("Could not tag the image", err)
-    } finally {
-      sending.current = false
-      setBusy(false)
-    }
+  const submit = async (tag: string) => {
+    await post(`/docker/images/${encodeURIComponent(image.id)}/tag`, { tag })
+    notify.success(`Tagged as ${tag}`)
+    onTagged()
   }
-
   return (
-    <Modal
-      open={image !== null}
-      onOpenChange={(next) => !next && !busy && onClose()}
-      title={`Tag ${image?.name ?? "image"}`}
-      description="Adds a second name to the same image."
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={!tag.trim()} pending={busy}>
-            <GitTag className="size-4" />
-            Tag
-          </Button>
-        </>
+    <PromptDialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={`Tag ${image.name}`}
+      label="New tag"
+      mono
+      initial={suggestTag(image.name)}
+      validate={tagError}
+      hint="The same layers under another name, so nothing is copied. Tag what a container runs before pulling its tag again and the old copy keeps a name to go back to."
+      verb="Tag"
+      refusal="Could not tag the image"
+      // Repeated Enter can arrive before the disabled button is painted.
+      onSubmit={(tag) =>
+        (sending.current ??= submit(tag).finally(() => {
+          sending.current = null
+        }))
       }
-    >
-      <div className="space-y-2">
-        <Input
-          value={tag}
-          spellCheck={false}
-          aria-label="New tag"
-          className="font-mono"
-          onChange={(e) => setTag(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit()}
-        />
-        <FormNote>
-          The same layers under another name, so nothing is copied. Tag what a container runs before
-          pulling its tag again and the old copy keeps a name to go back to.
-        </FormNote>
-      </div>
-    </Modal>
+    />
   )
-}
-
-/** `nginx:1.27-alpine` → `nginx:1.27-alpine-previous`; an untagged layer gets a name to start from. */
-function suggestTag(name: string) {
-  if (/^[0-9a-f]{12}$/.test(name)) return "kept:" + name
-  return name.includes(":") ? `${name}-previous` : `${name}:previous`
 }

@@ -5,6 +5,8 @@ import { Warning } from "@/components/icons"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { EngineAction, EngineControlResult } from "@/lib/types"
+import { OutputReading } from "@/components/proxy/nginx-output"
+import { CopyButton } from "@/components/copy"
 import { Disclosure } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Well } from "@/components/panel"
@@ -208,8 +210,16 @@ function EngineDialog({
           : `What ${verb.toLowerCase()}ing ${engine} interrupts.`
       }
       size={refusal ? "lg" : "md"}
+      initialFocus={refusal ? "body" : "first"}
       footer={
         <>
+          {refusal && (
+            <CopyButton
+              size="sm"
+              text={refusal.validation?.output || refusal.message}
+              label="Copy output"
+            />
+          )}
           <Button variant="outline" onClick={onClose} disabled={busy}>
             {refusal ? "Close" : "Cancel"}
           </Button>
@@ -275,8 +285,8 @@ function RefusalView({
   const diagnostics = refusal.validation?.diagnostics ?? []
   const output = refusal.validation?.output ?? refusal.message.split("\n").slice(1).join("\n")
   return (
-    <div className="space-y-4">
-      <Notice tone="danger" icon={Warning} title={refusalHeadline(refusal)}>
+    <OutputReading className="space-y-4" result={refusal} label={refusalHeadline(refusal)}>
+      <Notice live="alert" tone="danger" icon={Warning} title={refusalHeadline(refusal)}>
         {action === "restart"
           ? `Nothing ${engine} serves was interrupted. Fix what the test found, then restart again.`
           : `Fix what the test found, then start ${engine} again.`}
@@ -291,13 +301,25 @@ function RefusalView({
           />
           {output && (
             <Disclosure quiet summary={`${refusal.validation?.command ?? "Test"} output`}>
-              <Well className="max-h-64 break-words whitespace-pre-wrap">{output}</Well>
+              <Well
+                tabIndex={0}
+                className="max-h-64 wrap-anywhere whitespace-pre-wrap focus-ring-inset select-text"
+              >
+                {output}
+              </Well>
             </Disclosure>
           )}
         </>
       ) : (
-        output && <Well className="max-h-64 break-words whitespace-pre-wrap">{output}</Well>
+        output && (
+          <Well
+            tabIndex={0}
+            className="max-h-64 wrap-anywhere whitespace-pre-wrap focus-ring-inset select-text"
+          >
+            {output}
+          </Well>
+        )
       )}
-    </div>
+    </OutputReading>
   )
 }

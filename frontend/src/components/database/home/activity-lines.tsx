@@ -74,7 +74,7 @@ export const ActivityLines = memo(function ActivityLines({
       : "Rates need two recorded readings"
   return (
     // The block is found by its name, as the page's other blocks are.
-    <Panel plain aria-label="Activity" className="min-w-0">
+    <Panel aria-label="Activity" className="min-w-0">
       <PanelHeader
         title="Activity"
         actions={

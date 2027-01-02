@@ -82,7 +82,9 @@ No CI workflows, release changes, commits or pushes are part of this request.
   is deleted through `POST /git/repository/delete` instead: `git worktree remove --force` in its
   repository, behind the worktree's directory name as a typed phrase, with what is uncommitted in it
   counted first by `GET /git/removal` (see [Git working copies](git-backups-users.md#git-working-copies)).
-- Remote URL edits and set/unset upstream use validated explicit argv. Clone optionally selects a
+- Remote URL edits and set/unset upstream use validated explicit argv. Clone audit records omit
+  URL credentials, queries and fragments. A malformed address is left out even on refusal.
+  Clone optionally selects a
   branch/tag, shallow depth (1–100,000) and up to 100 sparse directories. Sparse setup failure leaves
   the new clone in place and reports its path. Graph pages contain up to 500 commits and reach 5,000 deep, with
   literal search and ref filtering; the Git page's graph loads them as one windowed scroll. Comparison file lists and diffs use frozen base/head SHAs. Message-only amend is
@@ -123,11 +125,12 @@ Patches import changes, not email authorship or a commit series.
 ## Provider accounts
 
 GitHub retains its existing per-owner `gh` authentication. Its preview adds changed-file patches,
-conversation pages, comment/approve/request-changes reviews tied to the viewed head, and Actions job/step
+conversation pages, reviews tied to the viewed repository, base branch and head, and Actions job/step
 logs. Comments and reviews are written in the box under a request's conversation: a comment posts
 straight to the conversation, and an approval or a request for changes uses the normal confirmation
-dialog, naming the commit it is published against. No workflow creation or modification is
-performed. See [`processes-terminal-github.md`](processes-terminal-github.md#github-sign-in).
+dialog, naming the repository, base branch and commit. The server verifies the CLI's current default
+and the numbered pull before merging, checking out or publishing a review. Workflow definitions stay
+unchanged. See [`processes-terminal-github.md`](processes-terminal-github.md#github-sign-in).
 
 The More menu's **GitLab and Gitea** opens `forgex` request management. A `system.admin` account connects
 an HTTPS base URL (with an optional server subpath), project path and token. HTTP is accepted only for

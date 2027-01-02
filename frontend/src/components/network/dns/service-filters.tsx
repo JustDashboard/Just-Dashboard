@@ -3,11 +3,8 @@
 import { PanelHeader } from "@/components/panel"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
-import {
-  DNS_SERVICE_BASE,
-  type DNSConnection,
-  type DNSNativeReading,
-} from "@/lib/network/dns-services"
+import { DNS_SERVICE_BASE, type DNSConnection } from "@/lib/network/dns-services"
+import { NativeReading } from "@/components/network/dns/service-reading"
 import {
   dnsFilterKindName,
   readDNSFilterView,
@@ -16,18 +13,6 @@ import {
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-
-function Reading({ label, value }: { label: string; value: DNSNativeReading }) {
-  return (
-    <div className="min-w-0 space-y-1 text-body">
-      <p className="font-medium">
-        {label} · {value.state}
-      </p>
-      <p className="text-hint break-words text-muted-foreground">Basis: {value.basis}</p>
-      <p className="break-words text-muted-foreground">{value.summary}</p>
-    </div>
-  )
-}
 
 function FilterSection({ title, value }: { title: string; value: DNSFilterSection }) {
   const configured = value.evidence.state === "configured"
@@ -45,8 +30,8 @@ function FilterSection({ title, value }: { title: string; value: DNSFilterSectio
           )
         }
       />
-      <Reading label="Configured inventory" value={value.evidence} />
-      <Reading label="Entry identity" value={value.identity} />
+      <NativeReading label="Configured inventory" value={value.evidence} />
+      <NativeReading label="Entry identity" value={value.identity} />
       {value.entries.length > 0 ? (
         <ul className="min-w-0 divide-y divide-hairline">
           {value.entries.map((entry, index) => (
@@ -178,8 +163,8 @@ export function DNSServiceFilters({
             </div>
           )}
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <Reading label="Filter transport" value={inventory.transport} />
-            <Reading label="Filter runtime" value={inventory.runtime} />
+            <NativeReading label="Filter transport" value={inventory.transport} />
+            <NativeReading label="Filter runtime" value={inventory.runtime} />
           </div>
           {(inventory.protection !== undefined || inventory.filtering !== undefined) && (
             <div className="space-y-1 text-body">
@@ -193,7 +178,7 @@ export function DNSServiceFilters({
           )}
           <FilterSection title="Filter subscriptions" value={inventory.sources} />
           <FilterSection title="Custom filter rules" value={inventory.rules} />
-          <Reading label="Installed app rule content" value={inventory.appRules} />
+          <NativeReading label="Installed app rule content" value={inventory.appRules} />
           {inventory.limitations.length > 0 && (
             <ul className="space-y-1 text-body text-muted-foreground">
               {inventory.limitations.map((limit, index) => (

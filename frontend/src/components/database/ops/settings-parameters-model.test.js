@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   boolWords,
   changeWords,
+  configuredReading,
   filterParameters,
   fromRedisConfig,
   fromSettings,
@@ -38,6 +39,43 @@ describe("one list from either route", () => {
       editable: true,
       redacted: false,
     })
+  })
+
+  test("the configured value belongs to the pending read, separate from the running value", () => {
+    const pending = setting("shared_buffers", {
+      pendingRestart: true,
+      value: "32768",
+      unit: "8kB",
+      configured: "512MB",
+    })
+    expect(fromSettings([pending], true)[0]).toMatchObject({
+      value: "32768",
+      configured: "512MB",
+      pending: true,
+    })
+    expect(configuredReading({ ...pending, configured: "65536" }, true)).toBe("512.0 MB")
+    expect(configuredReading(pending, false)).toBeUndefined()
+    expect(configuredReading({ ...pending, redacted: true }, true)).toBeUndefined()
+    expect(configuredReading({ ...pending, pendingRestart: false }, true)).toBeUndefined()
+    expect(configuredReading({ ...pending, configured: undefined }, true)).toBeUndefined()
+  })
+
+  test("a bare PostgreSQL integer uses its own radix before the setting's unit", () => {
+    const pending = setting("shared_buffers", {
+      pendingRestart: true,
+      type: "integer",
+      unit: "8kB",
+    })
+    for (const configured of ["020000", "0x2000", "8192"]) {
+      expect(configuredReading({ ...pending, configured }, true)).toBe("64.0 MB")
+    }
+    expect(configuredReading({ ...pending, configured: "0100000" }, true)).toBe("256.0 MB")
+    expect(configuredReading({ ...pending, configured: "+0X8000" }, true)).toBe("256.0 MB")
+    expect(configuredReading({ ...pending, configured: "064MB" }, true)).toBe("064MB")
+    expect(configuredReading({ ...pending, configured: "0600", unit: "" }, true)).toBe("0600")
+    expect(configuredReading({ ...pending, configured: "01024", type: "real" }, true)).toBe(
+      "8.0 MB",
+    )
   })
 
   test("a parameter with no category is listed under Other, which comes last", () => {

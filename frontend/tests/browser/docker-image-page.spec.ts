@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { openPageViews } from "./page-views"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { expectToolFrame } from "./detail-frame"
 import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
@@ -286,6 +287,17 @@ test("a reference with a registry host and a slash resolves to the image's own a
   const source = section(page, "Source")
   await expect(source).toContainText("ghcr.io")
   await expect(source).toContainText("acme/api")
+
+  // The address changed without a remount. F5 should still reach this image and preserve its tab.
+  const before = asked.length
+  const address = page.url()
+  const document = await page.evaluateHandle(() => window.document)
+  await page.keyboard.press("F5")
+  await expect.poll(() => asked.length).toBeGreaterThan(before)
+  await expect(page).toHaveURL(address)
+  expect(await document.evaluate((previous) => previous === window.document)).toBe(true)
+  await document.dispose()
+  await expect(source).toBeVisible()
 })
 
 test("the containers are rows of one height, each a way to its page and its project", async ({
@@ -607,12 +619,19 @@ test("every verb the sheet had works from the page", async ({ page }) => {
   const field = tag.getByRole("textbox", { name: "New tag" })
   await expect(field).toHaveValue("nginx:1.27-alpine-previous")
   // Enter twice before the first answer names it once.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
   await page.route("**/api/v1/docker/images/*/tag", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    await held
     return route.fallback()
   })
-  await field.press("Enter")
-  await field.press("Enter")
+  try {
+    await field.press("Enter")
+    await expect(tag.getByRole("button", { name: "Tag", exact: true })).toBeDisabled()
+    await page.keyboard.press("Enter")
+  } finally {
+    release()
+  }
   await expect(tag).toHaveCount(0)
   expect(mocks.calls.filter((call) => call.includes("/tag "))).toEqual([
     `POST /docker/images/sha256%3A${NGINX}/tag {"tag":"nginx:1.27-alpine-previous"}`,
@@ -732,7 +751,7 @@ for (const width of [1440, 390]) {
     await openPageViews(page)
     const strip = tabs(page)
     const boxes = async () => {
-      // On a phone the list scales into place as the picker opens.
+      // Wait for the phone picker to finish opening before comparing positions.
       await stillFrame(page)
       return {
         line: await line.boundingBox(),
@@ -755,9 +774,15 @@ for (const width of [1440, 390]) {
 
     release()
     await expect(line.getByText("nginx:1.27-alpine")).toBeVisible()
-    await expect(section(page, "Source")).toContainText("Docker Hub")
     await expect(strip.getByRole("tab", { name: /^Layers/ })).toHaveText(/^Layers\s*\d+$/)
     expect(await boxes()).toEqual(before)
+
+    // The phone picker keeps the page behind it out of the accessibility tree.
+    if (width === 390) {
+      await page.keyboard.press("Escape")
+      await expect(page.locator('[data-slot="page-view-picker"]')).toBeFocused()
+    }
+    await expect(section(page, "Source")).toContainText("Docker Hub")
   })
 }
 
@@ -856,6 +881,8 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   await expect(steps(page)).toHaveCount(5)
   await expect(stepPane(page)).toBeHidden()
   const first = steps(page).first().getByRole("button")
+  // Model a same-document visit so browser Back has a real previous entry.
+  await page.evaluate(() => history.pushState(null, "", "#in-place"))
   await first.press("Enter")
   await expect(page.getByRole("button", { name: "Back to the steps" })).toBeFocused()
   await expect(stepPane(page)).toBeVisible()
@@ -864,6 +891,13 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   expect(await sideways(page)).toBeLessThanOrEqual(1)
   await page.getByRole("button", { name: "Back to the steps" }).click()
   await expect(first).toBeFocused()
+  for (const row of [first, steps(page).nth(2).getByRole("button")]) {
+    await row.press("Enter")
+    await expect(page.getByRole("button", { name: "Back to the steps" })).toBeFocused()
+    await page.evaluate(() => history.back())
+    await expect(row).toBeFocused()
+    await expect(page).toHaveURL(/#in-place$/)
+  }
   await first.click()
   await page.getByLabel("Filter the steps").fill("nothing matches")
   await expect(page.getByText(/No step matches/)).toBeVisible()
@@ -912,6 +946,15 @@ test.describe("on a touch phone", () => {
     expect(
       await column.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth),
     ).toBeLessThanOrEqual(1)
+
+    const show = section(page, "Labels").getByRole("button", { name: "Show 1 label" })
+    await show.tap()
+    const labels = page.getByRole("dialog", { name: "Labels", exact: true })
+    await expectPhoneScreen(labels, "task", 390, 844)
+    await expect(labels.getByRole("list")).toContainText("NGINX Docker Maintainers")
+    const back = await expectPhoneBack(labels, "Close")
+    await back.tap()
+    await expect(show).toBeFocused()
   })
 })
 

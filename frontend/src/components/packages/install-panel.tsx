@@ -203,7 +203,7 @@ export function InstallPanel({
       {!needle && (
         <div className="grid min-w-0 gap-8 lg:grid-cols-2">
           {SUGGESTIONS.map((group) => (
-            <Panel plain key={group.title}>
+            <Panel key={group.title}>
               <PanelHeader title={group.title} />
               <PanelBody flush>
                 <ChoiceList aria-label={group.title}>
@@ -240,7 +240,7 @@ export function InstallPanel({
         />
       )}
       {shown.length > 0 && (
-        <Panel plain>
+        <Panel>
           <PanelHeader
             title="Search results"
             count={

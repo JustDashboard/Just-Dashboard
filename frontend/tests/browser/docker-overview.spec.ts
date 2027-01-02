@@ -239,7 +239,9 @@ test("the verdict opens the containers table narrowed to what is failing", async
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker")
 
-  await page.getByRole("button", { name: "2 containers failing" }).click()
+  const failing = page.getByRole("button", { name: "2 containers failing" })
+  await expect(failing).not.toHaveAttribute("aria-pressed")
+  await failing.click()
   await expect(page).toHaveURL(/\/docker\/containers$/, NAVIGATION)
   await expect(page.getByRole("button", { name: /^Failing/ })).toHaveAttribute(
     "aria-pressed",

@@ -15,7 +15,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useDetailTab } from "@/components/detail-page"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
+import { DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { Workspace } from "@/components/workspace/workspace"
+import { DetailWorkspace, useDetailRefresh } from "@/components/detail-workspace"
 import { Cidr } from "@/components/address"
 import { linkGlyph } from "@/components/network/marks"
 import { NetworkChangeDialog } from "@/components/docker/network-conflicts"
@@ -81,22 +81,10 @@ type View = (typeof VIEWS)[number]
 export function NetworkPage() {
   const params = useParams<{ name: string }>()
   const key = decodeSegment(params.name)
-  const refresh = useRef<() => void>(() => {})
-  const onRefresh = useCallback((run: () => void) => {
-    refresh.current = run
-  }, [])
   return (
-    <Workspace
-      name="Network"
-      stateKey="docker.network.page"
-      refresh={() => refresh.current()}
-      search={false}
-      rows={false}
-    >
-      <DetailFrame>
-        <NetworkBody key={key} address={key} onRefresh={onRefresh} />
-      </DetailFrame>
-    </Workspace>
+    <DetailWorkspace name="Network" stateKey="docker.network.page">
+      <NetworkBody key={key} address={key} />
+    </DetailWorkspace>
   )
 }
 
@@ -105,12 +93,9 @@ const POLL = 10_000
 
 function NetworkBody({
   address,
-  onRefresh,
 }: {
   /** What the address names the network by: its name, or its id. */
   address: string
-  /** Hands the page what its refresh key reads again. */
-  onRefresh: (run: () => void) => void
 }) {
   const router = useRouter()
   const search = useSearchParams()
@@ -187,7 +172,7 @@ function NetworkBody({
     refreshInspect()
     refreshList()
   }, [refreshInspect, refreshList])
-  useEffect(() => onRefresh(changed), [onRefresh, changed])
+  useDetailRefresh(changed)
 
   // An address that names the network by id is put right once its name is
   // known, so the address a reader copies is the one the list links to.

@@ -1,3 +1,4 @@
+import { covers } from "@/lib/cidr"
 import type { DbTLS } from "@/lib/types"
 import { plural } from "@/lib/format"
 import { agree } from "@/components/database/kit/figures"
@@ -6,6 +7,36 @@ import { agree } from "@/components/database/kit/figures"
  * What the TLS section says and asks, worked out from what the server reported.
  * No React.
  */
+
+/**
+ * A published server can still return a loopback example when it has no
+ * public address to put in its certificate. Label the command we can copy.
+ */
+export function tlsClientTitle(host: string, exposure: DbTLS["exposure"]): string {
+  const address = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+  if (
+    exposure === "local" ||
+    address === "localhost" ||
+    covers("127.0.0.0/8", address) ||
+    covers("::1", address) ||
+    covers("::ffff:127.0.0.0/104", address)
+  )
+    return "From this server"
+  if (!address || address === "0.0.0.0" || address === "::") return "TLS client"
+  switch (exposure) {
+    case "public":
+      return "From another machine"
+    case "private":
+      return "From the private network"
+    case "allowlist":
+      return "From an allowed address"
+    default:
+      return "TLS client"
+  }
+}
 
 /** A change the section can make. */
 export type TLSChange = "on" | "allow" | "require" | "off" | "renew"

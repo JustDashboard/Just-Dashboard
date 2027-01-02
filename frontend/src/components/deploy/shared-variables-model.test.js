@@ -1,7 +1,7 @@
+import { readersByProject } from "./readers-by-project"
 import { describe, expect, test } from "bun:test"
 import {
   parseSharedReference,
-  readersByProject,
   removalNote,
   SHARED_NAME,
   sharedBase,

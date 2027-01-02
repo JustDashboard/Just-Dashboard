@@ -302,6 +302,25 @@ function checking(found: unknown) {
   }
 }
 
+test("a running readiness check keeps the preview and withholds the upgrade command", async ({
+  page,
+}) => {
+  const running = checking(report())
+  await mockUpgrade(page, {
+    "GET /databases/1/upgrade": OFFERED,
+    ...running,
+    "GET /jobs/c1": () => running["GET /jobs/c1"](0),
+  })
+  await visit(page, PAGE)
+  const checks = section(page, "upgrade")
+  await checks.getByRole("button", { name: "Check PostgreSQL 17" }).click()
+  await expect(checks).toContainText("Checking readiness")
+  await expect(checks).not.toContainText("Not checked yet")
+  await expect(checks.getByRole("button", { name: "Check PostgreSQL 17" })).toBeDisabled()
+  await expect(checks.getByRole("button", { name: /^Upgrade to/ })).toHaveCount(0)
+  await expect(page.locator("[data-step=start]")).toContainText("PostgreSQL 17 starts beside it")
+})
+
 test("the page reads the release, checks the newer one and lists what the checks found", async ({
   page,
 }) => {
@@ -504,7 +523,15 @@ test("the kept server is finished after being asked, and reverted with a dump of
   await expect(dialog(page)).toHaveCount(0)
   expect(server.sent).toEqual([])
 
-  await kept.getByRole("button", { name: "Revert to PostgreSQL 16…" }).click()
+  const revert = kept.getByRole("button", { name: "Revert to PostgreSQL 16…" })
+  await revert.click()
+  await expect(dialog(page).getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+  await expect(dialog(page).getByRole("switch", { name: /Take a dump of shop_main/ })).toBeChecked()
+  await page.keyboard.press("Space")
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(revert).toBeFocused()
+  expect(server.sent).toEqual([])
+  await revert.click()
   await expect(dialog(page)).toContainText("What was written to PostgreSQL 17 is discarded")
   await expect(
     dialog(page).getByRole("switch", { name: /Take a dump of shop_main on PostgreSQL 17 first/ }),

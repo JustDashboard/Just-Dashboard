@@ -6,6 +6,8 @@ their colours from one module, `components/tone.ts`.
 **Members:**
 
 - `Status`, `StatusDot` and `StatusWords` in `components/status-dot.tsx`.
+- `PendingStatus` in `components/pending-status.tsx`.
+- `VerdictButton` in `components/verdict-button.tsx`.
 - `Tag` in `components/tag.tsx`.
 - `Tone`, `DotTone`, `OutcomeTone`, `Verdict`, `toneFor`, and the fill and ink maps, in
   `components/tone.ts`.
@@ -26,6 +28,27 @@ their colours from one module, `components/tone.ts`.
 
 **There is no badge and no pill in this product.** `design-system.spec.ts` fails a page that renders
 a filled pill.
+
+## A verdict that opens rows
+
+Wrap the identity line's status in `VerdictButton` when pressing that reading opens the
+items it counts. Use `Status` alone for a warning without an action and `FilterChip` for
+toolbar filters. The caller decides which rows match, when the reading is available
+and how to clear it.
+
+```tsx
+<VerdictButton pressed={state === "failed"} onPress={toggleFailed}>
+  <Status tone="danger" label="2 services failed" />
+</VerdictButton>
+```
+
+`pressed` sets `aria-pressed`, the selected fill and an underline. Omit it when the
+command goes one way, as the Docker overview does. The status supplies the accessible
+name. An optional `label` starts with the visible words. Keep any extra context for a
+short phone label alongside that label. Use `title` for a supplementary hint.
+The button has one focus ring and a 44px touch target without enlarging the line.
+Enter and Space call `onPress`. See `verdict-button.test.js`, `docker-inventory.spec.ts`,
+`docker-overview.spec.ts` and `proxy-ui.spec.ts`.
 
 ## The tone vocabularies
 
@@ -91,6 +114,24 @@ There is no border and no ground.
 <Status state={unit.activeState} />
 <Status verdict={posture.status} label={POSTURE_WORD[posture.status]} />
 <Status tone={tone} label={words} live={streaming} announce="Container state" />
+```
+
+## PendingStatus
+
+Use `PendingStatus` while an operator action temporarily takes the place of a process or Docker
+state. Pass `verb` as the present participle without punctuation. The component adds an ellipsis
+and sets a notice dot beside `TextShimmer`. Both rows and phone headers keep the words visible.
+The default `size="sm"` suits rows. Use `size="body"` where the header has body-sized text.
+
+Keep the settled reading in `Status`. A transition reported by a service, such as a timer running
+now, still belongs to that reading. The pending label is ordinary text with a decorative dot.
+It does not claim a live connection or add another announcement. Reduced motion keeps the
+words still. `pending-status.test.js` checks the label and both sizes.
+
+The process header in `components/procs/process-page.tsx` uses the larger size.
+
+```tsx
+<PendingStatus verb="Restarting" size="body" />
 ```
 
 ## StatusDot
@@ -185,8 +226,8 @@ to `OutcomeStrip` directly.
 ## The phone
 
 None of these change on a phone. Tag's text is 11px, on a phone as on a desk. A row's state
-word that has no room at its end moves to the head of the second line (`PhoneState` on the
-diagnostic pages).
+word that has no room at its end leads the compact facts. In Network, `DiagnosticFacts` pairs the
+outcome with the test or port, then gives the capture interface or saved target a separate line.
 
 ## Accessibility
 

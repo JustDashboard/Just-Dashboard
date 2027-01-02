@@ -54,12 +54,19 @@ and above, 10px above the 24px title line keeps the status button clear of the t
 The picker has 16px above it and 8px below. Check the visible height of the reading before
 scrolling and the same panel after rotating back (`tests/browser/detail-frame.spec.ts`).
 
+For a resource with standard workspace shortcuts, `DetailWorkspace` supplies the frame.
+Register the keyed resource’s refresh with `useDetailRefresh` so switching resources also
+switches the target of F5.
+
 - Put `ViewTabList` first in `Tabs pageViews="focus"`. From `xl` with 1024px of inner width, the list
   takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px
   above the panel. When the available views are still loading, `PageViewsWaiting` reserves
   the same space.
 - Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel. Both start
   at the same left edge. Centre narrow forms inside that panel, up to 48rem (D8).
+- Use `READING_SCROLL` on a scrolling tab that contains plain rows, including VM, container
+  and stack details. It reserves the row margins. Check the tab panel's own scroll width
+  in landscape and at 200% text as well as the page width.
 - On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`. It keeps the
   layout of `WORKBENCH_PANE` and gives the tool, its header and sticky rows the page background.
   Use `CONFIGURATION_HEADER` for image layers, network members and a
@@ -140,6 +147,9 @@ pane. The standalone frame fills the screen. The top strip keeps
 the back arrow, the name and the command as an icon; the tools move behind the `⋯`. A canvas pans
 with one finger and pinches to zoom. The pages on the bar and their stops are listed in
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md).
+
+For in-place detail on phones, [`usePhonePaneBack`](../components/overlays-confirm.md#the-phone)
+connects device Back to the same return action while its control is visible.
 With enlarged type the head and pane bar keep compact spacing, leaving more room for the
 pane. Check the first and last commands and move between panes at 200% text size.
 

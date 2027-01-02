@@ -5,13 +5,13 @@ import {
   ChevronDown,
   CrossCircle,
   External,
-  Information,
   RotateCounterClockwise,
 } from "@/components/icons"
+import { RunNote, RunDetail } from "./run-message"
 import { cn } from "@/lib/utils"
 import { duration, relativeTime } from "@/lib/format"
 import { transcriptLines } from "@/lib/transcript"
-import type { DashboardConfigRun } from "@/lib/types"
+import type { DashboardConfigReport, DashboardConfigRun } from "@/lib/types"
 import { configPhaseLabel } from "@/hooks/use-self-config"
 import { Disclosure } from "@/components/form"
 import { RunPhases, phaseStates, type RunPhase } from "@/components/run-phases"
@@ -45,18 +45,18 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
  * where it sits.
  */
 export function RestartProgress({
-  run,
-  log,
+  report,
   restarting,
   onDismiss,
   className,
 }: {
-  run: DashboardConfigRun
-  log?: string
+  report: DashboardConfigReport
   restarting?: boolean
   onDismiss?: () => void
   className?: string
 }) {
+  const { run, log, drift } = report
+  if (!run) return null
   const running = run.status === "running" || run.status === "pending"
   const moved = run.endpoint && run.changes?.some((c) => c.key === "JD_PORT" || c.key === "JD_SITE")
   const took =
@@ -127,7 +127,7 @@ export function RestartProgress({
                 </span>
                 <span className="text-body font-medium">
                   <CheckCircle aria-hidden className="message-mark text-success" />
-                  {headline(run)}
+                  {drift?.length ? previousSuccess(run) : headline(run)}
                 </span>
               </span>
               <span className="ml-auto text-hint text-muted-foreground max-sm:sr-only">
@@ -200,7 +200,7 @@ function Outcome({
 }) {
   if (running) {
     return (
-      <Line>
+      <RunNote>
         {moved ? (
           <>
             It comes back at <code className="font-mono text-foreground">{run.endpoint}</code> —
@@ -212,66 +212,54 @@ function Outcome({
             and a reload is the one thing that cannot recover itself.
           </>
         )}
-      </Line>
+      </RunNote>
     )
   }
   if (run.status === "success" && moved && run.endpoint) {
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <Line>
+        <RunNote>
           Now answering at <code className="font-mono text-foreground">{run.endpoint}</code>; this
           tab is still on the old address.
-        </Line>
+        </RunNote>
         <Button size="sm" asChild>
           <a href={run.endpoint}>
             <External className="size-3.5" />
             Open the new address
           </a>
         </Button>
-        {run.note && <Detail tone="warning">{run.note}</Detail>}
+        {run.note && <RunDetail tone="warning">{run.note}</RunDetail>}
       </div>
     )
   }
   if (run.status === "rolled_back") {
     return (
       <div className="space-y-1">
-        <Line>
+        <RunNote>
           The new configuration did not answer, so the previous one was put back. Nothing about how
           you reach the dashboard has changed.
-        </Line>
-        {run.error && <Detail tone="warning">{run.error}</Detail>}
+        </RunNote>
+        {run.error && <RunDetail tone="warning">{run.error}</RunDetail>}
       </div>
     )
   }
-  if (run.status === "failed" && run.error) return <Detail tone="danger">{run.error}</Detail>
+  if (run.status === "failed" && run.error) return <RunDetail tone="danger">{run.error}</RunDetail>
   // A caveat on a run that otherwise worked — today, a Tailscale certificate
   // that could not be issued, so the address moved but the padlock has not
   // arrived yet.
-  if (run.note) return <Detail tone="warning">{run.note}</Detail>
+  if (run.note) return <RunDetail tone="warning">{run.note}</RunDetail>
   return null
 }
 
-function Line({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
-      <Information aria-hidden className="message-mark" />
-      {children}
-    </p>
-  )
-}
-
-/** The runner's own sentence about an outcome, coloured by it — text, not a box. */
-function Detail({ tone, children }: { tone: "warning" | "danger"; children: React.ReactNode }) {
-  return (
-    <p
-      className={cn(
-        "font-mono text-hint leading-relaxed break-words whitespace-pre-wrap",
-        tone === "danger" ? "text-destructive" : "text-warning",
-      )}
-    >
-      {children}
-    </p>
-  )
+function previousSuccess(run: DashboardConfigRun) {
+  switch (run.action) {
+    case "rebuild":
+      return "Last rebuild succeeded"
+    case "apply":
+      return "Last apply succeeded"
+    default:
+      return "Last restart succeeded"
+  }
 }
 
 function headline(run: DashboardConfigRun) {

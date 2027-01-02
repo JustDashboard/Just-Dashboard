@@ -1,12 +1,9 @@
 "use client"
 
-import { ChevronDown, Cross } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { ChevronDown } from "@/components/icons"
+import { ChipCount, FilterChip } from "@/components/chips"
 import { FilterChoices } from "@/components/filter-choices"
-import { StreamState } from "@/components/live-figure"
-import { Status } from "@/components/status-dot"
-import { SearchInput } from "@/components/search-input"
-import { ListToolbar } from "@/components/toolbar"
+import { InventoryCount, InventoryToolbar, InventoryStream } from "./inventory-toolbar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,6 +52,7 @@ const KIND_WORDS: Record<StackKind, string> = {
  */
 export function StackToolbar({
   query,
+  sort,
   onQuery,
   counts,
   state,
@@ -70,6 +68,7 @@ export function StackToolbar({
   onClear,
 }: {
   query: string
+  sort: React.ReactNode
   onQuery: (query: string) => void
   counts: Record<StackBucket, number>
   state: StackBucket | ""
@@ -90,71 +89,37 @@ export function StackToolbar({
   const said = loaded && narrowed
   const present = STACK_KINDS.filter((each) => kinds[each] > 0)
   return (
-    <ListToolbar
-      search={
-        <SearchInput
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          aria-label="Search stacks"
-          placeholder="Stack, service or image"
-        />
-      }
+    <InventoryToolbar
+      inventory="stacks"
+      query={query}
+      onQuery={onQuery}
+      sort={sort}
+      onClear={narrowed ? onClear : undefined}
       actions={
-        <div className="flex shrink-0 items-center gap-4">
-          {/* Said only while narrowed, its room held from `sm` either way, so
-              the line does not move when a key narrows the list. */}
-          <span
-            aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-32 sm:text-right"
-          >
-            {said ? `${shown} of ${total} shown` : ""}
-          </span>
-          {stale ? (
-            <Status
-              tone="warning"
-              label="Not updating"
-              title="The containers' live feed has stopped: its connection dropped, or Docker stopped answering. The readings are the last it sent."
-            />
-          ) : (
-            <StreamState connection={connection} />
-          )}
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <InventoryCount inventory="stacks" shown={shown} total={total} visible={said} />
+          <InventoryStream connection={connection} stale={stale} />
         </div>
       }
-      chips={
-        <ChipStrip
-          role="group"
-          aria-label="Filters"
-          bleed={false}
-          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
-        >
-          <FilterChoices<StackBucket | "">
-            all={{ value: "", label: "All stacks", count: loaded ? total : undefined }}
-            value={state}
-            onChange={onState}
-            options={STATES.filter(
-              ({ value }) => value === "running" || counts[value] > 0 || state === value,
-            ).map(({ value, label, tone }) => ({
-              value,
-              label,
-              count: loaded ? counts[value] : undefined,
-              danger: tone === "danger",
-              mark: (
-                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[value])} />
-              ),
-            }))}
-          />
-          {(present.length > 1 || kind !== "") && (
-            <KindMenu kinds={kinds} kind={kind} total={total} onKind={onKind} present={present} />
-          )}
-          {narrowed && (
-            <FilterChip aria-label="Clear every filter" onClick={onClear}>
-              Clear
-              <Cross aria-hidden className="size-3" />
-            </FilterChip>
-          )}
-        </ChipStrip>
-      }
-    />
+    >
+      <FilterChoices<StackBucket | "">
+        all={{ value: "", label: "All stacks", count: loaded ? total : undefined }}
+        value={state}
+        onChange={onState}
+        options={STATES.filter(
+          ({ value }) => value === "running" || counts[value] > 0 || state === value,
+        ).map(({ value, label, tone }) => ({
+          value,
+          label,
+          count: loaded ? counts[value] : undefined,
+          danger: tone === "danger",
+          mark: <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[value])} />,
+        }))}
+      />
+      {(present.length > 1 || kind !== "") && (
+        <KindMenu kinds={kinds} kind={kind} total={total} onKind={onKind} present={present} />
+      )}
+    </InventoryToolbar>
   )
 }
 

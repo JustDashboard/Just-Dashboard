@@ -111,7 +111,7 @@ export function BoundaryPanel({
   return (
     // Rows lay out by the panel's width (the column beside an open sidebar is
     // a phone's), so the evidence is never cut to a word.
-    <Panel plain data-section="access-boundary" className="@container/boundary">
+    <Panel data-section="access-boundary" className="@container/boundary">
       <PanelHeader
         title="Access boundary"
         count={data ? `${held} of ${data.checks.length} held` : undefined}

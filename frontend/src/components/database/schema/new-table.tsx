@@ -31,7 +31,7 @@ import { runChange, usePreview } from "@/components/database/schema/use-ddl"
 
 const START: TableDraft = { schema: "", name: "", columns: [] }
 const COLUMN_GRID =
-  "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_3rem_max(2.5rem,var(--control-regular))_var(--reorder-width)]"
+  "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_4rem_max(2.5rem,var(--control-regular))_var(--reorder-width)]"
 const COLUMN_CHECK =
   "flex items-center justify-center gap-2 max-sm:justify-start pointer-coarse:min-h-11 max-sm:pointer-coarse:pl-3.5"
 
@@ -252,7 +252,7 @@ export function NewTablePanel({
               <span>Name</span>
               <span>Type</span>
               <span>Default</span>
-              <span className="text-center">Not null</span>
+              <span className="text-center">Allow NULL</span>
               <span className="text-center">Key</span>
               <span />
             </div>
@@ -296,14 +296,14 @@ export function NewTablePanel({
                     />
                     <label className={COLUMN_CHECK}>
                       <Checkbox
-                        aria-label={`${label} refuses NULL`}
-                        checked={column.notNull || column.primaryKey}
+                        aria-label={`${label} allows NULL`}
+                        checked={!column.notNull && !column.primaryKey}
                         disabled={column.primaryKey}
                         onCheckedChange={(checked) =>
-                          setColumn(column.key, { notNull: checked === true })
+                          setColumn(column.key, { notNull: checked !== true })
                         }
                       />
-                      <span className="text-hint text-muted-foreground sm:hidden">Not null</span>
+                      <span className="text-hint text-muted-foreground sm:hidden">Allow NULL</span>
                     </label>
                     <label className={COLUMN_CHECK}>
                       <Checkbox

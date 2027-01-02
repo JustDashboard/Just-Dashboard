@@ -343,7 +343,10 @@ function SettingsForm({
                   href={preset.keyUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(INLINE_LINK, "inline-flex items-center gap-1")}
+                  className={cn(
+                    INLINE_LINK,
+                    "inline-flex min-h-6 items-center gap-1 pointer-coarse:min-h-[44px]",
+                  )}
                 >
                   Get a key from {preset.label} <External className="size-3" />
                 </a>

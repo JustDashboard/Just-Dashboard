@@ -18,6 +18,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, unitProduct } from "@/components/product-logo"
 import { EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PendingStatus } from "@/components/pending-status"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { VerbActions, type Verb } from "@/components/verbs"
@@ -32,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { canStartUnit } from "@/components/procs/units"
 import { useUnitControl } from "@/components/procs/unit-actions"
 import { useNow } from "@/hooks/use-now"
 import { Countdown } from "@/components/procs/schedule-band"
@@ -151,12 +153,15 @@ export function TimersPanel({
             <TableHeader className={stickyTableHeader}>
               <TableRow>
                 <TableHead>Timer</TableHead>
-                <TableHead className="hidden w-[30%] lg:table-cell">Schedule</TableHead>
-                <TableHead className="hidden w-36 md:table-cell">Next run</TableHead>
-                <TableHead className="hidden w-28 xl:table-cell">Last run</TableHead>
-                <TableHead className="w-24 md:w-32">State</TableHead>
+                <TableHead className="hidden w-[30%] @4xl/schedules:table-cell">Schedule</TableHead>
+                <TableHead className="hidden w-36 @2xl/schedules:table-cell">Next run</TableHead>
+                <TableHead className="hidden w-28 @5xl/schedules:table-cell">Last run</TableHead>
+                <TableHead className="w-24 @2xl/schedules:w-32">State</TableHead>
                 {/* Two 40px targets under a finger, so the ⋯ is not cut off. */}
-                <TableHead label="Actions" className="w-20 md:w-24 pointer-coarse:w-32" />
+                <TableHead
+                  label="Actions"
+                  className="w-20 @2xl/schedules:w-24 pointer-coarse:w-32"
+                />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -239,7 +244,7 @@ export function useTimerVerbs({
           }),
       })
     }
-    if (can("service.control") && !active) {
+    if (can("service.control") && canStartUnit(unit)) {
       list.push({
         key: "start",
         progressive: "Starting",
@@ -295,12 +300,7 @@ export function useTimerVerbs({
 /** A timer's state as a word: what a row and the page's line both say. */
 export function TimerState({ timer, busy }: { timer: SystemdTimer; busy?: string }) {
   if (busy) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <StatusDot tone="notice" />
-        <TextShimmer>{`${busy}…`}</TextShimmer>
-      </span>
-    )
+    return <PendingStatus verb={busy} />
   }
   // A timer's `running` is its service, started by it and not yet done: the
   // work is happening now, so it is said as it happens.
@@ -359,7 +359,7 @@ function TimerRow({
               onClick={onOpen}
               aria-label={timer.unit}
               title={timer.unit}
-              className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-sm/schedules:wrap-anywhere @max-sm/schedules:whitespace-normal"
+              className="block max-w-full truncate rounded-sm text-left text-body font-medium focus-ring hover:underline @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal"
             >
               {timer.unit.replace(/\.timer$/, "")}
             </button>
@@ -369,12 +369,12 @@ function TimerRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="hidden whitespace-normal lg:table-cell">
+      <TableCell className="hidden whitespace-normal @4xl/schedules:table-cell">
         <p className="line-clamp-2 text-xs" title={(timer.calendar ?? []).join(", ")}>
           {schedule ?? <span className="text-muted-foreground">—</span>}
         </p>
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden @2xl/schedules:table-cell">
         {next !== undefined ? (
           <RunAt at={next} zone={zone} />
         ) : (
@@ -382,14 +382,14 @@ function TimerRow({
         )}
       </TableCell>
       <TableCell
-        className="hidden text-muted-foreground xl:table-cell"
+        className="hidden text-muted-foreground @5xl/schedules:table-cell"
         title={timer.last ? timestamp(timer.last) : undefined}
       >
         {timer.last ? relativeTime(timer.last) : "never"}
       </TableCell>
       {/* On a compact row this becomes the first cell on the actions line.
           Match the panel gutter even when toolbar spacing stays fixed. */}
-      <TableCell className="@max-sm/schedules:self-center @max-sm/schedules:pr-0 @max-sm/schedules:pl-[1.25rem]">
+      <TableCell className="@max-lg/schedules:self-center @max-lg/schedules:pr-0 @max-lg/schedules:pl-[1.25rem]">
         <div className="space-y-0.5">
           <TimerState timer={timer} busy={busy} />
           {/* Armed again at boot is what a timer is expected to be; only

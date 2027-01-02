@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { Check, ChevronDown, Layers, Plus } from "@/components/icons"
 import { get } from "@/lib/api"
+import { holdNavigation } from "@/lib/link-guard"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import type { DbConnection, DbFleet } from "@/lib/types"
@@ -35,7 +36,7 @@ import { fleetStatus, statusLabel, statusTone } from "@/components/database/shel
 
 /** A row at the foot of the list, drawn as the rows above it are. */
 const FOOT =
-  "flex h-8 items-center gap-2 rounded-sm px-2 text-sm focus-ring-inset hover:bg-menu-hover"
+  "flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm focus-ring-inset hover:bg-menu-hover phone-screen:min-h-11"
 
 /**
  * A plain substring match. cmdk's own scoring is fuzzy, which among a dozen
@@ -136,13 +137,14 @@ export function ConnectionSwitcher({
 
   const section = databasePlace(pathname)?.section ?? "home"
   const go = (href: string) => {
-    leaveFocus()
     setOpen(false)
+    if (holdNavigation(href)) return
+    leaveFocus()
     router.push(href)
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle="Switch database" open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           ref={trigger}
@@ -166,7 +168,10 @@ export function ConnectionSwitcher({
             either is overwritten. */}
         <Command label="Find a database" filter={contains}>
           <CommandInput placeholder="Find a database" />
-          <CommandList label="Databases" className="max-h-[min(24rem,60svh)]">
+          <CommandList
+            label="Databases"
+            className="max-h-[min(24rem,60svh)] phone-screen:max-h-none"
+          >
             <CommandEmpty className="px-3 py-6 text-center text-hint text-muted-foreground">
               No database matches.
             </CommandEmpty>
@@ -186,7 +191,7 @@ export function ConnectionSwitcher({
                           ? setOpen(false)
                           : go(sectionHref(row.id, engine.has(section) ? section : "home"))
                       }
-                      className="gap-2.5"
+                      className="gap-2.5 phone-screen:min-h-11"
                     >
                       <EngineMark engine={engine} size="sm" />
                       <span className="flex min-w-0 flex-1 flex-col">

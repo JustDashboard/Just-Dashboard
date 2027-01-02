@@ -74,7 +74,7 @@ export function GroupPage() {
 
   // Keyed, so another group opens with no edit of this one's held.
   return (
-    <SaveBarProvider key={name}>
+    <SaveBarProvider key={name} guard="page">
       <GroupMain
         name={name}
         group={group}
@@ -224,6 +224,7 @@ function GroupViews({
   const renumbered = gid !== String(group.gid)
   const dirty = toggled > 0 || renamed || renumbered
   const invalid = (renamed && name.trim() === "") || (renumbered && !validGid(gid))
+  const [form, setForm] = useState<HTMLFormElement | null>(null)
   const reach = groupReach(group)
   const people = groupPeople(group)
 
@@ -271,6 +272,7 @@ function GroupViews({
       saving: busy,
       invalid,
       applies: "immediately",
+      form,
     },
     { save, discard },
   )
@@ -366,6 +368,7 @@ function GroupViews({
         <TabsContent value="settings">
           {tab === "settings" && (
             <form
+              ref={setForm}
               aria-label="Name and number"
               onSubmit={(event) => {
                 event.preventDefault()
@@ -519,7 +522,7 @@ function GroupOverview({
 
   return (
     <div className="flex min-w-0 animate-rise flex-col gap-8 pb-6">
-      <Panel plain aria-label="What it gives">
+      <Panel aria-label="What it gives">
         <PanelHeader title="What it gives" />
         <PanelBody>
           <DetailList size="body" labelWidth="fixed" stackOnNarrow>
@@ -542,7 +545,7 @@ function GroupOverview({
         </PanelBody>
       </Panel>
 
-      <Panel plain aria-label="Members">
+      <Panel aria-label="Members">
         <PanelHeader
           title="Members"
           count={people.length}
@@ -576,7 +579,7 @@ function GroupOverview({
       </Panel>
 
       {group.sudoRules.length > 0 && (
-        <Panel plain aria-label="Rules">
+        <Panel aria-label="Rules">
           <PanelHeader
             title="Rules"
             actions={

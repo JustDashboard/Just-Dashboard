@@ -323,7 +323,6 @@ export function StreamTimeline({ traffic }: { traffic: StreamTraffic | undefined
   return (
     <div className="grid min-w-0 gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <ChartPanel
-        plain
         title="Sessions"
         rows={rows}
         series={SESSION_SERIES}
@@ -331,7 +330,7 @@ export function StreamTimeline({ traffic }: { traffic: StreamTraffic | undefined
         format={count}
         note={traffic ? "No session ended in this window." : "Reading the log…"}
       />
-      <Panel plain>
+      <Panel>
         <PanelHeader title="How sessions ended" />
         <PanelBody flush>
           {!traffic ? (
@@ -476,7 +475,7 @@ export function StreamConnections({
     )
   }
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title={
           data.total === 0

@@ -25,7 +25,6 @@ import type { Container, DockerNetwork, NetworkEndpoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { answersTo, networkHue } from "@/components/docker/networks"
 import { NetworkAddress } from "./network-address"
-import { useBreakpoint } from "@/lib/breakpoints"
 
 export type Placement = { network: DockerNetwork; endpoint?: NetworkEndpoint }
 
@@ -65,9 +64,12 @@ type RowsProps = {
  * line with the rest behind a count. A container on two networks used to be
  * a taller row, and one whose names wrapped a taller one again.
  */
-export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Container[] }) {
+export function ContainerNetworkRows({
+  wide,
+  rows,
+  ...rest
+}: RowsProps & { wide: boolean; rows: Container[] }) {
   const arrived = useArrivals(rows.map((c) => c.id))
-  const wide = useBreakpoint("xl")
   if (!wide) {
     return (
       <ul aria-label="Containers" className="@container/members divide-y divide-hairline px-4">

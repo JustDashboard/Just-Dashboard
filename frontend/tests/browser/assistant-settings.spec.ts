@@ -162,6 +162,16 @@ for (const width of [1440, 1280, 390]) {
       all.map((row) => row.getBoundingClientRect().height),
     )
     expect(new Set(placeHeights)).toEqual(new Set([58]))
+    const clipped = await places.evaluateAll((items) =>
+      items
+        .filter((item) =>
+          [...item.querySelectorAll("span")].some(
+            (span) => span.clientWidth && span.scrollWidth > span.clientWidth + 1,
+          ),
+        )
+        .map((item) => item.textContent),
+    )
+    expect(clipped).toEqual([])
     // Asking about a page is the palette's since Search stands alone in the
     // rail (0.9.1): the row names where it is, not a button that is gone.
     await expect(places.filter({ hasText: "Ask from any page" })).toContainText(
@@ -252,6 +262,10 @@ test("off, the model section says so and its one command sets it up", async ({ p
   const model = page.locator("#assistant-model")
   await expect(model.getByText("The assistant is off", { exact: true })).toBeVisible()
   await expect(page.getByText("5 to choose from")).toBeVisible()
+  const providers = page.getByRole("list", { name: "Providers" })
+  await expect(providers.getByText("Set up", { exact: true })).toHaveCount(0)
+  await expect(providers.getByRole("button")).toHaveCount(PRESETS.length)
+  await expect(page.getByText(/even what outlasts the chat/)).toBeVisible()
   await model.getByRole("button", { name: "Set up the assistant" }).click()
   await expect(page.getByRole("dialog", { name: "Set up the assistant" })).toBeVisible()
 })

@@ -48,7 +48,7 @@ export function OwnerHandoff({ owner }: { owner: ResolverOwner }) {
  */
 export function ResolverOwnerPanel({ owner }: { owner: ResolverOwner }) {
   return (
-    <Panel plain className="animate-rise">
+    <Panel className="animate-rise">
       <PanelHeader
         title="Resolver owner"
         actions={

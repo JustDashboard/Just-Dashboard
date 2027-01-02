@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   ago,
+  canStartUnit,
   execCommands,
   exitSentence,
   exitWords,
@@ -25,6 +26,29 @@ const unit = (over) => ({
   unitFileState: "enabled",
   enabled: true,
   ...over,
+})
+
+test("Start waits for a loaded, unmasked service to finish changing state", () => {
+  for (const activeState of [
+    "active",
+    "activating",
+    "deactivating",
+    "reloading",
+    "refreshing",
+    "unknown",
+  ]) {
+    expect(canStartUnit(unit({ activeState }))).toBe(false)
+  }
+  for (const activeState of ["inactive", "failed"]) {
+    expect(canStartUnit(unit({ activeState }))).toBe(true)
+    for (const unitFileState of ["masked", "masked-runtime"]) {
+      expect(canStartUnit(unit({ activeState, unitFileState }))).toBe(false)
+    }
+    for (const loadState of ["not-found", "error", "masked", "bad-setting"]) {
+      expect(canStartUnit(unit({ activeState, loadState }))).toBe(false)
+    }
+  }
+  expect(unitStateWord(unit({ activeState: "refreshing" }))).toBe("refreshing")
 })
 
 describe("unitStateWord", () => {

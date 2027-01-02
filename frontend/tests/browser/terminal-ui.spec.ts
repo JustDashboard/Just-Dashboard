@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { expectPressBoxes } from "./press-box"
+import { expectPhoneScreen } from "./phone-screen"
 
 test.use({
   video: process.env.JD_TERMINAL_EVIDENCE
@@ -543,6 +544,66 @@ test("on a phone the page is one pane at a time, and a shell put away keeps its 
     await expect(label).toBeVisible()
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
+})
+
+test("enlarged Terminal keeps window titles, New, split and both launchers independent", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { connections, strip, creates, errors } = await terminalFixture(page, "dom")
+  await page.addStyleTag({ content: "html{font-size:200% !important}" })
+  const header = page.locator("[data-slot=terminal-pane] > [data-slot=pane-header]")
+  const actions = header.getByRole("button", { name: "Terminal actions", exact: true })
+  const add = header.getByRole("button", { name: "New window", exact: true })
+  const split = header.getByRole("button", { name: "Split terminal" })
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => strip.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(256)
+    for (const id of ["window-a", "window-b"]) {
+      const tab = strip.getByRole("button", { name: id, exact: true })
+      await tab.focus()
+      await tab.scrollIntoViewIfNeeded()
+      await expectPressBoxes(tab, 24)
+      await tab.click()
+      await expect(tab).toHaveAttribute("aria-current", "page")
+      const close = strip.getByRole("button", { name: `Close window ${id}`, exact: true })
+      await close.focus()
+      await expectPressBoxes(close, 24)
+    }
+    for (const target of [add, split, actions]) {
+      await target.focus()
+      await expect(target).toBeFocused()
+      await expectPressBoxes(target, 24)
+    }
+  }
+  await actions.click()
+  const menu = page.getByRole("menu")
+  for (const name of ["Run Codex", "Run Claude"]) {
+    const entry = menu.getByRole("menuitem", { name: new RegExp(name) })
+    await entry.scrollIntoViewIfNeeded()
+    await expectPressBoxes(entry, 24)
+  }
+  await page.keyboard.press("Escape")
+  await add.click()
+  await expect.poll(() => creates.length).toBe(1)
+  expect(creates[0].agent).toBeUndefined()
+  expect(connections.get("window-b")![0].input.join("")).not.toMatch(/codex|claude/)
+  expect(errors).toEqual([])
+})
+
+test("shortcuts opens on the title and a single Escape returns to Terminal actions", async ({
+  page,
+}) => {
+  await terminalFixture(page, "dom")
+  const actions = page.getByRole("button", { name: "Terminal actions", exact: true })
+  await actions.press("ArrowDown")
+  await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).press("Enter")
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" })
+  await expect(dialog.getByText("Keyboard shortcuts", { exact: true })).toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(actions).toBeFocused()
 })
 
 test("from lg the three columns stand side by side and no bar is drawn", async ({ page }) => {
@@ -1467,8 +1528,97 @@ test.describe("terminal splits", () => {
   })
 })
 
+test.describe("terminal window tabs on touch screens", () => {
+  const portrait = { width: 430, height: 932 }
+  test.use({ viewport: portrait, hasTouch: true, isMobile: true })
+
+  test("each window and Close stays in reach after rotation", async ({ page }) => {
+    const { strip, creates, errors } = await terminalFixture(page, "dom")
+    const button = (name: string) => strip.getByRole("button", { name, exact: true })
+    const first = button("window-a")
+    const second = button("window-b")
+    const closeFirst = button("Close window window-a")
+    const closeSecond = button("Close window window-b")
+    const left = page.getByRole("button", { name: "Scroll tabs left" })
+    const right = page.getByRole("button", { name: "Scroll tabs right" })
+
+    await expect(left).toBeDisabled()
+    await expectPressBoxes(first)
+    await expectPressBoxes(closeFirst)
+    // Measure before tapping. Playwright could otherwise scroll a clipped control into view.
+    for (const [arrow, tab, close, id] of [
+      [right, second, closeSecond, "window-b"],
+      [left, first, closeFirst, "window-a"],
+    ] as const) {
+      await expect(arrow).toBeEnabled()
+      await expectPressBoxes(arrow)
+      await arrow.tap()
+      await expectPressBoxes(tab)
+      await tab.tap()
+      await expect(tab).toHaveAttribute("aria-current", "page")
+      await expect(terminalPane(page, id).locator(".xterm-helper-textarea")).toBeFocused()
+      await expectPressBoxes(close)
+    }
+
+    // Let Tab reveal the next control, including the one beyond the scrollport.
+    await first.focus()
+    await expect(first).toBeFocused()
+    for (const next of [closeFirst, second, closeSecond]) {
+      await page.keyboard.press("Tab")
+      await expect(next).toBeFocused()
+      await expectPressBoxes(next)
+    }
+    await page.keyboard.press("Shift+Tab")
+    await expect(second).toBeFocused()
+    await page.setViewportSize({ width: 932, height: 430 })
+    await expect(right).toHaveCount(0)
+    await expect(second).toBeFocused()
+    await expectPressBoxes(strip.getByRole("button"))
+
+    // Shrinking the strip must not strand keyboard focus behind the reappearing arrow.
+    await page.setViewportSize(portrait)
+    await expect(right).toBeVisible()
+    await expect(second).toBeFocused()
+    await expectPressBoxes(second)
+    await page.keyboard.press("Enter")
+    await expect(second).toHaveAttribute("aria-current", "page")
+    await expect(terminalPane(page, "window-b").locator(".xterm-helper-textarea")).toBeFocused()
+    await expectPressBoxes(closeSecond)
+    expect(creates).toEqual([])
+    expect(errors).toEqual([])
+  })
+})
+
 test.describe("terminal shortcuts on touch screens", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the phone keeps window directions and terminal actions on one screen", async ({ page }) => {
+    const { errors, creates } = await terminalFixture(page, "dom")
+    const screen = page.getByRole("menu")
+    const back = screen.getByRole("menuitem", { name: "Back", exact: true })
+    await page.getByRole("button", { name: "Split terminal", exact: true }).tap()
+    await expectPhoneScreen(screen, "destinations", 320, 640)
+    const other = screen.getByRole("menuitem", { name: "window-b" })
+    await other.tap()
+    await expect(screen).toHaveAccessibleName("window-b")
+    await expect(screen.getByRole("menuitem", { name: /^Split / })).toHaveCount(4)
+    await expect(other).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(other).toBeFocused()
+    await back.tap()
+    await expect(screen).toHaveCount(0)
+    const trigger = page.getByRole("button", { name: "Terminal actions", exact: true })
+    await trigger.tap()
+    await expectPhoneScreen(screen, "destinations", 320, 640)
+    await expect(screen.getByRole("menuitem", { name: /^Run Codex/ })).toBeVisible()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPhoneScreen(screen, "destinations", 844, 390)
+    await screen.getByRole("menuitem", { name: "Clear screen" }).tap()
+    await expect(screen).toHaveCount(0)
+    await expect(terminalPane(page, "window-a").locator(".xterm-helper-textarea")).toBeFocused()
+    expect(creates).toEqual([])
+    expect(errors).toEqual([])
+  })
 
   test("record, unbind and reset have separate targets beside the shortcut", async ({ page }) => {
     const { errors } = await terminalFixture(page, "dom")

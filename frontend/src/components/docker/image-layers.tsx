@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import { usePhonePaneBack } from "@/hooks/use-phone-pane-back"
 import { Eye, EyeOff, Layers } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
@@ -88,6 +89,19 @@ export function ImageLayersView({
   const opening = openingStep(rows)
   const current = selected ?? rows.find((step) => step.step === opening)
   const showingDetail = opened && !!selected
+  const returning = useRef(false)
+  const back = () => {
+    returning.current = true
+    setOpened(false)
+  }
+  const visibleBack = usePhonePaneBack(back)
+  // Browser Back can arrive a frame before React reveals the list. Only an
+  // explicit return should move focus. Filtering also closes the detail.
+  useLayoutEffect(() => {
+    if (opened || !returning.current) return
+    returning.current = false
+    list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+  }, [opened])
 
   if (steps.length === 0) {
     return (
@@ -119,13 +133,6 @@ export function ImageLayersView({
     setOpened(true)
     // Only the single-pane layout has a visible back button.
     requestAnimationFrame(() => inspector.current?.querySelector("button")?.focus())
-  }
-
-  const back = () => {
-    setOpened(false)
-    requestAnimationFrame(() =>
-      list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(),
-    )
   }
 
   return (
@@ -213,7 +220,14 @@ export function ImageLayersView({
               key={current.step}
               step={current}
               of={steps.length}
-              back={<PaneBack until="tool" label="Back to the steps" onClick={back} />}
+              back={
+                <PaneBack
+                  ref={showingDetail ? visibleBack : undefined}
+                  until="tool"
+                  label="Back to the steps"
+                  onClick={back}
+                />
+              }
             />
           </aside>
         )}

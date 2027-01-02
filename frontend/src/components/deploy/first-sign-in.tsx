@@ -221,7 +221,7 @@ export function FirstSignIn({
   )
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         // A database has no first sign-in; it has a credential another program
         // connects with, and calling that a sign-in would send the reader

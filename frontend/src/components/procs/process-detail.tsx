@@ -95,7 +95,12 @@ export function useProcessInspect(row: ProcessRow | undefined, live: boolean) {
     { enabled: pid !== null && live },
   )
   const data =
-    inspect.data && row && inspect.data.createTime === row.createTime ? inspect.data : undefined
+    inspect.data &&
+    row &&
+    inspect.data.pid === row.pid &&
+    inspect.data.createTime === row.createTime
+      ? inspect.data
+      : undefined
   return { data, error: data ? undefined : inspect.error, refresh: inspect.refresh }
 }
 

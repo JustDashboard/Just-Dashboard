@@ -11,7 +11,7 @@ a database's Home.
 **Components:** `Page`, `PageContext`, `PageState` (`components/page.tsx`); `IdentityHeader`,
 `IdentityVerbs` and `Fact` ([`../components/page-header.md`](../components/page-header.md));
 `ReadingLine`, `RankList`, `ChartPanel`
-([`../components/readings.md`](../components/readings.md)); `Panel plain`
+([`../components/readings.md`](../components/readings.md)); `Panel`
 with `PanelHeader` ([`../components/section-head.md`](../components/section-head.md)); `ChoiceList`
 and `RowList` for what the sections hold.
 
@@ -59,7 +59,7 @@ export default function ThingPage() {
           {data ? `${rate(data)} requests a minute` : <NoReading />}
         </ReadingLine>
       </ReadingLines>
-      <Panel plain>
+      <Panel>
         <PanelHeader title="Sites" count={data?.sites.length} link={{ href: "/proxy/sites", label: "All sites" }} />
         <PanelBody>{data ? <SiteCards sites={data.sites} /> : <ChoiceListSkeleton rows={3} />}</PanelBody>
       </Panel>
@@ -164,7 +164,8 @@ redesigned now starts from them:
 
 The passes, in order. Each one is a diff you can review on its own.
 
-1. **Remove the frames.** Every `Panel` becomes `Panel plain` unless it is one of the exceptions in §7:
+1. **Remove the frames.** Omit `framed` on `Panel` unless the block needs an edge under §7.
+   Keep the edges that mark
    a `Pane` (a working region with its own scrolling), a **table** (a region with its own scrolling
    that happens to sit in the page's flow — §2), a `Well` (output you read), a `Group` (a fence
    inside a body), or something that genuinely floats (popover, dropdown, dialog). "It is a card" is
@@ -176,10 +177,10 @@ The passes, in order. Each one is a diff you can review on its own.
    chart where the operator can inspect history. Before moving a figure, name its new home and
    explain in the page's doc comment how it still answers the same question.
 
-   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` pairs each
-   `FilterChip` with a `ChipCount`. Keep all four buttons visible. Let labels and values wrap
-   when necessary. Pressing the button opens the matching log lines. On SSH, pressing the
-   selected filter again opens the whole log.
+   A short list of counts can use a `RowList`. On SSH and fail2ban, `DayCounts` is one
+   group of four labels and figures with no edge round any of them. Keep all four visible. Let
+   labels and values wrap when necessary. Pressing a count opens the matching log lines. On SSH,
+   pressing the selected count again opens the whole log.
 
    Where each page's figures went, page by page, is in [`../decisions/`](../decisions/README.md).
 

@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { availability, json, mockProxy, user, vhosts } from "./proxy-fixtures"
@@ -372,6 +373,8 @@ test("a start the config test refuses opens on what it said, and Start tries aga
     dialog.getByText("nginx was not started: its configuration test failed."),
   ).toBeVisible()
   await expect(dialog.getByText("Fix what the test found, then start nginx again.")).toBeVisible()
+  await expect(dialog.locator(":focus")).toHaveCount(1)
+  await expect(dialog.getByRole("button", { name: "Copy output" })).toBeVisible()
   await expect(dialog.getByText("/etc/nginx/sites-available/app:3")).toBeVisible()
   await expect(dialog.getByRole("button", { name: "Open at line 3" })).toBeVisible()
   // No toast carries the refusal: the dialog does.
@@ -418,6 +421,9 @@ test("a file opened from a refusal closes back into it, with the keyboard on its
   await expect(editor.locator(".monaco-editor .view-lines")).toContainText("frobnicate on;", {
     timeout: 20_000,
   })
+  await expect(editor.locator(":focus")).toHaveCount(1)
+  await expect(editor.getByRole("button", { name: "Copy file path" })).not.toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(editor).toHaveCount(0)
 
@@ -730,6 +736,13 @@ test("the stopped engine's controls and a refusal fit a phone", async ({ page })
   await mockUnit(page, { ...failed, unitFileState: "disabled", enabled: false })
   await page.route("**/api/v1/proxy/engine/start", refusedBy("started"))
   await page.goto("/proxy")
+
+  const service = await inMenu(page, "Service details")
+  const actions = page.getByRole("menu")
+  await expectPhoneScreen(actions, "destinations", 390, 844)
+  await expect(service).toHaveAttribute("href", /\/processes\/services\//)
+  await actions.getByRole("menuitem", { name: "Back", exact: true }).click()
+  await expect(actions).toHaveCount(0)
 
   await page.getByRole("button", { name: "Last 30 journal lines" }).click()
   await expect(page.getByLabel("Journal")).toBeVisible()
@@ -1749,9 +1762,10 @@ test("the configuration page lists nginx's files by folder, each saying whether 
   // The page opens on nginx's directory with what it holds as facts, not tiles.
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity).toContainText("/etc/nginx")
-  await expect(identity).toContainText("13 files in 8 folders")
+  await expect(identity).toContainText("13 entries in 8 folders, including links")
   // A link and its file are one file read once; the module outside counts.
-  await expect(identity).toContainText("7 read, 3 not")
+  await expect(identity).toContainText("7 unique files read, 3 unread")
+  await expect(page.getByRole("button", { name: "Read by nginx 9" })).toBeVisible()
   // Who wrote them is the chips over the list, not counted on the line as well.
   await expect(identity).not.toContainText("by the dashboard")
   await expect(page.getByRole("button", { name: /^Managed 2$/ })).toBeVisible()
@@ -1823,7 +1837,7 @@ test("a reader sees the files read-only, with no test and nothing of what nginx 
   await page.goto("/proxy/config")
 
   // A reader is told nothing of the test they may not run, and gets no views but Files.
-  await expect(page.locator("[data-slot='host-identity']")).toContainText("13 files")
+  await expect(page.locator("[data-slot='host-identity']")).toContainText("13 entries")
   await expect(page.locator("[data-slot='host-identity']")).not.toContainText("test")
   await expect(page.getByRole("button", { name: "Test config" })).toHaveCount(0)
   await expect(page.getByRole("tablist", { name: "Configuration views" })).toHaveCount(0)
@@ -1976,14 +1990,41 @@ test("the config editor shows the change before it saves, places a refusal in th
   await expect(editor.getByRole("button", { name: "Back to editing" })).toBeVisible()
   await expect(editor.getByText("gzip_oops on;").first()).toBeVisible()
   await expect(editor.getByText("+1", { exact: true })).toBeVisible()
+  await expect(editor.getByText("Draft not yet tested")).toBeVisible()
+  await expect(editor.getByText("nginx keeps running its current configuration.")).toBeVisible()
   expect(saves).toHaveLength(0)
   await editor.getByRole("button", { name: "Back to editing" }).click()
   await expect(editor.locator(".monaco-editor .view-lines")).toContainText("gzip_oops on;")
 
-  // Save and reload shows the diff again, and the command under it writes.
+  await expect(editor.locator(".monaco-editor :focus")).toHaveCount(1)
+  await page.keyboard.insertText(" # caret")
+  await expect(editor.locator(".monaco-editor .view-lines")).toContainText("gzip_oops on; # caret")
+  await page.keyboard.press("Control+z")
+
+  // Search owns both save chords while the reload review is underneath it.
   await editor.getByRole("button", { name: "Save and reload" }).click()
-  await editor.getByRole("button", { name: "Save and reload" }).click()
+  await expect(editor.getByText("Reloading nginx applies all pending changes.")).toBeVisible()
+  const review = editor.getByRole("group", { name: "Review changes to ssl-params.conf" })
+  await expect(review).toBeFocused()
+  await review.dispatchEvent("keydown", { key: "s", ctrlKey: true, repeat: true })
+  await page.keyboard.press("Control+k")
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  const search = palette.getByRole("combobox", { name: "Search dashboard" })
+  await expect(search).toBeFocused()
+  for (const chord of ["Control+s", "Meta+s"]) {
+    await page.keyboard.press(chord)
+    await expect(search).toBeFocused()
+    expect(saves).toHaveLength(0)
+  }
+  await page.keyboard.press("Escape")
+  await expect(palette).toHaveCount(0)
+  await expect(review).toBeFocused()
+  expect(saves).toHaveLength(0)
+  await page.keyboard.press("Meta+s")
   await expect(editor.getByText("Not saved: the config test refuses it")).toBeVisible()
+  await expect(
+    editor.getByRole("group", { name: "Not saved: the config test refuses it" }),
+  ).toBeFocused()
   await expect(editor.getByText('unknown directive "gzip_oops"', { exact: true })).toBeVisible()
   expect(saves).toHaveLength(1)
   expect(saves[0]).toMatchObject({ reload: true })
@@ -2049,16 +2090,57 @@ test("a file the directory's includes cannot follow is said, and the files past 
   expect(reads).toEqual(["/etc/nginx/sites-available/legacy.example.com"])
 })
 
+test("Back to the configuration list after a fresh file link keeps the editor closed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProxy(page, { included: true })
+  await watchConfigFiles(page)
+  const file = encodeURIComponent("/etc/nginx/sites-available/app.example.com")
+  const list = page.getByRole("button", {
+    name: "Edit sites-available/app.example.com",
+  })
+  const editor = page.getByRole("dialog", { name: /app\.example\.com/ })
+  await page.goto("/proxy/config")
+  await expect(list).toBeVisible()
+  await page.goto("/proxy/config?file=" + file + "&view=file")
+  await expect(editor).toBeVisible()
+  await page.goBack()
+  await expect(list).toBeVisible()
+  await expect(page).toHaveURL(/\/proxy\/config$/)
+  await expect(editor).toHaveCount(0)
+  await page.goForward()
+  await expect(editor).toBeVisible()
+  await expect(page).toHaveURL("/proxy/config?file=" + file + "&view=file")
+
+  // A new visit from another page should still resume the file.
+  await page.goto("/proxy")
+  await expect(page).toHaveURL(/\/proxy$/)
+  await page.goto("/proxy/config")
+  await expect(editor).toBeVisible()
+  await expect(page).toHaveURL("/proxy/config?file=" + file)
+})
+
 test("the configuration page and its editor's diff fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
   await watchConfigFiles(page)
+  const saves: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/v1/proxy/config")
+      saves.push(request.url())
+  })
   await page.goto("/proxy/config")
   await page.getByRole("button", { name: "Edit sites-available/app.example.com" }).click()
   const editor = page.getByRole("dialog", { name: /app\.example\.com/ })
   await typeInEditor(page, editor, "# phone")
-  await editor.getByRole("button", { name: "Save only" }).click()
-  await expect(editor.getByRole("button", { name: "Back to editing" })).toBeInViewport()
+  await expectPhoneBack(editor, "Close")
+  await expect(page).toHaveURL(/[?&]file=/)
+  const file = page.url()
+  const review = editor.getByRole("button", { name: "Save only", exact: true })
+  await review.click()
+  const back = await expectPhoneBack(editor, "Back to editing")
+  await expect(back).toBeInViewport()
   await expect(editor).toBeInViewport({ ratio: 1 })
   const wide = await editor.evaluate((element) =>
     [element, ...element.querySelectorAll(".overflow-y-auto")].some(
@@ -2066,6 +2148,22 @@ test("the configuration page and its editor's diff fit a phone", async ({ page }
     ),
   )
   expect(wide).toBe(false)
+  await back.click()
+  const code = editor.locator(".monaco-editor.focused")
+  await expect(code).toBeVisible()
+  await expectPhoneBack(editor, "Close")
+  await page.keyboard.insertText("-kept")
+  await expect(code.locator(".view-lines")).toContainText("# phone-kept")
+
+  if (await page.evaluate(() => "navigation" in window)) {
+    await review.click()
+    await expect(back).toBeVisible()
+    await page.evaluate(() => history.back())
+    await expect(code).toBeVisible()
+    await expect(code.locator(".view-lines")).toContainText("# phone-kept")
+  }
+  await expect(page).toHaveURL(file)
+  expect(saves).toEqual([])
 })
 
 test("raw config drafts survive Back and Forward with an unload guard while closed", async ({
@@ -2380,13 +2478,21 @@ test("a clean config test is a toast, and Show output opens the panel on it", as
   expect(runs).toEqual(["nginx"])
 
   // The output is the one thing left to read, so it opens unfolded.
-  await toast.getByRole("button", { name: "Show output" }).click()
+  await toast.getByRole("button", { name: "Show output" }).press("Enter")
+  await expect(toast).toHaveCount(0)
+  await expect(panel.locator(":focus")).toHaveCount(1)
+  for (const key of ["Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key)
+    await expect(panel.locator(":focus")).toHaveCount(1)
+  }
   await expect(panel.getByText("Valid", { exact: true })).toBeVisible()
   await expect(panel.getByText(/test is successful/)).toBeVisible()
   // Run from the open panel, it answers there.
   await panel.getByRole("button", { name: "Test again" }).click()
   await expect(panel.getByText("Valid", { exact: true })).toBeVisible()
   expect(runs).toEqual(["nginx", "nginx"])
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "More nginx actions" })).toBeFocused()
 })
 
 test("the modules sit beside the version, and one a package provides installs from the list", async ({

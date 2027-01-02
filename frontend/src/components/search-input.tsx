@@ -62,8 +62,8 @@ export function SearchInput({
   /** Applies the typed value after a pause; `value` is then the value in force. */
   onApply?: (value: string) => void
   debounceMs?: number
-  /** A clear button inside the box while it holds text. */
-  clearable?: boolean
+  /** Show a clear button. Use "button" when the page owns Escape. */
+  clearable?: boolean | "button"
   /** Also clear the applied query on the button or Escape, independently of ordinary editing. */
   onClear?: () => void
   /**
@@ -109,7 +109,7 @@ export function SearchInput({
 type BoxProps = Omit<React.ComponentProps<typeof Input>, "onApply"> & {
   dense?: boolean
   trailing?: React.ReactNode
-  clearable?: boolean
+  clearable?: boolean | "button"
   stopEscape?: boolean
   clearLabel: string
   containerClassName?: string
@@ -193,7 +193,8 @@ function SearchBox({
   }
   const editable = !props.disabled && !props.readOnly
   const showClear = clearable && filled && editable
-  const holdEscape = stopEscape && editable && (clearable || !!clearDraft)
+  const clearOnEscape = clearable !== "button" && (clearable || !!clearDraft)
+  const holdEscape = stopEscape && editable && clearOnEscape
   return (
     <div className={cn("relative flex items-center", BOX, !dense && BOX_PAGE, containerClassName)}>
       <MagnifyingGlass
@@ -219,7 +220,7 @@ function SearchBox({
           if (event.defaultPrevented && !heldForSearch(event.nativeEvent)) return
           // Escape while composing dismisses the input method's candidates.
           if (isComposingKey(event.nativeEvent)) return
-          if (editable && (clearable || clearDraft) && filled) {
+          if (editable && clearOnEscape && filled) {
             if (stopEscape) {
               event.preventDefault()
               event.stopPropagation()

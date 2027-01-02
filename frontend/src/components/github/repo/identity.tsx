@@ -57,23 +57,11 @@ export function RepoIdentity({
       slot="github-repo-identity"
       // The views strip under it draws the rule, so the line draws none of its own.
       className="animate-rise border-b-0 pb-0"
-      logo={
-        <ForgeFace
-          login={repo.owner.login}
-          provider="github"
-          className="size-10 rounded-lg max-sm:size-8"
-        />
-      }
-      title={
-        <span className="inline-flex min-w-0 items-baseline gap-1">
-          <span className="truncate font-normal text-muted-foreground max-sm:hidden">
-            {repo.owner.login}/
-          </span>
-          <span className="truncate">{repo.name}</span>
-        </span>
-      }
+      logo={<OwnerFace login={repo.owner.login} />}
+      title={<RepoName owner={repo.owner.login} name={repo.name} />}
       facts={
         <>
+          {ownerOnPhone(repo.owner.login)}
           {repo.archived && <Fact className="text-warning">archived</Fact>}
           <Fact className={cn(repo.visibility !== "public" && "text-foreground")}>
             {repo.visibility}
@@ -93,10 +81,7 @@ export function RepoIdentity({
       }
       command={
         checkoutsLoading ? (
-          <Skeleton
-            data-waiting="command"
-            className="h-(--control-compact) w-[4.5rem] rounded-md max-sm:size-8"
-          />
+          <CommandWaiting />
         ) : local ? (
           <Button asChild size="sm" aria-label="Open in Local Git">
             <Link href={localGitHref(local.path)}>
@@ -170,4 +155,62 @@ function RepoMenu({
     },
   ]
   return <VerbMenu verbs={verbs} label={`More actions for ${repo.fullName}`} />
+}
+
+function OwnerFace({ login }: { login: string }) {
+  return <ForgeFace login={login} provider="github" className="size-10 rounded-lg max-sm:size-8" />
+}
+
+function RepoName({ owner, name }: { owner: string; name: string }) {
+  return (
+    <span
+      className="inline-flex max-w-full min-w-0 items-baseline gap-1"
+      title={owner + "/" + name}
+    >
+      <span className="truncate font-normal text-muted-foreground max-sm:hidden">{owner}/</span>
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+// FactLine needs the Fact as a direct child so that it owns its separator.
+// Reserve enough room for visibility and the archived state on the phone.
+function ownerOnPhone(owner: string) {
+  return (
+    <Fact className="sm:hidden" title={owner}>
+      <span className="inline-block max-w-[10rem] truncate align-top">{owner}</span>
+    </Fact>
+  )
+}
+
+function CommandWaiting() {
+  return (
+    <Skeleton
+      data-waiting="command"
+      className="h-(--control-compact) w-[4.5rem] rounded-md max-sm:size-8"
+    />
+  )
+}
+
+export function RepoIdentityWaiting({ fullName }: { fullName: string }) {
+  const [owner, name] = fullName.split("/")
+  return (
+    <IdentityHeader
+      loading
+      slot="github-repo-identity-waiting"
+      className="border-b-0 pb-0"
+      logo={<OwnerFace login={owner} />}
+      title={<RepoName owner={owner} name={name} />}
+      facts={
+        <>
+          {ownerOnPhone(owner)}
+          <Fact>
+            <Skeleton className="inline-block h-3 w-28 rounded-sm align-middle" />
+          </Fact>
+        </>
+      }
+      command={<CommandWaiting />}
+      menu={<Skeleton className="size-(--control-compact) rounded-md max-sm:size-8" />}
+    />
+  )
 }

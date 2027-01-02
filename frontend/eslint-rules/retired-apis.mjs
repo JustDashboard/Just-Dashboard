@@ -30,7 +30,7 @@ const MORE_GLYPH =
   /^(?:More|MoreHorizontal|MoreVertical|Ellipsis|EllipsisHorizontal|EllipsisVertical|Dots|DotsHorizontal|DotsVertical)(?:Icon)?$/
 
 /** The local names a hand-drawn copy control goes by. */
-const COPY_CONTROL = /^Copy(?:Button|Line|Path|List|Chip)$/
+const COPY_CONTROL = /^Copy(?:Button|Identifier|Line|Path|List|Chip)$/
 
 /** The day counts were the last place that still showed a row of figure tiles. */
 const STAT_COMPONENT = /^(?:StatGrid|StatTile|StatButton|TileBand|Sparkline|TileTrend)$/
@@ -50,6 +50,8 @@ const RETIRED_MODULES = {
   // No prototype, so a name such as `toString` is not found in it.
   __proto__: null,
   "@/components/stat-tile": "Use ReadingLine from components/reading-line or a fact.",
+  "@/components/command-search/keycaps":
+    "Use Keycaps, KEYCAP and useLauncherKeys from components/keycaps.",
   "@/components/network/rate-pair": "Use InOut, RX and TX from components/in-out.",
   "@/components/network/read-warning": "Use StaleNotice from components/stale.",
   "@/components/files/prompt-dialog": "Use usePrompt from components/prompt-dialog.",
@@ -64,6 +66,29 @@ const RETIRED_MODULES = {
  */
 const RETIRED_FROM = {
   __proto__: null,
+  "@/components/backups/marks": {
+    __proto__: null,
+    DestinationGlyph: "Use destinationProduct on the job's destination fact.",
+  },
+  "@/components/docker/shared": {
+    __proto__: null,
+    PortLink: "Use PortTag or PortList from docker/exposure so the binding determines the link.",
+  },
+  "@/components/github/repo/shared": {
+    __proto__: null,
+    ListBody: "Use the repository view's own loading, retained, empty and retry states.",
+  },
+  "@/components/security/line-list": {
+    __proto__: null,
+    LineList: "Use the holds table with HOLD_TABLE.",
+    LineRow: "Use the table row with HOLD_ROW.",
+    LineCell: "Use table cells and AddressLine for an address or range.",
+    WIDE_GONE: "Use the holds table's own narrow layout.",
+  },
+  "@/components/security/marks": {
+    __proto__: null,
+    ProcessList: "Use the process readings where the peer is inspected.",
+  },
   "@/components/proxy/site-form/fields": {
     __proto__: null,
     ListField: "Use components/list-field, or SiteListField inside the site form.",
@@ -171,12 +196,17 @@ const RULES = {
   clipboard: {
     homes: [src("lib[\\\\/]clipboard\\.ts$"), src("components[\\\\/]copy\\.tsx$")],
     message:
-      "The clipboard is reached through lib/clipboard.ts (copyText, copyTextQuietly, copyPending, pasteText, canPaste), which checks that there is one and says the one sentence when there is not. A copy control is CopyButton, CopyAction or CopyValue from components/copy.tsx, and useCopy (hooks/use-copy) gives a tick of its own (components/values.md).",
+      "The clipboard is reached through lib/clipboard.ts (copyText, copyTextQuietly, copyPending, pasteText, canPaste), which checks that there is one and says the one sentence when there is not. A copy control is CopyButton, CopyIdentifier, CopyAction or CopyValue from components/copy.tsx, and useCopy (hooks/use-copy) gives a tick of its own (components/values.md).",
+  },
+  "panel-plain": {
+    homes: [],
+    message:
+      "Panel is plain by default. Omit plain on Panel and ChartPanel. Add framed on Panel where the section needs an edge (components/surfaces.md).",
   },
   "copy-control": {
     homes: [src("components[\\\\/]copy\\.tsx$")],
     message:
-      "A copy control declared beside its caller. Use CopyButton, CopyAction or CopyValue from components/copy.tsx, and CodeLine or CodeBlock from components/code.tsx for a value with its copy (components/values.md).",
+      "A copy control declared beside its caller. Use CopyButton, CopyIdentifier, CopyAction or CopyValue from components/copy.tsx, and CodeLine or CodeBlock from components/code.tsx for a value with its copy (components/values.md).",
   },
   "list-skeleton": {
     homes: [src("components[\\\\/]choice-row\\.tsx$")],
@@ -295,6 +325,7 @@ const rule = {
     const foreign = (name) => RETIRED_NAMES[name] && RETIRED_NAMES[name].home !== self
     // The names this file may no longer give, when it is a module that gave them.
     const given = RETIRED_FROM[self]
+    const panels = new Set()
 
     const classList = (node, text) => {
       if (typeof text !== "string" || text.length === 0) return
@@ -338,6 +369,11 @@ const rule = {
           if (specifier.type !== "ImportSpecifier") continue
           const name = specifier.imported.name ?? specifier.imported.value
           const local = specifier.local.name
+          if (
+            (from === "@/components/panel" && name === "Panel") ||
+            (from === "@/components/chart-panel" && name === "ChartPanel")
+          )
+            panels.add(local)
           if (name === "FactDot" || name === "HostFact") report("fact-dot", specifier)
           if (name === "HostIdentity" || local === "HostIdentity")
             report("host-identity", specifier)
@@ -421,6 +457,7 @@ const rule = {
             report("tab-strip", node)
           return
         }
+        if (panels.has(name) && hasProp(node, "plain")) report("panel-plain", node)
         if (name === "ToggleGroup" && literalProp(node, "type") !== "multiple")
           report("toggle-group", node)
         if (name === "DropdownMenuTrigger" && draws(node.parent, (n) => MORE_GLYPH.test(n)))

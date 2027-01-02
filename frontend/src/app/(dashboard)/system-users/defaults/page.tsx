@@ -21,6 +21,7 @@ import {
   validDays,
   validWhole,
 } from "@/components/system-users/fields"
+import { Unit } from "@/components/system-users/form-parts"
 import { ShellGlyph } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
 import { Input } from "@/components/ui/input"
@@ -84,7 +85,7 @@ function Defaults() {
         back={{ href: "/system-users", label: "System users" }}
         title="Account defaults"
       />
-      <SaveBarProvider>
+      <SaveBarProvider guard="page">
         <IdentityHeader
           mark={platformProduct(host?.platform)}
           fallback={SettingsSliders}
@@ -155,11 +156,6 @@ function FileFact({ path }: { path: string }) {
       <span className="font-mono wrap-anywhere">{path}</span>
     </span>
   )
-}
-
-/** The unit a box counts in, at the end of its label's line. */
-function Unit({ children }: { children: React.ReactNode }) {
-  return <span className="text-hint text-muted-foreground">{children}</span>
 }
 
 function DefaultsForm({

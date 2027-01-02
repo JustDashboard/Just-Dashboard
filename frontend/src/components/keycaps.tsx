@@ -135,6 +135,16 @@ export function Keycaps({
   )
 }
 
+/** An inline legend entry. A hidden shortcut leaves no label behind on touch. */
+export function KeyHint({ keys, children }: { keys: string; children: React.ReactNode }) {
+  return (
+    <span data-slot="key-hint" className="flex items-center gap-1.5 pointer-coarse:hidden">
+      <Keycaps keys={keys} />
+      {children}
+    </span>
+  )
+}
+
 /** The palette's own shortcut, for the controls that open it. */
 export function useLauncherKeys() {
   return useApple() ? "⌘+K" : "Ctrl+K"

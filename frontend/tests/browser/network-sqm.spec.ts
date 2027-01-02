@@ -188,3 +188,56 @@ test("SQM profile validation and the sheet fit a phone", async ({ page }) => {
     true,
   )
 })
+
+test("CAKE keeps independent upload and SQM drafts while the queue changes", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mockSQM(page)
+  let body: unknown
+  let header: string | undefined
+  await page.route("**/api/v1/network/shaping/ens3", async (route) => {
+    body = route.request().postDataJSON()
+    header = route.request().headers()["x-jd-network-apply"]
+    await json(route, shaping.devices[0])
+  })
+  await page.getByRole("button", { name: "Edit the limits on ens3" }).click()
+  const sheet = page.getByRole("dialog")
+  await sheet.getByRole("button", { name: "Use cake", exact: true }).click()
+  await sheet.getByLabel("Upload limit", { exact: true }).fill("8")
+  await sheet.getByRole("switch", { name: "Use an upload profile" }).click()
+  await expect(sheet.locator("#upload-fairness")).toContainText("Source hosts")
+  await expect(sheet.locator("#sqm-fairness")).toContainText("Destination hosts")
+  await expect(sheet.locator("#upload-overhead")).toHaveAttribute("inputmode", "numeric")
+  await sheet.locator("#upload-overhead").fill("-64")
+  await sheet.locator("#sqm-overhead").fill("256")
+  await sheet.getByRole("switch", { name: "Filter redundant ACKs" }).click()
+  await sheet.getByRole("switch", { name: "Preserve incoming DSCP" }).click()
+  await sheet.getByRole("button", { name: "Use fq_codel", exact: true }).click()
+  await expect(sheet.locator("#upload-overhead")).toHaveCount(0)
+  await expect(sheet.locator("#sqm-overhead")).toHaveValue("256")
+  await sheet.getByRole("button", { name: "Use cake", exact: true }).click()
+  await expect(sheet.locator("#upload-overhead")).toHaveValue("-64")
+  await expect(sheet.getByRole("button", { name: "Apply", exact: true })).toBeInViewport({
+    ratio: 1,
+  })
+  expect(body).toBeUndefined()
+  await sheet.getByRole("button", { name: "Apply", exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(body).toEqual({
+    qdisc: "cake",
+    egressKbit: 8000,
+    ingressKbit: 9000,
+    sqm: { ...profile, preserveDscp: true, overhead: 256 },
+    upload: {
+      diffserv: "besteffort",
+      flowMode: "dual-srchost",
+      nat: false,
+      wash: false,
+      ackFilter: true,
+      linkLayer: "noatm",
+      overhead: -64,
+      mpu: 0,
+      rttMillis: 100,
+    },
+  })
+  expect(header).toBe("pending")
+})

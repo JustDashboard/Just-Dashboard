@@ -38,8 +38,12 @@ export function TextContents({
       title={rendered ? renderedTitle(preview, view) : renderedTitle(preview, null)}
       aside={
         <span className="flex items-center gap-1">
-          <SourceToggle rendered={rendered} onChange={setRendered} />
-          <Button size="xs" variant="ghost" onClick={onOpen}>
+          <SourceToggle
+            rendered={rendered}
+            onChange={setRendered}
+            className="pointer-coarse:size-11"
+          />
+          <Button size="xs" variant="ghost" onClick={onOpen} className="pointer-coarse:min-h-11">
             {openLabel}
             <ArrowUpRight className="size-3" />
           </Button>

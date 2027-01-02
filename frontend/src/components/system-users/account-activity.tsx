@@ -58,7 +58,7 @@ export function ActivityPanel() {
     })
 
   return (
-    <Panel plain aria-label="Right now">
+    <Panel aria-label="Right now">
       <PanelHeader
         title="Right now"
         actions={
@@ -257,7 +257,7 @@ export function HistoryPanel() {
   const shown = more ? filtered : filtered.slice(0, SHOWN)
 
   return (
-    <Panel plain aria-label="History" className="pb-6">
+    <Panel aria-label="History" className="pb-6">
       {events.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline pb-3">
           <ChipStrip aria-label="Show">

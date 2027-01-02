@@ -70,7 +70,7 @@ export function SiteBackupsPanel({
 
   return (
     <>
-      <Panel plain aria-label="Deleted & backups">
+      <Panel aria-label="Deleted & backups">
         <PanelHeader
           title="Deleted & backups"
           actions={

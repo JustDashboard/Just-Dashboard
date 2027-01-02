@@ -28,7 +28,7 @@ export function ActivityPanel({ events }: { events: MetricEvent[] }) {
   const newestFirst = useMemo(() => [...events].reverse(), [events])
 
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Recent activity"
         actions={

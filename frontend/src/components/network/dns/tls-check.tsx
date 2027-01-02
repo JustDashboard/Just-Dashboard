@@ -57,7 +57,7 @@ export function TLSCheck({
   }
   if (!can("read")) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader
         title="Upstream certificates"
         actions={

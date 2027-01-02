@@ -444,7 +444,13 @@ function AreaEditor({
   const format = () => setText(indentJSON(text.trim()) ?? text)
 
   return (
-    <Popover open>
+    <Popover
+      phoneTitle={`Edit ${column.name}`}
+      onOpenChange={(open) => {
+        if (!open) cancel()
+      }}
+      open
+    >
       <PopoverAnchor asChild>
         <span aria-hidden className="pointer-events-none absolute inset-0" />
       </PopoverAnchor>

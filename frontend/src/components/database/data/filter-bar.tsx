@@ -284,7 +284,7 @@ function FilterPopover({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover phoneTitle={initial ? "Edit filter" : "Add filter"} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-3">
         {/* Mounted with the popover, so the form starts from the filter as it stands each time. */}

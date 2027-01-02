@@ -70,7 +70,7 @@ export function portsWord(limit: Pick<ProtectionLimit, "ports" | "protocol">) {
 }
 
 /** The rate half of a limit: "10 new connections a minute per address, bursts of 20". */
-export function rateWord(limit: ProtectionLimit) {
+export function rateWord(limit: Pick<ProtectionLimit, "rate" | "per" | "perSource" | "burst">) {
   if (limit.rate <= 0) return undefined
   const base = `${count(limit.rate, "new connection", "new connections")} ${PER_WORD[limit.per]}`
   const each = limit.perSource ? " per address" : ""
@@ -79,7 +79,7 @@ export function rateWord(limit: ProtectionLimit) {
 }
 
 /** The ceiling half of a limit: "at most 50 open per address, 500 for everyone". */
-export function ceilingWord(limit: ProtectionLimit) {
+export function ceilingWord(limit: Pick<ProtectionLimit, "maxConnections" | "globalConnections">) {
   const each =
     limit.maxConnections > 0
       ? `at most ${limit.maxConnections.toLocaleString()} open per address`
@@ -93,7 +93,7 @@ export function ceilingWord(limit: ProtectionLimit) {
 }
 
 /** A limit as the line its row carries: "22/tcp · 10 new connections a minute per address · drop". */
-export function limitSentence(limit: ProtectionLimit) {
+export function limitSentence(limit: ProtectionLimit | LimitRequest) {
   return [portsWord(limit), rateWord(limit), ceilingWord(limit), limit.action]
     .filter(Boolean)
     .join(" · ")

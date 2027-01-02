@@ -210,9 +210,8 @@ function StackSkeleton() {
 }
 
 /**
- * The reading the page opens on: the stack's mark with its state in the
- * corner, the server's sentence, and the five facts under it. The one verb,
- * a pass asked for now, is on the title line (D6).
+ * Keep every unmet check in view. When all pass, let the apps follow the
+ * verdict straight away. The server's explanation and all checks stay together.
  */
 function Lead({
   state,
@@ -233,6 +232,9 @@ function Lead({
   const [refusal, setRefusal] = useState<{ words: string; at: string }>()
   const tone = STACK_STATUS[state.status]
   const lines = readinessLines(state.readiness)
+  const allPassed = state.status === "ready" && lines.every((line) => line.met)
+  const [showChecks, setShowChecks] = useState(false)
+  const checks = useId()
 
   const configure = async () => {
     setBusy(true)
@@ -255,7 +257,7 @@ function Lead({
   const refused = refusal && refusal.at === state.updatedAt ? refusal.words : undefined
 
   return (
-    <Panel plain data-slot="stack-lead">
+    <Panel data-slot="stack-lead">
       <PanelHeader
         title={state.title}
         // A stack made from an older template runs that one until it adds
@@ -274,40 +276,66 @@ function Lead({
         }
       />
       <PanelBody className="space-y-4 pt-4">
-        <WireNode
-          mark={
-            <span className="relative flex">
-              <WireMark tone="logo" size="md">
-                <Monorepo aria-hidden />
-              </WireMark>
-              <StatusDot tone={tone.tone} corner="md" />
-            </span>
-          }
-          title={<span data-slot="stack-summary">{state.summary}</span>}
-          hint={
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              {state.status === "configuring" ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                  <StatusDot tone={tone.tone} />
-                  <TextShimmer>{tone.label}</TextShimmer>
-                  <span className="sr-only" aria-live="polite" aria-atomic="true">
-                    Stack state: {tone.label}
+        {allPassed ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Status tone={tone.tone} label={tone.label} announce="Stack state" />
+            <PassAge state={state} />
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-expanded={showChecks}
+              aria-controls={checks}
+              onClick={() => setShowChecks(!showChecks)}
+            >
+              {plural(lines.length, "check")} passed
+            </Button>
+          </div>
+        ) : (
+          <WireNode
+            mark={
+              <span className="relative flex">
+                <WireMark tone="logo" size="md">
+                  <Monorepo aria-hidden />
+                </WireMark>
+                <StatusDot tone={tone.tone} corner="md" />
+              </span>
+            }
+            title={<span data-slot="stack-summary">{state.summary}</span>}
+            hint={
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {state.status === "configuring" ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                    <StatusDot tone={tone.tone} />
+                    <TextShimmer>{tone.label}</TextShimmer>
+                    <span className="sr-only" aria-live="polite" aria-atomic="true">
+                      Stack state: {tone.label}
+                    </span>
                   </span>
-                </span>
-              ) : (
-                <Status tone={tone.tone} label={tone.label} announce="Stack state" />
-              )}
-              <PassAge state={state} />
-            </span>
-          }
-        />
-        <ul aria-label="What the stack can do" className="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5">
-          {lines.map((line) => (
-            <li key={line.key} data-met={line.met} className="flex">
-              <Status tone={line.met ? "running" : "unknown"} label={line.label} />
-            </li>
-          ))}
-        </ul>
+                ) : (
+                  <Status tone={tone.tone} label={tone.label} announce="Stack state" />
+                )}
+                <PassAge state={state} />
+              </span>
+            }
+          />
+        )}
+        <div id={checks} hidden={allPassed && !showChecks} className="space-y-2">
+          {allPassed && (
+            <p data-slot="stack-summary" className="text-body leading-relaxed">
+              {state.summary}
+            </p>
+          )}
+          <ul
+            aria-label="What the stack can do"
+            className="flex min-w-0 flex-wrap gap-x-5 gap-y-1.5"
+          >
+            {lines.map((line) => (
+              <li key={line.key} data-met={line.met} className="flex">
+                <Status tone={line.met ? "running" : "unknown"} label={line.label} />
+              </li>
+            ))}
+          </ul>
+        </div>
         {refused && (
           <p role="status" className="text-body leading-relaxed text-muted-foreground">
             {refused}
@@ -512,7 +540,7 @@ function Setup({ state }: { state: SmartStackState }) {
   const shown = groups.reduce((total, group) => total + group.steps.length, 0)
   const done = groups.reduce((total, group) => total + group.done, 0)
   return (
-    <Panel plain data-slot="stack-setup">
+    <Panel data-slot="stack-setup">
       <PanelHeader
         title="Setup"
         count={shown > 0 ? `${done} of ${shown} done` : undefined}
@@ -628,7 +656,7 @@ function StepLine({ step }: { step: SmartStackStep }) {
     )
   return (
     <li data-status={step.status} className="break-inside-avoid">
-      <Popover>
+      <Popover phoneTitle="Step details">
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -678,7 +706,7 @@ function StepDetail({ step }: { step: SmartStackStep }) {
         </p>
       )}
       {step.log && step.log.length > 0 && (
-        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed whitespace-pre-wrap text-muted-foreground">
+        <pre className="max-h-40 overflow-auto rounded-md border border-hairline bg-surface-sunken px-2 py-1.5 font-mono text-micro leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground in-[[data-screen-content]]:max-h-none">
           {step.log.join("\n")}
         </pre>
       )}
@@ -690,7 +718,7 @@ function StepDetail({ step }: { step: SmartStackStep }) {
 function Limits({ limitations }: { limitations: string[] }) {
   if (limitations.length === 0) return null
   return (
-    <Panel plain>
+    <Panel>
       <PanelHeader title="What this stack does not do" />
       <PanelBody className="pt-3">
         <ul

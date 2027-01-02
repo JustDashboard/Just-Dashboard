@@ -101,7 +101,7 @@ export function RedisAccess() {
   }
   return (
     <SectionFrame section="access">
-      <Panel plain aria-label="Users" ref={frame}>
+      <Panel aria-label="Users" ref={frame}>
         <PanelHeader
           title="Users"
           actions={
@@ -275,15 +275,17 @@ function NewUser({
     return (
       <TaskDialog
         title="User created"
-        description={`${typed} was created; its password is shown once`}
+        description={
+          draft.noPassword
+            ? `${typed} accepts any password`
+            : `${typed} was created and its password is shown once`
+        }
         size="lg"
-        dirty
+        dirty={false}
         busy={false}
         cancelLabel={null}
-        discardQuestion="Close? The password is not shown again."
-        stayLabel="Go back"
-        discardLabel="Close"
-        command="I have saved it"
+        oneTime={draft.noPassword ? undefined : "password"}
+        command={draft.noPassword ? "Done" : undefined}
         onRun={onClose}
         onClose={onClose}
       >
@@ -322,6 +324,7 @@ function NewUser({
       )}
       dirty={typed !== ""}
       busy={busy}
+      oneTimePending={busy && !draft.noPassword}
       refusal={refusal}
       note="Its password is shown once, after it is made."
       command="Create user"

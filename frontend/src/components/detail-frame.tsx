@@ -71,5 +71,12 @@ export function DetailHead({
   )
 }
 
+// Focus gives the gutter to the inner reading. On phones the page inset
+// stops growing at 20px even when the reader doubles the text size.
+export const DETAIL_SCROLL =
+  "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:var(--page-inset)] in-data-[focused=true]:[--bleed:0px]"
+
+// Leave room for a plain panel's ROW_BLEED without creating a horizontal scrollbar.
+export const READING_SCROLL = `${DETAIL_SCROLL} sm:[--bleed:min(0.75rem,var(--page-inset))]`
 export const READING = `@container/reading w-full min-w-0 px-(--focus-inset) ${PAGE_FOOT}`
 export const WORKBENCH_PANE = "@container/tool flex min-h-0 min-w-0 flex-1 flex-col bg-card"

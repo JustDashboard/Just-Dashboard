@@ -61,7 +61,7 @@ export function RenderFailure({
   )
   if (inShell) {
     return (
-      <Panel plain>
+      <Panel>
         <PanelHeader title={title} actions={retry} />
         <PanelBody>{diagnostic}</PanelBody>
       </Panel>

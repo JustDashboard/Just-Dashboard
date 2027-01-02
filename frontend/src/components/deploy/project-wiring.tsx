@@ -503,7 +503,7 @@ function DomainLines({ domains }: { domains: DeploymentDomainRoute[] }) {
 function AllDomains({ domains }: { domains: DeploymentDomainRoute[] }) {
   const more = domains.length - 1
   return (
-    <Popover>
+    <Popover phoneTitle="Domains">
       <PopoverTrigger asChild>
         {/* Its wash reaches past the line's height rather than growing it,
             so the node stands as tall as Runtime over it. */}

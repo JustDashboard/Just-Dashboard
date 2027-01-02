@@ -105,7 +105,7 @@ export function OverviewLogs({
   const ready = sources !== undefined
   if (ready && views.length === 0) return null
   return (
-    <Panel plain aria-label="Logs">
+    <Panel aria-label="Logs">
       <PanelHeader title="Logs" />
       <PanelBody flush className="pt-3">
         {!ready ? (

@@ -1,5 +1,5 @@
 import { choosePageView } from "./page-views"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, vpn, type Mutation } from "./network-fixture"
 import { dnsViewManaged, overrides as dnsOverrides, mockNetworkWrites } from "./network-dns-fixture"
 import { gateway, overrides as gatewayOverrides } from "./network-gateway-fixture"
@@ -11,49 +11,76 @@ const overrides = {
 }
 const reader = { ...admin, capabilities: ["read"], user: { ...admin.user, role: "readonly" } }
 
-test("read-only accounts see network state and cannot submit mutations", async ({ page }) => {
-  const mutations: Mutation[] = []
-  await mockNetwork(page, mutations, { overrides, session: reader })
-  // Interfaces draws no command such an account cannot use, rather than a held one.
-  await page.goto("/network/interfaces")
-  await loaded(page)
-  await expect(page.getByRole("link", { name: "Open ens3", exact: true })).toBeVisible()
-  for (const command of ["New device", "New namespace"])
-    await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
-  // The gateway draws no command or switch such an account cannot use.
-  await page.goto("/network/gateway")
-  await loaded(page)
-  await expect(page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" })).toBeVisible()
-  for (const command of ["Forward a port", "Share a network"])
-    await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
-  await expect(page.getByRole("switch")).toHaveCount(0)
-  for (const [path, commands] of [["dns?tab=lookups", ["Resolve"]]] as const) {
-    await page.goto(`/network/${path}`)
-    await loaded(page)
-    for (const command of commands)
-      await expect(page.getByRole("button", { name: command, exact: true })).toBeDisabled()
+test.describe("read-only accounts see network state and cannot submit mutations", () => {
+  async function mockReader(page: Page) {
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations, { overrides, session: reader })
+    return mutations
   }
-  // Protection draws no command such an account cannot use, rather than a disabled one.
-  await page.goto("/network/protection")
-  await loaded(page)
-  for (const command of ["New blocklist", "New limit"])
-    await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
-  // Routing draws no control such an account cannot use, rather than a disabled one.
-  await page.goto("/network/routing")
-  await loaded(page)
-  for (const command of ["Add route", "Add rule"])
-    await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
-  await choosePageView(page, "Forwarding")
-  await expect(page.getByText("IPv4 forwarding", { exact: true })).toBeVisible()
-  await expect(page.getByRole("switch")).toHaveCount(0)
-  await page.goto("/network/traffic?tab=shaping")
-  await expect(page.getByRole("switch", { name: /BBR/ })).toBeDisabled()
-  // The DNS settings draw a reader's records without the commands that change them.
-  await page.goto("/network/dns?tab=settings")
-  await loaded(page)
-  await expect(page.getByRole("textbox", { name: "Address of record 1" })).toBeDisabled()
-  await expect(page.getByRole("button", { name: "Add record", exact: true })).toHaveCount(0)
-  expect(mutations).toEqual([])
+
+  test("interfaces and gateway", async ({ page }) => {
+    const mutations = await mockReader(page)
+    await page.goto("/network/interfaces")
+    await loaded(page)
+    await expect(page.getByRole("link", { name: "Open ens3", exact: true })).toBeVisible()
+    for (const command of ["New device", "New namespace"])
+      await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
+
+    await page.goto("/network/gateway")
+    await loaded(page)
+    await expect(
+      page.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80", exact: true }),
+    ).toBeVisible()
+    for (const command of ["Forward a port", "Share a network"])
+      await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
+    await expect(page.getByRole("switch")).toHaveCount(0)
+    expect(mutations).toEqual([])
+  })
+
+  test("protection and routing", async ({ page }) => {
+    const mutations = await mockReader(page)
+    await page.goto("/network/protection")
+    await loaded(page)
+    await expect(page.getByRole("region", { name: "About protection" })).toContainText(
+      "4 blocklists",
+    )
+    for (const command of ["New blocklist", "New limit"])
+      await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
+
+    await page.goto("/network/routing")
+    await loaded(page)
+    await expect(page.getByRole("region", { name: "About routing" })).toContainText("11 routes")
+    for (const command of ["Add route", "Add rule"])
+      await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
+    await choosePageView(page, "Forwarding")
+    await expect(page.getByText("IPv4 forwarding", { exact: true })).toBeVisible()
+    await expect(page.getByRole("switch")).toHaveCount(0)
+    expect(mutations).toEqual([])
+  })
+
+  test("traffic shaping", async ({ page }) => {
+    const mutations = await mockReader(page)
+    await page.goto("/network/traffic?tab=shaping")
+    await expect(
+      page.getByRole("switch", { name: "Use BBR congestion control", exact: true }),
+    ).toBeDisabled()
+    expect(mutations).toEqual([])
+  })
+
+  test("DNS lookups and records", async ({ page }) => {
+    const mutations = await mockReader(page)
+    await page.goto("/network/dns?tab=lookups")
+    await loaded(page)
+    await expect(page.getByRole("button", { name: "Resolve", exact: true })).toBeDisabled()
+
+    await page.goto("/network/dns?tab=settings")
+    await loaded(page)
+    await expect(
+      page.getByRole("textbox", { name: "Address of record 1", exact: true }),
+    ).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Add record", exact: true })).toHaveCount(0)
+    expect(mutations).toEqual([])
+  })
 })
 
 test("read-only VPN visits do not request administrator-only peer data", async ({ page }) => {

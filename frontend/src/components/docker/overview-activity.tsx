@@ -82,7 +82,7 @@ export function ContainerActivity({
   return (
     // A container of its own, so the count drops its window where the column
     // is a phone's, and the head stays one line when the events land.
-    <Panel plain aria-label="Activity" className="@container">
+    <Panel aria-label="Activity" className="@container">
       <PanelHeader
         title="Activity"
         // One line a container, so it counts containers: ten restarts of one

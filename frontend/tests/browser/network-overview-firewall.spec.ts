@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   admin,
   firewall,
+  firewallHistory,
   json,
   loaded,
   mockNetwork,
@@ -11,6 +12,8 @@ import {
 import { gateway, overrides as gatewayOverrides } from "./network-gateway-fixture"
 import { mockHostLogs } from "./host-logs-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
+import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import type { DriftReport } from "../../src/lib/network/drift"
 
 /**
@@ -220,6 +223,25 @@ for (const width of [1280, 390]) {
         "A rule this dashboard does not own occupies the owned comment.",
       )
       expect(await fits(page)).toBe(true)
+      if (width === 390) {
+        const excluded = page.getByRole("dialog", { name: "Excluded resources" })
+        await expectPhoneScreen(excluded, "task", width, 900)
+        const close = await expectPhoneBack(excluded, "Close")
+        await close.click()
+        await expect(plan.getByRole("button", { name: "1 excluded resource" })).toBeFocused()
+
+        const open = page.getByRole("button", { name: "Activation", exact: true })
+        await open.click()
+        const activation = page.getByRole("dialog", { name: "Activation", exact: true })
+        await expectPhoneScreen(activation, "task", width, 900)
+        await expect(
+          activation.getByRole("region", { name: "Commands the unit ran" }),
+        ).toContainText("exit 1, ignored by the unit")
+        const dismiss = await expectPhoneBack(activation, "Close")
+        await dismiss.click()
+        await expect(open).toBeFocused()
+        await expect(plan.getByRole("checkbox", { name: /links\.batch/ })).toBeChecked()
+      }
     })
   })
 }
@@ -397,6 +419,34 @@ const limited = {
 test.describe("phone firewall", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
 
+  test("logging help and each staged default have separate touch targets", async ({ page }) => {
+    const mutations: Mutation[] = []
+    await mockNetwork(page, mutations)
+    await mockHostLogs(page)
+    await page.goto("/network/firewall?tab=defaults")
+    const defaults = page.getByRole("form", { name: "Defaults" })
+    const logging = defaults.getByRole("radiogroup", { name: "Logging level" })
+    const help = defaults.getByRole("button", { name: "About the logging default" })
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: 850 })
+      await help.scrollIntoViewIfNeeded()
+      await expectPressBox(help)
+      const box = (await help.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 2)
+      await expect(page.getByRole("dialog", { name: "About the logging default" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(logging.getByRole("radio", { name: "low" })).toBeChecked()
+      await expect(defaults.locator("[data-edited]")).toHaveCount(0)
+    }
+    for (const choice of await logging.getByRole("radio").all()) {
+      await choice.scrollIntoViewIfNeeded()
+      await expectPressBox(choice)
+      await choice.tap()
+      await expect(choice).toBeChecked()
+    }
+    expect(mutations).toEqual([])
+  })
+
   test("enlarged rule text keeps the service and port above its actions", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 })
     const first = { ...firewall.rules[0], service: "SSH" }
@@ -484,6 +534,14 @@ test.describe("phone firewall", () => {
         await expect(action).toBeInViewport({ ratio: 1 })
         expect(await height(action)).toBeGreaterThanOrEqual(44)
       }
+      if (width === 390) {
+        await sheet.getByRole("button", { name: "Rule history" }).tap()
+        await expect(sheet).toContainText("History of rule 1")
+        const back = await expectPhoneBack(sheet)
+        await back.tap()
+        await expect(sheet.getByRole("button", { name: "Edit rule" })).toBeVisible()
+        await expect(sheet).toContainText(source)
+      }
       await sheet.getByRole("button", { name: "Done" }).tap()
     }
     await page.setViewportSize({ width: 360, height: 800 })
@@ -508,12 +566,68 @@ test.describe("phone firewall", () => {
     expect(mutations).toEqual([])
   })
 
+  test("rule history and its recorded request return to the firewall", async ({ page }) => {
+    const mutations: Mutation[] = []
+    const rule = { ...firewall.rules[2], id: firewallHistory.events[0].ruleId }
+    await mockNetwork(page, mutations, {
+      overrides: { "/firewall/": { ...firewall, rules: [rule] } },
+    })
+    await mockHostLogs(page)
+    // A landscape phone can show the table and its direct history button.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await page.goto("/network/firewall")
+    const trigger = page.getByRole("button", { name: "Rule history" })
+    await trigger.press("Enter")
+    const history = page.getByRole("dialog", { name: "History of rule 3" })
+    await expectPhoneScreen(history, "task", 844, 390)
+    await expect(history).toContainText(rule.raw)
+    await expect(history.getByRole("region", { name: "Asked for" })).toContainText("51820")
+    const close = await expectPhoneBack(history, "Close")
+    await close.tap()
+    await expect(trigger).toBeFocused()
+
+    await page.setViewportSize({ width: 360, height: 800 })
+    const panes = page.getByRole("navigation", { name: "Firewall", exact: true })
+    await panes.getByRole("button", { name: "Activity" }).tap()
+    const event = page.getByRole("button", { name: /^What add asked for/ })
+    await event.tap()
+    const request = page.getByRole("dialog", { name: "Firewall request" })
+    await expectPhoneScreen(request, "task", 360, 800)
+    await expect(request).toContainText("by operator")
+    await expect(request.getByRole("region", { name: "Asked for" })).toContainText("51820")
+    const dismiss = await expectPhoneBack(request, "Close")
+    await dismiss.tap()
+    await expect(event).toBeFocused()
+    await expect(page).toHaveURL(/tab=activity$/)
+    expect(mutations).toEqual([])
+  })
+
   test("a proposed rule's action does not filter the installed rules", async ({ page }) => {
     const mutations: Mutation[] = []
     await mockNetwork(page, mutations, { overrides: { "/firewall/": limited } })
     await mockHostLogs(page)
     await page.goto("/network/firewall?add=1&port=25&action=deny")
     const form = page.getByRole("dialog", { name: "New firewall rule" })
+    await expect(form.getByLabel("Action", { exact: true })).toContainText("Deny")
+    await form.getByRole("tab", { name: "Application profile" }).tap()
+    const picker = form.getByRole("combobox", { name: "Application profile" })
+    await picker.tap()
+    const profiles = page.getByRole("dialog", { name: "Application profile", exact: true })
+    await expectPhoneScreen(profiles, "task", 360, 800)
+    const search = profiles.getByPlaceholder("Search profiles…")
+    await search.fill("absent")
+    await expect(profiles).toContainText("Nothing matches.")
+    const close = await expectPhoneBack(profiles, "Close")
+    await close.tap()
+    await expect(picker).toBeFocused()
+    await expect(picker).toContainText("Defined by the host")
+
+    await picker.tap()
+    await search.fill("ssh")
+    const option = profiles.getByRole("option", { name: /OpenSSH/ })
+    await expectPressBox(option)
+    await option.tap()
+    await expect(picker).toContainText("OpenSSH")
     await expect(form.getByLabel("Action", { exact: true })).toContainText("Deny")
     await form.getByRole("button", { name: "Cancel" }).tap()
     const rows = page.getByRole("list", { name: "Firewall rules" }).getByRole("listitem")
@@ -693,7 +807,8 @@ test("an inbound default that turns traffic away is still asked about first", as
   const bar = page.getByRole("region", { name: "Save changes" })
   await bar.getByRole("button", { name: /^Save/ }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText("Deny inbound by default")
+  await expect(dialog).toContainText("Reject inbound by default")
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
   await expect(dialog).toContainText(
     "The server refuses a default that would refuse your connection, SSH or public ingress",
   )
@@ -707,6 +822,7 @@ test("an inbound default that turns traffic away is still asked about first", as
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
   expect(mutations).toEqual([])
   await expect(bar).toContainText("2 unsaved changes")
+  await expect(bar.getByRole("button", { name: /^Save/ })).toBeFocused()
 
   await bar.getByRole("button", { name: /^Save/ }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Apply", exact: true }).click()

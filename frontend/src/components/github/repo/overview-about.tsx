@@ -79,7 +79,7 @@ function About() {
               <a
                 href={repo.homepage}
                 rel="noopener noreferrer"
-                className="min-w-0 truncate rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+                className="min-h-6 min-w-0 content-center truncate rounded-sm text-body font-medium text-brand focus-ring hover:underline pointer-coarse:min-h-11"
               >
                 {repo.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")}
               </a>
@@ -113,9 +113,9 @@ function About() {
               <a
                 href={repo.parent.htmlUrl}
                 rel="noopener noreferrer"
-                className="block truncate rounded-sm font-mono focus-ring hover:underline"
+                className="hit-area block rounded-sm font-mono focus-ring hover:underline"
               >
-                {repo.parent.fullName}
+                <span className="block truncate">{repo.parent.fullName}</span>
               </a>
             </Detail>
           )}
@@ -140,7 +140,7 @@ function About() {
 }
 
 /** The checkout's row, its ghost's and every other state's too. */
-const CHECKOUT_ROW = "flex h-10 min-w-0 items-center gap-2"
+const CHECKOUT_ROW = "flex min-h-10 min-w-0 items-center gap-2 pointer-coarse:min-h-11"
 
 /**
  * Where the repository is on this server: one checkout's folder, opening it
@@ -195,9 +195,9 @@ function OnThisServer({
             <Link
               href={localGitHref(shown.path)}
               title={shown.worktree ? `A worktree of ${shown.main}` : shown.path}
-              className="min-w-0 truncate rounded-sm font-mono text-body focus-ring hover:underline"
+              className="hit-area min-w-0 rounded-sm font-mono text-body focus-ring hover:underline"
             >
-              {shown.path}
+              <span className="block truncate">{shown.path}</span>
             </Link>
             <BranchChip branch={shown.branch} detached={shown.detached} className="shrink-0" />
             {shown.dirty && shown.changes > 0 && (

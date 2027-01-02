@@ -34,11 +34,13 @@ type Way = "own" | "stash" | "discard"
  * throws away, which is the confirmation; stash keeps everything.
  */
 export function PullBlockedDialog({
+  returnTo,
   repoPath,
   blocked,
   onClose,
   onChanged,
 }: {
+  returnTo: React.RefObject<HTMLButtonElement | null>
   repoPath: string
   blocked: GitPullBlocked
   onClose: () => void
@@ -79,6 +81,13 @@ export function PullBlockedDialog({
       onOpenChange={(open) => !open && !busy && onClose()}
       title={unwritable.length > 0 ? "The pull would stop halfway" : "Local changes are in the way"}
       size="md"
+      onCloseAutoFocus={(event) => {
+        // Starting the pull disabled its trigger before Git returned this refusal.
+        const button = returnTo.current
+        if (!button || button.disabled) return
+        event.preventDefault()
+        button.focus({ preventScroll: true })
+      }}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={!!busy}>

@@ -168,7 +168,7 @@ export function Vulnerabilities({
   const report = `/deploy/${projectId}/vulnerabilities`
 
   return (
-    <Panel plain id="vulnerabilities" className="scroll-mt-6">
+    <Panel id="vulnerabilities" className="scroll-mt-6">
       <PanelHeader
         title="Vulnerabilities"
         link={reportReachable(reading) ? { href: report, label: "Report" } : undefined}

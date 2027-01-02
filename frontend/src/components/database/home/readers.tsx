@@ -76,9 +76,10 @@ export function ReadBy() {
       {topology.error && !topology.data ? (
         <ErrorState what="what uses it" error={topology.error} onRetry={topology.refresh} />
       ) : !topology.data ? (
-        <RankSkeleton rows={Math.min(Math.max(summary?.consumers ?? 1, 1), SHOWN)} />
+        <RankSkeleton wrapHint rows={Math.min(Math.max(summary?.consumers ?? 1, 1), SHOWN)} />
       ) : (
         <RankList
+          wrapHint
           items={items}
           emptyLabel="Nothing reads it yet: link it to a deployment, or hand an application its address from Connect."
         />

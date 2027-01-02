@@ -223,7 +223,16 @@ export function setupProblem(form: SetupForm): string | undefined {
       if (!form.fromJob) return "Choose the backup job."
       break
   }
-  const days = Number(form.retentionDays)
-  if (!Number.isInteger(days) || days < 0 || days > 3650) return "Keep between 0 and 3650 days."
+  if (!validRetention(form.retentionDays)) return "Keep between 0 and 3650 days."
   return undefined
+}
+
+/** An empty field must not silently mean zero, which turns off pruning. */
+export function validRetention(value: string): boolean {
+  return /^\d+$/.test(value.trim()) && Number(value) <= 3650
+}
+
+/** Zero is unlimited. Going from zero to any positive window can prune older backups. */
+export function shortensRetention(previous: number, next: number): boolean {
+  return next > 0 && (previous === 0 || next < previous)
 }

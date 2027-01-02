@@ -137,6 +137,38 @@ test("connection defaults read-only and sends only the selected native credentia
   await expect(page.getByText("fixture-request-only-token", { exact: true })).toHaveCount(0)
 })
 
+test("a narrow credential sheet keeps its actions and focuses the invalid origin without navigating", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const control = await mockDNSServicePage(page, { empty: true })
+  await page.getByRole("button", { name: "Connect engine", exact: true }).click()
+  const sheet = page.getByRole("dialog", { name: "Connect native DNS engine" })
+  const submit = sheet.getByRole("button", { name: "Connect and read native service" })
+  await expect(submit).toBeInViewport({ ratio: 1 })
+  await expect(sheet.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport({
+    ratio: 1,
+  })
+  await sheet.getByLabel("Connection name", { exact: true }).fill("Endpoint check")
+  const origin = sheet.getByLabel("Management origin", { exact: true })
+  await origin.fill("wrong-host")
+  await submit.click()
+  await sheet.getByRole("link", { name: /literal IP and explicit port/ }).click()
+  await expect(origin).toBeFocused()
+  await expect(origin).toBeInViewport({ ratio: 1 })
+  await expect(origin).toHaveAttribute("aria-invalid", "true")
+  await expect(sheet.getByText(/literal IP and explicit port/).first()).toBeInViewport()
+  expect(new URL(page.url()).hash).toBe("")
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).click()
+  const question = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog", { name: "Discard changes?" }))
+  await question.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(origin).toHaveValue("wrong-host")
+  await expect(sheet.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+  expect(control.mutations).toEqual([])
+})
+
 test("replacement fixes native owner/origin, re-enters sealed trust and retains details after failure", async ({
   page,
 }) => {
@@ -1240,3 +1272,168 @@ for (const action of ["create", "remove"]) {
     )
   })
 }
+
+for (const width of [320, 1280]) {
+  test.describe(`Owned DNS setup at ${width}px`, () => {
+    test.use({ hasTouch: width === 320, viewport: { width, height: 800 } })
+
+    test("a retained setup keeps the reviewed ports and drops the bootstrap password", async ({
+      page,
+    }) => {
+      const control = await mockDNSServicePage(page)
+      await page.goto("/network/dns")
+      const opener = page.getByRole("button", { name: "DNS actions" })
+      const item = page.getByRole("menuitem", { name: "Review an owned setup" })
+      if (width === 1280) {
+        await opener.press("Enter")
+        await item.press("Enter")
+      } else {
+        await opener.tap()
+        await item.tap()
+      }
+      await expect(page).toHaveURL(/tab=services$/)
+      const form = page.getByRole("dialog", { name: "Review owned DNS setup" })
+      const cancel = form.getByRole("button", { name: "Cancel", exact: true })
+      const review = form.getByRole("button", { name: "Review owned DNS setup" })
+      const adminPort = form.getByLabel("Loopback management port", { exact: true })
+      const dnsPort = form.getByLabel("Loopback DNS port", { exact: true })
+      const password = form.getByLabel("Bootstrap password", { exact: true })
+      const mockPassword = "fixture-only-bootstrap"
+      await form.getByRole("button", { name: "Choose Pi-hole" }).click()
+      await form.getByLabel("Service name", { exact: true }).fill("Owned lab DNS")
+      await adminPort.fill("18081")
+      await dnsPort.fill("18081")
+      await form.getByLabel("Initial DNS upstreams").fill("192.0.2.53:53\n[2001:db8::53]:53")
+      await expect(password).toHaveAttribute("type", "password")
+      await password.fill(mockPassword)
+      await expect(form.getByText("DNS and management need different ports.")).toBeVisible()
+      await expect(review).toBeDisabled()
+      await dnsPort.fill("1054")
+      await expect(review).toBeEnabled()
+      await expect(cancel).toBeInViewport({ ratio: 1 })
+      await expect(review).toBeInViewport({ ratio: 1 })
+      await cancel.click()
+      const discard = page.getByRole("dialog", { name: "Discard changes?" })
+      await expect(discard).toContainText("Owned lab DNS")
+      const stay = discard.getByRole("button", { name: "Cancel" })
+      await expect(stay).toBeFocused()
+      await stay.click()
+      await expect(cancel).toBeFocused()
+      await expect(adminPort).toHaveValue("18081")
+      await expect(dnsPort).toHaveValue("1054")
+      await expect(password).toHaveValue(mockPassword)
+      expect(control.mutations).toEqual([])
+
+      await review.click()
+      const retained = page.getByRole("dialog", { name: "Retained owned DNS setup" })
+      await expect(retained).toContainText("Owned lab DNS")
+      await expect(detail(retained, "Management")).toHaveText("127.0.0.1:18081")
+      await expect(detail(retained, "DNS UDP/TCP")).toHaveText("127.0.0.1:1054")
+      await expect(
+        retained.getByRole("button", { name: "Create reviewed DNS service" }),
+      ).toBeEnabled()
+      await expect(retained).not.toContainText(mockPassword)
+      await expect(retained.locator("input[type=password]")).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await expect(retained).toBeHidden()
+      await expect(opener).toBeFocused()
+      const restore = page.getByRole("button", { name: "Review owned DNS setup Owned lab DNS" })
+      await restore.click()
+      await expect(detail(retained, "Native upstreams")).toHaveText(
+        "192.0.2.53:53 · [2001:db8::53]:53",
+      )
+      await expect(retained).not.toContainText(mockPassword)
+      await page.keyboard.press("Escape")
+      await expect(restore).toBeFocused()
+      expect(control.mutations).toEqual([
+        {
+          method: "POST",
+          path: "/network/dns/services/provisions",
+          body: {
+            ...dnsProvision().request,
+            name: "Owned lab DNS",
+            managementPort: 18081,
+            dnsPort: 1054,
+            upstreams: ["192.0.2.53:53", "[2001:db8::53]:53"],
+            password: mockPassword,
+          },
+        },
+      ])
+    })
+  })
+}
+
+test("a refused owned DNS review clears only the password and never creates a service", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const control = await mockDNSServicePage(page)
+  let attempted = 0
+  await page.route("**/api/v1/network/dns/services/provisions", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    attempted++
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "port_busy", message: "Fixture management port is in use." } },
+    })
+  })
+  await page.getByRole("button", { name: "DNS actions" }).click()
+  await page.getByRole("menuitem", { name: "Review an owned setup" }).click()
+  const form = page.getByRole("dialog", { name: "Review owned DNS setup" })
+  const review = form.getByRole("button", { name: "Review owned DNS setup" })
+  const name = form.getByLabel("Service name", { exact: true })
+  const username = form.getByLabel("Native administrator username")
+  const password = form.getByLabel("Bootstrap password")
+  const upstream = form.getByLabel("Initial DNS upstreams")
+  await name.fill("Refused setup")
+  await username.fill("fixture-admin")
+  await upstream.fill("192.0.2.53:53")
+  await password.fill("fixture-only-bootstrap")
+  await review.click()
+  const error = form.getByRole("alert")
+  await expect(error).toContainText("Fixture management port is in use.")
+  await expect(error).toContainText("Re-enter the bootstrap password")
+  await expect(name).toHaveValue("Refused setup")
+  await expect(username).toHaveValue("fixture-admin")
+  await expect(upstream).toHaveValue("192.0.2.53:53")
+  await expect(password).toHaveValue("")
+  await expect(review).toBeDisabled()
+  await expect(form).not.toContainText("fixture-only-bootstrap")
+  expect(attempted).toBe(1)
+  expect(control.mutations).toEqual([])
+  expect(control.provisions).toEqual([])
+  await form.getByRole("button", { name: "Cancel", exact: true }).click()
+  const discard = page.getByRole("dialog", { name: "Discard changes?" })
+  await discard.getByRole("button", { name: "Discard", exact: true }).click()
+  await expect(form).toBeHidden()
+  await expect(page.getByRole("button", { name: "DNS actions" })).toBeFocused()
+})
+
+test.describe("DNS actions with a keyboard and a touch screen", () => {
+  test.use({ hasTouch: true })
+  test("DNS actions recovers focus after entering Services and leaving an untouched setup", async ({
+    page,
+  }) => {
+    const control = await mockDNSServicePage(page)
+    await page.goto("/network/dns")
+    const opener = page.getByRole("button", { name: "DNS actions" })
+    const item = page.getByRole("menuitem", { name: "Review an owned setup" })
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      if (width === 1280) {
+        await opener.press("Enter")
+        await item.press("Enter")
+      } else {
+        await opener.tap()
+        await item.tap()
+      }
+      await expect(page).toHaveURL(/tab=services$/)
+      const sheet = page.getByRole("dialog", { name: "Review owned DNS setup" })
+      await expect(sheet).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(sheet).toBeHidden()
+      await expect(opener).toBeFocused()
+    }
+    expect(control.mutations).toEqual([])
+  })
+})

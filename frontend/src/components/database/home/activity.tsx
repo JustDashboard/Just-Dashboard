@@ -66,7 +66,7 @@ export const Activity = memo(function Activity({
       : "The recorder is collecting activity; rates need two saved readings."
   return (
     // The block is found by its name, as the page's other blocks are.
-    <Panel plain aria-label="Activity" className="min-w-0">
+    <Panel aria-label="Activity" className="min-w-0">
       <PanelHeader
         title="Activity"
         actions={
@@ -171,6 +171,7 @@ export const ViewChart = memo(function ViewChart({
   events,
   note,
   wide,
+  lastLabel,
   className,
 }: {
   view: ChartView
@@ -178,6 +179,7 @@ export const ViewChart = memo(function ViewChart({
   events?: MetricEvent[]
   note: string
   wide?: boolean
+  lastLabel?: string
   className?: string
 }) {
   const rows = useMemo(
@@ -237,8 +239,8 @@ export const ViewChart = memo(function ViewChart({
       className={cn("min-w-0", wide && "lg:col-span-2", className)}
     >
       <ChartPanel
-        plain
         title={view.label}
+        lastLabel={lastLabel}
         actions={reading}
         rows={rows}
         series={view.series}

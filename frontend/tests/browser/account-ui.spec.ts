@@ -194,6 +194,35 @@ async function mockAccount(page: Page, auth = session(false)) {
   })
 }
 
+test("leaving the profile protects a local edit until the operator discards it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockAccount(page)
+  const writes: string[] = []
+  page.on("request", (request) => {
+    if (request.method() === "PATCH") writes.push(request.url())
+  })
+  await page.goto("/account")
+  const name = page.getByLabel("Name", { exact: true })
+  const sessions = page.getByRole("link", { name: "All sessions" })
+  await name.fill("New profile name")
+  await expect(page.getByRole("region", { name: "Save changes" })).toBeVisible()
+  await sessions.click()
+  const question = page.getByRole("dialog", { name: "Unsaved changes" })
+  await expect(question).toContainText("Profile")
+  const keep = question.getByRole("button", { name: "Keep editing" })
+  await expect(keep).toBeFocused()
+  await keep.click()
+  await expect(name).toHaveValue("New profile name")
+  await sessions.click()
+  await question.getByRole("button", { name: "Discard and go on" }).click()
+  await expect(page).toHaveURL(/\/account\/sessions$/)
+  await page.goBack()
+  await expect(name).toHaveValue(me.displayName)
+  expect(writes).toEqual([])
+})
+
 test("the profile keeps the account name and role legible at enlarged text sizes", async ({
   page,
 }) => {
@@ -344,6 +373,9 @@ test("other sessions keep the full address and sign-in time beside their own act
     await risen(page)
     await expectTextFits(address)
     await expectTextFits(when)
+    await expectTextFits(phone.getByText("password and recovery code", { exact: true }))
+    const pending = page.locator("[data-slot=row]", { hasText: "curl" })
+    await expectTextFits(pending.getByText("password · second factor pending", { exact: true }))
     await expect(phone.getByRole("button", { name: /Sign out Safari/ })).toBeVisible()
   }
 })
@@ -441,6 +473,10 @@ for (const width of [1280, 390]) {
     if (width >= 640) expect(new Set(fields).size).toBe(1)
     else expect(fields[2]).toBeGreaterThan(fields[1])
     await regenerate.click()
+    await expect(page.locator("#regenerate-pw")).toBeFocused()
+    await expect(page.locator("#regenerate-pw")).toHaveAccessibleDescription(
+      /old set stops working/,
+    )
     await expect(regenerate).toBeDisabled()
     await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(2)
     await page.locator("#cur-pw").fill("current")
@@ -663,7 +699,7 @@ test("security is a form with its state under each head", async ({ page }) => {
   // The section header carries both the reading and its action.
   const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
   await expect(
-    twoFactor.getByText("your password is the only factor · optional on this install"),
+    twoFactor.getByText("your password alone is enough · optional on this install"),
   ).toBeVisible()
   await expect(
     twoFactor.getByRole("button", { name: "Enable two-factor", exact: true }),
@@ -736,11 +772,11 @@ test("security keeps its sections where they are as a factor is read, and fits a
   await page.goto("/account/security")
   const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
   await expect(
-    twoFactor.getByText("asked at every sign-in · optional on this install"),
+    twoFactor.getByText("code after password or passkey · optional on this install"),
   ).toBeVisible()
   await expect(twoFactor.getByRole("button", { name: "Regenerate recovery codes" })).toBeVisible()
   await twoFactor.getByRole("button", { name: "Turn off" }).click()
-  await expect(twoFactor.getByText("Your password becomes the only factor")).toBeVisible()
+  await expect(twoFactor.getByText("A password alone will be enough")).toBeVisible()
   await expect(twoFactor.getByRole("button", { name: "Turn two-factor off" })).toBeDisabled()
   await twoFactor.getByRole("button", { name: "Cancel" }).click()
   await expect(page.locator("#disable-pw")).toHaveCount(0)
@@ -806,7 +842,7 @@ for (const width of [1280, 1720, 390]) {
   })
 }
 
-test("Done discards a one-time key and the next creation starts with a blank form", async ({
+test("acknowledging a one-time key clears it and the next creation starts with a blank form", async ({
   page,
 }) => {
   await mockAccount(page)
@@ -821,7 +857,7 @@ test("Done discards a one-time key and the next creation starts with a blank for
   await page.getByLabel("Name").fill("first key")
   await page.getByRole("button", { name: "Create key" }).click()
   await expect(page.getByRole("dialog")).toContainText("synthetic-key-1")
-  await page.getByRole("button", { name: "Done", exact: true }).click()
+  await page.getByRole("button", { name: "I have saved it", exact: true }).click()
   await page.getByRole("button", { name: "New key" }).click()
   await expect(page.getByLabel("Name")).toHaveValue("")
   await expect(page.getByRole("dialog")).not.toContainText("synthetic-key-1")
@@ -935,7 +971,10 @@ test("profile and security distinguish required enrollment from a password-only 
     if (required) await expect(line.getByText("password only", { exact: true })).toHaveCount(0)
     await page.goto("/account/security")
     const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
-    await expect(twoFactor).toContainText("your password is the only factor")
+    await expect(twoFactor).toContainText(
+      required ? "set up an authenticator to finish signing in" : "your password alone is enough",
+    )
+    if (required) await expect(twoFactor).not.toContainText("your password alone is enough")
     await expect(twoFactor).toContainText(
       required ? "required on this install" : "optional on this install",
     )
@@ -1001,4 +1040,81 @@ test("a long account name and sign-in controls have their own space", async ({ p
       style.parentNode?.removeChild(style)
     })
   }
+})
+
+test("a cancelled factor change clears its challenge and returns to the right action", async ({
+  page,
+}) => {
+  await mockAccount(page)
+  await page.goto("/account/security")
+  const factor = page.locator("[data-slot=setting]", { hasText: "Two-factor" }).first()
+  const regenerate = factor.getByRole("button", { name: "Regenerate recovery codes" })
+  const turnOff = factor.getByRole("button", { name: "Turn off", exact: true })
+  await regenerate.click()
+  await factor.getByLabel("Current password").fill("sample")
+  await factor.getByRole("button", { name: "Cancel" }).click()
+  await expect(regenerate).toBeFocused()
+  await turnOff.click()
+  await expect(factor.getByLabel("Current password")).toHaveValue("")
+  await expect(factor.getByLabel("Current password")).toHaveAccessibleDescription(
+    /password alone will be enough/,
+  )
+  await factor.getByRole("button", { name: "Cancel" }).click()
+  await expect(turnOff).toBeFocused()
+})
+
+test("at double text each operator keeps an editor, identity and independent access controls", async ({
+  page,
+}) => {
+  await mockAccount(page)
+  await page.goto("/account/users")
+  const accounts = page.locator("[data-slot=choice-row]")
+  await expect(accounts).toHaveCount(users.length)
+  await page.addStyleTag({ content: "html { font-size: 200% !important }" })
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const user of users) {
+      const row = accounts.filter({ hasText: user.displayName })
+      await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      const edit = row.getByRole("button", { name: `Edit ${user.displayName}` })
+      await expectTextFits(row.getByText(user.displayName, { exact: true }))
+      await expectTextFits(row.getByText(`@${user.username}`))
+      await expectPressBox(edit, 24)
+      await expectPressBox(row.getByRole("button", { name: /^More actions/ }), 24)
+      const toggle = row.getByRole("switch")
+      if (user.id === me.id) await expect(toggle).toBeDisabled()
+      else await expectPressBox(toggle, 24)
+      expect((await row.getByRole("combobox").boundingBox())!.y).toBeGreaterThan(
+        (await edit.boundingBox())!.y,
+      )
+    }
+    for (const row of [accounts.first(), accounts.last()]) {
+      const edit = row.getByRole("button", { name: /^Edit / })
+      await edit.focus()
+      await page.keyboard.press("Enter")
+      const dialog = page.getByRole("dialog")
+      await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused()
+      await dialog.getByRole("button", { name: "Cancel" }).click()
+      await expect(edit).toBeFocused()
+    }
+  }
+})
+
+test("cancelling a new operator discards only that form", async ({ page }) => {
+  await mockAccount(page)
+  await page.goto("/account/users")
+  const create = page.getByRole("button", { name: "New user" })
+  await create.click()
+  const dialog = page.getByRole("dialog", { name: "New dashboard user" })
+  await dialog.getByLabel("Name", { exact: true }).fill("Operator")
+  await dialog.getByLabel("Temporary password").fill("test only")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(create).toBeFocused()
+  await create.click()
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("")
+  await expect(dialog.getByLabel("Temporary password")).toHaveValue("")
+  await expect(dialog.getByRole("radio", { name: /^Read-only/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
 })

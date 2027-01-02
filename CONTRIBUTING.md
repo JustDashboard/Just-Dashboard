@@ -1051,6 +1051,13 @@ and watch which engines report rather than skip. Publish the containers on
 other ports and set the variables instead wherever 5432, 3306 or 6379 is
 already somebody's server.
 
+For the restart review, point `JD_TEST_POSTGRES_DSN` at a disposable PostgreSQL
+fixture and run `go test ./internal/api -run '^TestLiveAPIOpsPostgres$/only_the_administrator_sees_the_pending_startup_value' -count=1 -v`.
+It needs a superuser and the unmodified default of 64 for `max_locks_per_transaction`.
+The test stores 65, reloads the configuration and checks who can see each value
+without restarting the server. Cleanup reloads 64 to clear the pending flag
+before removing the temporary override.
+
 On a server shared between runs, point `JD_TEST_MSSQL_DSN` at a database of the
 run's own: the workbench tests name every table they make `jdwb_…`, the
 operations suite works in a database called `jd_b3`, and the dump tests make a
@@ -1103,6 +1110,7 @@ security, the role test, and function and column grants), `database-redis.spec.t
 `database-pitr.spec.ts`, `database-pooling.spec.ts`, `database-provisioning-catalogue.spec.ts`,
 `database-reach.spec.ts`, `database-resources.spec.ts`, `database-seed.spec.ts`,
 `database-statements-setup.spec.ts`, `database-tls.spec.ts` and `database-upgrade.spec.ts`.
+`fleet-card-surface.spec.ts` checks the shared card interactions on Databases, Deployments and Overview.
 `scripts/test-changed.sh` picks the ones a change can reach: it follows a
 changed file through its imports to the pages that use it and runs the specs
 that name those pages' addresses. A generator's file reaches the Generate page

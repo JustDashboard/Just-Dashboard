@@ -21,7 +21,7 @@ import { UTCTime } from "@/components/network/flows/marks"
  */
 export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
   return (
-    <Panel plain id="flow-sample" aria-label="Latest native sample" className="scroll-mt-6">
+    <Panel id="flow-sample" aria-label="Latest native sample" className="scroll-mt-6">
       <PanelHeader
         title="Latest native sample"
         actions={
@@ -152,7 +152,7 @@ export function FlowsSample({ cycle }: { cycle: FlowCycle | null }) {
  */
 export function FlowsBoundaries({ coverage }: { coverage: string[] }) {
   return (
-    <Panel plain aria-label="Measurement boundaries">
+    <Panel aria-label="Measurement boundaries">
       <PanelHeader title="Measurement boundaries" />
       <PanelBody className="space-y-3 text-body">
         <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">

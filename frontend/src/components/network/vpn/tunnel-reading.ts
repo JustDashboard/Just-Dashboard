@@ -284,6 +284,19 @@ export const NO_OFFER_DRAFT: OfferDraft = { withdraw: [], route: "" }
 
 type Prefs = Pick<TailscaleView["prefs"], "advertiseRoutes" | "advertisingExitNode">
 
+/** A partial VPN response can have empty defaults in place of the real offers. */
+export function offersReadable(view: Pick<TailscaleView, "installed" | "error" | "prefsReadable">) {
+  return view.installed && !view.error && view.prefsReadable !== false
+}
+
+/** Once a poll confirms a withdrawal or switch, a later change must not revive it. */
+export function reconcileOfferDraft(prefs: Prefs, draft: OfferDraft): OfferDraft {
+  const exitNode = draft.exitNode === prefs.advertisingExitNode ? undefined : draft.exitNode
+  const withdraw = draft.withdraw.filter((route) => prefs.advertiseRoutes.includes(route))
+  if (exitNode === draft.exitNode && withdraw.length === draft.withdraw.length) return draft
+  return { ...draft, exitNode, withdraw }
+}
+
 /** How many things the draft would change, for the save bar's count. */
 export function offerChanges(prefs: Prefs, draft: OfferDraft) {
   const exit = draft.exitNode !== undefined && draft.exitNode !== prefs.advertisingExitNode ? 1 : 0

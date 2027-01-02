@@ -90,7 +90,7 @@ export function WorktreeSection({
                       onClick={() => onOpenPull(tree.path, pull.number)}
                       title={pull.title}
                       aria-label={`Open pull request #${pull.number}`}
-                      className="flex shrink-0 items-center gap-1 rounded-sm px-1 text-hint focus-ring hover:bg-accent"
+                      className="hit-area flex shrink-0 items-center gap-1 rounded-sm px-1 text-hint focus-ring hover:bg-accent"
                     >
                       <PullStateMark pull={pull} className="size-3.5" />
                       <span className="numeric text-foreground">#{pull.number}</span>

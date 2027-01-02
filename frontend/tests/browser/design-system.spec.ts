@@ -214,6 +214,55 @@ const PROJECT_SURFACES = [
   "/deploy/7/settings/danger",
 ] as const
 
+for (const route of ["/system-users", "/system-users/groups"]) {
+  test(`choice rows keep a visible subject and independent actions as text grows on ${route}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockSystemUsers(page)
+    await page.goto(route)
+    const cards = page
+      .locator("main [data-slot=choice-row]")
+      .filter({ has: page.locator("[data-slot=choice-press]") })
+    await expect(cards.first()).toBeVisible()
+    for (const size of [16, 32]) {
+      await page.evaluate((px) => {
+        document.documentElement.style.fontSize = px + "px"
+      }, size)
+      await expect
+        .poll(() =>
+          cards.evaluateAll((rows) =>
+            rows.flatMap((row) => {
+              const bounds = row.getBoundingClientRect()
+              const name = row.querySelector<HTMLElement>("[data-slot=choice-press]")!
+              const target = name.getBoundingClientRect()
+              const errors: string[] = []
+              if (target.width < 64 || target.height <= 0) errors.push("name")
+              for (const button of row.querySelectorAll("button, a[href]")) {
+                const box = button.getBoundingClientRect()
+                if (button === name || !box.height) continue
+                if (
+                  box.left < bounds.left - 1 ||
+                  box.right > bounds.right + 1 ||
+                  (box.top < target.bottom &&
+                    box.bottom > target.top &&
+                    box.left < target.right &&
+                    box.right > target.left)
+                ) {
+                  errors.push(button.getAttribute("aria-label") || "action")
+                }
+              }
+              return errors
+            }),
+          ),
+        )
+        .toEqual([])
+      await cards.first().locator("[data-slot=choice-press]").focus()
+      await expect(cards.first().locator("[data-slot=choice-press]")).toBeInViewport({ ratio: 1 })
+    }
+  })
+}
+
 test("reading pages begin with content while retaining an accessible page name", async ({
   page,
 }) => {

@@ -103,8 +103,10 @@ shows a system on an editable map, its **⋯** menu offers the frame actions at 
 at every zoom. The canvas moves like a whiteboard's (two fingers slide it, a pinch zooms, a
 mouse drags open ground). Names and states scale with their boxes, including when the reader
 enlarges the surrounding text. The inspector and controls still follow the reader's text size.
-No bar runs over the canvas. Below `lg` the bar at the foot offers **Systems**, **Map** and **Inspector**. A tap on a
-box shows **Open** for its page. Systems and Inspector share one history step above the mounted
+Below `lg`, or with less than 56rem of available workspace, a bar at the foot offers
+**Systems**, **Map** and **Inspector**. The desktop keeps editing controls in this layout.
+On phones, **Fit** frames the current system. A tap on a box offers **Zoom to node** to read
+its labels and **Open** for its page. Systems and Inspector share one history step above the mounted
 canvas (`?pane=list` or `?pane=inspector`). Switching between them replaces that step. **Map** or
 browser Back uncovers the selection at the same position and zoom. Forward reopens the pane.
 For a direct link to a pane, **Map** closes it in place.
@@ -166,7 +168,10 @@ answers add up to in a column beside it from `xl` when the content has at least 
 Otherwise the summary follows the choices. With enlarged type the filters can scroll on their
 own line and long lists use the page scroll. Below `xl`, `StickyFlowFooter` keeps the focused
 source clear of **Continue** and [releases the footer](../recipes/flow-page.md#the-regions-in-order)
-when the reader needs the space.
+when the reader needs the space. In short touch layouts the heading and actions take less room
+and the source picker uses the editor’s type menu. On phones the source list leaves space to
+reach Options. A keyboard that shrinks the visual viewport moves the active field above both
+the keyboard and the action bar. Long destinations and encryption choices wrap in the summary.
 On the first step the live count beside **Continue** includes each chosen resource once,
 even when it brings several paths and a dump, plus each extra folder and direct dump selection
 (`selectedSources` in `resource-picks.ts`). New backup and Import share `backup-question.tsx` to
@@ -201,7 +206,7 @@ the operator called intimidating.
 saved job's identity line gives its name, state, schedule, destination and encryption status.
 Below it the three groups share one settings column and save bar. In a narrow editor
 **All**, **Picked** and the **Source type** menu can wrap below the search field. The
-new-job flow keeps its own filters. Both pickers show one column of sources below 32rem.
+new-job flow keeps its own filters on taller screens. Both pickers show one column of sources below 32rem.
 Below 16rem the name, path and coverage note can wrap under the mark. Each heading summarises
 the original values as *Saved*, or *Saved when opened* during a revision conflict. The same field
 differences drive the save bar count and the unsaved or refused state on changed sections.
@@ -214,7 +219,9 @@ archives (on by default for S3 and B2): its card and identity line say so, an en
 a lock in the run list and an Encryption block in its inspector, and the Backup key panel under the jobs
 shows the server's key, what depends on it and whether a copy has been exported, with a confirmed
 Export key… for an administrator (`components/backups/backup-key.tsx`, `encryption.ts`), and Import
-key… for one exported elsewhere, listed beside it.
+key… for one exported elsewhere, listed beside it. Import asks the reader to compare the public
+key and protect the private key before submitting. The standalone dialog groups Cancel and
+Import in the footer. Closing discards the draft, and a refusal leaves the guidance in place.
 
 **Import from a destination** opens `/backups/import` for an administrator
 (`components/backups/import-backup.tsx`, `import-destination.tsx`, `import-catalogue.tsx` and the
@@ -226,7 +233,8 @@ archives of a job, then choose whether to keep a local copy before importing. Th
 the destination, archive count, bytes and exclusions. Local copies must go to a different folder
 from the originals. Only reviewed keys are submitted. Each result links to that job’s newest
 imported run. The page
-holds credentials, the SFTP host key and the selection in memory. Reload starts at Destination.
+holds credentials, the SFTP host key and the selection in memory. Changing the destination
+discards the old archive selection. Reload starts at Destination.
 
 An imported job's card and page show its origin and offer only Test destination and Remove
 imported job. Its runs restore through the same dialogs. An in-place restore says what it
@@ -240,6 +248,12 @@ replaces the list until Back, which returns focus to the run. The selected id in
 the group even when a poll adds a new run (`run-model.ts`). If a linked run is missing from recent
 history, the page offers the available runs and leaves restore closed. Choosing another run clears
 the restore request from the link. Backups returns to the list of jobs.
+
+For files the reader chooses a different directory or an in-place restore. For a database the
+reader selects a dump and names its target. Both dialogs offer **Cancel** and **Continue**.
+Only the following confirmation offers the destructive action, with the final target and what
+will change. Cancelling review returns to the filled-in form. A restore check remains a separate
+drill.
 
 `job-runs.tsx` uses Deploy's `Segment` for each attempt and `TranscriptRow` for numbered, wrapping
 output. A running backup shows elapsed time while it waits for the log. The job header and
@@ -277,6 +291,11 @@ lists and forms. See the [backend contract](../../backend/git-backups-users.md).
 The container and stack pages load the overview directly. Opening a secondary tab, including by
 its URL, brings in that panel's code. Container usage, storage, shell, logs, environment and
 configuration, and stack Compose, files and logs each have their own loading boundary.
+Both details use `DockerIdentityWaiting` in `docker/docker-identity.tsx` to reserve the 48px
+mark, state and command while the identity loads. Opening a single mounted file keeps the
+Mounts or Reads pane behind the editor or viewer, so closing it returns focus to the same row.
+Opening a directory switches to Folder on a phone. In the shared Files `TextContents`
+preview, **Show the source** and **Open in editor** each have their own 44px touch target.
 
 Native inventory, container state/health/events, live usage, logs, inspect, shell and storage;
 images, volumes, networks and Compose projects with their existing ownership guards and confirmed
@@ -292,6 +311,9 @@ above it. **Focus** switches to the picker and expands the tool across the sheet
 same view mounted. **Exit focus** restores the available layout. Every panel starts at the
 same left edge. Settings columns are centred within their panels. Each tool owns its scrolling.
 `DOCKER_TOOL` in `docker/detail-views.ts` keeps the panes and toolbars on the page background.
+`DETAIL_SCROLL` from `detail-frame.tsx` uses the page's inset for a phone's configuration
+panels, including Compose. Container and stack readings share `READING_SCROLL` with guest
+overviews and snapshots to leave room for the row margins.
 Configuration views on containers, images, volumes and networks open directly on the centred
 settings column with contextual Reveal and Edit actions on the opening section's head and an
 expandable **Docker inspect** section at the foot (`docker-configuration.tsx`,
@@ -303,18 +325,40 @@ The overview starts its reads and streams alongside the layout's `/docker/ping` 
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
 An empty container list is a successful inventory.
 
-Containers, Stacks, Images and Volumes share a sticky `InventoryHeading` in
+Containers, Stacks, Images and Volumes share `InventoryToolbar` in
+`docker/inventory-toolbar.tsx`. Search has its own Clear button. **Clear** also resets the
+filters. A compact row uses **Sort** with the same column keys, direction and saved order as
+the table. Picking the current key again reverses it. The two live lists share
+`InventoryStream`. Each inventory provides its other controls and filters.
+
+`useInventoryLayout` in `docker/use-table-room.ts` measures the column in root ems so that
+increasing text size switches to the compact list before the fixed tracks crowd out the name.
+The wide table requires `xl` and 58rem of column width, or 74rem when the `2xl` tracks apply.
+The same decision controls loading rows, selection and both Network tables and the Events
+timeline. Leaving the wide layout clears a bulk selection. Container and volume grouping
+requires `md` and 36rem of room and returns with the last choice when space allows. Below
+32rem, the Containers and Stacks lists show the first published binding and a count that
+opens the rest.
+
+`docker/inventory-ghosts.tsx` keeps the same mark, identity, actions, row height and column
+insets as loaded rows. Each list supplies its own widths, tracks and compact reading lines.
+`MissingReading` in `docker/owned-row.tsx` names an unavailable value. Its optional reason
+opens on focus or press. A zero memory sample contributes to a stack's reading and order
+even before CPU usage can be calculated.
+
+The four inventories share a sticky `InventoryHeading` in
 `docker/sort-heading.tsx`. Each list passes only the visible rows eligible for selection.
 Its `SortHeading` pairs `SortButton` with the column's `aria-sort` state. On touch screens
 the 48px heading keeps the 44px targets for selection and sorting separate. Wide rows use
-`VerbActions`. Below `xl` each row groups its available commands in one `VerbMenu` beside the name.
+`VerbActions`. In the compact layout each row groups its available commands in one `VerbMenu` beside the name.
 The owner, image ID or stack path then gets the full line under the name and the next line
 holds the readings. `RUN_ROW` and `RUN_FACTS` in `docker/owned-row.tsx` keep real and loading
 rows aligned. When the list has less than 16rem, Containers, Stacks and Volumes put the name
 below the mark and menu. This keeps the part that distinguishes two names visible. Readings can
 wrap and loading rows reserve the same space for the menu. Below `sm` each inventory puts the
 main group of filters and its counts in one
-**Filters** radio menu. The other filters stay independent.
+**Filters** radio menu. The second filter and Sort stay independent. Clear resets the
+filters while keeping the current sort.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events share the same
 identity line (`docker-identity.tsx`). The overview pairs the Docker mark with the engine
@@ -368,7 +412,8 @@ redirects there): its identity line with Pull or Tag and the rest in a menu, and
 the registry, check time when known, moving tag and **Check** action. The containers made from the
 image and its largest layers follow. Layers shows each build step, with
 the selected step beside the list when the tool has 696px or more. In a narrower panel a
-step opens with a back arrow. Configuration holds the settings and their inspect document.
+step opens with a back arrow. The arrow and supported phone Back both return focus to the
+selected step. Configuration holds the settings and their inspect document.
 `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
@@ -394,7 +439,7 @@ Volumes gives the name and owner a line each below the mark and menu. Status, ba
 coverage and size then stack, with long names wrapping.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
-from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
+in the wide table the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
 volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
 `volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
 and the reading under State say "not backed up here" (a tmpfs "nothing to back up").
@@ -439,8 +484,10 @@ the details behind the processor control, marked with an information icon. The h
 Export and, for administrators, the alert count with a path to Alerts. **Resources** groups
 the window and live pause control. The selected preset gives the duration. A caption adds
 the span for Live and the endpoints while zoomed in. The range fills a separate phone row.
-The five reading lines use the Overview's words and hues (they were five `StatTile`s until 14 Dec
-2026, #724). CPU busy includes a bar per core. Memory shows free space, load gives the share per
+The five live lines on Overview and Metrics use `HostReadings`. Each page keeps its subscription.
+`hostResourceValues` reads one host frame. Missing capacity, a missing CPU reading, no interfaces
+or no local disks produce *Not reported* for the affected reading. An idle device still shows zero.
+Remote shares appear in filesystem capacity but contribute no I/O counters. CPU busy includes a bar per core. Memory shows free space, load gives the share per
 core, network shows the incoming rate and disk I/O includes how busy the disks are. Each figure
 glides to the next frame. `ReadingLevel` shows CPU, memory, load and disk utilisation, and GPU
 utilisation when measured. On a recorded range the detail includes a delta against the previous
@@ -501,9 +548,11 @@ memory, filesystems, Docker's containers and backups, a reading line an area say
 rule watches it (`AlertsWatched`) — under an identity line laid out as a project's header: what the rules are doing now as its state
 (*N firing*, *N holding*, *Watching*, *No rules*), how many are on, how many channels they tell and
 when they were last checked as its facts, **Add rule** as its command and *Check now* behind `⋯`.
-Then what fires or holds with its mute, the rules as rows of one height that open their form in a
-sheet (each kind's line and minutes checked against the server's ranges before it is sent), a rule
-that cannot be judged saying why on its own line, and beside them what was told lately (channels
+In Firing and Muted the subject reading opens the affected page, with a separate Mute or Unmute
+control. `hostAlertHref` follows the destinations used by `hostAlertPage` in the notifications
+service. A malformed identifier opens its section. Rule rows open their form in a sheet.
+Each kind's thresholds and duration are checked against the server's ranges before sending.
+A rule that cannot be judged says why on its own line. Beside the rules is what was told lately (channels
 reached, pending and failed, shared with proxy alerts) and a test
 per channel (a channel no enabled rule tells says *No rule tells it*); a rule's menu also sends its own test. With no rule the kinds are offered as cards, a
 name and one fact each; with no channel the section shows the services a channel can be and the way
@@ -517,8 +566,8 @@ a real ping, pause, resume or forget it. A hub session sees status only. An olde
 this field leaves the panel out. See [outage alerts](../../../guides/administration.md#hear-when-the-server-goes-offline).
 
 **Implementation:** `app/(dashboard)/metrics/alerts/`, `components/metrics/alerts-page.tsx`,
-`heartbeat-panel.tsx` and `alerts-link.tsx`, the alerts kit, `components/alerts/` (`kit.tsx` and `kinds.ts` over this page's
-`AlertKinds`; `alert-parts.tsx`), shared with `/proxy/alerts`,
+`heartbeat-panel.tsx` and `alerts-link.tsx`, the [alerts kit](../components/alerts.md)
+shared with `/proxy/alerts` (`components/alerts/` over this page's `AlertKinds`),
 `lib/host-alerts.ts`; backend in
 [`../backend/observability-security.md`](../../backend/observability-security.md#host-alerts-told-when-the-machine-itself-goes-wrong)
 
@@ -541,7 +590,9 @@ targets meet without overlapping. Both strips use `bleed={false}` to stay inside
 The table puts active loops first. Each row shows the current state from Docker, a timeline of
 outcomes, failure and restart counts, and who last acted. **Last** shows the age of the latest
 event once. State keeps the exit cause and code when known. Select a row to narrow the feed or its
-name to open the container. The feed scrolls with the page. Restart loops and bursts open in a
+name to open the container. With four or more compact rows the heading offers **Jump to
+events**. The feed starts with search and the selected outcome or container, then the event
+kind chips. A jump keeps the selection and window. The feed scrolls with the page. Restart loops and bursts open in a
 popover with one scroll area so the row keeps its height. With enlarged type the timeline
 uses the full line and shows only the clock labels that fit, keeping every event. Each event's
 time and cause can take a full line. **All** counts events in the selected window. The heading
@@ -598,13 +649,13 @@ in Members. Opening the address leaves the filter and the selected row alone.
 A network's name is the link to its own page
 (`/docker/networks/[name]`, below) and the row is the pointer's larger target for it;
 `/docker/networks?network=<id>`, the address of the sheet that page replaced, redirects there on the
-server. A row is one height in both tables and in the lists they become below `xl`: a container on
+server. A row is one height in both tables and in their compact lists: a container on
 more than two networks names the first and counts the rest, its names stay on one line with the rest
-behind a count, and a network's traffic below `xl` has its place whether or not it carries any. On a
+behind a count, and a network's traffic in the compact list has its place whether or not it carries any. On a
 phone **Filters** shows each owner and the unused inventory with counts. **All networks** clears the
 filter. One menu beside each network name contains Attach and Remove with the reason for any
-refusal. The subnet, member count and live rates share the full width below the name. From `sm` to
-`xl` they sit between the name and menu. The loading rows reserve the same columns and heights.
+refusal. The subnet, member count and live rates share the full width below the name. When the compact list has 32rem for its contents,
+they sit between the name and menu. The loading rows reserve the same columns and heights.
 Below 16rem of list width, allow extra lines for long names and subnets, put labels below the
 name and reserve space for the rates under the member count even before traffic arrives.
 The container chips wrap. **Remove unused** appears in the page header's `⋯` menu
@@ -615,7 +666,12 @@ too and leave the confirmation off, warnings are confirmed, the attach dialog ke
 and extra name when the candidates or the preview cannot be read, and the reviewed prune removes
 only the networks nothing names and lists the rest as kept with why; see [guarded
 changes](../../backend/docker-files-logs.md#network-ownership-dependencies-and-guarded-changes). Create
-network (`network-create.tsx`, with `network-create-reading.ts`, unit-tested) keeps its draft after
+network opens on Name even when the reservation picker is present. `NetworkFieldError`
+links each refusal to the input for the right address family or metadata field. With
+Advanced settings closed, a hidden error points back to that section. Attach shows the
+network name above its container and alias. Removal, detachment and pruning start on
+Cancel and guard against repeat submission. The creation form (`network-create.tsx`,
+with `network-create-reading.ts`, unit-tested) keeps its draft after
 Engine refusals or a stale inventory and offers advanced gateway and allocation ranges, dual-stack
 pools, attachable, labels and, to an administrator, drivers and options read from the Engine's
 catalogue (a missing or refused driver and option keys Docker would ignore are named);
@@ -694,7 +750,9 @@ Configuration share the same panel position. Members and Configuration fill the 
   head's, so the strip does not repeat it. With no matches, Clear filter restores the list and
   returns focus to the search field. Then the members as a table that
   is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
-  one line a row, 48px in every state — stopped, unread, its names still on their way). With at least 696px in the pane the
+  one line a row, 48px in every state — stopped, unread, its names still on their way).
+  A phone keeps the two-line layout when turned, keeping the list of names open with its
+  return button in place. On larger screens with at least 43.5rem in the pane the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
   ingress** only where true), Address (open the address for the full IPv6 and IPv4 values), Answers to (Docker 25's
   `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
@@ -761,11 +819,14 @@ and `docker-network-maturity.spec.ts`
 
 Packages uses the reading register. The distribution, update or reboot status, package count,
 installed size and index age share the project identity line. **Reboot required** opens the list of
-affected packages and a link to Terminal for accounts that can use it. Restarting is manual.
+affected packages and a link to Terminal for accounts that can use it. The list opens beside
+the status on a wide screen and fills the screen on a phone. Restarting is manual.
 **Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
 confirmed upgrades and **Operations** for opening past and running jobs, including the actor
 that started each one. Selecting a job brings its console into view even from deep in the
-inventory. Both the inventory and package detail load the log reader on first use of **Log**
+inventory. With recent jobs on a phone, **Package actions** and **Operations** each have a
+full screen. Back from Operations returns to Package actions. Both the inventory and package
+detail load the log reader on first use of **Log**
 (`lazy-log-view.tsx`). The installed table's links skip automatic route
 prefetch so the browser need not request a detail page for every package in view. The header shows no command or recent-job chips.
 
@@ -775,9 +836,13 @@ and Updates show their counts in both layouts. Switching views starts at the top
 The page remembers the view, and the installed list keeps its search, scope, software group and
 order when returning from a package.
 
-- **Installed** uses a sticky table heading at 1024px and up, with package links, versions, size
+- **Installed** puts Security first when fixes are waiting and brings the selected filter back into
+  view on return. It uses a sticky table heading at 1024px and up where the list has at least 46rem,
+  with package links, versions, size
   and, where there is room, security and essential labels. On smaller screens those labels take
-  the place of size beside the package name. Both Installed and Updates cards show the current
+  the place of size. A security fix or version pair keeps its labels beside the package name.
+  A lone installed version shares its line with **Essential** to leave room for long names.
+  Both Installed and Updates cards show the current
   and proposed versions together when available (`PackageVersions` in `marks.tsx`).
 - **Updates** puts security fixes first, with **Security** beside the name and the archive
   visible from `md`. The section offers confirmed security and full upgrades when permitted.
@@ -809,7 +874,7 @@ with both `system.admin` and `destructive`, and never for a protected package). 
 opens under the line, a run started elsewhere for the same package is attached rather than offered
 again, and the package, its usage and the inventory are read again when the run ends.
 On phones an update takes priority over the Installed label. Screen readers still announce
-Installed and long version pairs scroll within their line. Detail and usage are independent
+Installed and long version pairs wrap within their line. Detail and usage are independent
 reads keyed by package name. Files and Manual wait for usage
 when installed and can retry that read separately. The distribution comes from the shell's
 `useHost()`. If the inventory read fails, the page keeps the package and its usage visible with a
@@ -869,9 +934,11 @@ the control says what the figure covers (open TCP connections
 only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
 reason for a missing reading in its title, and until the second socket reading the key says it is
 measuring the network's first interval.
-On phones **Refresh settings** and Pause share the host line, the chart is shorter and its key
-scrolls horizontally. Each entry shows a dot and the workload's mean. Press to narrow the table to
-that workload (`group=`). Under the key sits D10's Min / Mean / Max / Now line for the total
+On phones **Refresh settings** and Pause share the host line. Settings opens the order, refresh
+interval and maximum row count together on one screen. Back leaves those choices as they were.
+The chart is shorter and its key scrolls horizontally. Each entry shows a dot and the workload's
+mean. Press to narrow the table to that workload (`group=`). Under the key sits D10's
+Min / Mean / Max / Now line for the total
 ("Every workload", `stackTotals`, a `SeriesLegend` whose height is held before the first read,
 and absent for a window nothing measured). The same choice ranks the table, so the picture and the order never
 disagree, and why Automatic chose is said once, beside the control (the table's footer keeps its
@@ -886,7 +953,8 @@ does, `rangeHolding`, without changing the window the reader keeps): the Metrics
 "Workloads" with a quiet "recorded 02:19:16" (the sample's time; the day only when it is not the
 pin's, since the strip above says the pin in full), the chosen resource's column at every width (Network only when some workload in that sample was
 measured, a null reading a dash titled "Not measured"), a name narrowing the live table and letting the moment go; the live table is
-not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
+not polled under the pin. On phones **Filters** opens the state, owner and account choices.
+Search, the chosen workload and the active filter count stay on the list. The inventory table's head counts running, sleeping, blocked and zombie
 as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
 force always drawn) and the chosen workload as a chip under it.
@@ -923,7 +991,9 @@ the selection in `?tab=` — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal. The file warnings offer an explanation, and **Show the files** opens Files for deleted
-files still taking up space. Live readings cover CPU, memory, disk and open files. A fifth,
+files still taking up space. It selects **Deleted** and clears any previous search. Returning
+from a folder restores the descriptor and filter for that PID and start time. The search stays
+in memory because it can contain a private path. Live readings cover CPU, memory, disk and open files. A fifth,
 Network, shows received plus sent once the server has measured the process
 (`showsNetwork`), one line to a row, each line one height with every
 figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
@@ -940,12 +1010,15 @@ Stop buttons for a unit or PM2 worker where permitted, every signal with what it
 process from its signal masks and a switch to send it to its children too, the priority stepper
 and the out-of-memory bias as five presets), and **Logs** (its supervisor's log through the
 service logs). The page stops reading and says so when the process exits or its PID is reused.
-Below `xl` it scrolls as one pane.
+Confirmations name the signal, process and PID and close if the process goes away. Only the
+matching PM2 worker can supply its controls. Below `xl` the page scrolls as one pane. Below
+48rem in the inspection table the same cells stack, keeping thread ID and state first, soft
+and hard limits labelled and both endpoints and file targets readable without sideways scrolling.
 
 PM2 uses a project's header layout for its identity line (whether it resurrects on
 boot as the verdict beside its name, read against the saved list's own names so an application
 started since the save turns it amber and offers **Save list**; the account, the Node every
-application runs, the boot hook, the last save and the application count as facts; **Start
+application runs, the boot hook, the last save and separate application and worker counts as facts; **Start
 application** as the line's one command and the daemon-wide save/reload/restart/stop in its menu;
 several accounts as rows under it; what PM2 takes of the machine is the table's columns and the
 memory in its foot — the band of bar readings that said it, `pm2-band.tsx` (removed), went with `BarReading`
@@ -1001,6 +1074,12 @@ filtered or capped. A row offers **Start** for an inactive or failed unit when
 permitted. The menu opens Journal and holds the other actions, including **Restart** and **Stop**,
 which confirm the unit by name. The row opens the unit's own page.
 
+A service offers **Start** only when loaded, unmasked and inactive or failed. During an automatic
+restart it names systemd's retry and the restart count. The inventory, Services and PM2 use their
+compact rows when the fixed columns would leave too little space for a name, even at a desktop
+window size. Starting a PM2 cluster and scaling one share the worker field. Start requires 2–128,
+Scale takes 1–128 and opens with the count focused.
+
 **A unit's page** (`/processes/services/[unit]`, `service-page.tsx`, with a redirect from the old
 `?unit=` address). The unit uses the full width, with a link back to Services
 above the identity line (the unit as what it runs with its state in the corner, its name to
@@ -1034,7 +1113,8 @@ anyone but an administrator in a Notice rather than a socket), **Dependencies**
 needs, what it starts, start order, what it cannot run with, reloads — each with its state from one
 `systemctl show` of them all, a down requirement in red, a service opening its page and a timer its
 schedule), **Unit file** (the file and each drop-in as systemd reads them, coloured as a unit file,
-each opening in Files, with Reload unit files when they changed on disk), **Environment** (its
+each opening in Files, with Reload unit files when they changed on disk. Its count is the number
+of files successfully read. An unreadable file keeps its path, reason and retry, without Copy), **Environment** (its
 `Environment=` in the container page's rows (`EnvironmentSection`), credentials hidden, then the files it reads, what it passes
 through or removes, and a link to its main process's live environment), **Limits and security**
 (`systemd-analyze security`'s exposure score and verdict in its tone, said with how many settings
@@ -1045,6 +1125,11 @@ through `systemctl kill` with what it will do to its main process from that proc
 and a switch for every process in it, and its memory, processor and task limits set through
 `systemctl set-property` until the next boot or kept); below `xl` the page is the one pane and
 scrolls as a whole. Reload unit files (`daemon-reload`) is also on the table's identity line.
+On a touch screen, **Runs** and its refresh button each have a separate 44px target.
+In **Environment → Also read**, each file and the main process have their own press target,
+even when a path wraps across several lines.
+The same controls appear in the journal views on the DNS and VPN pages.
+
 Scheduled: the machine's identity line (its distribution as its mark, the account's jobs and how
 many are disabled, timers armed, the system cron lines, and the server's zone when it is not the
 browser's — the shared timeline uses the server's clock) shows what fires next across cron and
@@ -1055,7 +1140,7 @@ the countdown. Then **Next 24 hours** (`procs/schedule-band.tsx` over `lib/sched
 stacked, the hours named under the columns from Now. On narrow plots the labels closest to Now
 can disappear while all 24 columns and their runs stay visible. A fixed line describes the day at
 rest and reads out the hour or block pointed at. At large type a long explanation scrolls
-within five lines. When a jobs or timers table has less than 24rem, it puts the state and
+within five lines. Schedule columns follow the available table width. Below 32rem a jobs or timers table puts the state and
 actions below the name and keeps the column headings available to screen readers. The
 scroll area allows at least 12rem before capping its height so the heading leaves room
 for the jobs. Under the chart comes **Up next**, the
@@ -1064,7 +1149,12 @@ phones when the program is known), name, schedule in words, kind and
 countdown, six until Show all, pointing at a row lighting its blocks across the day; the kinds as
 chips that count and narrow, and under the list what the chart cannot draw — work later in the week,
 at boot only, switched off, and package cron lines left to systemd. A timer's later runs are read
-off its calendar only where it has no random delay. Then one account's cron jobs as a table of the
+off its calendar only where it has no random delay.
+
+On a phone **Crontab account** opens a full screen. Choosing an account changes the jobs and
+the forecast. Back returns to the same account. The weekday choice stays in the job form.
+
+The account's cron table shows the
 job (the program's mark, the note or program as its name, the command under it), the schedule in
 words over its expression, and the next run as a countdown over its clock time, per-job
 enable/disable/edit/remove and the enabled and disabled counted as chips, an empty crontab saying
@@ -1085,9 +1175,10 @@ Overview and Runs use the page view list or the compact View picker, with the ch
 `?tab=`. The header names the crontab or links the timer's service and counts down to the next
 run. Disabled jobs, jobs left to systemd and stopped timers omit the countdown. **Overview**
 (`procs/schedule-sheet.tsx`) gives the schedule in words above its expression, then its figures
-and **When it runs**. Up to five upcoming runs sit beside a week of marks and daily counts.
+and **When it runs**. The header holds the only countdown. The reading gives the exact date
+and time, and up to five later runs sit beside a week of marks and daily counts.
 A cron job uses its line's `CRON_TZ` for the upcoming runs and week, falling back to the server's
-zone and then the browser's. **Clock** in Details names the zone. For a timer with random delay,
+zone and then the browser's. The expression names its time zone. For a timer with random delay,
 only the next reported start time is confirmed, even if the delay first appears in the unit's
 details. Shading on the week shows the possible delay where
 it can be drawn. Command and Details follow. **Runs** shows the cron log narrowed to the line's
@@ -1129,7 +1220,8 @@ to them (a picture of the ways to root stood here until 14 Dec 2026, issue #721)
 account opens through `AccountCard`, the same `ChoiceRow` used on a group's Overview. The list
 shows who can sign in and how (password, keys or the reason sign-in is blocked), how far each
 reaches root (read from the sudoers files), and when each
-last signed in, in columns from `xl` and on two lines of their own under the name below it.
+last signed in. From `xl`, with at least 56rem in the list, those readings share a row
+with the name. In narrower panes they sit under the account name and its menu.
 With enlarged text allow the warnings and access routes to wrap. The account menu, the
 shell choice and the Create account command keep their own targets. Root is in the list however the system-accounts chip is set, and
 daemons are a shelf of their own drawn as their products. A row's checkbox selects it for lock,
@@ -1159,18 +1251,46 @@ require a change, lock, unlock only when there is a password behind the lock, re
 by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
-is running something. **Settings**: profile, password rules and limits as one centred column of
-sections under one floating save bar; they are still three writes, and the bar sends each form that
-holds an edit. A disabled account's expiry is not offered and not sent, since an empty one is how an
+is running something. **Settings** groups Profile, Password rules and Limits in one centred
+column under a floating save bar. Each form writes separately. Only a username change sets
+`saveLast` on Profile. The bar saves edited password rules and limits under the current
+username first. A refusal keeps the original address, the refused edits and the pending
+Profile draft. The next Save retries only outstanding edits before renaming the account
+and opening Settings at its new address. The settings fieldset stays disabled throughout
+the writes, including the wait before a rename, so later input cannot change the request.
+
+Limits belong to a UID. When both the account number and limits are edited, the Limits
+form sets `held` before any write, even if the username is also changing. Restoring the
+number or the edited limits releases Save. After a number change, the form waits for the
+host to confirm the new number before allowing limit edits to be saved. Typing the old
+number again during that wait cannot bypass it. A changed UID triggers a fresh limits
+read even when the username and API path stay the same.
+A disabled account's expiry is not offered and not sent, since an empty one is how an
 account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard changes on one line
 of time, narrowed by chips; an account with nothing on record is drawn as itself with one sentence.
 The account uses the full width with a link back to System users. A system account is read-only
 until `Allow changes` is pressed.
 
+Settings stays mounted across the account's views. The save bar's error button returns to
+Settings and focuses the invalid field. Links, Search and the account's Terminal and Files
+commands ask about unsaved forms, even from Overview. The same [page guard](../components/forms.md)
+protects **Account defaults** and a group's membership, name and number. The group's
+views share one draft.
+
 Press an SSH key's name or **No label** to inspect its full fingerprint, source file when known,
 weak-key warning and restrictions. The read-only details include source ranges, the forced command,
 exact expiry when recorded and extra options, even for a key the page cannot edit. Copy and
-permitted changes stay in the key's menu. **Revoke** asks for confirmation.
+permitted changes stay in the key's menu. **Revoke** confirms the fingerprint and account.
+**Label and restrictions** opens on the key's label, account and fingerprint, since one key can open
+several accounts. Closing it, or **Add key**, with something entered asks first.
+**Give to other accounts** identifies the key and its source before the choices, marks root
+access, and leaves only refused accounts selected after a partial copy. Each successful
+recipient is disabled for the rest of that operation.
+
+The account dialogs pair Cancel with the command and stay open during a write. Giving a key
+and deleting an account begin with focus on Cancel. Deleting keeps the home by default.
+Archiving and then removing the home remains separate from permanent removal, which
+requires the exact account name. A shared account number keeps the home and running processes.
 
 Under **Root access**, press a route's title to read the whole warning or the allowed commands
 and sudoers path. The popover is read-only. **Leave group** and **Remove** stay separate.
@@ -1183,13 +1303,13 @@ Escape on the empty filter closes the editor.
 ## `/system-users/new`
 
 The **Account type** templates include the operator's own and the built-in ones. They form one
-radio group with arrow-key navigation. Below `xl` they share one surface with a check on the chosen
-row. On a desktop five compact cards fit across. Built-in templates describe the initial
+radio group with arrow-key navigation. From `xl`, with at least 55rem available, five
+compact cards fit across. Otherwise they share one surface with a check on the chosen row. Built-in templates describe the initial
 access, including what membership in the Docker group allows. Saved templates list their
 groups or say **No extra groups**. The flow then asks
 for the name, sign-in method, root access, groups and shell in the one focused surface, ending
 in **Create account** with **Save as template** beside it. The column beside the form (`NewAccountSummary`; under it
-below `xl`) says what the answers add up to as a record: the way in, the account, how far it will
+when the cards stack) says what the answers add up to as a record: the way in, the account, how far it will
 reach, so an account that could become root with nothing asked, or one nobody can sign in to, is
 seen before **Create account**. An account nobody can sign in to has to be asked for by name. On a narrow phone the sign-in and
 root access choices share space by label width and can wrap, so the last choice stays inside
@@ -1201,10 +1321,12 @@ the form and the SSH key field lines up with the username (`tests/browser/system
 
 The host's groups under an identity line that says how many reach root (a press narrows the rows to
 those) with New group as its command. Each group is a one-line card: its mark, its name over its
-number, what it hands over in its tone, and who is in it; on a phone what it hands over takes the
-line under the name. Groups that reach root come first and stay visible. **All** counts the groups
+number, what it hands over in its tone, and who is in it. Below `xl` or 57rem of list width,
+what it hands over takes the line under the name and the members become a count. Groups that reach root come first and stay visible. **All** counts the groups
 included by the system-groups switch against the total while private or system groups are hidden.
-A row opens the group's page. `?group=<name>` lands there too.
+A row opens the group's page. `?group=<name>` lands there too. **New group** uses the
+standard name prompt, checks the same name rule as account creation and opens Members
+on success. A refused name stays in the prompt for correction.
 
 **Implementation:** `app/(dashboard)/system-users/groups/page.tsx`, `components/system-users/groups.ts`,
 `group-parts.tsx`
@@ -1232,6 +1354,7 @@ soon it can change, the warning, the shortest allowed and how many kinds of char
 naming the file it writes; one floating save bar; and the operator's own templates, one line each.
 
 **Implementation:** `app/(dashboard)/system-users/defaults/page.tsx`, `components/system-users/fields.ts`
+and `form-parts.tsx` (the unit beside a field is shared with one account's settings).
 
 ## Docker prunes and the confirmation's working bar
 
@@ -1279,11 +1402,14 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
 - The containers page (`app/(dashboard)/docker/containers/page.tsx`) is the engine's identity line
   and then the list, with no band over it and no frame round it (since 0.9.2; the containers band
   `containers-band.tsx` (removed) and the framed table `containers-table.tsx` (removed) went at the
-  operator's request). `container-toolbar.tsx` is what narrows it, in `ListToolbar`'s order: the search
+  operator's request). A valid `?status=` selects the matching state on arrival and takes
+  precedence over the remembered state. Changing or clearing it updates that parameter in
+  place and keeps unrelated parameters. The session keeps the choice for the detail page's
+  Back link. Invalid values fall back to the session. `container-toolbar.tsx` is what narrows it, in `ListToolbar`'s order: the search
   (a container's name, image, compose project or project name), and at the first line's end how
   many are shown while anything narrows them ("3 of 14 shown"; the identity line counts the rest),
   List or By project (only where there is more than one owner) and whether the readings are live,
-  the count's room held from `sm` and the toggle drawn unpressable before the list where it had
+  the count's room held from 42rem of toolbar width and the toggle drawn unpressable before the list where it had
   more than one owner when it last landed (`docker.containers.owners.many`, the browser's; not
   beside a list that could not be read), so the first line does not wrap under the list as it
   lands or narrows (a browser's first visit guesses, and so does the first after a server gains or
@@ -1305,8 +1431,8 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
   port; and its verbs. A press anywhere in the box's column chooses the row, and a row's controls
   stop below the sticky heading when the keyboard reaches them going up. By project cuts it into its
   owners, each heading its rows with a link to the deployment or stack and how many are running,
-  in a row whose one cell spans the columns (`h2` sections below `xl`); with one owner, or below
-  `md` where there is no control for it, the list is not cut whatever the tab remembers. Below `xl`
+  in a row whose one cell spans the columns (`h2` sections in the compact list). With one owner
+  or without room for grouping the list stays flat. In the compact list
   the same readings are drawn down as words under the name ("1.9 of 2 cores", "412 MB of 512 MB"),
   omitting network below `sm`, and nothing is chosen. A choice
   made wider is let go of when the window narrows. Before the first list, a socket that errors or
@@ -1316,7 +1442,7 @@ the full accessible label. Check the controls with 200% type in `docker-inventor
   list has come the feed is read as the overview reads it (`useFeedDropped`): a running row's dot
   breathes only while frames arrive, and the toolbar says *Not updating* in place of Live once the
   socket has been down a moment, or open and silent past the feed's own pace (`lib/feed-pace.ts`).
-  `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
+  `container-bulk.tsx` (`useContainerChoice`) enables choosing in the wide table: a box on every row, one for
   everything shown and one per group, and a `FloatingBar` while any are chosen with Start, Restart,
   Stop and Remove, each saying how many it reaches, the same verbs in the palette's This page group,
   and a note naming the verbs that skip the dashboard's own containers when one is chosen, and which
@@ -1481,6 +1607,8 @@ that does something.
   Containers page is since 0.9.22 (no band, no frame): Docker's identity line (how many images, the
   layers' size, how many are in use and untagged; the registry's verdict narrowing the list to what
   has an update; Pull as its command and Build behind the menu), then the list, which is the page.
+  In **Build an image**, the base image and cache switches keep separate touch targets when
+  the options wrap onto two lines.
   `image-toolbar.tsx` holds the search, the count shown, when the registries were last asked with
   Check now, and Reclaim. The count and registry time keep their own phone line while Reclaim
   loads. Below are the use chips (**Filters** on a phone) (In use; Not in use and Untagged while there is one)
@@ -1491,11 +1619,11 @@ that does something.
   grid read as a table whose heading holds to the top of the sheet and sorts by any column (size,
   largest first, by default; the order is a heading and a direction, and an older stored word is
   read as its heading),
-  on hairlines with no frame. A row is a box from `xl` (`image-bulk.tsx`), the image as its product
+  on hairlines with no frame. A row is a box in the wide table (`image-bulk.tsx`), the image as its product
   with its reference, short id, stamped release and other tags; the containers made from it by name
   over how many run; the registry's answer over where it comes from ("no registry" for one built
   here); its age; its size, with "reclaimable" under it where nothing uses it; and Pull, Remove and
-  the menu. Below `xl` the same row is drawn down with its verbs in the menu. Reclaim
+  the menu. In the compact list the same row is drawn down with its verbs in the menu. Reclaim
   (`image-reclaim.tsx`) names what it gives back and opens the overview's cleanup decision scoped to
   this page (`CategoryRow` and `runCleanup` from `cleanup.tsx` over `/docker/cleanup/preview` and
   `POST /docker/cleanup`): unused images, untagged images and the build cache chosen, stopped
@@ -1507,8 +1635,16 @@ that does something.
   chosen with the untagged and not the unused, they take any untagged image only they used, which
   the preview cannot count, so that is said under the row's `?` and in the confirm alone.
   `cleanupAside` gives each row those words beside its name and the sentence for its `?`
-  (`CategoryRow`'s `aside`), and on a phone the dialog leaves the item count to a reader
-  (`countOnPhone`) unless one of its kinds destroys data. The bar of
+  (`CategoryRow`'s `aside`). On a phone the review keeps the item count and reclaimable
+  size together under each full category name. Reclaim focuses the review body
+  before any checkbox or button. A partial result keeps the review open with errors and only
+  the failed operations selected. `reclaimFailures` follows the order of `RunCleanup` when
+  a report omits its kind. A removed tag can free zero bytes, so the result checks both the
+  items removed and the measured space before reporting that nothing was removed.
+  **Tag** and **Create volume** use `PromptDialog`, retaining the image's suggested second name
+  and the volume naming rules. Both keep refusals by the field. Build checks its result
+  name with the same `tagError` as Tag. Pull keeps the reference and the registry’s
+  progress together while the request runs. The bar of
   chosen images pulls what a registry gave, one at a time over its own pull socket and with no
   confirmation, and removes what nothing uses, named first and paced through the destructive budget
   (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb
@@ -1545,14 +1681,17 @@ that does something.
 - `stacks-tab.tsx` is the Stacks page, drawn as the Containers page is since 0.9.22 (no band, no
   frame): Docker's identity line (stacks running, declared services up, ports published, the
   failing verdict at its end narrowing the list, Create stack as its command), then the list, which
-  is the page. `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
+  is the page. **Create stack** checks the same 64-character name limit and allowed characters
+  as `validStackName`. It explains the default location of the starter Compose file beside
+  the optional directory field. Creation leaves the stack stopped.
+  `stack-toolbar.tsx` holds the search (a stack, a service or an image), the count
   shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed,
   in **Filters** on a phone) and,
   while there is more than one kind, a Kind menu (Deployments, Compose projects, This dashboard).
   Who owns a stack is known from the containers socket's first frame, so a remembered kind is held,
   the list in its ghosts until that frame, the feed's drop or six seconds (`OWNERS_WAIT_MS`).
   `stack-list.tsx` is a grid read as a table whose heading holds to the top of the sheet, on
-  hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
+  hairlines with no frame. A row is: a box in the wide table (`stack-bulk.tsx`); the stack's marks and
   name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under
   it and the dashboard's own as "This dashboard"; its state with what is wrong named (the failing
   service and what it did, the services down, how long it has been up, when it stopped or
@@ -1567,7 +1706,7 @@ that does something.
   a command runs on a stack its compose verbs stay drawn but cannot be pressed, and a bulk run that
   reaches it counts it as failed. A leftover container never makes a stack Failing; its row counts
   it apart. The dashboard's own stack has no compose verbs on its row, and the server refuses
-  them on it (`409 own_stack`) for any caller that sends one. Below `xl` the rows
+  them on it (`409 own_stack`) for any caller that sends one. In the compact list the rows
   show one mark, the name and owner with a single actions menu beside them, then the state, a
   line of figures (the orphans apart) and the ports, and nothing is chosen. It sorts by name, state,
   CPU and memory (the services' strip is not a sort), and a stack
@@ -1579,10 +1718,10 @@ that does something.
   sort and bulk plan are pure (`stack-readings.ts`, unit-tested).
 - On a stack's own page the daily actions for a service sit inline, with the rest behind one
   overflow menu. The stack itself keeps Deploy and its menu on the identity line. The Overview
-  shows a table from 768px of content width after navigation, adding a ports column at 1024px.
+  shows a table from 48rem of content width after navigation, adding a ports column at 64rem.
   Published ports are always in Ports. A declared service without a container reads **Not created**
   with *Compose only* underneath and **Create** when permitted.
-  Below 768px each service's readings sit below its name. `stack-detail.spec.ts` checks the
+  Below 48rem each service's readings sit below its name. `stack-detail.spec.ts` checks the
   list at 820px and the table at 1280, 1366, 1440 and 1680px window widths. The deploy preview
   has a framed table of services and deployment history sits beside the selected record.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
@@ -1686,7 +1825,10 @@ that does something.
     that file into File as a draft opened on its diff — asking first where it would replace an unsaved
     edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
     (0.9.22): the rail's hashes say when the file changed. A record made from outside the roots says
-    its file is withheld;
+    its file is withheld. In a single pane, opening a record moves focus to its back arrow.
+    The arrow and a supported phone Back gesture return to the selected deployment.
+    `usePhonePaneBack` follows the arrow's visibility as records load and the phone rotates.
+    With both panes visible, Back belongs to the browser and focus stays on the rail.
   - its logs as a workbench (`stack-logs.tsx` → `StackLogsTab`, 0.9.22), the container's own
     (`docker-logs-workbench.tsx`, `DockerLogsWorkbench`): **Output** and **Events** on one strip, Events
     counting the hour's disruptions in amber. Output's source picker is **All services**
@@ -1748,6 +1890,10 @@ that does something.
   All five Docker detail pages share `DetailFrame` and `DetailHead` with the GitHub repository
   page and [VM details](vms.md). A short touch screen puts the back arrow beside the identity and leaves the active
   view mounted across rotation.
+  Container, image, network and volume details use `DetailWorkspace`. Each keyed view
+  registers its own refresh through `useDetailRefresh`. Stacks keep their own workspace
+  controls. `docker/shared.tsx` supplies `ProjectDot` for ownership and `BulkNames` for the
+  confirmation list. `docker/shared.test.js` checks the mark and the eight-name limit.
   Overview, Usage and Environment are reading views. Their scroll area includes the gutter
   used by row highlights and the edges of phone tables. The reading column stays aligned with
   the tool views. Overview reserves six rows for Recent. A failed refresh marks the affected
@@ -1786,7 +1932,8 @@ that does something.
   container's own exits, OOM kills and folded restart loops as the charts' markers
   (`usage-markers.ts`) and, in place of the Runtime's tiles, four reading lines: memory and processor
   against their limits in words, kills and crashes, processes. Limits is the head's verb, a dialog
-  (`container-limits.tsx`, `container-limits-model.ts`): each field opens holding its limit, an
+  (`container-limits.tsx`, `container-limits-model.ts`) that shows the container name above
+  its fields. Each field opens holding its limit, an
   emptied one lifts it, and what Docker would refuse (not a whole number of MiB, under 6 MiB, under
   a hundredth of a core, more cores than the server has once a reading has said how many) is said
   on the field's line with Apply off; on a compose container it says
@@ -1881,6 +2028,8 @@ that does something.
   below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
   where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
+  Container and image configuration share `LabelsButton` in `docker-configuration.tsx`.
+  Its visible label is **Show**. Its accessible name includes the count.
   **Docker inspect** (`DockerInspectSection` in `container-inspect-tab.tsx`, logic in `inspect.ts`)
   sits at the foot of the column and expands into a framed inspector with its own section rail
   beside the document from `@2xl/inspect` and a section picker on narrower screens. The selected

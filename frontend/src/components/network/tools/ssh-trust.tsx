@@ -92,12 +92,22 @@ export function SSHTrustActions({
     <section aria-label="Trusted fingerprints" className="space-y-3 border-t border-hairline pt-4">
       <h3 className="eyebrow">Trusted fingerprints</h3>
       <p className="text-hint text-muted-foreground">
-        Reading a key does not authenticate the server. Save fingerprints you verified out of band,
-        or trust the keys a scan read, and later scans compare against them.
+        Reading a key does not authenticate the server. Verify each fingerprint through a trusted
+        channel before saving it. Later scans compare against the saved fingerprints.
       </p>
+      {target.trim() && (
+        <p className="text-hint wrap-anywhere text-muted-foreground">
+          Enter a verified key for <span className="font-mono">{target.trim()}</span> · port {port}
+        </p>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Key type">
-          <Select value={type} onValueChange={setType} className="w-52" aria-label="Key type">
+          <Select
+            value={type}
+            onValueChange={setType}
+            className="w-52 max-w-full"
+            aria-label="Key type"
+          >
             {sshKeyTypes.map((value) => (
               <SelectItem key={value} value={value}>
                 {value}
@@ -109,7 +119,7 @@ export function SSHTrustActions({
           label="Fingerprint"
           htmlFor="ssh-trust-fingerprint"
           error={problem}
-          className="min-w-64 flex-1"
+          className="min-w-[min(16rem,100%)] flex-1"
         >
           <Input
             id="ssh-trust-fingerprint"
@@ -145,6 +155,7 @@ export function SSHTrustActions({
             size="sm"
             variant="outline"
             disabled={observed.length === 0 || !scan.resultId || Boolean(busy)}
+            className="h-auto min-h-9 max-w-full wrap-anywhere whitespace-normal"
             pending={busy === "observed"}
             onClick={() =>
               void save(
@@ -159,6 +170,7 @@ export function SSHTrustActions({
             <Button
               size="sm"
               variant="ghost"
+              className="h-auto min-h-9 max-w-full wrap-anywhere whitespace-normal"
               disabled={Boolean(busy)}
               onClick={() =>
                 confirm({

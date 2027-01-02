@@ -255,7 +255,11 @@ function SiblingMenu({ dir, onNavigate }: { dir: string; onNavigate: (path: stri
           <ChevronRight className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56 [--menu-limit:--spacing(80)]">
+      <DropdownMenuContent
+        phoneTitle={`Folders in ${dir}`}
+        align="start"
+        className="w-56 [--menu-limit:--spacing(80)]"
+      >
         {loading && <DropdownMenuItem disabled>Reading…</DropdownMenuItem>}
         {entries?.length === 0 && <DropdownMenuItem disabled>No folders here</DropdownMenuItem>}
         {entries?.map((entry) => (

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -1418,6 +1420,52 @@ type dbPowerRequest struct {
 	// TimeoutSeconds is how long a container is given to shut down before it
 	// is killed; zero is dbStopGrace.
 	TimeoutSeconds int `json:"timeoutSeconds"`
+	// ExpectedTarget pins the server the operator reviewed. Only the placement
+	// read by this request ever supplies an argument to Docker or systemctl.
+	ExpectedTarget dbPowerTarget `json:"expectedTarget,omitzero"`
+}
+
+type dbPowerTarget struct {
+	ContainerID string `json:"containerId,omitempty"`
+	Unit        string `json:"unit,omitempty"`
+}
+
+var dbPowerContainerID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// Only omission leaves the target open. A pointer would treat null the same
+// way, and the ordinary struct decoder accepts a repeated field's last value.
+func (t *dbPowerTarget) UnmarshalJSON(data []byte) error {
+	invalid := httpx.BadRequest("expectedTarget must contain either containerId (the full Docker ID) or unit (the systemd service name)")
+	invalid.Field = "expectedTarget"
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if open, err := dec.Token(); err != nil || open != json.Delim('{') || *t != (dbPowerTarget{}) {
+		return invalid
+	}
+	key, err := dec.Token()
+	var value string
+	if err != nil || dec.Decode(&value) != nil || dec.More() {
+		return invalid
+	}
+	switch {
+	case key == "containerId" && dbPowerContainerID.MatchString(value):
+		t.ContainerID = value
+	case key == "unit" && len(value) > len(".service") && serviceUnit(value) == nil:
+		t.Unit = value
+	default:
+		return invalid
+	}
+	return nil
+}
+
+func (t dbPowerTarget) matches(via string, place dbPlacement) bool {
+	switch {
+	case t.ContainerID != "":
+		return via == "docker" && place.Container != nil && t.ContainerID == place.Container.ID
+	case t.Unit != "":
+		return via == "systemd" && place.Unit != nil && t.Unit == place.Unit.Name
+	default:
+		return true
+	}
 }
 
 // dbStopGrace is how long a database's container is given to shut down when
@@ -1496,6 +1544,12 @@ func (s *Server) handleDBPower(w http.ResponseWriter, r *http.Request) error {
 	view := s.newDBHostView(ctx)
 	place := view.place(ctx, conn, dsn)
 	power := place.power(conn, view.systemctl.available())
+	if !req.ExpectedTarget.matches(power.Via, place) {
+		const code = "power_target_changed"
+		httpx.SetAudit(r, "database.power."+req.Action, conn.Name, map[string]any{"refused": true, "reason": code})
+		return httpx.Err(http.StatusConflict, code,
+			"The database server has changed. Check its details and review the action again.")
+	}
 	unavailable := power.Reason
 	if power.Via != "" {
 		offered := map[string]bool{"start": power.Start, "stop": power.Stop, "restart": power.Restart}

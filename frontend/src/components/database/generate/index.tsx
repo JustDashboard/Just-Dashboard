@@ -6,6 +6,7 @@ import { get, post } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
+import { useColumnRoom } from "@/hooks/use-column-width"
 import { ChoiceCard } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { ChoiceListSkeleton, GroupRule } from "@/components/choice-row"
@@ -103,6 +104,20 @@ const SCHEMA_CHIPS = 4
  * where the role and the connection allow.
  */
 export function Generate() {
+  // A 21rem chooser and 2rem gap must leave at least 33rem for the files.
+  // Keeping the measured frame through loading avoids remounting the editor.
+  const { rowRef: frame, width, scale } = useColumnRoom()
+  const beside = useBreakpoint("xl") && width >= 896 * scale
+  return (
+    <SectionFrame section="generate">
+      <div ref={frame} className="min-w-0">
+        <Generators beside={beside} />
+      </div>
+    </SectionFrame>
+  )
+}
+
+function Generators({ beside }: { beside: boolean }) {
   const { id, engine, selection } = useDatabase()
 
   const catalogue = usePoll(
@@ -131,8 +146,6 @@ export function Generate() {
   const reason = target ? unsupportedReason(target, engine.driver) : undefined
   const seeding = storedTarget === SEED && engine.can("seed")
 
-  // Beside the files where there is room for both; folded to the chosen one where there is not.
-  const beside = useBreakpoint("xl")
   const [browsing, setBrowsing] = useState(false)
 
   /* ---------------------------------------------------------------- scope */
@@ -266,39 +279,33 @@ export function Generate() {
   /* --------------------------------------------------------------- render */
 
   if (!targets) {
-    return (
-      <SectionFrame section="generate">
-        {catalogue.error ? (
-          <ErrorState retryable error={catalogue.error} onRetry={catalogue.refresh} />
-        ) : (
-          <GenerateSilhouette />
-        )}
-      </SectionFrame>
+    return catalogue.error ? (
+      <ErrorState retryable error={catalogue.error} onRetry={catalogue.refresh} />
+    ) : (
+      <GenerateSilhouette beside={beside} />
     )
   }
   if (targets.length === 0 || !target) {
     return (
-      <SectionFrame section="generate">
-        <EmptyState
-          icon={Code}
-          title="No generators"
-          description="The server lists nothing it can write from a schema."
-          action={
-            <Button size="sm" variant="outline" onClick={catalogue.refresh}>
-              Ask again
-            </Button>
-          }
-        />
-      </SectionFrame>
+      <EmptyState
+        icon={Code}
+        title="No generators"
+        description="The server lists nothing it can write from a schema."
+        action={
+          <Button size="sm" variant="outline" onClick={catalogue.refresh}>
+            Ask again
+          </Button>
+        }
+      />
     )
   }
 
   const generators = (
-    <div className="space-y-5">
+    <div className="@container/choices space-y-5">
       {groups.map((group, groupIndex) => (
         <section key={group.group} aria-label={group.group} className="space-y-2">
           <GroupRule label={group.group} count={group.targets.length} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
+          <div className="grid gap-2 @xs/choices:grid-cols-2 @xl/choices:grid-cols-3">
             {group.targets.map((entry) => {
               const cannot = unsupportedReason(entry, engine.driver)
               return (
@@ -315,7 +322,7 @@ export function Generate() {
                   <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                     <span
                       title={cannot ?? entry.description}
-                      className="max-w-full truncate text-body font-medium"
+                      className="max-w-full text-left text-body font-medium wrap-anywhere"
                     >
                       {entry.label}
                     </span>
@@ -336,7 +343,7 @@ export function Generate() {
       {engine.can("seed") && (
         <section aria-label="Data" className="space-y-2">
           <GroupRule label="Data" count={1} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2">
+          <div className="grid gap-2 @xs/choices:grid-cols-2 @xl/choices:grid-cols-3">
             <ChoiceCard
               selected={seeding}
               aria-label="Seed data"
@@ -348,7 +355,7 @@ export function Generate() {
               <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                 <span
                   title="Inserts made-up test rows into the tables, parents first"
-                  className="max-w-full truncate text-body font-medium"
+                  className="max-w-full text-left text-body font-medium wrap-anywhere"
                 >
                   Seed data
                 </span>
@@ -365,6 +372,7 @@ export function Generate() {
     <Button
       size="sm"
       variant="outline"
+      className="pointer-coarse:min-h-11"
       aria-expanded={browsing}
       onClick={() => setBrowsing(!browsing)}
     >
@@ -387,101 +395,105 @@ export function Generate() {
   )
 
   return (
-    <SectionFrame section="generate">
-      <div className="grid min-w-0 items-start gap-x-8 gap-y-5 xl:grid-cols-[21rem_minmax(0,1fr)] [&>*]:min-w-0">
-        {beside && generators}
+    <div
+      className={cn(
+        "grid min-w-0 items-start gap-x-8 gap-y-5 [&>*]:min-w-0",
+        beside && "grid-cols-[21rem_minmax(0,1fr)]",
+      )}
+    >
+      {beside && generators}
 
-        {seeding ? (
-          <SeedPanel
-            targets={tableEntries}
-            several={several}
-            loading={outline.loading}
-            scope={schemaChips}
-            browse={browseButton}
-            browsing={!beside && browsing}
-            generators={generators}
-            armedAtStart={seedHere}
-          />
-        ) : (
-          <Panel plain>
-            <PanelHeader
-              title={
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="min-w-0 truncate">{target.label}</span>
-                  {!sameWord(target.language, target.label) && (
-                    <Tag className="shrink-0">
-                      <LanguageMark language={target.language} />
-                    </Tag>
-                  )}
-                  {/* What it writes, and that it only reads: it was a
+      {seeding ? (
+        <SeedPanel
+          targets={tableEntries}
+          several={several}
+          loading={outline.loading}
+          scope={schemaChips}
+          browse={browseButton}
+          browsing={!beside && browsing}
+          generators={generators}
+          armedAtStart={seedHere}
+        />
+      ) : (
+        <Panel>
+          <PanelHeader
+            title={
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2.5">
+                <span className="min-w-0 wrap-anywhere">{target.label}</span>
+                {!sameWord(target.language, target.label) && (
+                  <Tag className="shrink-0">
+                    <LanguageMark language={target.language} />
+                  </Tag>
+                )}
+                {/* What it writes, and that it only reads: it was a
                       paragraph in the files' place before anything was
                       written, where it stood between the reader and Generate. */}
-                  <Explain label={`What ${target.label} writes`}>
-                    {target.description} Generate reads the catalogue and writes{" "}
-                    {target.filename || "the files"} for you to review; nothing in the database is
-                    changed.
-                  </Explain>
-                </span>
-              }
-              actions={
-                <>
-                  {browseButton}
-                  {!reason && !untouched && (
-                    <Button
-                      size="sm"
-                      onClick={generate}
-                      pending={generation.loading}
-                      disabled={Boolean(problem)}
-                    >
-                      <Sparkles />
-                      Generate
-                    </Button>
-                  )}
-                </>
-              }
-            />
-            <PanelBody className="space-y-2">
-              {!beside && browsing ? (
-                // In the files' place, not under them: the list is what was asked for.
-                generators
-              ) : reason ? (
-                <EmptyState
-                  mark={<EngineMark engine={engine} />}
-                  title={`${target.label} is not written for ${engine.label}`}
-                  description={reason}
-                />
-              ) : (
-                <>
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                    {schemaChips}
-                    <TablePicker
-                      names={tableNames}
-                      picked={tables}
-                      loading={outline.loading}
-                      onChange={setPickedTables}
-                    />
-                  </div>
-
-                  {target.options.length > 0 && (
-                    <OptionFold target={target} values={values} onChange={setOption} />
-                  )}
-
-                  <Output
-                    key={target.id}
-                    result={shown}
-                    error={generation.error}
-                    onRetry={generate}
-                    writing={writing}
-                    problem={problem}
-                    target={target}
+                <Explain layout="control" label={`What ${target.label} writes`}>
+                  {target.description} Generate reads the catalogue and writes{" "}
+                  {target.filename || "the files"} for you to review; nothing in the database is
+                  changed.
+                </Explain>
+              </span>
+            }
+            actions={
+              <>
+                {browseButton}
+                {!reason && !untouched && (
+                  <Button
+                    size="sm"
+                    onClick={generate}
+                    className="pointer-coarse:min-h-11"
+                    pending={generation.loading}
+                    disabled={Boolean(problem)}
+                  >
+                    <Sparkles />
+                    Generate
+                  </Button>
+                )}
+              </>
+            }
+          />
+          <PanelBody className="space-y-2">
+            {!beside && browsing ? (
+              // In the files' place, not under them: the list is what was asked for.
+              generators
+            ) : reason ? (
+              <EmptyState
+                mark={<EngineMark engine={engine} />}
+                title={`${target.label} is not written for ${engine.label}`}
+                description={reason}
+              />
+            ) : (
+              <>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                  {schemaChips}
+                  <TablePicker
+                    names={tableNames}
+                    picked={tables}
+                    loading={outline.loading}
+                    onChange={setPickedTables}
                   />
-                </>
-              )}
-            </PanelBody>
-          </Panel>
-        )}
-      </div>
-    </SectionFrame>
+                </div>
+
+                {target.options.length > 0 && (
+                  <OptionFold target={target} values={values} onChange={setOption} />
+                )}
+
+                <Output
+                  key={target.id}
+                  result={shown}
+                  error={generation.error}
+                  onRetry={generate}
+                  writing={writing}
+                  problem={problem}
+                  target={target}
+                />
+              </>
+            )}
+          </PanelBody>
+        </Panel>
+      )}
+    </div>
   )
 }
 
@@ -748,26 +760,28 @@ function Warnings({ warnings }: { warnings: string[] }) {
 }
 
 /** The page's shape before the catalogue has come: a column of generators and the block beside it. */
-function GenerateSilhouette() {
+function GenerateSilhouette({ beside }: { beside: boolean }) {
   return (
     <div
       role="status"
       aria-label="Reading the generators"
-      className="grid min-w-0 items-start gap-8 xl:grid-cols-[21rem_minmax(0,1fr)]"
+      className={cn("grid min-w-0 items-start gap-8", beside && "grid-cols-[21rem_minmax(0,1fr)]")}
     >
-      <div aria-hidden className="space-y-5 max-xl:hidden">
-        {[6, 2, 3].map((cards, group) => (
-          <div key={group} className="space-y-2">
-            <Skeleton className="h-2.5 w-24" />
-            <ChoiceListSkeleton
-              rows={cards}
-              lines={2}
-              aside={false}
-              className="grid grid-cols-2 gap-2 space-y-0"
-            />
-          </div>
-        ))}
-      </div>
+      {beside && (
+        <div aria-hidden className="space-y-5">
+          {[6, 2, 3].map((cards, group) => (
+            <div key={group} className="space-y-2">
+              <Skeleton className="h-2.5 w-24" />
+              <ChoiceListSkeleton
+                rows={cards}
+                lines={2}
+                aside={false}
+                className="grid grid-cols-2 gap-2 space-y-0"
+              />
+            </div>
+          ))}
+        </div>
+      )}
       <div aria-hidden className="space-y-4">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-7 w-80 max-w-full" />
