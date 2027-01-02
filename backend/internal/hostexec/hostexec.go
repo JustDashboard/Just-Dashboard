@@ -114,10 +114,8 @@ func LookPath(name string) (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	if hostReachable() {
-		if err := exec.Command("nsenter", append(nsenterArgs, "sh", "-c", `command -v "$1" >/dev/null 2>&1`, "sh", name)...).Run(); err == nil {
-			return name, nil
-		}
+	if hostReachable() && onHostPath(context.Background(), name) {
+		return name, nil
 	}
 	return "", exec.ErrNotFound
 }
@@ -139,7 +137,7 @@ func AvailableContext(ctx context.Context, name string) bool {
 	if !hostReachable() || ctx.Err() != nil {
 		return false
 	}
-	return contextCommand(ctx, "nsenter", append(nsenterArgs, "sh", "-c", `command -v "$1" >/dev/null 2>&1`, "sh", name)...).Run() == nil
+	return onHostPath(ctx, name)
 }
 
 // OnHost reports whether the binary is missing locally but present on the
@@ -330,11 +328,6 @@ func hostArgv(dir, name string, args []string) []string {
 // AvailableOnHost reports whether the host has a binary, ignoring this
 // container's own copy.
 //
-// The lookup needs a shell because `command -v` is a builtin, so the name is
-// passed as a positional argument rather than interpolated into the script —
-// every caller passes a literal today, and this keeps that from mattering if
-// one ever stops.
-//
 // This is the right question for anything that manages a host service. The
 // dashboard image ships fail2ban so it can drive one, but a binary sitting in
 // this image says nothing about whether the server runs the service — and
@@ -346,7 +339,7 @@ func AvailableOnHost(name string) bool {
 		_, err := exec.LookPath(name)
 		return err == nil
 	}
-	return exec.Command("nsenter", append(nsenterArgs, "sh", "-c", `command -v "$1" >/dev/null 2>&1`, "sh", name)...).Run() == nil
+	return onHostPath(context.Background(), name)
 }
 
 // Owner identifies the account that owns a path.

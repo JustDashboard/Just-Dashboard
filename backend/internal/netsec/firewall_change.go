@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // ErrRuleChanged is an edit naming a rule identity the firewall no longer
@@ -606,13 +608,29 @@ func (s *Service) ProfileMap(ctx context.Context) map[string][]string {
 		return s.profiles
 	}
 	out := map[string][]string{}
-	if profiles, err := s.AppProfiles(ctx); err == nil {
-		for _, p := range profiles {
-			if len(p.Ports) > 0 {
-				out[p.Name] = p.Ports
-			}
+	// Both the choice of firewall and its profiles outlive shared page reads.
+	ctx = hostexec.WithoutSharedReads(ctx)
+	began := time.Now()
+	b := s.backend(ctx)
+	if b == nil || ctx.Err() != nil {
+		return out
+	}
+	profiles, err := b.Profiles(ctx)
+	if err != nil || ctx.Err() != nil {
+		return out
+	}
+	complete := true
+	for _, p := range profiles {
+		if len(p.Ports) > 0 {
+			out[p.Name] = p.Ports
+		} else if b.Kind() == BackendUFW {
+			// The profile picker can still show a name when app info
+			// failed. The next access check needs to try its ports again.
+			complete = false
 		}
 	}
-	s.profiles, s.profilesAt = out, time.Now()
+	if complete && ctx.Err() == nil {
+		s.profiles, s.profilesAt = out, began
+	}
 	return out
 }

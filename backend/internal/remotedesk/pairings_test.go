@@ -337,6 +337,8 @@ func TestTheOwnBridgeLosesTheHostsNoComputerNames(t *testing.T) {
 	s.pairings.invalidate()
 	pairedInOverview(t, s, c.ID)
 	eventually(t, "the host stayed past bridgeSweepEvery", func() bool { return !hostsOn(b)[63] })
+	// The bridge drops the host before the sweep records its time. Wait before advancing the clock.
+	eventually(t, "the tidy-up never finished", func() bool { return !s.tidying.Load() })
 
 	// Nothing is taken while a stream is open.
 	b.mu.Lock()

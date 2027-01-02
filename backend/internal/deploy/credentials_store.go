@@ -534,9 +534,11 @@ func (s *PlanningStore) DeleteCredential(ctx context.Context, id int64) error {
 // recordCredentialUsed is a best-effort usage timestamp: a source adapter
 // calls it after successfully opening a credential's material, and a write
 // failure here must never fail the deployment work that already has the
-// secret in hand.
+// secret in hand. A use within a minute of the one written is not written:
+// the branch watch opens a credential every few seconds.
 func (s *PlanningStore) recordCredentialUsed(ctx context.Context, id int64) {
 	_, _ = s.db.ExecContext(ctx,
-		`UPDATE deploy_credentials SET config_json = json_set(COALESCE(config_json, '{}'), '$.lastUsedAt', ?) WHERE id = ?`,
+		`UPDATE deploy_credentials SET config_json = json_set(COALESCE(config_json, '{}'), '$.lastUsedAt', ?1) WHERE id = ?2
+		 AND COALESCE(json_extract(config_json, '$.lastUsedAt'), 0) NOT BETWEEN ?1 - 59 AND ?1`,
 		s.now().UTC().Unix(), id)
 }

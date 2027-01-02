@@ -76,6 +76,7 @@ func (s *Service) ClientPath(ctx context.Context, client string) (Path, error) {
 }
 
 func clientPath(ctx context.Context, client string) (Path, error) {
+	aheadOfPath(ctx)
 	addr, err := ParseAddr(client)
 	if err != nil {
 		return Path{anchors: anchorPaths(ctx)}, nil

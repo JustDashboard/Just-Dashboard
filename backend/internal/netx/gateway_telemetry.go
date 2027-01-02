@@ -79,6 +79,7 @@ type gatewayTelemetry struct {
 	loaded   bool
 	rows     map[string]counterRow
 	last     time.Time
+	lastFold time.Time // local monotonic clock, independent of persisted sample dates
 	ctPrev   *ctStats
 	stop     chan struct{}
 	done     chan struct{}
@@ -119,6 +120,7 @@ func (t *gatewayTelemetry) load(ctx context.Context) {
 
 // liveCounters is one reading of the loaded table.
 type liveCounters struct {
+	started    time.Time
 	Loaded     bool
 	Generation int64
 	Counters   map[string]RuleCounter
@@ -128,6 +130,7 @@ type liveCounters struct {
 
 // readLiveCounters reads the table's counters, rule counts and handle.
 func readLiveCounters(ctx context.Context) liveCounters {
+	started := time.Now()
 	out, err := run(ctx, "nft", "-t", "-j", "list", "table", "inet", gatewayTable)
 	if err != nil {
 		return liveCounters{Counters: map[string]RuleCounter{}, Rules: map[string]int{}}
@@ -136,6 +139,7 @@ func readLiveCounters(ctx context.Context) liveCounters {
 	if err != nil {
 		return liveCounters{Counters: map[string]RuleCounter{}, Rules: map[string]int{}}
 	}
+	live.started = started
 	return live
 }
 
@@ -205,6 +209,7 @@ func (t *gatewayTelemetry) fold(live liveCounters, now time.Time) map[string]Rul
 		t.rows[key] = r
 	}
 	t.last = now
+	t.lastFold = time.Now()
 	return deltas
 }
 
@@ -222,16 +227,23 @@ func (t *gatewayTelemetry) total(key string, live liveCounters) CounterTotal {
 		since := r.Since
 		total.Since = &since
 	}
-	if live.Loaded && r.Generation == live.Generation && cur.Packets >= r.LivePackets && cur.Bytes >= r.LiveBytes {
+	// A page can still be reading other chains when the recorder advances.
+	// Even a larger counter on the same handle can predate a folded reset.
+	if !live.Loaded || !live.started.IsZero() && live.started.Before(t.lastFold) {
+		total.Packets += r.LivePackets
+		total.Bytes += r.LiveBytes
+		return total
+	}
+	if r.Generation == live.Generation && cur.Packets >= r.LivePackets && cur.Bytes >= r.LiveBytes {
 		total.Packets += cur.Packets
 		total.Bytes += cur.Bytes
 		return total
 	}
-	total.Packets += r.LivePackets + cur.Packets
-	total.Bytes += r.LiveBytes + cur.Bytes
-	if live.Loaded && (r.Generation != live.Generation || cur.Packets < r.LivePackets) {
-		total.Resets++
-	}
+	total.Packets += r.LivePackets
+	total.Bytes += r.LiveBytes
+	total.Packets += cur.Packets
+	total.Bytes += cur.Bytes
+	total.Resets++
 	return total
 }
 

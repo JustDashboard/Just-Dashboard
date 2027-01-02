@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 )
 
 func TestHostCommandPreservesCancellation(t *testing.T) {
@@ -25,5 +28,24 @@ func TestHostCommandCancellationStopsWrappedChildren(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 2*time.Second {
 			t.Fatalf("wrapped host command survived cancellation: %v", err)
 		}
+	}
+}
+
+// nft and ip take their changes on standard input, and a rollback whose time
+// is up gives them with no request around it.
+func TestAChangeGivenOnStandardInputIsNotHiddenByAnEarlierRead(t *testing.T) {
+	ask := hostexectest.SharedAnswer(t)
+	_ = ask()
+	if _, err := runOnHostStdin(hostexec.WithSharedReads(t.Context()), nil, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != "1" {
+		t.Fatalf("a read request's own dropped the answer of run 1: %s", got)
+	}
+	if _, err := runOnHostStdin(t.Context(), []byte("flush ruleset"), "cat"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != "2" {
+		t.Fatalf("asked after it: the answer of run %s", got)
 	}
 }

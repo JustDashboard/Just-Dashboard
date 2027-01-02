@@ -39,9 +39,9 @@ the two to the same answers (`frontend/src/lib/feed-pace-cases.json`). A slow vi
 latest pair and cannot block collection. Its stats sample takes writable sizes only when the disk
 cache already has them (`WithCachedSizes`) and never waits for a walk: every start, stop, removal and
 prune forgets the cache, and the wait would read as a feed gone quiet. No reader of the stream shows
-those sizes (the frontend's stats type has none, and Just Hub does not read the stream); the recorder
-and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe cancels the sampler
-and drops the snapshot.
+those sizes (the frontend's stats type has none, and Just Hub does not read the stream).
+`GET /docker/containers/stats` can wait for the disk walk. The recorder measures writable layers
+separately, as described below. The final unsubscribe cancels the feed sampler and drops the snapshot.
 
 The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
 Overlapping reads of all containers marked `ReadToShow` (below), including a feed cycle, share one running Engine list with at
@@ -375,6 +375,37 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   without it, where everything kept running; run as a non-root user, `ns/pid` of the Engine cannot be read
   and nothing is signalled. `TestLiveAProxiedEngineHangsUpNothingElse` (`JD_HANGUP_PROXY_LIVE=1`) is the
   proxy case above, and fails on the code before the start check.
+- **A loop asks the event log before it asks Docker.** `EventLog.Changes` (`changes.go`) counts each
+  event kept, network joins included, and each connection and disconnection. `api.dockerQuiet` checks
+  the count before a pass so that an event during the pass makes the next one due. A change in the
+  loop's own state, a retry after a failure or the loop's maximum wait also makes a pass due. Docker
+  can acknowledge a stream before subscribing it and report a network change, pause or unpause
+  before the listing reflects it. The loop runs every time while disconnected, during the first
+  two seconds of a subscription and for one second after those events. It runs once more when
+  the listing becomes reliable, even if the count stayed the same.
+- **Background readers share one listing.** The hub heartbeats, metrics recorder, host alerts, log
+  drains and self-update check use `s.backgroundContainers` and `s.backgroundStacks`
+  (`api/docker_background.go`). These keep one unfiltered listing until Docker reports a change or
+  five minutes pass, subject to the same event-stream rules. A refresh takes the caller's deadline
+  and cancellation but skips any snapshot the caller read earlier. A cancelled read returns an error.
+  If a running container's inspection or configured health result is missing, the current reader
+  can use the other data, but the next reader lists again. The alert rule leaves that container
+  unjudged unless a restart loop establishes it is down. Compose files are read from disk again
+  each minute because no Docker event reports edits. A stopped container can change networks
+  without an event. The [database network reconciler](../deployments/database-networks.md#runtime-ownership-and-replacement)
+  checks membership from its own fresh listing and network inspection.
+  The cleanup sweeps have their own gates. `s.labelledRows` filters managed containers by label
+  locally from the shared listing and reads volume labels with `ListVolumesUnmeasured`, avoiding
+  a walk of every volume on disk. If one listing fails, the sweep checks the IDs the other
+  supplied and retries after one owner interval. A row that cannot be read is left for that
+  retry. A page's inventory and checks before a change or removal do not use the background listing.
+- **The recorder measures writable layers separately.** `WithSizesEvery` asks for containers alone
+  (`/system/df?type=container`) five minutes after the last successful measurement. Only the first
+  sample waits, for up to three seconds. Later samples keep arriving while one walk runs, with a
+  thirty-minute deadline for the walk. After an ordinary failure the recorder retries in a minute,
+  or after the usual five minutes on cancellation or timeout. A previous measurement expires ten
+  minutes after it completed, even during a slow refresh or repeated failures. Samples then carry
+  zero for an unavailable size until a new measurement succeeds.
 - **`events.go` keeps what Docker throws away**, so "why did this restart at 04:00" has an answer. An
   in-memory ring: an event log worth keeping across restarts belongs in the audit table. `oom` and
   `health_status: unhealthy` justify the feature alone. `EventFilter{Kinds, Search, Container, Stack, Network}`
@@ -839,8 +870,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   projects do not erase each other's. The optional `ids` query
   (comma-separated, full container ids or prefixes of at least 12 hex characters, at most 64; a bad
   value is a 400) restricts the stats reads to those running containers; the response shape is unchanged.
-  Writable-layer sizes ride along on the stats sampler from the shared disk cache, rather than a
-  separate layer walk per sample, so "grew 6.4 GB today" is a measurement rather than a guess.
+  This endpoint takes writable-layer sizes from the shared disk cache. The history recorder uses
+  its own container-only walk as described above.
 - **Disk accounting has bounded staleness.** One client shares a disk walk between concurrent cold
   readers. After 60 seconds it refreshes in the background; the previous snapshot may be reused for at
   most three minutes from the start of its source read. Older snapshots wait for a refresh, and a failed

@@ -190,14 +190,14 @@ func mergedCacheRoute(sources []Source) string {
 }
 
 // settleMerged keeps the store within storeCap while a merged answer reads
-// its records, without dropping any of them whole.
+// its records. Those records and any followed by a tail keep their cursors.
 //
 // enforceCap drops the least recently asked-about record, which is right for
 // one page reading one record. A merged answer reads the same records in the
 // same order every poll, so once they together exceed the cap, the record
 // dropped is always the one the next poll reads first: every poll re-read
-// every record from the start. Instead, records outside the answer's set go
-// first, least recently asked-about first, as far as the set leaves room —
+// every record from the start. Instead, records outside that protected set
+// go first, least recently asked-about first, as far as the set leaves room —
 // it is given at least half the store — and then the set's largest records
 // are trimmed of their oldest requests to an even share of what the smaller
 // ones leave, marked incomplete as routeCap's trim marks it. A trimmed
@@ -222,7 +222,7 @@ func (s *Store) settleMerged(set map[string]bool) {
 	for name, rec := range s.routes {
 		held := rec.held.Load()
 		total += held
-		if set[name] {
+		if set[name] || rec.tailed {
 			members = append(members, member{rec, held})
 		} else {
 			outside += held
@@ -238,7 +238,7 @@ func (s *Store) settleMerged(set map[string]bool) {
 		var oldest *record
 		oldestName := ""
 		for name, rec := range s.routes {
-			if set[name] {
+			if set[name] || rec.tailed {
 				continue
 			}
 			if oldest == nil || rec.used.Load() < oldest.used.Load() {

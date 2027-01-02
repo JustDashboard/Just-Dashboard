@@ -1476,3 +1476,134 @@ test("a loopback app is put behind nginx where there is one, and on a project wh
   await page.getByRole("menuitem", { name: "Add a domain to a project" }).click()
   await expect(page).toHaveURL(/\/deploy$/)
 })
+
+/** The host with one rule nothing answers, as both reads of the firewall list it. */
+async function mockOrphanRule(page: Page) {
+  const rule = {
+    number: 3,
+    id: "fw-0a1b2c3d4e5f",
+    to: "9443/tcp",
+    port: "9443",
+    protocol: "tcp",
+    action: "ALLOW",
+    direction: "IN",
+    from: "Anywhere",
+    raw: "9443/tcp ALLOW IN Anywhere",
+  }
+  // What a DELETE left behind, or somebody else did.
+  const rules = [rule]
+  const host = { listening: false }
+  const deletes: string[] = []
+  await mockHost(page)
+  await page.route("**/api/v1/ports/firewall", (route) =>
+    json(route, {
+      backend: "ufw",
+      available: true,
+      enabled: true,
+      editable: true,
+      incoming: "deny",
+      orphanRules: host.listening ? [] : rules,
+    }),
+  )
+  await page.route("**/api/v1/firewall/", (route) =>
+    json(route, { backend: "ufw", available: true, enabled: true, rules: [...rules] }),
+  )
+  await page.route("**/api/v1/firewall/rules/**", (route) => {
+    const url = new URL(route.request().url())
+    deletes.push(`${route.request().method()} ${url.pathname}${url.search}`)
+    rules.length = 0
+    return json(route, { output: "Rule deleted" })
+  })
+  return { deletes, rules, host }
+}
+
+const orphanRules = (page: Page) =>
+  page
+    .locator("[data-slot='panel']")
+    // The modal hides the page from assistive technology while a poll can still remove the panel.
+    .filter({ has: page.getByText("Rules with nothing behind them", { exact: true }) })
+
+test("a rule nothing answers is deleted by its identity and not by its number alone", async ({
+  page,
+}) => {
+  const { deletes } = await mockOrphanRule(page)
+  await page.goto("/proxy/ports")
+  await expect(orphanRules(page)).toContainText("9443/tcp")
+  await orphanRules(page).getByRole("button", { name: "Delete rule 3" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete firewall rule" })
+  await dialog.getByRole("button", { name: "Delete" }).click()
+  await expect(dialog).toHaveCount(0)
+  // ufw renumbers after every delete: the number alone may be a neighbour's
+  // by the time it arrives.
+  expect(deletes).toEqual(["DELETE /api/v1/firewall/rules/3?id=fw-0a1b2c3d4e5f"])
+  await expect(orphanRules(page)).toHaveCount(0)
+})
+
+test("a rule that is gone when the delete arrives is said to be, and leaves the list", async ({
+  page,
+}) => {
+  const { rules } = await mockOrphanRule(page)
+  const message = "The rule has changed since the list was read; reload the rules and try again."
+  await page.route("**/api/v1/firewall/rules/**", (route) => {
+    rules.length = 0
+    return route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "rule_changed", message } }),
+    })
+  })
+  await page.goto("/proxy/ports")
+  await orphanRules(page).getByRole("button", { name: "Delete rule 3" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete firewall rule" })
+  await dialog.getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByText(message)).toBeVisible()
+  await expect(orphanRules(page)).toHaveCount(0)
+  // The refusal is answered by the reader, not taken away with the list.
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test("a listener starting during confirmation keeps its unchanged firewall rule", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const { host, deletes } = await mockOrphanRule(page)
+  await page.goto("/proxy/ports")
+  await orphanRules(page).getByRole("button", { name: "Delete rule 3" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete firewall rule" })
+  host.listening = true
+  await page.clock.runFor(15_001)
+  await expect(orphanRules(page)).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Delete" }).click()
+  await expect(page.getByText(/Rule 3 has changed or its port may now be in use/)).toBeVisible()
+  expect(deletes).toEqual([])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+})
+
+test("a poll that removes the last orphan keeps its pending delete busy", async ({ page }) => {
+  await page.clock.install()
+  const { rules } = await mockOrphanRule(page)
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/firewall/rules/**", async (route) => {
+    rules.length = 0
+    await pending
+    await json(route, { output: "Rule deleted" })
+  })
+  await page.goto("/proxy/ports")
+  await orphanRules(page).getByRole("button", { name: "Delete rule 3" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete firewall rule" })
+  try {
+    await dialog.getByRole("button", { name: "Delete" }).click()
+    await expect.poll(() => rules.length).toBe(0)
+    await page.clock.runFor(15_001)
+    await expect(orphanRules(page)).toHaveCount(0)
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled()
+    await expect(dialog.getByRole("button", { name: "Delete" })).toBeDisabled()
+  } finally {
+    release()
+  }
+  await expect(dialog).toHaveCount(0)
+})

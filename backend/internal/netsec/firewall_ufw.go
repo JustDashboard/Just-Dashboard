@@ -52,7 +52,7 @@ var ufwNumberedRe = regexp.MustCompile(`^\[\s*(\d+)\]\s+(.*)$`)
 // numbers the delete route needs; verbose supplies the defaults and the
 // logging level, which numbered omits.
 func (ufwBackend) Status(ctx context.Context) (*FirewallStatus, error) {
-	out, err := run(ctx, "ufw", "status", "numbered")
+	out, err := UFWStatus(ctx, run, "numbered")
 	st := &FirewallStatus{Backend: BackendUFW, Available: true, Rules: []Rule{}, Raw: out}
 	if err != nil {
 		st.Error = err.Error()
@@ -90,7 +90,7 @@ func (ufwBackend) Status(ctx context.Context) (*FirewallStatus, error) {
 	// The verbose block is a second call and a soft failure: rules without a
 	// policy line is a worse page than rules with one, but far better than
 	// the error the combined call produced.
-	if verbose, err := run(ctx, "ufw", "status", "verbose"); err == nil {
+	if verbose, err := UFWStatus(ctx, run, "verbose"); err == nil {
 		st.Raw = out + "\n" + verbose
 		applyUFWVerbose(st, verbose)
 	}
@@ -646,6 +646,9 @@ func (ufwBackend) Profiles(ctx context.Context) ([]AppProfile, error) {
 	}
 	profiles := []AppProfile{}
 	for _, name := range parseAppList(out) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if !appNameRe.MatchString(name) {
 			continue
 		}
@@ -656,5 +659,5 @@ func (ufwBackend) Profiles(ctx context.Context) ([]AppProfile, error) {
 		profiles = append(profiles, p)
 	}
 	sort.Slice(profiles, func(i, j int) bool { return profiles[i].Name < profiles[j].Name })
-	return profiles, nil
+	return profiles, ctx.Err()
 }

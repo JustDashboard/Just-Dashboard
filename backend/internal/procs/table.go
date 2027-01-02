@@ -152,11 +152,12 @@ func (m measured) apply(row *Process) {
 }
 
 type Table struct {
-	mu      sync.Mutex
-	samples map[int32]ioSample
-	now     func() time.Time
-	scanMu  sync.Mutex
-	scan    *processScan
+	mu         sync.Mutex
+	sampleRoot string
+	samples    map[int32]ioSample
+	now        func() time.Time
+	scanMu     sync.Mutex
+	scan       *processScan
 	// net and ifaces keep their own locks: a socket reading finishes on its
 	// own goroutine, and neither is held while the sampler's mu is.
 	net    *netSampler
@@ -164,6 +165,7 @@ type Table struct {
 }
 
 type processScan struct {
+	root    string
 	done    chan struct{}
 	cancel  context.CancelFunc
 	readers int
@@ -199,11 +201,12 @@ func (t *Table) sharedSnapshot(ctx context.Context, read func(context.Context) (
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	root := procRoot(ctx)
 	t.scanMu.Lock()
 	scan := t.scan
-	if scan == nil {
+	if scan == nil || scan.root != root {
 		owner, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		scan = &processScan{done: make(chan struct{}), cancel: cancel}
+		scan = &processScan{root: root, done: make(chan struct{}), cancel: cancel}
 		t.scan = scan
 		go func() {
 			defer cancel()
@@ -243,74 +246,56 @@ func (t *Table) snapshot(ctx context.Context) ([]Process, error) {
 	// The socket read runs beside the walk and is collected after it,
 	// finished or not, so it never adds its time to the table's.
 	network := t.net.start()
-	procs, err := process.ProcessesWithContext(ctx)
+	pids, err := process.PidsWithContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// Read once per scan. gopsutil's MemoryPercent reads /proc/meminfo again
-	// for every process it is asked about, which on a host of five hundred
-	// processes was five hundred reads of the same file per poll.
-	total := hostMemoryTotal(ctx)
-	out := make([]Process, 0, len(procs))
-	for _, p := range procs {
+	read := newReader(ctx)
+	out := make([]Process, 0, len(pids))
+	for _, pid := range pids {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		row := Process{PID: p.Pid}
-		row.Name, _ = p.NameWithContext(ctx)
-		if row.Name == "" {
+		row, ok := read.row(pid)
+		if !ok || row.Name == "" {
 			continue
 		}
-		row.PPID, _ = p.PpidWithContext(ctx)
-		row.Username, _ = p.UsernameWithContext(ctx)
-		if cmd, err := p.CmdlineWithContext(ctx); err == nil {
-			row.Cmdline = cmd
-		}
-		if st, err := p.StatusWithContext(ctx); err == nil && len(st) > 0 {
-			row.Status = strings.Join(st, ",")
-		}
-		if cpu, err := p.TimesWithContext(ctx); err == nil && cpu != nil {
-			row.cpuSeconds = cpu.User + cpu.System
-			row.cpuCounterReady = true
-		}
-		readMemory(ctx, p, &row, total)
-		if io, err := p.IOCountersWithContext(ctx); err == nil && io != nil {
-			row.IORead, row.IOWrite = io.ReadBytes, io.WriteBytes
-			row.ioCounterReady = true
-		}
-		row.Threads, _ = p.NumThreadsWithContext(ctx)
-		row.Nice = niceOf(ctx, p)
-		if ct, err := p.CreateTimeWithContext(ctx); err == nil {
-			row.CreateTime = time.UnixMilli(ct).UTC()
-		}
-		row.State = processState(row.Status)
-		row.Manager, row.ManagerName = processManager(row.PID, row.Cmdline)
-		row.netNS = processNamespace(row.PID)
+		row.netNS = read.processNamespace(row.PID)
 		if row.netNS == "" {
-			row.netGone = processGone(row.PID)
+			row.netGone = read.processGone(row.PID)
 		}
 		out = append(out, row)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	nc := &netContext{reading: network.collect(ctx), hostNS: processNamespace(1)}
-	nc.ifaces = t.ifaces.measure(out, nc.hostNS)
+	nc := &netContext{reading: network.collect(ctx), hostNS: read.processNamespace(1)}
+	nc.ifaces = t.ifaces.measure(out, nc.hostNS, read.readNetDev)
 	for i := range out {
 		nc.apply(&out[i])
 	}
-	t.applyIORates(out)
+	t.applyIORates(read.root, out)
 	return out, nil
+}
+
+// A PID and start tick can coincide in different process tables. Keep
+// samples for one root at a time, under t.mu.
+func (t *Table) useSampleRoot(root string) {
+	if t.sampleRoot != root {
+		clear(t.samples)
+		t.sampleRoot = root
+	}
 }
 
 // applyIORates turns the cumulative counters exposed by /proc into the rate an
 // operator can act on. A PID is not an identity: Linux reuses it, so the start
 // time participates in the key and a replacement begins at zero instead of
 // inheriting the old process's last counter.
-func (t *Table) applyIORates(rows []Process) {
+func (t *Table) applyIORates(root string, rows []Process) {
 	now := t.now()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.useSampleRoot(root)
 	next := make(map[int32]ioSample, len(rows))
 	for i := range rows {
 		row := &rows[i]
@@ -363,11 +348,11 @@ func applyProcessRates(row *Process, previous ioSample, now time.Time) ioSample 
 // that lists processes without scanning them itself. A gopsutil handle's own
 // CPUPercent is the average over the process's whole life, which put a
 // worker that had been idle for a day at 0% while it spun.
-func (t *Table) lastCPU(pid int32, created time.Time) (float64, bool) {
+func (t *Table) lastCPU(root string, pid int32, created time.Time) (float64, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	sample, ok := t.samples[pid]
-	if !ok || sample.created != created.UnixMilli() || !sample.rates.cpuOK {
+	if root != t.sampleRoot || !ok || sample.created != created.UnixMilli() || !sample.rates.cpuOK {
 		return 0, false
 	}
 	return sample.rates.cpu, true
@@ -782,45 +767,28 @@ func (t *Table) Detail(ctx context.Context, pid int32) (*Process, error) {
 		return nil, err
 	}
 	network := t.net.start()
-	row := &Process{PID: pid}
-	row.Name, _ = p.NameWithContext(ctx)
-	row.PPID, _ = p.PpidWithContext(ctx)
-	row.Username, _ = p.UsernameWithContext(ctx)
-	row.Cmdline, _ = p.CmdlineWithContext(ctx)
+	read := newReader(ctx)
+	reading, ok := read.row(pid)
+	if !ok {
+		return nil, process.ErrorProcessNotRunning
+	}
+	row := &reading
 	row.Exe, _ = p.ExeWithContext(ctx)
 	row.CWD, _ = p.CwdWithContext(ctx)
-	if st, err := p.StatusWithContext(ctx); err == nil {
-		row.Status = strings.Join(st, ",")
-	}
-	if cpu, err := p.TimesWithContext(ctx); err == nil && cpu != nil {
-		row.cpuSeconds = cpu.User + cpu.System
-		row.cpuCounterReady = true
-	}
-	readMemory(ctx, p, row, hostMemoryTotal(ctx))
-	if io, err := p.IOCountersWithContext(ctx); err == nil && io != nil {
-		row.IORead, row.IOWrite = io.ReadBytes, io.WriteBytes
-		row.ioCounterReady = true
-	}
 	if fds, err := p.NumFDsWithContext(ctx); err == nil {
 		row.FDs, row.FDReady = fds, true
 	}
 	if children, err := p.ChildrenWithContext(ctx); err == nil {
 		row.Children = len(children)
 	}
-	row.Threads, _ = p.NumThreadsWithContext(ctx)
-	row.Nice = niceOf(ctx, p)
-	if ct, err := p.CreateTimeWithContext(ctx); err == nil {
-		row.CreateTime = time.UnixMilli(ct).UTC()
-	}
-	row.State = processState(row.Status)
-	row.netNS = processNamespace(pid)
-	(&netContext{reading: network.collect(ctx), hostNS: processNamespace(1)}).apply(row)
+	row.netNS = read.processNamespace(pid)
+	(&netContext{reading: network.collect(ctx), hostNS: read.processNamespace(1)}).apply(row)
 	t.mu.Lock()
+	t.useSampleRoot(read.root)
 	sample := applyProcessRates(row, t.samples[row.PID], t.now())
 	t.samples[row.PID] = sample
 	row.History = slices.Clone(sample.history)
 	t.mu.Unlock()
-	row.Manager, row.ManagerName = processManager(row.PID, row.Cmdline)
 	row.Listening, row.Connections = sockets(ctx, p)
 	row.OpenFilesLimit = openFilesLimit(ctx, p)
 	return row, nil
@@ -878,10 +846,6 @@ func managerLabel(manager string) string {
 	}
 }
 
-func processManager(pid int32, cmdline string) (string, string) {
-	return ManagerOf("/proc", pid, cmdline)
-}
-
 // ManagerOf reads the cgroup membership the kernel has already assigned,
 // under the process table at root. That is more reliable than guessing from
 // executable names: nginx started by systemd and nginx started in a shell are
@@ -892,19 +856,22 @@ func processManager(pid int32, cmdline string) (string, string) {
 // unit whose journal and whose log files are that server's, and for the
 // ports page, which reads it under the host's process table.
 func ManagerOf(root string, pid int32, cmdline string) (string, string) {
-	b, err := os.ReadFile(filepath.Join(root, strconv.Itoa(int(pid)), "cgroup"))
-	if err == nil {
-		if manager, name := managerFromCgroup(string(b)); manager != "" {
-			return manager, name
-		}
+	b, _ := os.ReadFile(filepath.Join(root, strconv.Itoa(int(pid)), "cgroup"))
+	return managerOf(string(b), cmdline, func() bool {
+		// A table whose stat cannot be read keeps the old reading.
+		kernel, ok := kernelThread(root, pid)
+		return !ok || kernel
+	})
+}
+
+func managerOf(cgroup, cmdline string, kernel func() bool) (string, string) {
+	if manager, name := managerFromCgroup(cgroup); manager != "" {
+		return manager, name
 	}
-	if cmdline == "" {
-		// An empty command line is a kernel thread's, and also a zombie's
-		// and a process's whose memory is gone mid-exit. The task flags say
-		// which; a table whose stat cannot be read keeps the old reading.
-		if kernel, ok := kernelThread(root, pid); !ok || kernel {
-			return "kernel", "kernel"
-		}
+	// An empty command line is a kernel thread's, and also a zombie's and a
+	// process's whose memory is gone mid-exit. The task flags say which.
+	if cmdline == "" && kernel() {
+		return "kernel", "kernel"
 	}
 	return "unmanaged", ""
 }
@@ -912,66 +879,14 @@ func ManagerOf(root string, pid int32, cmdline string) (string, string) {
 // pfKthread is PF_KTHREAD among a task's flags (include/linux/sched.h).
 const pfKthread = 0x00200000
 
-// kernelThread reads the ninth field of /proc/<pid>/stat, the task's flags.
-// The name before it is parenthesised and may itself hold spaces and
-// parentheses, so the fields are counted from the last closing one.
+// kernelThread reads the task's flags from /proc/<pid>/stat.
 func kernelThread(root string, pid int32) (kernel, ok bool) {
 	b, err := os.ReadFile(filepath.Join(root, strconv.Itoa(int(pid)), "stat"))
 	if err != nil {
 		return false, false
 	}
-	end := strings.LastIndexByte(string(b), ')')
-	if end < 0 {
-		return false, false
-	}
-	fields := strings.Fields(string(b[end+1:]))
-	if len(fields) < 7 {
-		return false, false
-	}
-	flags, err := strconv.ParseUint(fields[6], 10, 64)
-	if err != nil {
-		return false, false
-	}
-	return flags&pfKthread != 0, true
-}
-
-// readMemory fills a row's memory from statm, one read for what gopsutil's
-// MemoryInfo and MemoryPercent read three times, and its swap from status:
-// gopsutil's MemoryInfo leaves Swap at zero on Linux, so every process read
-// as swapping nothing and the advisor's swap ranking ranked nothing.
-func readMemory(ctx context.Context, p *process.Process, row *Process, total uint64) {
-	mi, err := p.MemoryInfoExWithContext(ctx)
-	if err != nil || mi == nil {
-		return
-	}
-	row.RSS, row.VMS, row.Shared, row.MemoryReady = mi.RSS, mi.VMS, mi.Shared, true
-	if total > 0 {
-		row.MemPercent = round2(float64(mi.RSS) / float64(total) * 100)
-	}
-	row.Swap = statusSwap(p.Pid)
-}
-
-func statusSwap(pid int32) uint64 {
-	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(int(pid)), "status"))
-	if err != nil {
-		return 0
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		value, ok := strings.CutPrefix(line, "VmSwap:")
-		if !ok {
-			continue
-		}
-		fields := strings.Fields(value)
-		if len(fields) == 0 {
-			return 0
-		}
-		kb, err := strconv.ParseUint(fields[0], 10, 64)
-		if err != nil {
-			return 0
-		}
-		return kb * 1024
-	}
-	return 0
+	stat, ok := parseStat(b)
+	return ok && stat.flags&pfKthread != 0, ok
 }
 
 func hostMemoryTotal(ctx context.Context) uint64 {
@@ -1045,19 +960,6 @@ func MarkPM2(rows []Process, processes []PM2Process) {
 			rows[i].Manager, rows[i].ManagerName = "pm2", name
 		}
 	}
-}
-
-// niceOf reads a process's nice value on the -20…19 scale SetNice and every
-// tool speak. gopsutil hands back getpriority(2)'s raw kernel value, which is
-// 20 minus the nice value: read as-is, every ordinary process was "nice 20",
-// past the end of the range, and the advisor's Lower priority was disabled
-// for all of them.
-func niceOf(ctx context.Context, p *process.Process) int32 {
-	raw, err := p.NiceWithContext(ctx)
-	if err != nil || raw < 1 || raw > 40 {
-		return 0
-	}
-	return 20 - raw
 }
 
 func (t *Table) SetNice(ctx context.Context, pid int32, nice int) error {

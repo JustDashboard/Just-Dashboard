@@ -52,10 +52,14 @@ it starts MongoDB 8 with `GLIBC_TUNABLES=glibc.pthread.rseq=1`, without which it
 A PostgreSQL connection that has a [connection pooler](../backend/databases.md) also has
 `${{database.5.pooled}}` (and `5.pooled.jdbc`, `5.pooled.url.app_cache`, …): the same string with the host
 `db-5-pool.jd.internal` and port 6432. The pooler joins the environment's network in the same pass that joins
-the database, under that name, and the pooled reference fails with a sentence of its own when the connection
-has no pooler. A pooler that cannot be joined to the environment's network (its name is held by another
-container, say) is recorded once on the audit trail as `deploy.database.pooler.attach` and does not stop
-`${{database.5}}` from binding; a variable that reads the pooled name is refused instead. Relinking a variable never carries `.pooled` over to another database.
+the database, under that name. A saved runtime URL that still points to a removed pooler is refused.
+The adapter checks that the configured container exists and carries this connection's
+`io.just-dashboard.database-pooler` label. It checks for competing aliases even when the pooler
+already has its name on the network. A failure is recorded once per distinct fault on the audit
+trail as `deploy.database.pooler.attach`.
+The direct binding stays connected and a variable that reads the pooled name is refused. Reconciliation
+retries the join on the next five-second tick, even if Docker sends no event. This also covers a join
+that failed during deployment. Relinking a variable never carries `.pooled` over to another database.
 
 Creation stages entered variables in the draft's encrypted environment column before preflight and
 commits them with the initial project transaction. A required connection can therefore be satisfied by
@@ -178,11 +182,36 @@ returning build/runtime credentials; runtime joins also check observed container
 discover arbitrary untracked services, DNS aliases or literal credentials. Preview approval still clears
 inherited credentials and dependencies.
 
-Every five seconds, reconciliation observes each retained binding. A replacement must match the saved
-container name, or the same Compose project and service; matching a reused port alone is insufficient.
-It reattaches the alias, repairs missing owned application attachments and records status. A still-running
-old database with the alias or an unrelated alias owner blocks repair. Attach/detach/network mutations
-are audited without connection strings. Cancellation stops reconciliation with the server.
+Every five seconds, reconciliation decides whether to inspect the retained bindings. A replacement
+must match the saved container name or the same Compose project and service. A reused port alone is
+insufficient. The reconciler reattaches the alias, repairs missing owned application attachments
+and records status. An old database still running with the alias or an unrelated container using it
+blocks repair. The adapter combines the network inspection's endpoint IDs with the IDs of containers
+whose summaries name the network. A new endpoint can precede its summary, and a stopped container
+has no active endpoint. Both reads must succeed. Before confirming or repairing an alias, the adapter
+inspects the other members individually. Only a container Docker confirms has disappeared may be
+skipped. Any other inspection failure blocks the change. The audit records attachment, detachment
+and network changes without connection strings. Cancellation stops reconciliation with the server.
+
+The loop (`deployment_database_network_look.go`, `docker_quiet.go`) checks Docker at startup, while
+the event stream or container listing is unreliable, once it settles, and on the first tick after
+twenty seconds without a check. Docker can change a stopped container's network membership without
+an event, so even a quiet server needs a real check before the thirty-second stale threshold.
+A network event can arrive before the container listing reflects it, so the first reliable
+tick checks again even if there is no second event. The loop also checks
+after any Docker event, including a network join or leave (`dockerx.EventLog.Changes`), or a change
+to the store values it reads (`bindingState` covers bindings, networks, poolers, connections,
+environment kinds and database dependencies). A failed pass, a binding marked unavailable or a
+failed pooler join calls for another check at the next tick. The last two set `retryBinding`
+even during deployment. A skipped pass leaves `checked_at` alone.
+
+Each pass checks the bindings against one shared container listing. The database and its pooler
+share the endpoints from the network ownership check during this read. The repair functions return
+`errOutOfPlace` wherever they would change something. A binding that cannot be confirmed gets a
+fresh listing and network inspection before any repair. Previously, each binding of each pass listed the
+containers three times and inspected all of them. On a server of twenty-six containers with nobody
+signed in, this was most of what dockerd did. With the containerd image store, a listing walks every
+container's image manifests and took about half a second of processor time on that server.
 
 `GET /deploy/{project}/environments/{environment}/database-links` reports the connection identity, its
 engine and database, hostname, network and last observation, scoped to that environment. A project's
@@ -285,6 +314,10 @@ No hosted-provider account or live provider credentials are required by the loca
 - Component/API tests cover reference parsing, replacement identity, scoped status, stale observations,
   the reported engine and recorded reconciliation reason with its bound, safe removal plans,
   linked-database deletion, early preview credential refusal and generated-file containment.
+- `deployment_database_network_look_test.go` checks the single listing for a binding in place, skipped
+  ticks, event-driven repairs and silent changes to stopped members. It covers conflicting aliases
+  that appear in only one membership source, failed listings, unreadable and vanished members,
+  and pooler ownership, alias checks and retries while the direct binding stays connected.
 - `JD_DEPLOY_LIVE=1 go test ./internal/api -run TestLiveDeploymentDatabaseConnection -count=1 -v`
   provisions PostgreSQL, MySQL, MariaDB, Redis and MongoDB, authenticates from a separate client container,
   refuses a preview's production credential/network reference before allocation,

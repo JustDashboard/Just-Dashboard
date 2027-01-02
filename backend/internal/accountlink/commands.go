@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 var (
@@ -338,6 +339,8 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 			output, err = s.execute(execCtx, cmd, args, st)
 		}
 		cancel()
+		// Whatever it changed was changed outside a request.
+		hostexec.ForgetReads()
 	}
 	if err != nil {
 		var ref refusal

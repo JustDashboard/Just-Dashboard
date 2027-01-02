@@ -103,6 +103,11 @@ var journalBanRe = regexp.MustCompile(`\b(?:NOTICE|WARNING|INFO)\s+\[([^\]]+)\]\
 func parseJournalBans(out string) []BanEvent {
 	events := []BanEvent{}
 	for line := range strings.Lines(out) {
+		// Most lines report a failed attempt. Only the two literal actions
+		// in journalBanRe can contribute an event, even with tab separators.
+		if !strings.Contains(line, "Ban") && !strings.Contains(line, "Unban") {
+			continue
+		}
 		stamp, rest, ok := strings.Cut(strings.TrimSpace(line), " ")
 		if !ok {
 			continue

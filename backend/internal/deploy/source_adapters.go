@@ -830,6 +830,16 @@ func gitBasicAuthorization(host, token string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+token))
 }
 
+// gitRemoteHost is the host of a remote a token may be sent to: an HTTPS one
+// that carries no sign-in of its own.
+func gitRemoteHost(remote string) (string, error) {
+	parsed, err := url.Parse(remote)
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil {
+		return "", fmt.Errorf("%w: %w: bearer credentials require an HTTPS remote", ErrSourceUnavailable, ErrGitUnavailable)
+	}
+	return parsed.Hostname(), nil
+}
+
 // gitBearerEnvironment scopes an HTTPS bearer token to the exact remote being
 // fetched through a private, per-call git config file — never the operator's
 // own ~/.gitconfig — so the header cannot leak onto an unrelated host even if
@@ -840,9 +850,9 @@ func (a *HostSourceAnalyzer) gitBearerEnvironment(
 	if !validGitBearerToken(credential.Secret) {
 		return nil, func() {}, fmt.Errorf("%w: %w: Git credential is empty or malformed", ErrSourceUnavailable, ErrGitUnavailable)
 	}
-	parsedRemote, err := url.Parse(remote)
-	if err != nil || parsedRemote.Scheme != "https" || parsedRemote.User != nil {
-		return nil, func() {}, fmt.Errorf("%w: %w: bearer credentials require an HTTPS remote", ErrSourceUnavailable, ErrGitUnavailable)
+	host, err := gitRemoteHost(remote)
+	if err != nil {
+		return nil, func() {}, err
 	}
 	file, err := os.CreateTemp(cacheRoot, "git-credential-*.config")
 	if err != nil {
@@ -851,7 +861,7 @@ func (a *HostSourceAnalyzer) gitBearerEnvironment(
 	path := file.Name()
 	cleanup := func() { _ = os.Remove(path) }
 	content := "[credential]\n\thelper =\n[http \"" + escapeGitConfigSection(remote) + "\"]\n" +
-		"\textraHeader = Authorization: " + gitBasicAuthorization(parsedRemote.Hostname(), credential.Secret) + "\n"
+		"\textraHeader = Authorization: " + gitBasicAuthorization(host, credential.Secret) + "\n"
 	if _, err := file.WriteString(content); err != nil {
 		_ = file.Close()
 		cleanup()

@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 )
 
 // hostNginxV is `nginx -V` on the Ubuntu 25.04 host this was written on:
@@ -280,5 +283,135 @@ func TestStreamsReportTheModule(t *testing.T) {
 	}
 	if status.Module.State != ModuleNotInstalled || status.Module.Usable {
 		t.Fatalf("module = %+v", status.Module)
+	}
+}
+
+// What nginx was built with is kept, for a minute or for good: it is never
+// what another read was told before a package put another nginx there.
+func TestNginxsBuildIsNotKeptFromAnEarlierRead(t *testing.T) {
+	hostexec.ForgetReads()
+	t.Cleanup(hostexec.ForgetReads)
+	page := hostexec.WithSharedReads(t.Context())
+	older := strings.Replace(hostNginxV, "nginx/1.26.3", "nginx/1.18.0", 1)
+	older = strings.Replace(older, "--prefix=", "--prefix=/old", 1)
+	moduleNginx(t, older, "", "")
+	if out, err := nginxVersion(page); err != nil || !strings.Contains(out, "1.18.0") {
+		t.Fatalf("%q, %v", out, err)
+	}
+	moduleNginx(t, hostNginxV, "# configuration file /etc/nginx/nginx.conf:\nevents {}\n", "")
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	if build, err := svc.nginxBuildInfo(page); err != nil || !strings.Contains(build.version, "1.26.3") {
+		t.Errorf("the streams' build: %+v, %v", build, err)
+	}
+	if build := new(pendingTracker).nginxBuild(page); strings.HasPrefix(build.prefix, "/old") {
+		t.Errorf("the pending changes' build: %+v", build)
+	}
+	for _, fresh := range []bool{false, true} {
+		if report, err := svc.NginxModules(page, fresh); err != nil || !strings.Contains(report.Version, "1.26.3") {
+			t.Errorf("the modules, fresh %t: %+v, %v", fresh, report, err)
+		}
+	}
+}
+
+// The page asks for a fresh report once a module is installed. One begun
+// before that, and slower, is not kept over it.
+func TestAModuleReportOvertakenByAnotherIsNotKept(t *testing.T) {
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	checkOvertakenNginxRead(t, func(ctx context.Context, fresh bool) (string, error) {
+		report, err := svc.NginxModules(ctx, fresh)
+		if err != nil {
+			return "", err
+		}
+		return report.Version, nil
+	})
+}
+
+func TestAStreamBuildOvertakenByAnotherIsNotKept(t *testing.T) {
+	svc := New(t.TempDir(), "/nonexistent/Caddyfile")
+	checkOvertakenNginxRead(t, func(ctx context.Context, _ bool) (string, error) {
+		build, err := svc.nginxBuildInfo(ctx)
+		return build.version, err
+	})
+}
+
+func TestAPendingBuildOvertakenByAnotherIsNotKept(t *testing.T) {
+	tracker := new(pendingTracker)
+	checkOvertakenNginxRead(t, func(ctx context.Context, _ bool) (string, error) {
+		return tracker.nginxBuild(ctx).prefix, nil
+	})
+}
+
+func checkOvertakenNginxRead(t *testing.T, read func(context.Context, bool) (string, error)) {
+	t.Helper()
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	put := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(at(name), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("nginx", `#!/bin/sh
+: > '`+at("reading")+`'
+while [ -e '`+at("slow")+`' ]; do sleep 0.01; done
+echo 'nginx version: nginx/1.18.0' >&2
+echo 'configure arguments: --prefix=/nginx/1.18.0' >&2
+`)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	put("slow", "")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	check := func(fresh bool, want string) error {
+		got, err := read(ctx, fresh)
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(got, want) {
+			return fmt.Errorf("got %q, want nginx %s", got, want)
+		}
+		return nil
+	}
+	slow := make(chan error, 1)
+	go func() { slow <- check(false, "1.18.0") }()
+	for {
+		if _, err := os.Stat(at("reading")); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-slow:
+			t.Fatalf("the old nginx finished before the replacement: %v", err)
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for the old nginx to start")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	// A new file, as a package puts it there: the running script reads its own.
+	if err := os.Remove(at("nginx")); err != nil {
+		t.Fatal(err)
+	}
+	put("nginx", `#!/bin/sh
+echo 'nginx version: nginx/1.26.3' >&2
+echo 'configure arguments: --prefix=/nginx/1.26.3' >&2
+`)
+	if err := check(true, "1.26.3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(at("slow")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-slow:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for the old nginx to finish")
+	}
+	// A retry cannot stand in for keeping the newer result.
+	put("nginx", "#!/bin/sh\nexit 1\n")
+	if err := check(false, "1.26.3"); err != nil {
+		t.Fatalf("after the older read finished: %v", err)
 	}
 }

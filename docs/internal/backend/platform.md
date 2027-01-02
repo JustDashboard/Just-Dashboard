@@ -396,6 +396,11 @@ done by hand, and the UI refuses to fold it away.
   The checkout comes from `working_dir` or `JD_UPDATE_DIR`. Startup ownership repair can use a
   validated checkout with overrides. `Service.Location` refuses multiple files for lifecycle operations
   even with an explicit directory, so a recreation cannot omit an override.
+  Update reports reuse discovery from the background listing for up to two minutes. A failed or
+  cancelled listing leaves nothing in that cache, so the next report tries again. Ownership repair,
+  lifecycle operations and tailnet sharing each ask Docker directly. If that listing fails, the
+  dashboard refuses checkout selection even with `JD_UPDATE_DIR` and protects every Compose project
+  from sharing until it can check again.
 - **The upgrade runs in a sibling container**, and that is the load-bearing decision: `compose up -d
   --build` recreates the container running the command, so a child process is killed mid-way with the
   frontend and proxy never recreated and nothing able to report it. The backend creates a separate
@@ -553,7 +558,7 @@ done by hand, and the UI refuses to fold it away.
   What this build knows about its own past
   (`selfupdate.Local()`, about 280 KB) is `GET /api/v1/dashboard/update/history`, `{"history": […]}`,
   for the same every-role audience. It is encoded once per process and carries an `ETag` with
-  `Cache-Control: private, no-cache`, so a browser keeps it and a reload costs a `304`; `etagHolds`
+  `Cache-Control: private, no-cache`, so a browser keeps it and a reload costs a `304`. `httpx.TagHeld`
   also reads the tag the way a compressing proxy rewrites it (nginx's `W/"…"`, Caddy's `"…-gzip"`).
   `useUpdateHistory(version)` (`frontend/src/hooks/use-update-history.ts`) reads it once per version
   per tab: for `/dashboard`, and for the sidebar notice only when it has an outcome to head.
@@ -567,9 +572,9 @@ from `/healthz`, which the container's health check and the updater's rollback r
 **`internal/selfcfg`** is the settings half of the same idea, and it borrows the same manoeuvre for the
 same reason: applying a port change recreates the container serving the request that asked for it, so the
 work runs in a sibling container (`just-dashboard-reconfigure`, this image, `-self-restart`) writing
-`self-config.json` and `self-config.log` into `JD_DATA_DIR`. It shares `selfupdate`'s answer to "where is
-this install" rather than asking Docker the same question twice — `Options.Locate` is
-`selfupdate.Service.Location`. Discovery skips containers with the `com.just-dashboard.role` label
+`self-config.json` and `self-config.log` into `JD_DATA_DIR`. It uses `selfupdate.Service.Location`
+for `Options.Locate` to check the running project on each call.
+Discovery skips containers with the `com.just-dashboard.role` label
 set to `reconfigure`, `updater` or `uninstall`. These helpers share the data mount and can carry
 the backend's Compose labels. Configuration reports compare running settings with disk only after
 loading `.env` successfully. A missing file selects defaults. Failed discovery or an unreadable file

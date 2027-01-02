@@ -18,6 +18,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/config"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 	"github.com/go-chi/chi/v5"
@@ -82,6 +83,9 @@ func testServerConfig(t *testing.T) *config.Config {
 
 func newTestServer(t *testing.T, cfg *config.Config, id *agent.Identity) *Server {
 	t.Helper()
+	// Tests stand in for the server's tools through PATH, so what the last
+	// test's tools said is not this server's.
+	hostexec.ForgetReads()
 	st, err := storetest.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

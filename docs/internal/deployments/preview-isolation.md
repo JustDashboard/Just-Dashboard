@@ -309,11 +309,15 @@ production's; any other managed database name is checked against isolation as be
 branch of the database meets the isolation refusal it always did. The branch carries the preview's labels,
 the rehearsal label with `branch-<id>` and `io.just-dashboard.preview-branch=<id>`, so runtime observation
 and host alerts leave it out, the database network's reconciler leaves it where it is, the start-up sweep
-of rehearsals keeps a ready or waiting one (`livePreviewBranches`) and removes the rest, the owner's
-`sweepOrphans` removes what an ended branch left, and `SettleInterrupted` ends one a restart cut short
-(`failed`; refresh it). `RemovePreviewResources` takes it with the preview: its container and volume with
-the preview's, then `removeEnvironmentBranches` (from `removeRuntimeNetworks`, before the preview's database
-network goes) ends its row `removed` and removes anything else carrying its label.
+of rehearsals keeps a ready or waiting one (`livePreviewBranches`) and removes the rest.
+`SettleInterrupted` marks a restore interrupted by a restart as `failed` so it can be refreshed.
+
+The owner's `sweepOrphans` removes what an ended branch left. It uses the
+[same gate as data copies](data-aware-rollback.md#cleanup-and-labels) with the branch IDs and states
+and a ten-second retry interval. A partial listing still supplies the IDs it found, and a failed
+row lookup leaves the branch untouched until a retry. `RemovePreviewResources` removes the branch's
+container and volume with the preview's. Then `removeEnvironmentBranches` (from `removeRuntimeNetworks`,
+before the preview's database network goes) ends its row `removed` and removes anything else carrying its label.
 
 `POST /deploy/{id}/pull-requests/{number}/preview/branches/{connection}/refresh` (`system.admin`, session,
 audited `deploy.preview_branch.refresh`) restores a ready or failed branch again from the newest backup:

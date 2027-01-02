@@ -52,19 +52,22 @@ func (c drainCatalogue) DrainTargets(ctx context.Context) ([]logdrain.Target, er
 
 // drainContainers reads deployment containers through the dashboard's own
 // Docker client: the ones the runtime owner labelled as managed, running.
-type drainContainers struct{ docker *dockerx.Client }
+type drainContainers struct {
+	docker *dockerx.Client
+	list   func(context.Context) ([]dockerx.Container, error)
+}
 
 func (d drainContainers) DeploymentContainers(ctx context.Context) ([]logdrain.Container, error) {
 	if d.docker == nil {
 		return nil, errors.New("docker is unavailable")
 	}
-	containers, err := d.docker.ListContainersWithLabels(ctx, map[string]string{"io.just-dashboard.managed": "true"})
+	containers, err := d.list(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := []logdrain.Container{}
 	for _, container := range containers {
-		if container.State != "running" {
+		if container.State != "running" || container.Labels["io.just-dashboard.managed"] != "true" {
 			continue
 		}
 		environment, err := strconv.ParseInt(container.Labels["io.just-dashboard.environment-id"], 10, 64)
@@ -132,7 +135,7 @@ func (s *Server) startLogDrains(ctx context.Context) {
 	if s.modules.requests != nil {
 		requests = drainRequests{store: s.modules.requests}
 	}
-	s.modules.logDrainManager = logdrain.NewManager(s.modules.logDrains, drainCatalogue{s: s}, drainContainers{docker: s.modules.docker}, requests, s.Log)
+	s.modules.logDrainManager = logdrain.NewManager(s.modules.logDrains, drainCatalogue{s: s}, drainContainers{docker: s.modules.docker, list: s.backgroundContainers}, requests, s.Log)
 	if hub := s.modules.hubLink; hub.Enabled() {
 		s.modules.logDrainManager.SetHubSender(hub.SendLogs)
 	}

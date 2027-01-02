@@ -35,10 +35,14 @@ type JailBans struct {
 //	203.0.113.9 	2026-12-11 12:46:38 + 600 = 2026-12-11 12:56:38
 //	198.51.100.0/24 	2026-12-11 12:46:39 + -1 = 9999-12-31 23:59:59
 func (s *Service) JailBans(ctx context.Context, jail string) (*JailBans, error) {
+	return s.jailBansFrom(ctx, nil, jail)
+}
+
+func (s *Service) jailBansFrom(ctx context.Context, said f2bAnswers, jail string) (*JailBans, error) {
 	if !jailNameRe.MatchString(jail) {
 		return nil, fmt.Errorf("invalid jail name %q", jail)
 	}
-	out, err := run(ctx, fail2banClient, "get", jail, "banip", "--with-time")
+	out, err := said.ask(ctx, "get", jail, "banip", "--with-time")
 	if err != nil {
 		return nil, fmt.Errorf("%s", clientError(out, err))
 	}
@@ -100,7 +104,16 @@ func (s *Service) Fail2banBanTimes(ctx context.Context, jails []string) map[stri
 		s.f2b.mu.Unlock()
 		return times
 	}
+	began := s.f2b.changes
 	s.f2b.mu.Unlock()
+
+	said, questions := f2bAnswers{}, []string{}
+	for _, jail := range jails {
+		if jailNameRe.MatchString(jail) {
+			questions = append(questions, "get "+jail+" banip --with-time")
+		}
+	}
+	said.together(ctx, questions...)
 
 	times := make(map[string]map[string]JailBan, len(jails))
 	var mu sync.Mutex
@@ -112,7 +125,7 @@ func (s *Service) Fail2banBanTimes(ctx context.Context, jails []string) map[stri
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			bans, err := s.JailBans(ctx, jail)
+			bans, err := s.jailBansFrom(ctx, said, jail)
 			if err != nil {
 				return
 			}
@@ -128,10 +141,10 @@ func (s *Service) Fail2banBanTimes(ctx context.Context, jails []string) map[stri
 		}()
 	}
 	wg.Wait()
-	if ctx.Err() == nil {
-		s.f2b.mu.Lock()
+	s.f2b.mu.Lock()
+	defer s.f2b.mu.Unlock()
+	if ctx.Err() == nil && began == s.f2b.changes {
 		s.f2b.times, s.f2b.timesAt = times, time.Now()
-		s.f2b.mu.Unlock()
 	}
 	return times
 }

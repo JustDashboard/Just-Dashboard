@@ -116,20 +116,14 @@ func scanUser(row interface{ Scan(...any) error }) (*User, string, string, int, 
 	if err != nil {
 		return nil, "", "", 0, 0, err
 	}
-	if err := json.Unmarshal([]byte(hidden), &u.HiddenSections); err != nil {
-		return nil, "", "", 0, 0, fmt.Errorf("hidden sections of user %d: %w", u.ID, err)
+	if err := u.finish(lastLogin, hidden); err != nil {
+		return nil, "", "", 0, 0, err
 	}
 	u.NeedsOnboarding = onboarding == 1
-	if u.DisplayName == "" {
-		u.DisplayName = u.Username
-	}
 	u.Role = Role(role)
 	u.TOTPEnabled = totpOK == 1
 	u.Disabled = disabled == 1
 	u.MustChangePW = mustChange == 1
-	if lastLogin > 0 {
-		u.LastLoginAt = time.Unix(lastLogin, 0).UTC()
-	}
 	u.CreatedAt = time.Unix(created, 0).UTC()
 	return &u, pwHash, totpSecret, failed, locked, nil
 }
@@ -137,23 +131,75 @@ func scanUser(row interface{ Scan(...any) error }) (*User, string, string, int, 
 const userCols = `id, username, password_hash, role, totp_secret, totp_enabled, disabled, must_change_pw, failed_count, locked_until, last_login_at, created_at, display_name, avatar_at, needs_onboarding, hidden_sections`
 
 func (s *Service) UserByID(ctx context.Context, id int64) (*User, error) {
-	row := s.st.DB.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id)
-	u, _, _, _, _, err := scanUser(row)
+	var row accountRow
+	err := s.st.PreparedRow(ctx, `SELECT `+accountCols+` FROM users u INDEXED BY idx_users_request WHERE u.id = ?`, id).
+		Scan(row.into()...)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
 	}
-	return u, err
+	if err != nil {
+		return nil, err
+	}
+	return row.user()
+}
+
+// accountCols are the columns of users an account is, without its credentials:
+// those of idx_users_request, which every read of them names so that none
+// walks the account's picture (store.postColumnSchema says why). accountRow
+// reads them in this order.
+const accountCols = `u.id, u.username, u.role, u.totp_enabled, u.disabled, u.must_change_pw, u.last_login_at, u.created_at, u.display_name, u.avatar_at, u.needs_onboarding, u.hidden_sections`
+
+type accountRow struct {
+	id, lastLogin, created, avatarAt       sql.NullInt64
+	username, role, displayName, hidden    sql.NullString
+	totpOK, disabled, mustChange, onboards sql.NullBool
+}
+
+func (r *accountRow) into() []any {
+	return []any{&r.id, &r.username, &r.role, &r.totpOK, &r.disabled, &r.mustChange, &r.lastLogin,
+		&r.created, &r.displayName, &r.avatarAt, &r.onboards, &r.hidden}
+}
+
+// user is the account read, or ErrNotFound where an outer join found none.
+func (r *accountRow) user() (*User, error) {
+	if !r.id.Valid {
+		return nil, ErrNotFound
+	}
+	u := &User{
+		ID: r.id.Int64, Username: r.username.String, Role: Role(r.role.String), DisplayName: r.displayName.String,
+		TOTPEnabled: r.totpOK.Bool, Disabled: r.disabled.Bool, MustChangePW: r.mustChange.Bool,
+		CreatedAt: time.Unix(r.created.Int64, 0).UTC(), AvatarVersion: r.avatarAt.Int64, NeedsOnboarding: r.onboards.Bool,
+	}
+	return u, u.finish(r.lastLogin.Int64, r.hidden.String)
+}
+
+// finish fills in what an account's row spells its own way.
+func (u *User) finish(lastLogin int64, hidden string) error {
+	if err := json.Unmarshal([]byte(hidden), &u.HiddenSections); err != nil {
+		return fmt.Errorf("hidden sections of user %d: %w", u.ID, err)
+	}
+	if u.DisplayName == "" {
+		u.DisplayName = u.Username
+	}
+	if lastLogin > 0 {
+		u.LastLoginAt = time.Unix(lastLogin, 0).UTC()
+	}
+	return nil
 }
 
 func (s *Service) ListUsers(ctx context.Context) ([]*User, error) {
-	rows, err := s.st.DB.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY username`)
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT `+accountCols+` FROM users u INDEXED BY idx_users_request ORDER BY u.username`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []*User{}
 	for rows.Next() {
-		u, _, _, _, _, err := scanUser(rows)
+		var row accountRow
+		if err := rows.Scan(row.into()...); err != nil {
+			return nil, err
+		}
+		u, err := row.user()
 		if err != nil {
 			return nil, err
 		}

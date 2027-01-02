@@ -1564,7 +1564,7 @@ func (o *deploymentDatabaseNetworks) rebind(ctx context.Context, connectionID in
 	for _, environment := range environments {
 		network, err := o.network(ctx, environment, true)
 		if err == nil {
-			err = o.bind(ctx, network, connectionID)
+			err = o.bind(ctx, network, connectionID, false)
 		}
 		if err != nil {
 			o.markUnavailable(ctx, environment, connectionID, err)

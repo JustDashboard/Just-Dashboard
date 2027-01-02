@@ -216,7 +216,7 @@ func (s *Server) handleSiteTrafficSummary(w http.ResponseWriter, r *http.Request
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	now := time.Now().UTC()
-	filter := accesslog.Filter{Since: now.Add(-time.Hour), Until: now, Limit: 1}
+	filter := accesslog.Filter{Since: now.Add(-time.Hour), Until: now, FiguresOnly: true}
 	out := []siteTrafficReading{}
 	for _, logs := range s.modules.proxy.AllSiteLogs() {
 		reading := siteTrafficReading{Site: logs.Site, File: logs.File, Engine: "nginx", Status: "unavailable", Reason: logs.AccessNote, Points: []trafficPoint{}}

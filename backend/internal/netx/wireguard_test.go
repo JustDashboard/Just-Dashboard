@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec/hostexectest"
 	_ "modernc.org/sqlite"
 )
 
@@ -155,7 +157,7 @@ func wgHostReplies(t *testing.T, rec *recorder) {
 	// (writable), no firewalld, and every load and admission succeeding.
 	rec.on("nft -t -j list ruleset", `{"nftables": []}`).
 		fail("firewall-cmd", "not running").
-		on("ufw status", "Status: active\n").
+		on("ufw status numbered", "Status: active\n").
 		on("iptables", "").
 		on("ip6tables", "").
 		on("nft -f", "").
@@ -391,6 +393,43 @@ func wgMustJSON(v any) []byte {
 		panic(err)
 	}
 	return b
+}
+
+func TestWireGuardCancellationLeavesLaterUnitsAlone(t *testing.T) {
+	s := vpnService(t)
+	for i := range 100 {
+		wgWriteFile(t, filepath.Join(s.paths.WireGuard, fmt.Sprintf("wg%d.conf", i)), "[Interface]\n")
+	}
+	rec := record(t)
+	rec.on("wg show all dump", "")
+	wgHostReplies(t, rec)
+	bin := hostexectest.Tools(t, map[string]string{
+		"systemctl": `echo "$*" >> "$PATH/asked"
+case "$1" in is-enabled) echo enabled ;; is-active) echo active ;; esac`,
+	})
+	ctx, cancel := context.WithCancel(hostexec.WithSharedReads(t.Context()))
+	defer cancel()
+	prev := run
+	run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if name != "systemctl" {
+			return prev(ctx, name, args...)
+		}
+		out, err := runOnHost(ctx, name, args...)
+		if args[0] == "is-active" {
+			cancel() // the reader leaves after the first unit
+		}
+		return out, err
+	}
+	t.Cleanup(func() { run = prev })
+	v, err := s.readWireGuard(ctx, "", false)
+	if !errors.Is(err, context.Canceled) || len(v.Interfaces) != 1 || !v.Interfaces[0].Enabled || !v.Interfaces[0].Active {
+		t.Fatalf("got %d interfaces and %v", len(v.Interfaces), err)
+	}
+	asked, err := os.ReadFile(filepath.Join(bin, "asked"))
+	calls := string(asked)
+	if err != nil || strings.Count(calls, "\n") != 2 || !strings.Contains(calls, "is-enabled wg-quick@wg0\n") || !strings.Contains(calls, "is-active wg-quick@wg0\n") {
+		t.Fatalf("unit calls = %q, %v", calls, err)
+	}
 }
 
 func TestWireGuardViewOnAHostWithNothing(t *testing.T) {
@@ -1502,7 +1541,7 @@ func TestVPNSummaryCountsAndNamesNobody(t *testing.T) {
 		on("nft -t -j list ruleset", `{"nftables":[]}`).
 		fail("firewall-cmd --state", "not running").
 		fail("iptables -S DOCKER-USER", "no chain").
-		on("ufw status", "Status: inactive\n").
+		on("ufw status numbered", "Status: inactive\n").
 		on("tailscale status --json", fixture(t, "tailscale-status.json")).
 		on("tailscale debug prefs", fixture(t, "tailscale-prefs-exit.json"))
 

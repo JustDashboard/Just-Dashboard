@@ -154,6 +154,11 @@ type catalogue interface {
 // ErrUnknownPackage is a name no repository and no local database knows.
 var ErrUnknownPackage = errors.New("no package by that name")
 
+// errIncomplete comes with a list that lacks something: the manager broke off,
+// or one of the tools it is made of did not answer. It is shown for what it is
+// worth, and asked for again as soon as a list may be.
+var errIncomplete = errors.New("the package list is incomplete")
+
 // maxSearchResults bounds what one query can return.
 //
 // `apt-cache search e` matches most of Debian; a list of nine thousand rows is
@@ -162,18 +167,19 @@ var ErrUnknownPackage = errors.New("no package by that name")
 // typed is never the row that got cut.
 const maxSearchResults = 60
 
-// installedTTL is how long the name → version index is reused for.
+// installedTTL bounds reuse of an incomplete installed index or one whose
+// inputs cannot be checked. A complete apt index with known inputs uses
+// statedLongest while those inputs stay the same.
 //
 // Search annotates every result against it, and it is polled by a page where
 // somebody is typing: reading two thousand rows from dpkg per keystroke is the
-// obvious way to make a search box feel broken. Anything that changes the set
-// — an install, a removal — invalidates it explicitly, so the staleness this
-// admits is only ever somebody else's change, seen a few seconds late.
+// obvious way to make a search box feel broken. Installs and removals run
+// here invalidate the index explicitly.
 const installedTTL = 30 * time.Second
 
-// The inventory asks for upgrades after reading installed packages. Keep a
-// successful answer briefly so the simultaneous Updates panel can supply it
-// even when the manager finishes that check first.
+// pendingTTL is the corresponding limit for upgrades. The inventory looks
+// for them after listing installed packages and can reuse a check that a
+// simultaneous Updates panel has just finished.
 const pendingTTL = 10 * time.Second
 
 type Service struct {
@@ -188,6 +194,12 @@ type listCache[T any] struct {
 	index       []T
 	indexedAt   time.Time
 	indexedWith string
+	// indexedState is what the manager's files said before the index was
+	// read (stateful), "" where it has none to ask.
+	indexedState string
+	// indexedPart says the index lacks something (errIncomplete). The files
+	// say nothing about that, so it stands no longer than without them.
+	indexedPart bool
 	flight      *listRead[T]
 }
 
@@ -197,7 +209,9 @@ type listRead[T any] struct {
 	generation uint64
 	manager    string
 	started    time.Time
+	state      string
 	list       []T
+	part       bool
 	err        error
 }
 
@@ -285,29 +299,44 @@ func (s *Service) installed(ctx context.Context, m manager, force bool) ([]Insta
 	if force {
 		s.Invalidate()
 	}
-	list, _, err := s.installedIndex.read(ctx, s, m.Name(), installedTTL, m.ListInstalled)
+	list, _, err := s.installedIndex.read(ctx, s, m, installedTTL, m.ListInstalled)
 	return list, err
 }
 
 // pending serves display reads only. An upgrade plan asks the manager directly.
 func (s *Service) pending(ctx context.Context, m manager) ([]Package, time.Time, error) {
-	return s.upgrades.read(ctx, s, m.Name(), pendingTTL, m.List)
+	return s.upgrades.read(ctx, s, m, pendingTTL, m.List)
 }
 
 // Both indexes use the same mutation generation. A cancelled reader can leave
 // without cancelling a manager command the other panel still needs.
-func (c *listCache[T]) read(ctx context.Context, s *Service, name string, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, time.Time, error) {
+//
+// Where the manager can name what its lists are worked out from, a list stands
+// for as long as that is unchanged and is as fresh as the look that said so;
+// elsewhere, and where the list lacks something, it stands for ttl.
+func (c *listCache[T]) read(ctx context.Context, s *Service, m manager, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, time.Time, error) {
+	name := m.Name()
 	for ctx.Err() == nil {
+		state, looked := "", time.Now()
+		if from, ok := m.(stateful); ok {
+			state = from.State()
+		}
 		s.mu.Lock()
-		if c.indexedWith == name && time.Since(c.indexedAt) < ttl && c.index != nil {
-			index, at := c.index, c.indexedAt
-			s.mu.Unlock()
-			return append([]T{}, index...), at, nil
+		if c.indexedWith == name && c.index != nil {
+			index, at, stands := c.index, c.indexedAt, ttl
+			age := time.Since(at)
+			if state != "" && !c.indexedPart {
+				at, stands = looked, statedLongest
+			}
+			if state == c.indexedState && age < stands {
+				s.mu.Unlock()
+				return append([]T{}, index...), at, nil
+			}
 		}
 		f := c.flight
 		if f == nil || f.manager != name {
 			owner, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-			f = &listRead[T]{done: make(chan struct{}), cancel: cancel, generation: s.generation, manager: name, started: time.Now()}
+			f = &listRead[T]{done: make(chan struct{}), cancel: cancel, generation: s.generation, manager: name, started: looked, state: state}
 			c.flight = f
 			go c.fill(owner, s, f, load)
 		}
@@ -316,8 +345,11 @@ func (c *listCache[T]) read(ctx context.Context, s *Service, name string, ttl ti
 		case <-ctx.Done():
 			return nil, f.started, ctx.Err()
 		case <-f.done:
+			// A shell can change the inputs without advancing the job
+			// generation. Wait for the old command, then look again instead
+			// of starting a parallel simulation for each change.
 			s.mu.Lock()
-			valid := f.generation == s.generation
+			valid := f.generation == s.generation && f.state == state
 			s.mu.Unlock()
 			if valid {
 				return append([]T{}, f.list...), f.started, f.err
@@ -332,6 +364,10 @@ func (c *listCache[T]) fill(ctx context.Context, s *Service, f *listRead[T], loa
 	f.err = safego.Try(nil, "package inventory", func() error {
 		var err error
 		f.list, err = load(ctx)
+		if errors.Is(err, errIncomplete) {
+			f.part = true
+			return nil
+		}
 		return err
 	})
 	s.mu.Lock()
@@ -341,7 +377,7 @@ func (c *listCache[T]) fill(ctx context.Context, s *Service, f *listRead[T], loa
 		if f.generation == s.generation && s.mutations == 0 && f.err == nil && ctx.Err() == nil {
 			// Never hand out the cache's slice. The inventory decorates its own copy.
 			c.index = append([]T{}, f.list...)
-			c.indexedAt, c.indexedWith = f.started, f.manager
+			c.indexedAt, c.indexedWith, c.indexedState, c.indexedPart = f.started, f.manager, f.state, f.part
 		}
 	}
 	close(f.done)

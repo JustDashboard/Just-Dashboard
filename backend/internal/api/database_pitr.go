@@ -625,7 +625,7 @@ func (s *Server) sweepPITR(ctx context.Context) {
 		}
 		rows.Close()
 	}
-	volumes, err := docker.ListVolumes(ctx)
+	volumes, err := docker.ListVolumesUnmeasured(ctx)
 	if err != nil {
 		return
 	}

@@ -172,6 +172,10 @@ func (s *Server) Routes() http.Handler {
 			// in the chain, where the router's own 405 is answered from: after
 			// authentication, and on the audit trail like any refused write.
 			r.Use(methods.refuseShadowedMethods)
+			// A page that asks again for what it already holds is told so
+			// instead of being sent it (httpx.Revalidate).
+			r.Use(httpx.Revalidate)
+			r.Use(shareHostReads)
 
 			s.mountAccountRoutes(r)
 			s.mountSystemRoutes(r)

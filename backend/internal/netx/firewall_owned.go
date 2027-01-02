@@ -311,6 +311,18 @@ type OwnedFirewallChange struct {
 	Policy  string               `json:"policy,omitempty"`
 }
 
+type ownedFirewallLockKey struct{}
+
+// ProtectOwnedFirewallChange keeps a rule's position stable from the lookup
+// by identity through the access guard and every write of an edit or plan.
+// Each write still opens its own journal in commit. Only the synchronous
+// calls to ChangeOwnedFirewall on this service share the lock.
+func (s *Service) ProtectOwnedFirewallChange(ctx context.Context, apply func(context.Context) (string, error)) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return apply(context.WithValue(ctx, ownedFirewallLockKey{}, s))
+}
+
 // ChangeOwnedFirewall applies one edit through the ordinary commit: the
 // candidate file is checked, loaded and verified before the spec and boot
 // unit are written, the journal can restore the previous table without the
@@ -320,8 +332,10 @@ func (s *Service) ChangeOwnedFirewall(ctx context.Context, change OwnedFirewallC
 	if !has("nft") {
 		return &UnavailableError{Tool: "nft", Package: "nftables"}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if ctx.Value(ownedFirewallLockKey{}) != s {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+	}
 	sp, err := s.loadSpec()
 	if err != nil {
 		return err

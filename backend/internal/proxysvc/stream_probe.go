@@ -61,13 +61,17 @@ func (s *Service) nginxBuildInfo(ctx context.Context) (streamNginxBuild, error) 
 	if ok && time.Since(kept.at) < buildTTL {
 		return kept.build, nil
 	}
-	out, err := hostexec.Command(ctx, "nginx", "-V").CombinedOutput()
+	began := time.Now()
+	out, err := nginxVersion(hostexec.WithoutSharedReads(ctx))
 	if err != nil {
-		return streamNginxBuild{}, fmt.Errorf("nginx -V: %s", strings.TrimSpace(firstLine(string(out))+" "+err.Error()))
+		return streamNginxBuild{}, fmt.Errorf("nginx -V: %s", strings.TrimSpace(firstLine(out)+" "+err.Error()))
 	}
-	build := parseStreamNginxBuild(string(out))
+	build := parseStreamNginxBuild(out)
 	builds.Lock()
-	builds.by[s] = keptBuild{at: time.Now(), build: build}
+	// A read of the previous binary can finish after its replacement's.
+	if !builds.by[s].at.After(began) {
+		builds.by[s] = keptBuild{at: began, build: build}
+	}
 	builds.Unlock()
 	return build, nil
 }

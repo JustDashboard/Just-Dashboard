@@ -581,7 +581,9 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
     to a linked environment's network by the same binding pass that joins the database
     (`attachPooler` in `deployment_database_network.go`), and `${{database.<id>.pooled}}` — with the same
     shape suffixes as the plain reference — resolves to that name and port 6432 (or to the loopback port
-    for a host-network workload).
+    for a host-network workload). A [deployment network](../deployments/database-networks.md)
+    accepts the pooled address only while this connection's labelled container owns the alias
+    without a competing member. A missing pooler or a conflict leaves the direct binding usable.
   - *Lifecycle.* `POST /power` start and stop carry the pooler with the database (`pooler` in the reply and
     the audit entry); a restart leaves it, since PgBouncer reconnects by itself. Forgetting the connection,
     dropping its container and `DELETE …/pooler` remove the container, the network (only if it carries the

@@ -179,7 +179,7 @@ func (w *RollbackWatcher) read(ctx context.Context, watch RollbackWatch, now tim
 		if warm, err := store.Release(ctx, watch.WarmReleaseID); err == nil && warm.Release.ActivatedAt != nil && warm.Release.ActivatedAt.After(from) {
 			from = *warm.Release.ActivatedAt
 		}
-		before, err := w.record.Window(ctx, route, accesslog.Filter{Since: from, Until: watch.CutoverAt.Add(-time.Nanosecond), Limit: 1})
+		before, err := w.record.Window(ctx, route, accesslog.Filter{Since: from, Until: watch.CutoverAt.Add(-time.Nanosecond), FiguresOnly: true})
 		if err == nil {
 			reading := rollbackReading(before, from, watch.CutoverAt)
 			baseline = &reading
@@ -189,7 +189,7 @@ func (w *RollbackWatcher) read(ctx context.Context, watch RollbackWatch, now tim
 	// With the warm release still answering its own visitors, the watched
 	// release is judged on the requests it answered, and what the warm one
 	// answered is kept beside it.
-	since := accesslog.Filter{Since: watch.CutoverAt, Until: now, Limit: 1}
+	since := accesslog.Filter{Since: watch.CutoverAt, Until: now, FiguresOnly: true}
 	if watch.WarmRunning {
 		since.Release = releaseLabel(watch.ReleaseID)
 		warm := since

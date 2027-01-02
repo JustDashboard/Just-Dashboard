@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,13 +51,16 @@ func (s *Server) databaseContainer(ctx context.Context, conn *dbConnection, info
 	if s.modules.docker == nil {
 		return nil, 0, httpx.BadRequest("Docker is required to link a loopback database")
 	}
-	containers, err := s.modules.docker.ListContainers(ctx, false)
+	containers, err := databaseNetworkContainers(ctx, s.modules.docker)
 	if err != nil {
 		return nil, 0, httpx.BadRequest("could not inspect database containers")
 	}
 	var matched *dockerx.Container
 	for i := range containers {
 		container := &containers[i]
+		if !slices.Contains([]string{"running", "paused", "restarting"}, container.State) {
+			continue
+		}
 		candidate, _ := dbx.Detect(container.Name, container.Image, nil, publishedPorts(container.Ports), nil)
 		if candidate == nil || candidate.Driver != conn.Driver || !sameDatabaseLoopback(info.Host, candidate.Host) || strconv.Itoa(candidate.Port) != info.Port {
 			continue

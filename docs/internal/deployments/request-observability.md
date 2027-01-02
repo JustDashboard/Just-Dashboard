@@ -171,13 +171,12 @@ say where that is, the first version of this page read the last 24 MB on every p
 one page made that two scans a minute of the same bytes for the same figures, and a busy
 deployment's hour did not fit in the window anyway.
 
-`accesslog.Store` makes the decision the metrics recorder and the Docker event log already made:
-this process is long-running and already attached to the thing producing the record, so it reads
-each byte once and keeps what it parsed.
+`accesslog.Store` follows the same approach as the metrics recorder and the Docker event log.
+The long-running backend follows each route's files and shares what it parsed across readers.
 
 - **One record per route, seeded then advanced.** The first question about a route reads the live
   file and then as many rolled generations as a 48 MB budget allows, newest first, in the order they
-  were written. Every later question reads only what was appended since — a stat and a short read
+  were written. Ordinary refreshes read only what was appended since — a stat and a short read
   through the same `exec` — at most once per 400 ms however many pollers and sockets are open on the
   route. A quiet deployment's whole retained record fits; a busy one holds its newest 48 MB and says
   so.
@@ -191,28 +190,49 @@ each byte once and keeps what it parsed.
   up a live tail while a download waits on its client. Published entries are append-only; retention must
   copy survivors into a new backing array, never compact an array a reader may still hold. The snapshot
   therefore requires no full-record copy per request and still describes one consistent window.
-- **Rotation, by identity.** A reader addresses a generation by inode, not by path. A read of the
-  live file names the inode it expects; when the file has rolled, the container-side script finds the
-  old generation with `find -inum` wherever the roller put it, opens it and holds it — an open file
-  keeps its inode however it is renamed — reads the tail past the cursor, then the new live file from
-  its start. Intermediate generations rolled between two reads are read too, by modification time.
-  The host-file reader for nginx does the same in Go against logrotate's `.1`. Truncation in place
+- **Rotation, by identity within a route.** Caddy shares a directory across projects. Both the
+  listing and the inode lookup use only regular files under the route's exact name, excluding
+  symlinks. The lookup checks the inode on the open descriptor and reads through that descriptor.
+  Reuse of a vanished inode by a different route cannot redirect a restore or a log drain.
+  The reader finishes the old file, reads intermediate generations in order, then reads from
+  the start of the file that was live when the refresh began. It names that last file by inode too,
+  so a roll during the listing leaves the newer file for the next refresh without a gap or replay.
+  Caddy's UTC timestamps in the filenames give the order, including older
+  names without the `-size` or `-time` suffix. For nginx, files modified in the same second follow
+  logrotate's numbering (`.10` before `.2` before `.1`) or dates (earlier first). If the generation
+  followed has gone, the store falls back to file modification times. Truncation in place
   (`copytruncate`) is recognised by the same identity at a shorter size, and a generation that is
   gone before its tail was read is reported as a hole rather than silently skipped: `Coverage.Complete`
   goes false, and the page says every figure is a floor.
 - **A cursor, not a timestamp, for the tail.** Every request gets a sequence that only rises within
   the process's record of its route. The window hands the page its cursor; the socket asks for what
   comes after it. That is exact where "newer than the last time I saw" is not — two requests in one
-  second are two, which in nginx's format is every request.
-- **Bounded, and gone when nobody is looking.** 150k requests per route, 300k across routes (the
-  least recently asked-about route is dropped whole), nothing older than eight days, and a route
-  unasked-about for half an hour is dropped. Strings that repeat across a record — path, user agent,
-  client address — are interned, so a hundred thousand rows from one browser share one copy of its
-  name; at roughly 180 bytes a request a full route is under 30 MB. Memory is the fast, recent half
-  of the answer; what reaches further back is the request history below.
-- **Stale rather than refused.** A read that fails against a record already held serves the previous
-  answer with `Coverage.Stale` set; the page says the ingress did not answer and when it last did.
-  Nothing held and the read failing is the one case that is an error.
+  second are two, which in nginx's format is every request. When a batch fills, its cursor stops at
+  the last request delivered so the next poll can read the remaining arrivals.
+- **Bounded, and gone when nobody is looking.** 150k requests per route, 300k across routes, nothing
+  older than eight days, and a route unasked-about for half an hour is dropped. To make room, the
+  store cuts the least recently asked-about routes to their last 75 minutes, keeping more for wider
+  alerts. When that cannot make room, it can evict a whole record, except that a tailed route keeps
+  its file cursor and sequence numbers and drops its oldest requests instead. Every `After` call,
+  even `FromNow` or a full batch, enforces the store cap after releasing the route lock. Exports
+  enforce it as soon as they have their snapshot, before the download starts. Repeated
+  strings (paths, user agents, client addresses) share storage. A substantial cut releases the
+  interning table too, so it cannot keep discarded paths and agents alive on a regularly polled route.
+- **Reading past a cut.** Recent figures still use the held tail. A page, download or wider window
+  restores older requests under the same route lock, reading only through the file identity and byte
+  offset already followed. The restored rows must end in the held tail and keep its sequence numbers.
+  If files have gone away, the store keeps the tail it knows and marks a short restoration incomplete.
+  The ordinary refresh follows the original file cursor across appends, rolls and truncation. If the
+  same file grew back past its old offset after truncation, a changed last request at that offset
+  also tells the restore to read the file from its beginning. A socket or log drain continues from
+  the same sequence even if a page opened between its polls.
+  The request history below can answer the part of a window that memory no longer covers.
+- **Stale reads.** A refresh publishes its rows, sequences and file cursor together, only after
+  every generation has answered. If the live read fails after a roll, the retry starts at the last
+  successful cursor and no partial batch has reached a tail. The store serves the previous answer
+  with `Coverage.Stale` set. The page says the ingress did not answer and when it last did.
+  A failed initial read or request for older rows returns an error. If restoration fails, the held
+  tail and its cursors stay in place for the next poll and the older rows can be requested again.
 
 ### History
 
@@ -298,11 +318,11 @@ files and past the process.
   stretch since the release went live, so a busy environment's pass is not a read of days of history
   every minute.
 
-The container-side script was validated against `caddy:2-alpine` (busybox 1.37): `stat -L` through
-`/proc/self/fd`, `find -inum`, `tail -c +N` on a held descriptor, and `caddy validate` of the rendered
-block. `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run TestLiveCaddyAccessLogReader` runs it against
-the image: a roll under the reader, the rolled generation found by inode with its tail recovered, the
-new live file, a vanished inode reading as absent.
+The container-side reader uses BusyBox's `stat -L` through `/proc/self/fd` and `tail -c +N` on
+the held descriptor. `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run TestLiveCaddyAccessLogReader`
+exercises the scripts against `caddy:2-alpine`. It rolls a file under the reader, recovers the tail
+by inode among the route's named generations, reads the new live file and checks that a vanished
+inode reads as absent.
 
 `accesslog.Collector` folds the window into one `Result` in a single pass:
 
@@ -1094,12 +1114,19 @@ half-written line waits for its newline, a roll with and without the old generat
 truncation in place, the seed budget and its ordering of generations, eviction past the cap without
 renumbering, `After` from a cursor, `FromNow` and a stale cursor, out-of-order instants inside a
 window, the idle sweep, an absent record that later appears, stale-on-failure, and a removed route
-emptying. `internal/proxysvc` covers the rendered log block, its rotation and `roll_uncompressed`, the
+emptying. Failures on the last file of a seed or a roll exercise retries, including a full route.
+`recent_test.go` checks that a wider read between tail polls preserves sequences over an
+append, a roll with or without the old file, and a truncation, that a cut releases discarded strings,
+and that downloads and tails alone keep the store within its cap without losing live cursors.
+`internal/proxysvc` covers the rendered log block, its rotation and `roll_uncompressed`, the
 in-place upgrade of a pre-recording route (byte-identical to activation, credentials and TLS kept,
 idempotent, foreign content refused),
 the framing of the container script's two reports, the host-file reader across appends, a rename and
-a truncation, and — live — the script against `caddy:2-alpine`. `internal/logsx` covers ANSI, carriage-return frames, structured levels on
-both numeric scales, and that a brace alone is not JSON. `internal/proxysvc` covers the rendered log
+a truncation, and — live — the script against `caddy:2-alpine`. A local fixture runs the same scripts
+through a cut, an equal-sized file reusing the inode under another route, a restore and a tail poll.
+Both readers follow files of identical modification time whose inode order is the reverse of their
+rotation order. `internal/logsx` covers ANSI, carriage-return frames, structured levels on both
+numeric scales, and that a brace alone is not JSON. `internal/proxysvc` covers the rendered log
 block, its rotation, and that the reader and `sites_render` agree about nginx's path.
 `internal/deploy` covers the observer against a fake ingress, and the traffic replay's selection from
 a real store's rows, its comparison and its step against a loopback candidate (`replay_test.go`);

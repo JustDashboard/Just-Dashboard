@@ -131,6 +131,12 @@ func Internal(err error) *APIError {
 
 func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if status == http.StatusOK && v != nil {
+		if sw := loggedWriter(w); sw != nil && sw.tagged && w.Header().Get("ETag") == "" {
+			sw.writeTagged(w, v)
+			return
+		}
+	}
 	w.WriteHeader(status)
 	if v == nil {
 		return

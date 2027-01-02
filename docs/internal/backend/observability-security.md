@@ -117,13 +117,12 @@ since a tab was opened, and charts that start empty every visit cannot show last
   the fragments; the ones in `api` and `netx` key on `name`, which is still text in the row. That is
   what is left of the audit's proposal: a name (and an interface's, a mount's) is short and three
   packages read by it, so it stays until it is worth changing them all at once.
-- The sample carries `size_rw`, the writable layer, taken from the **cached** disk walk rather than by
-  asking the daemon for sizes per container: a sampler running every fifteen seconds shares the bounded
-  disk cache and its refresh instead of starting a separate walk per sample. It is what makes
-  "grew 6.4 GB today" a measurement — a static 38.7 GB cannot tell a container that has held it for six
-  months from one whose disk has two days left. Zero means the walk
-  was unavailable when the sample was taken. The anomaly advisor was removed in 0.7.5; native
-  usage history still retains the sample.
+- The recorder measures writable layers in one container-only disk walk (`WithSizesEvery`), then
+  uses the result for `size_rw` in the samples that follow. It starts another walk five minutes
+  after a successful measurement. Only the first sample waits, at most three seconds. A slow or
+  failed refresh can leave the last size in use for up to ten minutes from completion. Zero also
+  means the measurement was unavailable or had expired. Native usage history retains the sample
+  even though the anomaly advisor was removed in 0.7.5.
 - Samples also retain the observed container ID for release attribution. The additive `container_id`
   column defaults to empty for old rows, which stay visible in name-continuous charts but cannot be
   attributed to a release. `ContainerIdentityRange` reads 1..64 distinct IDs in one aggregation with
@@ -346,9 +345,11 @@ proxy's page in the [alerts kit](../frontend/components/alerts.md).
 - **A container is down** when it is running with a health check reporting unhealthy, Docker restarted
   it by its restart policy three times in ten minutes (a loop, counted from `RestartCount` across passes;
   a deploy's or an operator's restart is not counted by Docker at all), it is `restarting`, or it
-  **stopped without being asked to**. The listing is `ListContainers(all)`, which inspects running
-  containers for health and restart count as the Docker page's listing does; a stopped container is
-  inspected once per stop (`dockerx.LastExit`, cached by id and the exit code its status prints) for its
+  **stopped without being asked to**. The [shared background listing](docker-files-logs.md#docker)
+  inspects running containers for health and restart count. A missing inspection or configured
+  health result leaves the container unjudged unless a restart loop establishes it is down. The
+  next reader retries the listing even if Docker sends no event. A stopped container is inspected
+  once per stop (`dockerx.LastExit`, cached by id and the exit code its status prints) for its
   start, finish, exit code and OOM verdict. A stop counts only when it finished after the rule began
   watching on its current terms (`watch_from`), so containers stopped long ago, or while the rule was
   paused, never page. Then `judgeExit`: `dead` and an OOM kill are down; an exit the event log says
@@ -628,7 +629,10 @@ which for a request on loopback is the address of the SSH session carrying the t
 ([`OperatorAddress`](network.md#three-rules)): a rule that refuses that address cuts the tunnel, and
 the browser with it.
 
-`BanHistory` reads at most the last `banLogTailBytes` (8 MB) of each fail2ban log and drops the line
+`BanHistory` falls back to the last 20,000 journal lines when no fail2ban log can be read.
+It skips lines without `Ban` or `Unban` before matching the full action, so routine failed
+attempts cost only a scan of the line. For files it reads at most the last
+`banLogTailBytes` (8 MB) of each fail2ban log and drops the line
 the seek tears in half. Each log is opened only as a regular file and a link at its name is not
 followed, as the auth log is: Ubuntu gives `/var/log` to the syslog account's group, which could
 leave a pipe there that a plain open waits on for good, or a link to a device. fail2ban writes a "Found" line per failed attempt, so a host under a campaign
@@ -644,8 +648,14 @@ Arch and openSUSE Tumbleweed, each captured from its own package; captures under
 `fail2ban_distro_test.go`): a jail that reads the journal carries its `journalMatch` rather than an
 empty file list, the banned list is capped at `maxBannedListed` (2000) with the exact count beside it
 (`bannedCapped`), files the jail names that the host lacks are `missing`, and each jail's `banTime`,
-`findTime` and `maxRetry` come with the status. One status read is shared for three seconds and the
-jails are asked four at a time. An installed fail2ban that does not answer carries a `fault`
+`findTime` and `maxRetry` come with the status. One status read is shared for three seconds, each jail's
+numbers for five minutes and the bans' times for fifteen seconds; a change made here drops them, and a
+reading it overtook is remembered by nobody (`fail2banState.changes`). The client
+is a Python program and starting it is nearly all a question costs, so a page's questions are put to
+one `fail2ban-client -i`, a line each (`fail2ban_session.go`): the jails the last read listed are asked
+about with the list itself, and a poll is one start however many jails there are. An answer that does
+not look like one, and every client that does not work this way, is asked on its own, four at a time; a
+ban, a release and a reload always are. An installed fail2ban that does not answer carries a `fault`
 (`fail2ban_fault.go`): systemd's state for the unit, and from the unit's journal or the client why —
 `missing-log` (a jail's log file is not on this host, Debian 12 without rsyslog being the common
 case), `config`, `socket` or `permission` — with the line that said so. `POST /fail2ban/{jail}/journal`
@@ -706,7 +716,7 @@ writes no log file the ban record (`/fail2ban/offenders`) is read from the unit'
 `IP \tstart + seconds = end`, in the host's local zone, with `+ -1 = 9999-12-31 23:59:59` for a
 ban that never ends (`permanent`); a line it cannot read keeps the address without times, and the
 list stops at 2000 (`capped`). `GET /security/blocks` asks the same of every running jail that holds
-anyone (four at a time, kept 15 s, `Fail2banBanTimes`), so a fail2ban holder in the merged list says
+anyone (in one session of the client, kept 15 s, `Fail2banBanTimes`), so a fail2ban holder in the merged list says
 `since`, `until` or `permanent` as CrowdSec's decisions already did.
 
 **Each area's own log is read on its page, and login records stay the administrator's.** SSH reads
@@ -1130,6 +1140,20 @@ Cross-cutting:
   `ufw status numbered verbose` is rejected by ufw outright — it takes exactly one of the two words — so
   the old single call returned no rules and reported every firewall as inactive. Two calls now:
   `numbered` for rules, `verbose` for policy (soft failure).
+- **What ufw printed last stands for a page while nothing it is printed from has changed**
+  (`ufw_listing.go`, `UFWStatus`). ufw is a script that starts some ten programs per listing and holds a
+  lock, and most pages of Network, Proxy and Security need both listings. A page's read compares ufw's
+  files (`/etc/ufw`, `/lib/ufw`, `/etc/default/ufw`), the forwarding settings and the loaded chains with
+  what they were, and asks ufw again when any differs or after five minutes. Only a GET is answered that
+  way. A change, its preview and its check afterwards ask ufw itself. `GET /firewall/preflight` turns
+  off shared reads before looking up the client's paths. `ProfileMap` also chooses its backend and
+  reads its profiles without sharing. It keeps the result for a minute only if the read completed
+  and every ufw profile supplied ports. The network module reads ufw through `UFWStatus` too.
+  A listing says which number a rule has, so one that is older than the state it is filed
+  under would name the wrong rule for minutes: the state is read again and ufw is run after it, neither from a
+  run another page began (`hostexec.WithoutSharedReads`); pages that find the same state wait for one run; a
+  listing that says "inactive" while the state has ufw's chains loaded, or the reverse, was printed in the
+  middle of a reload and is not kept; and `firewallChanged` drops them all, with every shared read.
 - **`ReplaceRule` order is the safety property.** Neither ufw nor firewalld has an edit, so the
   replacement goes in **first**; deleting first and failing to add leaves a hole in the firewall, the one
   outcome an edit must never produce. The rule is read before anything is added and found again by what
@@ -1202,8 +1226,9 @@ Cross-cutting:
   sits in either column, before or after `(v6)`; all three are parsed. An interface-scoped rule cannot
   be edited from the form (it would widen to every device) and is refused like a route rule.
 - **Every rule has a stable identity** (`assignRuleIDs`, `fw-` and twelve hex digits): a digest of
-  what a ufw rule says, or of firewalld's handle and zone. Edit and removal routes take `?id=`; a stale
-  identity is `409 rule_changed` instead of whichever rule took the number. **Ordering findings**
+  what a ufw rule says, of firewalld's handle and zone, or of the saved ID in the owned table. Edit and
+  removal routes take `?id=` and follow a rule to its current number. A vanished identity answers
+  `409 rule_changed`. **Ordering findings**
   (`analyzeRules`) mark a ufw or owned-table rule shadowed or redundant when an earlier rule selects
   everything it does (family, direction, interface, protocol, source and destination containment,
   port ranges); firewalld evaluates denials before allowances whatever the listing shows, so it gets a
@@ -1263,7 +1288,9 @@ Cross-cutting:
   `firewall.nft`, checked with `nft -c`, loaded, read back and restored by the boot unit (never removed
   by its stop). Before its rules it admits established and related traffic, loopback, ICMP and ICMPv6,
   DHCP client replies, the gateway's translated connections by mark and the trusted operator sets.
-  Changes go through the ordinary commit, journal and pending confirmation. Any other change that alters
+  `ProtectOwnedFirewallChange` holds the network change lock from the lookup by identity through
+  the access guard and every write of an edit or plan. Each write goes through the ordinary commit,
+  journal and pending confirmation. Any other change that alters
   its render, such as a trusted address added or revoked on the Protection page, loads the table beside
   its own runtime change (`withFirewallLoad`) and takes both back together; otherwise a revoked address
   would stay admitted ahead of every rule until the next boot. No other table is read as
@@ -1514,6 +1541,14 @@ details were each confirmed by running the tool in a container of its distributi
   version is refused. `apt-get -t <security-suite> upgrade` is not used: a preferred suite does not
   restrict the upgrade set to security fixes. With no eligible candidates the request is refused, never
   broadened to a full upgrade.
+- **apt's listings stand for as long as what they are worked out from does** (`state_apt.go`). Simulating an
+  upgrade reads the whole package index, a second or more of a core, for Overview, Proxy, Security and
+  Packages alike. `aptManager.State` hashes the package database, the fetched indexes, the sources, the pins
+  and apt's configuration by inode, size and time; while it is the same the listing already had is given,
+  ten minutes at most, and an install, `apt-get update`, a hold or an edited source is seen by the next
+  read. A list that lacks something, because `dpkg-query` broke off or `apt-mark` did not answer
+  (`errIncomplete`), is shown and stands for its short time to live only. dnf, zypper, pacman and apk have
+  no such state and keep theirs. An upgrade plan always asks the manager itself.
 
 **Package commands survive the dashboard and repair what an earlier run left.** Install, upgrade and
 removal (and certbot's install) go through `api.runPackageCommand`, which runs them with
@@ -1549,14 +1584,19 @@ beats a page that renders empty.
 
 - **The installed set comes from the local database, never the front end** (dpkg, `rpm -qa`). Asking dnf
   needs a metadata cache present to answer a question about this disk.
-- Each backend reuses its installed inventory for up to 30 seconds. The inventory, package detail
-  and Updates share a successful pending upgrade list for up to ten seconds from the start of the
-  manager read. `lastChecked` keeps that time. Upgrade planning goes to the manager directly.
+- The inventory, package detail and Updates share the pending upgrade list. Unless a complete apt
+  list has known, unchanged inputs, the installed inventory stands for up to 30 seconds and pending
+  upgrades for up to ten seconds. Both limits run from the start of the manager read. `lastChecked`
+  records that time, or the latest check of apt's inputs when it confirms a complete list still
+  applies. Upgrade planning goes to the manager directly.
   For each list, concurrent misses share one read and each caller gets an independent slice with
-  every architecture. Canceling a waiter leaves the manager read its own two-minute deadline.
+  every architecture. A caller that saw different apt inputs waits for the outstanding read to
+  finish, then checks again before accepting a list. Canceling a waiter leaves the manager read
+  its own two-minute deadline.
   Package jobs invalidate both lists at start and completion, including failure or cancellation,
   and suppress cache fills while any job is active. A generation check rejects reads begun before
-  invalidation. External changes appear after expiry. Failed reads are retried on the next request.
+  invalidation. Without a known state, external changes appear after expiry. Failed reads are
+  retried on the next request.
 - **"Installed on purpose" is a different question on each** and is what makes two thousand rows
   readable: `apt-mark showmanual`, `dnf repoquery --userinstalled`, pacman's `Install Reason`, Alpine's
   `/etc/apk/world`. zypper has no supported query, so `Explicit` stays false and the filter is hidden.

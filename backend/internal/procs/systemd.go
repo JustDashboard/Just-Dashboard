@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -89,13 +88,13 @@ func (s *Systemd) List(ctx context.Context) ([]Unit, error) {
 // The listing cannot stand in for the files. `list-units --all` shows what the
 // manager has loaded, and a unit that is both stopped and disabled is
 // unloaded: it is installed, it can be started, and it is in no listing of
-// units. The file is the only thing that says it is there. Both come from the
-// one reading List already makes, because listing the unit files is the slow
-// half of it.
+// units. The file is the only thing that says it is there (enabledStates).
 func (s *Systemd) ListInstalled(ctx context.Context) ([]Unit, map[string]string, error) {
 	if err := s.unavailable(); err != nil {
 		return nil, nil, err
 	}
+	files := make(chan map[string]string, 1)
+	go func() { files <- ofKind(s.enabledStates(ctx), ".service") }()
 	res, err := run(ctx, 30*time.Second, "systemctl",
 		"list-units", "--type=service", "--all", "--no-pager", "--no-legend", "--output=json")
 	if err != nil {
@@ -124,7 +123,7 @@ func (s *Systemd) ListInstalled(ctx context.Context) ([]Unit, map[string]string,
 	if err := json.Unmarshal([]byte(res.Stdout), &raw); err != nil {
 		return nil, nil, fmt.Errorf("parse systemctl output: %w", err)
 	}
-	enabled := s.enabledStates(ctx)
+	enabled := <-files
 	out := make([]Unit, 0, len(raw))
 	for _, r := range raw {
 		u := Unit{
@@ -157,48 +156,6 @@ func (s *Systemd) ListInstalled(ctx context.Context) ([]Unit, map[string]string,
 		return out[i].Name < out[j].Name
 	})
 	return out, enabled, nil
-}
-
-// enabledStates is every service unit file's state, kept for unitFilesFor:
-// listing the unit files is the slow half of a list read — most of a second
-// on a host with two hundred of them — and the Services page reads the list
-// every few seconds. Each caller gets its own copy.
-func (s *Systemd) enabledStates(ctx context.Context) map[string]string {
-	s.state.mu.Lock()
-	if s.state.files != nil && time.Since(s.state.filesAt) < unitFilesFor {
-		states := maps.Clone(s.state.files)
-		s.state.mu.Unlock()
-		return states
-	}
-	s.state.mu.Unlock()
-	states := map[string]string{}
-	res, err := run(ctx, 30*time.Second, "systemctl",
-		"list-unit-files", "--type=service", "--no-pager", "--no-legend", "--output=json")
-	if err != nil {
-		return states
-	}
-	var raw []struct {
-		UnitFile string `json:"unit_file"`
-		State    string `json:"state"`
-	}
-	if json.Unmarshal([]byte(res.Stdout), &raw) != nil {
-		return states
-	}
-	for _, r := range raw {
-		states[r.UnitFile] = r.State
-	}
-	s.state.mu.Lock()
-	s.state.files, s.state.filesAt = maps.Clone(states), time.Now()
-	s.state.mu.Unlock()
-	return states
-}
-
-// forgetUnitFiles drops the cached unit-file states after a command that
-// changes them.
-func (s *Systemd) forgetUnitFiles() {
-	s.state.mu.Lock()
-	s.state.files = nil
-	s.state.mu.Unlock()
 }
 
 // Show pulls the detailed properties for one unit. `systemctl show` emits

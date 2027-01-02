@@ -145,6 +145,8 @@ type EventLog struct {
 	// can distinguish "nothing happened" from "not listening".
 	running bool
 	since   time.Time
+	// changes is what Changes answers from (changes.go).
+	changes changeCount
 }
 
 func (c *Client) NewEventLog(log *slog.Logger) *EventLog {
@@ -243,6 +245,7 @@ func worthKeeping(msg events.Message) bool {
 }
 
 func (e *EventLog) setRunning(v bool) {
+	e.changes.connected(v, time.Now())
 	e.mu.Lock()
 	e.running = v
 	if v && e.since.IsZero() {
@@ -263,6 +266,7 @@ func (e *EventLog) Keep(fn func(Event)) {
 }
 
 func (e *EventLog) record(ev Event) {
+	e.changes.moved(ev)
 	join := ev.JoinsNetwork()
 	e.mu.Lock()
 	if join {

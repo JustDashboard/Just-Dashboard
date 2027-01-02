@@ -194,7 +194,7 @@ func parseAppInfo(out string) (title, description string, ports []string) {
 			title = strings.TrimSpace(strings.TrimPrefix(trimmed, "Title:"))
 		case strings.HasPrefix(trimmed, "Description:"):
 			description = strings.TrimSpace(strings.TrimPrefix(trimmed, "Description:"))
-		case trimmed == "Ports:":
+		case trimmed == "Port:" || trimmed == "Ports:":
 			for _, rest := range lines[i+1:] {
 				rest = strings.TrimSpace(rest)
 				if rest == "" {

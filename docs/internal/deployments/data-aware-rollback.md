@@ -76,12 +76,19 @@ connection's pool.
 ## Cleanup and labels
 
 Everything a copy makes carries `io.just-dashboard.managed=true`, the environment id,
-`io.just-dashboard.rehearsal=copy-<id>` and `io.just-dashboard.data-copy=<id>`. At start a copy left
-`restoring` ends `failed` (`SettleInterrupted`), then the rehearsal's sweep (`RemoveOrphanedRehearsals`)
-removes every rehearsal-labelled container, volume and network **except** ready copies still within
-their lifetime. Every pass of the owner also removes what a copy that is no longer active left
-(`sweepOrphans`, by the data-copy label). Removing a deployment's database network removes its copies
-first, since a copy is an endpoint there that is no application's.
+`io.just-dashboard.rehearsal=copy-<id>` and `io.just-dashboard.data-copy=<id>`. At startup
+`SettleInterrupted` marks any copy left in `restoring` as `failed`. `RemoveOrphanedRehearsals`
+then removes rehearsal containers, volumes and networks except those belonging to unexpired ready
+copies and to ready or waiting [preview branches](preview-isolation.md#database-branches).
+Removing a deployment's database network removes its copies first.
+
+The owner checks waiting and expired copies every fifteen seconds and when woken. Only its search
+for leftovers (`sweepOrphans`) is gated. It runs on the first pass, after a Docker event or a change
+to the copy IDs or states, while the event stream is unreliable and once it settles, and at least
+every ten minutes. Container and volume labels supply candidate IDs independently. A failed listing
+still leaves the other listing's IDs to check. The owner reads each row again and removes resources
+only for an ended or missing copy. An incomplete listing, failed row lookup or
+failed removal schedules another sweep after one owner interval, even without an event.
 
 The environment's network reconciler (`attachApplications`) leaves every rehearsal-labelled container
 where it is. Before this change it joined a rehearsal's copy and task container — both labelled with

@@ -28,16 +28,22 @@ listing uses with `HOST_PROC`; `Systemd.Sockets` is `systemctl list-sockets --al
 socket-activated service's port.
 
 - Process disk counters are cumulative in `/proc`, so `Table` keeps one small, mutex-protected previous
-  sample per PID and returns rates. The create timestamp participates in the identity because Linux reuses
-  PIDs; a replacement starts with an unavailable rate until a new interval is measured, rather than inheriting the old process's apparent I/O spike.
+  sample per PID and returns rates. Linux reuses PIDs, so a different creation time starts a new
+  measurement window. Changing the procfs root also clears the samples and their history, even if a
+  PID and its creation time coincide in both trees.
   The table's scans and the detail route share that sample, on their own clocks, so a read less than a
   second after the last (`minRateWindow`) reports the last full window's rates and keeps its start
   rather than measuring a few milliseconds of scheduler rounding. Every measured window also appends a
   point — CPU, resident memory, read and write rates, and network rates when measured — to the process's history, at most one every two
   seconds and the last ninety; the detail route returns it as `history`, so a sheet opens on a shape.
-  Memory is one `statm` read (resident, virtual and shared) with the share computed against the host's
-  total read once per scan, and swap is `VmSwap` from `status`: gopsutil's `MemoryPercent` read
-  `/proc/meminfo` once per process, and its `MemoryInfo` leaves swap at zero on Linux.
+  `reader` (`reader.go`) uses the same procfs as gopsutil's PID list and process detail. It looks for
+  a nonempty `HOST_PROC` first in gopsutil's context, then in the environment, defaulting to `/proc`.
+  The scan reads network namespaces and interface counters from that same tree. The reader opens
+  each of a process's files once (`stat`, `status`, `cmdline`, `io`, `cgroup`), with the boot time,
+  the host's memory and the account names read once per scan. Asking gopsutil for each field
+  reopened its file every time, and every field from `stat` read the whole system's `/proc/stat`
+  too. That cost 16,000 file reads for one look at 860 processes. Status
+  words, names and start times are what gopsutil would say, which `reader_test.go` compares.
 - `/processes/inventory` also returns `groups`: workloads keyed by `GroupKey` — a systemd unit, a PM2
   application or a container, or `name:<program>` for a session's or an unmanaged process, the program
   being the first word of the name because Chrome and Node rewrite theirs to the whole argv — each with
@@ -54,9 +60,9 @@ socket-activated service's port.
 - **Who a row belongs to is one function**, `labelProcesses` in `handlers_procs.go`: the PM2 mark and
   the container's name. The inventory, a process's detail and the workload recorder's sampler all call
   it, so a workload recorded overnight is keyed and named as the live table keys and names it.
-- Concurrent inventory readers share a scan already in progress. Each receives its own row slice for
-  sorting and PM2 enrichment, and canceling one reader does not cancel the others. The last reader's
-  departure cancels collection; completed scans are not cached, so the next refresh starts fresh.
+- Concurrent inventory readers can share a scan in progress only for the same procfs root. Each gets
+  its own row slice for sorting and PM2 enrichment. Canceling one reader leaves the others running.
+  The last reader's departure cancels collection and the next refresh starts a fresh scan.
 - Search, user/state/manager filters and sorting all run **before** the response limit. The response says
   matched, available and truncated separately and carries facets from the complete snapshot — cutting
   first made the old promise that filtering could reach the rest of the table false. That richer response
@@ -112,7 +118,7 @@ socket-activated service's port.
   `PGPASSWORD=x`, `redis-cli -a x` and a URL's password become `dockerx.RedactedEnvValue`
   (`dockerx.MaskCommandText`, rules in [Docker](docker-files-logs.md)). This covers the process list
   and inventory, a process's detail, the ancestors and children of its tree, and a port owner's
-  command line on `GET /ports` and its history. A process's `name` is read the same way: gopsutil
+  command line on `GET /ports` and its history. A process's `name` is read the same way: the reader
   takes it from argv[0] when the kernel's 15-character name is cut short, so a process that rewrote
   its title (`setproctitle`, Node's `process.title`) carries its arguments in it. The inventory
   withholds before `?q=` is matched, so a search cannot test a guess at a password. The rule is
@@ -204,13 +210,19 @@ socket-activated service's port.
   is reused for a minute while it stays inactive; a unit that is not loaded is listed but not
   asked about. The manager is `Version` and `SystemState` (`running`, `degraded`…) with the boot
   time from the host's uptime — not `FinishTimestamp`, which a job that never finishes holds open.
-  `list-unit-files`, most of a second on a host with two hundred units, is kept thirty seconds and
-  forgotten after enable, disable and daemon-reload run here; the same commands run in a shell are
-  at most that late on the page. Readings are best-effort: a `show` that fails leaves the list
-  without figures rather than failing it.
+  `list-unit-files` costs systemd itself most of a second on a host with two hundred units, during
+  which it answers nobody else, so its states (`unit_files.go`, services and timers in one reading
+  that both pages share) stand for at most ten minutes while the entries in systemd's `UnitPath`
+  keep their inode, size, time and mode. The check includes `.conf` files in drop-in directories and
+  resolves their links under the host's root. Editing `[Install]` in place or enabling or masking a
+  unit in a shell shows at the next read. If a folder or drop-in cannot be checked, the states stand
+  for thirty seconds. Enable, disable and daemon-reload run here always drop them, including any
+  reading in progress. Concurrent callers wait for a single listing as long as their requests allow,
+  then check the files again. They share a failure too, so a hung systemd only has to time out once.
+  If `show` fails, the list still loads without figures.
 - systemd grew `reset-failed` (`service.control`) and `POST /systemd/daemon-reload` (`system.admin`),
   and `GET /systemd/timers` joins `list-timers --all` (schedule) with `list-units --type=timer` (state)
-  and `list-unit-files --type=timer` (startup) on the unit name, and reads every timer's
+  and the unit files' states above (startup) on the unit name, and reads every timer's
   `Description`, `TimersCalendar`, `TimersMonotonic` and `RandomizedDelayUSec` with one
   `systemctl show` over all of them, so the Scheduled page can say when each fires without a read
   per timer (`description`, `calendar`, `monotonic` — spelled `OnBootSec=` as the unit file does,
@@ -283,7 +295,9 @@ socket-activated service's port.
     percentage or `""` to clear, a count or `infinity`) and at least one is required. Without
     `persistent` the limits last until the next boot. Audited `systemd.set-property` with the fields
     given, `persistent` and the exit code.
-- User cron inventory and edits run the host's `crontab` through `hostexec.CommandOnHost`.
+- User cron inventory and edits run the host's `crontab` through `hostexec.CommandOnHost`. The inventory
+  asks it only about accounts with a file in one of cron's spool folders (`crontabUsers`), and about every
+  account that can sign in where no spool can be read.
   Below `system.admin`, `GET /cron/user/{user}` and `/cron/system` withhold credentials
   (`procs.MaskCrontab`): a variable as a container's environment is, each job's command line as a
   container's command is, and the raw text line for line, comments included (`#PGPASSWORD=…`, a
@@ -802,10 +816,9 @@ independent rows. The network reading and the interface baselines keep locks of 
 reading finishes on its own goroutine, its rates are computed once when it lands, and neither lock is
 taken while the sampler's is held.
 
-Resident and swapped bytes come from the process memory read (`statm`, and `VmSwap` from `status`,
-since gopsutil's Linux memory read leaves swap at zero). Nice is reported on the −20…19 scale the
-priority route takes: gopsutil returns `getpriority(2)`'s raw value, which is 20 minus the nice
-value, and read as-is every ordinary process was "nice 20" and could not be lowered.
+Resident, virtual, shared and swapped bytes come from `status` (`VmRSS`, `VmSize`, `RssFile` with
+`RssShmem`, `VmSwap`; `statm` for the shared part before Linux 4.5). Nice is the field of `stat`, on the
+−20…19 scale the priority route takes, not `getpriority(2)`'s raw value, which is 20 minus it.
 
 ## Network rates per process
 

@@ -83,6 +83,47 @@ func TestOwnedFirewallRequestsAreValidated(t *testing.T) {
 
 const ownedListing = `{"nftables":[{"metainfo":{}},{"table":{"family":"inet","name":"jd_firewall"}},{"chain":{"family":"inet","table":"jd_firewall","name":"input","type":"filter","hook":"input","prio":10,"policy":"%s"}},{"rule":{"family":"inet","table":"jd_firewall","chain":"input","comment":"jd-fw-established"}}%s]}`
 
+func TestOwnedFirewallGuardsTheLookupAndWriteTogether(t *testing.T) {
+	rtHost(t).on("nft -j list tables", `{"nftables":[]}`).
+		on("nft -f", "").
+		fail("nft -j list table inet jd_firewall", "Error: No such file or directory")
+	s := testService(t)
+	sp := emptySpec()
+	sp.NextID = 10
+	sp.Firewall = &FirewallSpec{Incoming: "accept", Rules: []FirewallRuleSpec{
+		{ID: 7, Action: "accept", Ports: "80"},
+		{ID: 8, Action: "accept", Ports: "443"},
+		{ID: 9, Action: "accept", Ports: "8443"},
+	}}
+	rtSaveSpec(t, s, sp)
+
+	// The handler has found rule 8 at position 2. A second writer removing
+	// rule 7 must wait until the backend has used that position.
+	started, done := make(chan struct{}), make(chan error, 1)
+	_, err := s.ProtectOwnedFirewallChange(t.Context(), func(ctx context.Context) (string, error) {
+		if s.mu.TryLock() {
+			s.mu.Unlock()
+			t.Fatal("the lookup ran outside the network change lock")
+		}
+		go func() {
+			close(started)
+			done <- s.ChangeOwnedFirewall(t.Context(), OwnedFirewallChange{Op: "delete", ID: 7}, "other")
+		}()
+		<-started
+		view, err := s.OwnedFirewall(ctx)
+		if err != nil {
+			return "", err
+		}
+		return "", s.ChangeOwnedFirewall(ctx, OwnedFirewallChange{Op: "delete", ID: view.Rules[1].ID}, "operator")
+	})
+	if other := <-done; other != nil || err != nil {
+		t.Fatalf("guarded delete: %v, competing delete: %v", err, other)
+	}
+	if rules := rtLoad(t, s).Firewall.Rules; len(rules) != 1 || rules[0].ID != 9 {
+		t.Fatalf("the neighbour should survive both deletes: %+v", rules)
+	}
+}
+
 func TestChangeOwnedFirewallLoadsVerifiesAndPersists(t *testing.T) {
 	rec := rtHost(t).
 		on("nft -f", "").
@@ -183,7 +224,7 @@ func TestGatewayCapabilityCountsTheOwnedFirewallAsOwned(t *testing.T) {
 	record(t).
 		on("nft -t -j list ruleset", `{"nftables":[{"chain":{"family":"inet","table":"jd_firewall","name":"input","type":"filter","hook":"input","prio":10,"policy":"drop"}},{"rule":{"family":"inet","table":"jd_firewall","chain":"input","expr":[{"match":{"op":"in","left":{"ct":{"key":"state"}},"right":["established","related"]}},{"accept":null}]}}]}`).
 		fail("firewall-cmd --state", "not running").
-		on("ufw status", "Status: inactive").
+		on("ufw status numbered", "Status: inactive").
 		fail("iptables -S DOCKER-USER", "No chain/target/match by that name")
 	s := testService(t)
 	c := s.GatewayCapability(context.Background())
