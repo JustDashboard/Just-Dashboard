@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, Linked } from "@/components/icons"
 import { bytes } from "@/lib/format"
 import { EmptyNote } from "@/components/state"

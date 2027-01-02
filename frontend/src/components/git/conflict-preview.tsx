@@ -28,6 +28,8 @@ export function ConflictPreview({
     (signal) => get<GitConflict>("/git/conflict", { path: ctx.repoPath, file }, signal),
     0,
     [ctx.repoPath, file],
+    // A result is merged by hand on top of this, and kept by the conflict's own version.
+    { remember: false },
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -174,6 +176,7 @@ function ConflictEditor({
                   </p>
                 ),
                 confirmLabel: "Discard",
+                sendsNothing: true,
                 action: async () => setResult(conflict.result),
               })
             }

@@ -2,7 +2,7 @@
 
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Box, Layers, Trash } from "@/components/icons"
 import { useBelow } from "@/lib/breakpoints"
@@ -106,7 +106,7 @@ export function NamespacePage() {
             kind={kind}
             name={name}
             listed={listed}
-            reading={list.loading}
+            reading={list.loading && !list.data}
             listFailed={Boolean(list.error)}
             onDeleted={() => {
               list.refresh()

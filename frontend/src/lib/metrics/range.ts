@@ -165,7 +165,7 @@ function readStoredRange(): RangeKey {
  * live feed is already at its own resolution and has no bucket to peak within.
  *
  * A null in any series is a break in the record — the dashboard was not
- * running — and recharts draws it as a gap rather than joining the two sides.
+ * running — and the plot draws it as a gap rather than joining the two sides.
  * That distinction matters: a straight line across four hours of downtime
  * reads as four hours of steady load.
  */
@@ -379,9 +379,8 @@ function toRow(point: MetricsHistoryPoint, ts: number, step: number): ChartRow {
 /**
  * A row of nothing, marking a hole in the record.
  *
- * Every field has to be listed: recharts breaks a line at a null and joins
- * across a missing key, so a series omitted here would be drawn straight
- * through the outage rather than stopping at it.
+ * Every field is listed, so a series added to the row and not to the hole is a
+ * type error rather than a line drawn straight through the outage.
  */
 function gapRow(ts: number): ChartRow {
   return {
@@ -536,9 +535,9 @@ export function memoryLimit(history: ContainerHistory | undefined): number {
  *
  * The series are dynamic — one per mount, discovered from the data — so the
  * rows are keyed by a synthetic `m0`, `m1`… rather than by the mountpoint
- * itself. Recharts resolves a dataKey through a lodash-style path lookup, so a
- * real mountpoint containing a dot ("/mnt/data.disk") would be read as a
- * nested field and silently plot nothing.
+ * itself. The drawing names a series' fill after its key and points at it with
+ * `url(#…)`, so a real mountpoint with a bracket or a quote in it would be
+ * drawn with no fill at all.
  */
 export type StorageRow = Record<string, number | string | null>
 

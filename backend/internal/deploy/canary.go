@@ -321,8 +321,9 @@ const (
 
 // RequestCanaryDecision asks the run holding the environment's trial to
 // promote or abort it. The run carries it out within a second; the first
-// decision asked for is the one taken.
-func (s *OrchestrationStore) RequestCanaryDecision(ctx context.Context, projectID, environmentID int64, decision, actor string) (*CanaryWindow, error) {
+// decision asked for is the one taken. A nonzero expectedID binds the
+// decision to the trial the operator saw, including in the update below.
+func (s *OrchestrationStore) RequestCanaryDecision(ctx context.Context, projectID, environmentID, expectedID int64, decision, actor string) (*CanaryWindow, error) {
 	if decision != CanaryPromote && decision != CanaryAbort {
 		return nil, fmt.Errorf("%w: a canary is promoted or aborted", ErrInvalidPlan)
 	}
@@ -332,6 +333,9 @@ func (s *OrchestrationStore) RequestCanaryDecision(ctx context.Context, projectI
 	}
 	if window.ProjectID != projectID {
 		return nil, ErrNoCanary
+	}
+	if expectedID != 0 && window.ID != expectedID {
+		return nil, ErrCanaryChanged
 	}
 	if window.Decision != "" {
 		return nil, fmt.Errorf("%w: release #%d is already being %s", ErrCanaryDecided, window.ReleaseNumber, canaryDecisionWord(window.Decision))
@@ -352,6 +356,7 @@ func (s *OrchestrationStore) RequestCanaryDecision(ctx context.Context, projectI
 }
 
 var ErrCanaryDecided = errors.New("the canary has already been decided")
+var ErrCanaryChanged = errors.New("a different canary is running")
 
 func canaryDecisionWord(decision string) string {
 	if decision == CanaryPromote {

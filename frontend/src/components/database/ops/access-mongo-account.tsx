@@ -16,6 +16,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { asListed } from "@/lib/current-row"
 import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -28,6 +29,7 @@ import {
   RolePicker,
   UserPassword,
   mongoDropRequest,
+  mongoUserKey,
   userTags,
 } from "@/components/database/ops/access-mongo-parts"
 import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
@@ -62,7 +64,6 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
   const { id, readOnly, status } = useDatabase()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   useFocusTrail()
   const down = isDown(status.state)
   const [password, setPassword] = useState(false)
@@ -80,6 +81,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(users, users.data?.users)
   const all = useMemo(() => users.data?.users ?? [], [users.data])
   const user = all.find((one) => one.user === name && (db === undefined || one.db === db))
   const home = db ?? user?.db
@@ -118,8 +120,8 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
             icon: Trash,
             danger: true,
             run: () =>
-              confirm(
-                mongoDropRequest(id, user, () => {
+              confirm((listed) =>
+                mongoDropRequest(id, asListed(listed, user, mongoUserKey), () => {
                   users.refresh()
                   router.replace(accessHref(id))
                 }),

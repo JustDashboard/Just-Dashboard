@@ -257,7 +257,6 @@ export function automaticFocus(snapshot: Snapshot | undefined): {
  */
 export function LiveProcesses() {
   const [paused, setPaused] = useState(false)
-  const { confirm, dialog } = useConfirm()
   const [query, setQuery] = useSessionState(PROCESS_FILTER_KEYS.query, "")
   const [user, setUser] = useSessionState(PROCESS_FILTER_KEYS.user, "")
   const [state, setState] = useSessionState(PROCESS_FILTER_KEYS.state, "")
@@ -302,6 +301,7 @@ export function LiveProcesses() {
     paused || pinned !== null ? 0 : refreshSeconds * 1000,
     [appliedQuery, user, state, manager, group],
   )
+  const { confirm, dialog } = useConfirm(processList)
   // Ranking and row count describe the same inventory. Clearing it here
   // remounted the table and reset its scroll whenever Automatic focus changed.
   const refreshInventory = processList.refresh

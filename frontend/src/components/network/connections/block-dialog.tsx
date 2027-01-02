@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { DiagnosticRun } from "@/lib/network/diagnostics"
@@ -40,6 +40,7 @@ export function BlockDialog({
   onClose: () => void
   onBlocked: (block: AddressBlock) => void
 }) {
+  const form = useId()
   const [reason, setReason] = useState(context)
   const [duration, setDuration] = useState(String(86400))
   const [incident, setIncident] = useState(NEW)
@@ -104,7 +105,8 @@ export function BlockDialog({
           <Button
             variant="destructive"
             className="h-auto min-h-(--control-h) max-w-full wrap-anywhere whitespace-normal"
-            onClick={() => void submit()}
+            type="submit"
+            form={form}
             disabled={Boolean(problem) || busy}
             pending={busy}
           >
@@ -114,6 +116,7 @@ export function BlockDialog({
       }
     >
       <form
+        id={form}
         className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault()

@@ -820,7 +820,12 @@ function DataPointTag({ release }: { release?: DeploymentRelease }) {
   const tag = release && dataPointTag(release)
   if (!tag) return null
   return (
-    <Tag icon={Database} title={tag.title} className={tag.restorable ? undefined : "opacity-60"}>
+    // A tag is in the third ink; one whose data can be restored is a step up from it.
+    <Tag
+      icon={Database}
+      title={tag.title}
+      className={tag.restorable ? "text-muted-foreground" : undefined}
+    >
       Data point
     </Tag>
   )

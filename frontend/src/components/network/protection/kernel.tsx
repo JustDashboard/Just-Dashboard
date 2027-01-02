@@ -3,8 +3,10 @@
 import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
-import { Fragment, useMemo, useRef, useState } from "react"
+import { typingNow, useWhenLeft } from "@/hooks/use-edits"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { del, post } from "@/lib/api"
+import { edited, left, typed, type Edits } from "@/lib/edits"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -35,8 +37,11 @@ import {
 
 type Only = "all" | "edited"
 
-/** What the reader has staged and not applied: held by the page, so it outlives a look at another view. */
-export type KernelDraft = { pending: Record<string, string>; profile?: string }
+/**
+ * What the reader has staged and not applied: held by the page, so it outlives a look at another
+ * view. Each with what the kernel ran when it was staged, so one put back to that is none.
+ */
+export type KernelDraft = { pending: Edits<Record<string, string>>; profile?: string }
 
 /**
  * The kernel's own defences against floods and spoofed packets, as the closed
@@ -83,13 +88,18 @@ export function KernelSettings({
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
-  const { pending, profile } = draft
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
+  const { profile } = draft
+  const running = useMemo(
+    () => Object.fromEntries(settings.map((s) => [s.key, s.current])),
+    [settings],
+  )
+  const pending = useMemo(() => typed(draft.pending), [draft.pending])
   const [only, setOnly] = useState<Only>("all")
   const [busy, setBusy] = useState(false)
   // The bar's Save waits on the confirmation: it resolves when the change was
   // applied, or when the reader closed the dialog without applying.
-  const [review, setReview] = useState<ConfirmRequest | null>(null)
+  const [reviewing, setReviewing] = useState(false)
   const settle = useRef<((applied: boolean) => void) | undefined>(undefined)
   const answer = (applied: boolean) => {
     settle.current?.(applied)
@@ -99,17 +109,20 @@ export function KernelSettings({
   const stageProfile = (id: string) => {
     const p = profiles.find((x) => x.id === id)
     if (!p) return
-    onDraft({ profile: id, pending: { ...pending, ...profileChanges(settings, p) } })
+    onDraft({ profile: id, pending: edited(draft.pending, running, profileChanges(settings, p)) })
   }
-  const changes = useMemo(() => stagedChanges(settings, pending), [settings, pending])
+  // One that was only put back is shown while it is typed in, and is not staged.
+  const stands = left(draft.pending)
+  useWhenLeft(stands !== draft.pending, () => onDraft({ profile, pending: stands }))
+  const changes = useMemo(() => stagedChanges(settings, typed(stands)), [settings, stands])
   const keys = Object.keys(changes)
   const dirty = keys.length > 0
-  const invalid = settings.some((s) => s.key in pending && !inRange(s, pending[s.key]))
   const valueOf = (s: ProtectionSetting) => pending[s.key] ?? s.current
-  const edited = (s: ProtectionSetting) => s.key in changes
+  const invalid = settings.some((s) => s.key in pending && !inRange(s, valueOf(s)))
+  const staged = (s: ProtectionSetting) => s.key in changes
   const byKey = (key: string) => settings.find((s) => s.key === key)
 
-  const shown = only === "edited" && dirty ? settings.filter(edited) : settings
+  const shown = only === "edited" && dirty ? settings.filter(staged) : settings
   const groups = [
     ...SETTING_GROUPS.map((g) => g.title),
     ...(settings.some((s) => settingGroup(s.key) === "Other settings") ? ["Other settings"] : []),
@@ -118,46 +131,60 @@ export function KernelSettings({
   const apply = () =>
     new Promise<boolean>((resolve) => {
       settle.current = resolve
-      setReview({
-        title: `Apply ${plural(keys.length, "kernel setting")}`,
-        confirmLabel: "Apply",
-        description: (
-          <div className="space-y-3">
-            <ul className="space-y-1">
-              {keys.map((key) => {
-                const s = byKey(key)
-                if (!s) return null
-                return (
-                  <li key={key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <span className="font-medium">{s.label}</span>
-                    <span className="font-id text-hint text-muted-foreground">
-                      {settingWord(s, s.current)} → {settingWord(s, changes[key])}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-            <p>
-              They take effect now and are set again at every boot. Weakening one gives protection
-              away until it is put back.
-            </p>
-          </div>
-        ),
-        action: async () => {
-          setBusy(true)
-          try {
-            await post("/network/protection/settings", { values: changes })
-            onDraft({ pending: {} })
-            notify.success(`${plural(keys.length, "kernel setting")} applied`)
-            onChanged()
-            answer(true)
-            return "reported"
-          } finally {
-            setBusy(false)
-          }
-        },
-      })
+      setReviewing(true)
     })
+  // The last of it may come to run by somebody else's hand while the review is open. There is
+  // nothing to ask about then, and an empty set is not sent.
+  if (reviewing && !dirty && !busy) setReviewing(false)
+  useEffect(() => {
+    if (reviewing || !settle.current) return
+    settle.current(false)
+    settle.current = undefined
+    notify.info("Nothing left to apply", {
+      description: "The kernel runs what was staged: it was set while the review was open.",
+    })
+  }, [reviewing])
+
+  // Put together as it is drawn: what runs now may have changed since it was asked.
+  const review: ConfirmRequest = {
+    title: `Apply ${plural(keys.length, "kernel setting")}`,
+    confirmLabel: "Apply",
+    description: (
+      <div className="space-y-3">
+        <ul className="space-y-1">
+          {keys.map((key) => {
+            const s = byKey(key)
+            if (!s) return null
+            return (
+              <li key={key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">{s.label}</span>
+                <span className="font-id text-hint text-muted-foreground">
+                  {settingWord(s, s.current)} → {settingWord(s, changes[key])}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+        <p>
+          They take effect now and are set again at every boot. Weakening one gives protection away
+          until it is put back.
+        </p>
+      </div>
+    ),
+    action: async () => {
+      setBusy(true)
+      try {
+        await post("/network/protection/settings", { values: changes })
+        onDraft({ pending: {} })
+        notify.success(`${plural(keys.length, "kernel setting")} applied`)
+        onChanged()
+        answer(true)
+        return "reported"
+      } finally {
+        setBusy(false)
+      }
+    },
+  }
 
   const letGo = (s: ProtectionSetting) =>
     confirm({
@@ -168,7 +195,7 @@ export function KernelSettings({
         await del(`/network/protection/settings/${encodeURIComponent(s.key)}`)
         onDraft({
           profile,
-          pending: Object.fromEntries(Object.entries(pending).filter(([k]) => k !== s.key)),
+          pending: Object.fromEntries(Object.entries(draft.pending).filter(([k]) => k !== s.key)),
         })
         notify.success(`${s.label} is no longer kept for boot`)
         onChanged()
@@ -237,7 +264,7 @@ export function KernelSettings({
                 key={title}
                 title={title}
                 state={<span className="numeric">{plural(rows.length, "setting")}</span>}
-                status={settingStatus({ dirty: rows.some(edited) })}
+                status={settingStatus({ dirty: rows.some(staged) })}
               >
                 <div className="divide-y divide-hairline">
                   {rows.map((s) => (
@@ -247,9 +274,12 @@ export function KernelSettings({
                       readOnly={!admin}
                       mayLetGo={admin && can("destructive")}
                       value={valueOf(s)}
-                      edited={edited(s)}
+                      edited={staged(s)}
                       onChange={(value) =>
-                        onDraft({ profile, pending: { ...pending, [s.key]: value } })
+                        onDraft({
+                          profile,
+                          pending: edited(draft.pending, running, { [s.key]: value }, typingNow()),
+                        })
                       }
                       onLetGo={() => letGo(s)}
                     />
@@ -263,10 +293,11 @@ export function KernelSettings({
         {interfaces && <InterfaceValues reading={interfaces} settings={settings} />}
       </div>
       <ConfirmDialog
-        request={review}
+        question={0}
+        request={reviewing ? review : null}
         onOpenChange={(open) => {
           if (open) return
-          setReview(null)
+          setReviewing(false)
           answer(false)
         }}
       />

@@ -498,7 +498,7 @@ export function draftOf(repo: GitHubRepositoryDetail): SettingsDraft {
   return draft
 }
 
-const sameList = (a: string[], b: string[]) =>
+export const sameTopics = (a: string[], b: string[]) =>
   a.length === b.length && a.every((value, index) => value === b[index])
 
 /**
@@ -507,16 +507,15 @@ const sameList = (a: string[], b: string[]) =>
  * so a save never writes over a change made on GitHub meanwhile.
  */
 export function settingsChanges(
-  repo: GitHubRepositoryDetail,
+  saved: SettingsDraft,
   draft: SettingsDraft,
 ): GitHubRepositoryUpdate {
-  const saved = draftOf(repo)
   const out: GitHubRepositoryUpdate = {}
   const name = draft.name.trim()
   if (name !== saved.name) out.name = name
   if (draft.description.trim() !== saved.description) out.description = draft.description.trim()
   if (draft.homepage.trim() !== saved.homepage) out.homepage = draft.homepage.trim()
-  if (!sameList(draft.topics, saved.topics)) out.topics = [...draft.topics]
+  if (!sameTopics(draft.topics, saved.topics)) out.topics = [...draft.topics]
   if (draft.defaultBranch !== saved.defaultBranch) out.defaultBranch = draft.defaultBranch
   if (draft.isTemplate !== saved.isTemplate) out.isTemplate = draft.isTemplate
   for (const key of SETTING_KEYS) {

@@ -48,6 +48,21 @@ describe("the remembered-state store", () => {
     expect(reloaded.read("deploy.fleet.query")).toBe("sh")
   })
 
+  test("one key under a forgotten prefix can stay", () => {
+    const storage = fakeStorage()
+    const store = createStore(() => storage, "jd.test")
+    store.write("deploy.7.settings.domains@draft", { on: [], value: ["a"] })
+    store.write("deploy.7.settings.domains@1f00", ["b"])
+    store.write("deploy.7.settings.domains.adding", true)
+    store.forget("deploy.7.settings.domains@", "deploy.7.settings.domains@draft")
+    const reloaded = createStore(() => storage, "jd.test")
+    for (const one of [store, reloaded]) {
+      expect(one.read("deploy.7.settings.domains@draft")).toEqual({ on: [], value: ["a"] })
+      expect(one.read("deploy.7.settings.domains@1f00")).toBeUndefined()
+      expect(one.read("deploy.7.settings.domains.adding")).toBe(true)
+    }
+  })
+
   test("without a storage area the store still works for the life of the page", () => {
     const store = createStore(() => null, "jd.test")
     store.write("secret", "hunter2")

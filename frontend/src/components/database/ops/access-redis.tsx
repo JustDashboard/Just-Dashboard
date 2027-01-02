@@ -2,6 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
+import { asListed } from "@/lib/current-row"
 import { generatePassword } from "@/lib/password"
 import { read } from "@/components/database/home/read"
 import { ProtectedTag, SectionFrame } from "@/components/database/kit"
@@ -58,7 +59,6 @@ import { Stale } from "@/components/database/kit/read"
 export function RedisAccess() {
   const { id, engine, readOnly, status, param, select } = useDatabase()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   useFocusTrail()
   const down = isDown(status.state)
   const [creating, setCreating] = useState(false)
@@ -78,6 +78,7 @@ export function RedisAccess() {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(acl, acl.data?.users)
   const data = acl.data
   const users = useMemo(() => data?.users ?? [], [data])
   const mayEdit = can("system.admin") && !readOnly
@@ -176,7 +177,14 @@ export function RedisAccess() {
                             label: "Delete user",
                             icon: Trash,
                             danger: true,
-                            run: () => confirm(redisDropRequest(id, user, acl.refresh)),
+                            run: () =>
+                              confirm((listed) =>
+                                redisDropRequest(
+                                  id,
+                                  asListed(listed, user, (one) => one.name),
+                                  acl.refresh,
+                                ),
+                              ),
                           },
                         ]
                       : []

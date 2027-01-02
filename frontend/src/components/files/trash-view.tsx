@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   FolderOpen,
@@ -12,6 +12,8 @@ import {
   RotateCounterClockwise,
   Trash,
 } from "@/components/icons"
+import { answers } from "@/lib/answers"
+import { writes } from "@/lib/in-turn"
 import { ApiError, del, get, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
@@ -23,7 +25,7 @@ import { useFilePlaces } from "@/components/files/file-places"
 import { useColumnWidth } from "@/hooks/use-column-width"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
-import { useAuth } from "@/hooks/use-auth"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { DialogSubject, Modal } from "@/components/modal"
@@ -59,6 +61,8 @@ import {
   keepSentence,
   keptFor,
   keptShort,
+  TRASH_ROUTE,
+  trashIdentity,
   trashSentence,
   type Restored,
   type TrashItem,
@@ -130,9 +134,9 @@ export function TrashView() {
   const router = useRouter()
   const params = useSearchParams()
   const { can } = useAuth()
+  const session = useReadSession()
   const canWrite = can("file.write")
   const canDestruct = can("destructive")
-  const { confirm, dialog } = useConfirm()
   const conflicts = useConflicts()
   const now = useMinuteClock()
   const [recent] = useViewState<string[]>("files.recent", [])
@@ -152,6 +156,7 @@ export function TrashView() {
     20_000,
     [],
   )
+  const { confirm, dialog } = useConfirm(trash, trash)
   const items = trash.data?.items ?? []
   const chosenId = params.get("item")
   const chosen = items.find((item) => item.id === chosenId) ?? null
@@ -231,37 +236,79 @@ export function TrashView() {
       },
     })
 
-  const empty = () =>
-    confirm({
-      title: "Empty Trash",
-      confirmLabel: "Empty Trash",
-      description: (
-        <p>
-          Everything in the Trash, {trashSentence(trash.data ?? { items, bytes: 0, partial: true })}
-          , is deleted permanently. This cannot be undone.
-        </p>
-      ),
-      action: async () => {
-        try {
-          const { removed } = await del<{ removed: number }>("/files/trash")
-          if (removed < items.length) {
-            notify.warning(`Deleted ${plural(removed, "item")} permanently`, {
-              description: "Fewer items were removed than were listed. Check what remains.",
+  const empty = () => {
+    // Even a just-remembered answer can predate a delete in another tab.
+    const opened = trash.asked
+    trash.refresh()
+    const original = new Set(items.map((item) => item.id))
+    confirm((current) => {
+      const listed = current.data
+      const waiting = current.loading || current.asked === opened
+      const added = listed?.items.filter((item) => !original.has(item.id)) ?? []
+      return {
+        title: "Empty Trash",
+        confirmLabel: "Empty Trash",
+        held: waiting || !!current.error || !listed?.items.length,
+        comesTo: listed && trashIdentity(listed.items),
+        description:
+          current.error || !listed ? (
+            "The Trash could not be read. Cancel and refresh the list."
+          ) : listed.items.length ? (
+            <>
+              <p>
+                Everything in the Trash, {trashSentence(listed)}, is deleted permanently. This
+                cannot be undone.
+              </p>
+              {waiting && <p role="status">Checking the items in the Trash…</p>}
+              {added.length > 0 && (
+                <>
+                  <p>Added since you opened this confirmation</p>
+                  <ul className="space-y-1 font-id text-hint wrap-anywhere">
+                    {added.map((item) => (
+                      <li key={item.id}>{item.originalPath || item.name}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          ) : (
+            "The Trash is empty."
+          ),
+        action: async () => {
+          if (!listed?.items.length) return
+          const count = listed.items.length
+          try {
+            const latest = await writes.inTurn(
+              [TRASH_ROUTE],
+              (signal) => get<TrashListing>(TRASH_ROUTE, undefined, signal),
+              { session, mark: answers.mark },
+            )
+            if (trashIdentity(listed.items) !== trashIdentity(latest.items)) {
+              throw new Error("The items changed. Review the list before emptying the Trash.")
+            }
+            const { removed } = await del<{ removed: number }>(TRASH_ROUTE, {
+              body: { expectedIds: listed.items.map((item) => item.id) },
+              signal: session,
             })
-          } else {
-            choose(null)
-            notify.success("Emptied the Trash")
+            if (removed < count) {
+              notify.warning(`Deleted ${plural(removed, "item")} permanently`, {
+                description: "Fewer items were removed than were listed. Check what remains.",
+              })
+            } else {
+              choose(null)
+              notify.success("Emptied the Trash")
+            }
+          } catch (err) {
+            // A partial failure or a changed listing needs a new confirmation.
+            notify.error("Could not empty the Trash", err)
+          } finally {
+            trash.refresh()
           }
-        } catch (err) {
-          // Empty can remove some items before a filesystem refuses the rest.
-          // Close this confirmation so a retry names the new count.
-          notify.error("Could not empty the Trash", err)
-        } finally {
-          trash.refresh()
-        }
-        return "reported" as const
-      },
+          return "reported" as const
+        },
+      }
     })
+  }
 
   const verbs: VerbSpec[] = [
     {

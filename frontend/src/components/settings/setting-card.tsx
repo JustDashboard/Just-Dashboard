@@ -2,7 +2,11 @@
 
 import { useState } from "react"
 import { FormNote, FormSection, FormSections } from "@/components/form"
+import { useWaiting } from "@/components/answered"
+import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { SkeletonOf } from "@/components/loading"
+import type { PollState } from "@/hooks/use-poll"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
 
 /**
@@ -84,6 +88,7 @@ export function SettingForm({
   children: React.ReactNode
 }) {
   const [form, setForm] = useState<HTMLFormElement | null>(null)
+  const inert = useWaiting()
   const saveAll = useSaveBarEntry(
     canEdit || (dirty && Boolean(held)),
     { name, dirty, changes, saving, invalid: invalid || Boolean(held), applies, note: held, form },
@@ -92,6 +97,7 @@ export function SettingForm({
   return (
     <form
       ref={setForm}
+      inert={inert}
       aria-label={name}
       onSubmit={(event) => {
         event.preventDefault()
@@ -99,6 +105,9 @@ export function SettingForm({
       }}
       className="min-w-0"
     >
+      {/* What Enter in a field presses. Save stands in the page's bar, outside of the form, and a
+          form of several fields is sent by no key unless a button of its own submits it. */}
+      <button type="submit" hidden />
       <FormSections>{children}</FormSections>
       {error && (
         <FormNote tone="danger" role="alert" className="mt-3 animate-rise px-5">
@@ -165,6 +174,60 @@ export function SettingSection({
     >
       {children}
     </FormSection>
+  )
+}
+
+/**
+ * A section whose saved values are still on their way, or could not be read.
+ *
+ * It is drawn in the place of the form and never under one. A form filled from defaults would show
+ * them as if they were what is saved, and its Save would send every one of them with the one field
+ * somebody changed. Its `state` and its fields (`children`), filled from the defaults, are handed
+ * over all the same: unseen, they say how high the form will be, so the page under it holds still.
+ *
+ * While it is read, a link to a section further down waits for it (`app/(dashboard)/section-links`).
+ */
+export function SettingUnread({
+  id,
+  title,
+  what,
+  read,
+  rows,
+  state,
+  children,
+}: {
+  id?: string
+  title: React.ReactNode
+  /** What could not be read, as the error's headline says it: "the rollback terms". */
+  what: string
+  read: Pick<PollState<unknown>, "error" | "refresh">
+  /** In how many parts its room is drawn, one for each part of the form. */
+  rows?: number
+  state?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <FormSections>
+      <SettingSection
+        id={id}
+        title={title}
+        sectionPending={!read.error}
+        state={
+          state &&
+          !read.error && (
+            <div inert className="invisible">
+              {state}
+            </div>
+          )
+        }
+      >
+        {read.error ? (
+          <ErrorState what={what} error={read.error} onRetry={read.refresh} />
+        ) : (
+          <SkeletonOf rows={rows}>{children}</SkeletonOf>
+        )}
+      </SettingSection>
+    </FormSections>
   )
 }
 

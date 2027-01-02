@@ -173,8 +173,10 @@ test("a change put back only in part offers its owner the restore again", async 
       return json(
         route,
         {
-          code: "refused",
-          message: "SSH recovery needs attention: restart ssh.socket: failed again",
+          error: {
+            code: "refused",
+            message: "SSH recovery needs attention: restart ssh.socket: failed again",
+          },
         },
         422,
       )

@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import { createPortal } from "react-dom"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowLeft, MoreHorizontal, SidebarLeftClose, SidebarLeftOpen } from "@/components/icons"
 import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 import { useColumnRoom } from "@/hooks/use-column-width"

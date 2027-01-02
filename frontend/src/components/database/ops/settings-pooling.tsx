@@ -4,9 +4,11 @@ import { Explain } from "@/components/explain"
 import { useId, useState } from "react"
 import { Plus, Trash } from "@/components/icons"
 import { del, errorMessage, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
 import type { DbPooler, DbPoolerChange, DbPoolerStats } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
@@ -103,14 +105,17 @@ export function PoolingSections({ confirm }: { confirm: (request: ConfirmRequest
   const stats = running ? figures.data : undefined
   return (
     <>
-      <PoolerSection
-        pooler={pooler}
-        stats={stats}
-        statsError={running && !stats ? figures.error : undefined}
-        onStatsRetry={figures.refresh}
-        refresh={poll.refresh}
-        confirm={confirm}
-      />
+      <Answered by={poll}>
+        <PoolerSection
+          pooler={pooler}
+          asked={poll.asked}
+          stats={stats}
+          statsError={running && !stats ? figures.error : undefined}
+          onStatsRetry={figures.refresh}
+          refresh={poll.refresh}
+          confirm={confirm}
+        />
+      </Answered>
       {pooler.enabled && <AddressesSection pooler={pooler} />}
       {pooler.enabled && stats && <PoolsSection stats={stats} />}
     </>
@@ -119,6 +124,7 @@ export function PoolingSections({ confirm }: { confirm: (request: ConfirmRequest
 
 function PoolerSection({
   pooler,
+  asked,
   stats,
   statsError,
   onStatsRetry,
@@ -126,6 +132,8 @@ function PoolerSection({
   confirm,
 }: {
   pooler: DbPooler
+  /** When it was asked for (`PollState.asked`). */
+  asked?: number
   /** What the running pooler reports; nothing while it is off, stopped or being read. */
   stats: DbPoolerStats | undefined
   statsError: Error | undefined
@@ -141,17 +149,25 @@ function PoolerSection({
   const locked = Boolean(conn.readOnly)
   const editable = admin && !locked
   const field = useId()
-  const [edits, setEdits] = useState<Partial<PoolingDraft>>({})
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
-  const saved = pooler.enabled ? pooler.settings : pooler.defaults
-  const draft: PoolingDraft = { ...draftOfPooling(saved), ...edits }
+  const {
+    saved,
+    draft,
+    next,
+    set: type,
+    discard,
+    settle,
+  } = useEdits<PoolingDraft>(
+    draftOfPooling(pooler.enabled ? pooler.settings : pooler.defaults),
+    asked,
+  )
   const problems = poolingProblems(draft, pooler.limits)
   const invalid = Boolean(problems.poolSize || problems.maxClientConn)
-  const changes = pooler.enabled ? poolingChanges(saved, draft) : 0
+  const changes = pooler.enabled ? poolingChanges(saved, next) : 0
   const set = (patch: Partial<PoolingDraft>) => {
-    setEdits((held) => ({ ...held, ...patch }))
+    type(patch)
     setRefusal(undefined)
   }
   const reading = poolerReading(pooler)
@@ -160,13 +176,13 @@ function PoolerSection({
   })
 
   const apply = async () => {
-    const settings = poolingSettings(draft, pooler.limits)
+    const settings = poolingSettings(next, pooler.limits)
     if (!settings) return false
     setSaving(true)
     setRefusal(undefined)
     try {
       const done = await put<DbPoolerChange>(`/databases/${id}/pooler`, settings)
-      setEdits({})
+      settle()
       const said = done.firewall ? firewallOutcome(done.firewall, done.pooler.port) : ""
       if (done.firewallError) {
         notify.warning(`Pooling is on, and the firewall was not changed`, {
@@ -221,7 +237,7 @@ function PoolerSection({
       ),
       action: async () => {
         await del(`/databases/${id}/pooler`)
-        setEdits({})
+        discard()
         notify.success(`Pooling is off for ${conn.name}`)
         refresh()
         status.refresh()
@@ -310,12 +326,12 @@ function PoolerSection({
       canEdit={editable}
       applies="immediately"
       onDiscard={() => {
-        setEdits({})
+        discard()
         setRefusal(undefined)
       }}
       error={refusal && `It was not saved. ${refusal}`}
       note={
-        restartsPooler(saved, draft) &&
+        restartsPooler(saved, next) &&
         "Changing how clients authenticate restarts the pooler, which drops the connections going through it. Every other change is reloaded without dropping any."
       }
     >

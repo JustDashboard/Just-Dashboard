@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases } from "./database-fixture"
+import { leaveAndChange, open } from "./instant-fixture"
 
 /**
  * Functions, procedures and triggers in the schema browser: the forms that
@@ -486,6 +487,29 @@ test("a function is edited from its page: filled in, with the way it is replaced
     returns: "integer",
     replaces: { signature: "cid bigint" },
   })
+})
+
+test("a function that turns out not to be editable says why it was not opened", async ({
+  page,
+}) => {
+  await mockPrograms(page)
+  await page.goto(FUNCTION)
+  const edit = page.getByRole("button", { name: "Edit", exact: true })
+  await expect(edit).toBeEnabled()
+
+  // Made into something the editor cannot write while the page was away, and pressed before the
+  // page has heard of it.
+  const answer = await leaveAndChange(page, `/databases/${POSTGRES}/program`, (program) =>
+    Object.assign(program, { editable: false, reason: "it sets COST 5" }),
+  )
+  await open(page, FUNCTION)
+  await edit.click()
+  answer()
+  const toast = page.locator("[data-sonner-toast]")
+  await expect(toast).toContainText("It can no longer be edited here")
+  await expect(toast).toContainText("it sets COST 5")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(edit).toBeDisabled()
 })
 
 test("an edit that changes the parameter types follows the routine to its new signature", async ({

@@ -4,7 +4,7 @@ import { PageViewsWaiting } from "@/components/page-views"
 import { TONE_DOT } from "@/components/tone"
 import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import {
   egressDraftFromGroup,
@@ -13,6 +13,7 @@ import {
   type EgressGroup,
   type EgressView,
 } from "@/lib/network/egress"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import type { PollState } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
@@ -187,7 +188,12 @@ function GroupIdentity({
     group,
     running: view.running,
     onChanged: read.refresh,
-    onEdit: (g) => setForm({ draft: egressDraftFromGroup(g), key: Date.now() }),
+    onEdit: (g) =>
+      void editCurrent(
+        currentRow(read, (now) => now.groups),
+        g,
+        (now) => setForm({ draft: egressDraftFromGroup(now), key: Date.now() }),
+      ),
     onRemoved: () => router.push("/network/egress"),
   })
   useEffect(() => {

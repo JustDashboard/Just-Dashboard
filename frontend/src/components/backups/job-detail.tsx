@@ -75,8 +75,6 @@ import { useBelow } from "@/lib/breakpoints"
 import { rangeSelection } from "@/components/workspace/selection"
 import { MonoValue } from "@/components/wire/mono-value"
 
-type Confirm = ReturnType<typeof useConfirm>["confirm"]
-
 function singleId(values: string[]) {
   const id = Number(values[0])
   return values.length === 1 && Number.isSafeInteger(id) && id > 0 && String(id) === values[0]
@@ -100,7 +98,6 @@ export function JobPage() {
   const { job: jobId } = useParams<{ job: string }>()
   const router = useRouter()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
   const selectedId = singleId(search.getAll("run"))
   const restoreAsked = selectedId && singleId(search.getAll("restore"))
@@ -126,6 +123,7 @@ export function JobPage() {
     15000,
     [jobId],
   )
+  const { confirm, dialog } = useConfirm(jobPoll)
   const runs = usePoll(
     (signal) =>
       get<{ runs: BackupRun[]; running: boolean }>(
@@ -449,18 +447,16 @@ export function JobPage() {
         <RestoreFilesDialog
           run={restore.run}
           paths={restore.paths}
-          confirm={confirm}
+          runs={runs}
           onOpenChange={(open) => !open && setRestore(null)}
-          onDone={runs.refresh}
         />
       )}
       {restoreDatabase && (
         <RestoreDatabaseDialog
           run={restoreDatabase.run}
           connectionId={restoreDatabase.connectionId}
-          confirm={confirm}
+          runs={runs}
           onOpenChange={(open) => !open && setRestoreDatabase(null)}
-          onDone={runs.refresh}
         />
       )}
     </Workspace>
@@ -968,15 +964,14 @@ function ArchiveBrowser({
 function RestoreFilesDialog({
   run,
   paths,
-  confirm,
+  runs,
   onOpenChange,
-  onDone,
 }: {
   run: BackupRun
   paths: string[]
-  confirm: Confirm
+  /** The read `run` is a row of. */
+  runs: { refresh: () => void }
   onOpenChange: (open: boolean) => void
-  onDone: () => void
 }) {
   const sources = run.manifest?.sources ?? []
   const canInPlace = Boolean(run.manifest?.complete) && sources.length > 0
@@ -1020,8 +1015,9 @@ function RestoreFilesDialog({
     ? canInPlace && Boolean(plan.data || plan.error) && refused.length === 0
     : destination.trim().length > 0
 
+  const { confirm, dialog } = useConfirm([runs, plan], targets)
   const submit = () => {
-    void confirm({
+    confirm((targets) => ({
       title: inPlace ? "Put the files back where they came from" : "Restore into a directory",
       confirmLabel: "Restore",
       onDone: () => onOpenChange(false),
@@ -1085,9 +1081,9 @@ function RestoreFilesDialog({
             .filter(Boolean)
             .join(". "),
         })
-        onDone()
+        runs.refresh()
       },
-    })
+    }))
   }
 
   return (
@@ -1199,6 +1195,7 @@ function RestoreFilesDialog({
           </FormNote>
         )}
       </div>
+      {dialog}
     </Modal>
   )
 }
@@ -1213,16 +1210,15 @@ function RestoreFilesDialog({
 function RestoreDatabaseDialog({
   run,
   connectionId: chosen,
-  confirm,
+  runs,
   onOpenChange,
-  onDone,
 }: {
   run: BackupRun
   /** The dump to open on, handed over from elsewhere; the first otherwise. */
   connectionId?: number
-  confirm: Confirm
+  /** The read `run` is a row of. */
+  runs: { refresh: () => void }
   onOpenChange: (open: boolean) => void
-  onDone: () => void
 }) {
   const dumps = run.manifest?.databaseDumps ?? []
   const [connectionId, setConnectionId] = useState(
@@ -1245,6 +1241,7 @@ function RestoreDatabaseDialog({
     0,
     [imported],
   )
+  const { confirm, dialog } = useConfirm([runs, connections])
   const importedDump = dumps.find((dump) => dump.archivePath === dumpPath)
   const candidates = (connections.data ?? []).filter(
     (connection) => connection.driver === importedDump?.driver,
@@ -1297,7 +1294,7 @@ function RestoreDatabaseDialog({
                   notify.success(`Restored ${selected.name} into ${target}`, {
                     description: res.output || undefined,
                   })
-                  onDone()
+                  runs.refresh()
                 },
               })
             }}
@@ -1392,6 +1389,7 @@ function RestoreDatabaseDialog({
           />
         </Field>
       </div>
+      {dialog}
     </Modal>
   )
 }

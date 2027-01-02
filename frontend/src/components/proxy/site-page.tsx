@@ -2,7 +2,7 @@
 
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { CloudUpload, Globe, Logs, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -200,7 +200,6 @@ function SiteMain({
   guarded: LeaveGuard
 }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const { status, loading, refresh: refreshStatus } = useProxy()
   const [raw, setRaw] = useState(false)
   const [asked, setAsked] = useState<SiteLogView>()
@@ -268,6 +267,7 @@ function SiteMain({
   const [busy, setBusy] = useState<string>()
   const [renaming, setRenaming] = useState<VHost | null>(null)
   const hosts = useMemo(() => vhosts.data ?? [], [vhosts.data])
+  const { confirm, dialog } = useConfirm(vhosts, hosts)
   const changes = useSiteChanges({
     confirm,
     hosts,

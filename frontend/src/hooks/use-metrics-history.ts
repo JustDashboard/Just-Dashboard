@@ -74,7 +74,7 @@ export function useMetricsHistory(win: MetricsWindow): HistoryState {
   return {
     history: data,
     error: disabled ? undefined : error,
-    loading: enabled && loading,
+    loading: enabled && loading && !data,
     disabled,
   }
 }
@@ -123,7 +123,7 @@ export function useStorageHistory(win: MetricsWindow): StorageState {
   return {
     storage: data,
     error: disabled ? undefined : error,
-    loading: enabled && loading,
+    loading: enabled && loading && !data,
     disabled,
   }
 }
@@ -162,7 +162,7 @@ export function useGPUHistory(win: MetricsWindow, present: boolean) {
   return {
     gpus: enabled ? data : undefined,
     error: disabled ? undefined : error,
-    loading: enabled && loading,
+    loading: enabled && loading && !data,
   }
 }
 

@@ -22186,6 +22186,7 @@
         }
       ],
       "post": {
+        "description": "Send the optional X-JD-Expected-Window-Id header with canary.id from the canary read to act only on that trial. A replacement answers 409 canary_changed.",
         "operationId": "deploymentCanaryAbort",
         "responses": {
           "202": {
@@ -22244,6 +22245,7 @@
         }
       ],
       "post": {
+        "description": "Send the optional X-JD-Expected-Window-Id header with canary.id from the canary read to act only on that trial. A replacement answers 409 canary_changed.",
         "operationId": "deploymentCanaryPromote",
         "responses": {
           "202": {
@@ -24179,6 +24181,7 @@
         }
       ],
       "post": {
+        "description": "Send the optional X-JD-Expected-Window-Id header with watch.id from the rollback-watch read to act only on that window. A replacement answers 409 rollback_watch_changed.",
         "operationId": "deploymentKeepRelease",
         "responses": {
           "200": {
@@ -24237,7 +24240,7 @@
         }
       ],
       "post": {
-        "description": "Destructive, as a rollback from the release list is.",
+        "description": "Destructive, as a rollback from the release list is. Send the optional X-JD-Expected-Window-Id header with watch.id from the rollback-watch read to act only on that window. A replacement answers 409 rollback_watch_changed.",
         "operationId": "deploymentInstantRollback",
         "responses": {
           "202": {

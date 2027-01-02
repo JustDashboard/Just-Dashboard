@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { ArrowCircleUp, Download, Puzzle, Trash } from "@/components/icons"
@@ -192,7 +192,7 @@ function PackageMain({
   const error = detail ? undefined : reading.error
   const usage = usagePoll.error ? null : (usagePoll.data ?? null)
   const usageError = usagePoll.error ? errorMessage(usagePoll.error) : undefined
-  const waitingForUsage = detail?.installed && usagePoll.loading
+  const waitingForUsage = detail?.installed && usagePoll.loading && !usagePoll.data
   const host = useHost()
   const inventory = inventoryPoll.data
   const installedOf = useMemo(() => installedLookup(inventory?.packages), [inventory])

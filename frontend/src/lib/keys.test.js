@@ -3,6 +3,7 @@ import {
   eventNames,
   isCharacterShortcut,
   isComposingKey,
+  keepFormUnsent,
   isTypingTarget,
   keyOwnedElsewhere,
   shortcutName,
@@ -62,6 +63,25 @@ describe("isTypingTarget", () => {
     expect(isTypingTarget(element("span", { parent: lines }))).toBe(true)
     const xterm = element("div", { classes: ["xterm"] })
     expect(isTypingTarget(element("div", { parent: xterm }))).toBe(true)
+  })
+})
+
+describe("Enter in a box that searches", () => {
+  const form = (role) => ({ getAttribute: (name) => (name === "role" ? role : null) })
+  const sends = (key, around) => {
+    let sent = true
+    keepFormUnsent({ key, preventDefault: () => (sent = false) }, around)
+    return sent
+  }
+
+  test("does not send the form around it, unless that form is the search", () => {
+    expect(sends("Enter", form(null))).toBe(false)
+    expect(sends("Enter", form("search"))).toBe(true)
+  })
+
+  test("is left alone outside of a form, and so is every other key", () => {
+    expect(sends("Enter", null)).toBe(true)
+    expect(sends("a", form(null))).toBe(true)
   })
 })
 

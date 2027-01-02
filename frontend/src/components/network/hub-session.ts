@@ -24,8 +24,9 @@ export function useHubSession(enabled = true): boolean {
     (signal) => get("/account/sessions", undefined, signal),
     0,
     [],
-    // One request for a page, however many of its parts ask.
-    { enabled, key: "/account/sessions" },
+    // Keep an established Hub restriction while an ordinary write refreshes
+    // the list. A change of session still retires this reading immediately.
+    { enabled, key: "/account/sessions", retainOnChange: true },
   )
   return isHubSession(sessions.data)
 }

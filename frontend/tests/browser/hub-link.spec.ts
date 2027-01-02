@@ -464,7 +464,7 @@ const rail = (page: Page) => page.locator("[data-slot=sidebar]")
 const switcher = (page: Page) => page.locator("[data-slot=server-switcher]:visible")
 const servers = (page: Page) => page.getByRole("menu", { name: "Servers" })
 const scopeCard = (page: Page, scope: string) =>
-  page.getByRole("button", { name: `Choose the ${scope} scope` })
+  page.getByRole("group", { name: "Scope" }).getByRole("button", { name: new RegExp(`^${scope}`) })
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" })
 
 function framedPanels(page: Page) {
@@ -1011,6 +1011,36 @@ test("a waiting request survives a reload and can be cancelled", async ({ page }
   expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
     "DELETE /dashboard/hub/request",
   ])
+})
+
+test("a read asked before Cancel does not bring the request back when it lands after it", async ({
+  page,
+}) => {
+  await mock(page, pending("observe"))
+  // The page's second read is answered by the server as it was before Cancel, and lands once told to.
+  let reads = 0
+  let asked = () => {}
+  let land = () => {}
+  const second = new Promise<void>((done) => (asked = done))
+  const told = new Promise<void>((done) => (land = done))
+  await page.route("**/api/v1/dashboard/hub", async (route) => {
+    if (route.request().method() !== "GET" || ++reads !== 2) return route.fallback()
+    asked()
+    await told
+    await route.fulfill({ json: pending("observe") })
+  })
+  await page.goto("/dashboard/hub")
+  const code = page.locator("[data-slot=hub-link-code]")
+  await expect(code).toBeVisible()
+  await second
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByLabel("Hub address")).toBeVisible()
+  const late = page.waitForResponse((response) => response.url().endsWith("/dashboard/hub"))
+  land()
+  await late
+  // Long enough to be drawn, and short of the next round, which would put it right again.
+  await expect(code.waitFor({ timeout: 1_000 })).rejects.toThrow()
+  await expect(page.getByLabel("Hub address")).toBeVisible()
 })
 
 test("a server removed in the hub is told so once, and can connect again", async ({ page }) => {
@@ -1691,7 +1721,7 @@ test("Hub leaves the host and the full scope consequence visible before a change
     await expectTextFits(choice)
     await detail.scrollIntoViewIfNeeded()
     await expectTextFits(detail)
-    await expect(maintain).toHaveAccessibleDescription(impact)
+    await expect(maintain).toHaveAccessibleName(`Maintain ${impact}`)
     expect(await scrollsSideways(page)).toBe(false)
   }
   await maintain.click()

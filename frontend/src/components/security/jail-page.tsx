@@ -1,7 +1,7 @@
 "use client"
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useSearchParams } from "next/navigation"
 import { LockOpen, SettingsSliders, Shield, Slash } from "@/components/icons"
 import { get, post } from "@/lib/api"
@@ -167,7 +167,7 @@ function JailBody() {
   }
   const [banning, setBanning] = useState(false)
   const [tuning, setTuning] = useState(false)
-  const release = useJailRelease(changed)
+  const release = useJailRelease(changed, () => jail?.currentlyBanned ?? 0)
 
   const verbs: Verb[] = [
     {
@@ -184,7 +184,7 @@ function JailBody() {
       label: "Release all",
       icon: LockOpen,
       disabled: release.busy || !jail || jail.currentlyBanned === 0,
-      run: () => release.releaseAll(name, jail?.currentlyBanned ?? 0),
+      run: () => release.releaseAll(name),
     },
   ]
   const line = admin && jail ? IdentityVerbs({ verbs, name }) : {}

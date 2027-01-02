@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Linked, Router } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
+import { forgetMemoryState, useMemoryDraft, useMemoryState } from "@/lib/view-state"
 import type { DbConnection, FilePlaces } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceGrid } from "@/components/choice-card"
@@ -94,13 +94,13 @@ export function ConnectExisting({
     if (driver) reveal(`${id}-settings`)
   }, [driver, id])
 
-  const [name, setName] = useMemoryState(`${DRAFT}.${chosen}.name`, "")
+  const [name, setName] = useMemoryDraft(`${DRAFT}.${chosen}.name`, "")
   const [shape, setShape] = useMemoryState<"fields" | "url">(`${DRAFT}.${chosen}.shape`, "fields")
-  const [fields, setFields] = useMemoryState<ConnectFields>(
+  const [fields, setFields] = useMemoryDraft<ConnectFields>(
     `${DRAFT}.${chosen}.fields`,
     EMPTY_CONNECT_FIELDS,
   )
-  const [pasted, setPasted] = useMemoryState(`${DRAFT}.${chosen}.url`, "")
+  const [pasted, setPasted] = useMemoryDraft(`${DRAFT}.${chosen}.url`, "")
   const [environment, setEnvironment] = useMemoryState(`${DRAFT}.${chosen}.environment`, "")
   const [readOnly, setReadOnly] = useMemoryState(`${DRAFT}.${chosen}.readOnly`, false)
   const [untested, setUntested] = useState(false)

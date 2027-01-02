@@ -18,6 +18,7 @@
  * The ticket is kept in a variable of the script's own closure, never in a global, storage, a
  * URL or a log, and it is dropped as soon as the redeem answers. It is never retried.
  */
+import { ANSWERS_CHANNEL } from "@/lib/answers"
 import { breakpointQuery } from "@/lib/breakpoints"
 
 /** The address the page leaves in the bar and the history entry. */
@@ -145,6 +146,14 @@ export const HUB_ENTER_SCRIPT = `(function () {
       return typeof payload.userId === "number" ? payload.userId : 0;
     } catch (e) { return 0; }
   }
+  // The tabs of this browser share the session, and it is this ticket's account from here on: what
+  // they remember for whoever was signed in before is not drawn again (lib/answers.ts).
+  function forgetElsewhere() {
+    if (typeof BroadcastChannel === "undefined") return;
+    var tabs = new BroadcastChannel(${JSON.stringify(ANSWERS_CHANNEL)});
+    tabs.postMessage({ forgotten: true });
+    tabs.close();
+  }
   function redeem(replace) {
     show("working");
     var body = JSON.stringify(replace ? { ticket: ticket, replace: true } : { ticket: ticket });
@@ -162,6 +171,7 @@ export const HUB_ENTER_SCRIPT = `(function () {
     }).then(function (result) {
       var answer = result.answer || {};
       if (result.ok) {
+        forgetElsewhere();
         var next = typeof answer.next === "string" && answer.next.charAt(0) === "/" &&
           answer.next.charAt(1) !== "/" && !answer.next.includes("\\\\") ? answer.next : "/dashboard";
         location.replace(next);

@@ -180,8 +180,9 @@ test("a dashboard in working order says nothing of itself", async ({ page }) => 
 })
 
 test("a reading several components need is asked for once on load", async ({ page }) => {
-  // The rail, the dock and the page each read the assistant's settings; they
-  // share one keyed poll, where the load used to ask three times within 12 ms.
+  // The components that show a reading share one keyed poll, where the load used
+  // to ask three times within 12 ms. The assistant's settings are its dock's, and
+  // no conversation is running here to bring that.
   const asked: string[] = []
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname
@@ -194,7 +195,7 @@ test("a reading several components need is asked for once on load", async ({ pag
   await expect.poll(() => asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
   // Fixed wait for a non-event: nothing is asked a second time.
   await page.waitForTimeout(1000)
-  expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(1)
+  expect(asked.filter((path) => path.endsWith("/assistant"))).toHaveLength(0)
   expect(asked.filter((path) => path.endsWith("/deploy/traffic"))).toHaveLength(1)
   // Activity needs events. The five live readings need no recorded series.
   expect(asked).toContain("/api/v1/system/metrics/events")
@@ -943,6 +944,31 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
   await cards.filter({ hasText: "New drawing" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/9$/)
   expect(created).toEqual({ name: "Untitled drawing" })
+})
+
+test("while a drawing is being made the other shortcuts are off, for a key as for a pointer", async ({
+  page,
+}) => {
+  await mockOverview(page)
+  let finish = () => {}
+  const made = new Promise<void>((resolve) => (finish = resolve))
+  await page.route("**/api/v1/boards/", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback()
+    await made
+    return json(route, { id: 9, name: "Untitled drawing", revision: 1, scene: {} })
+  })
+  await page.goto("/")
+  const card = (name: string) => page.locator("[data-slot=shortcut]").filter({ hasText: name })
+  await card("New drawing").click()
+  const other = card("New project")
+  await expect(other).toHaveAttribute("aria-disabled", "true")
+  await expect(other).toHaveCSS("opacity", "0.5")
+  await other.press("Enter")
+  // Fixed wait for a non-event: the press goes nowhere.
+  await page.waitForTimeout(1000)
+  expect(new URL(page.url()).pathname).toBe("/")
+  finish()
+  await expect(page).toHaveURL(/\/excalidraw\/9$/)
 })
 
 test.describe("Overview shortcuts on touch", () => {

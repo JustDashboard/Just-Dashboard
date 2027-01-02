@@ -157,7 +157,8 @@ session tools. Only the visible session with its own **Back to the computers** l
 account lacks access. A session held in the background leaves the current page's navigation alone.
 The top bar toggles the computers and shows the computer, mode and round trip,
 key combinations, fullscreen, keyboard and Disconnect. The session tools show latency only
-once the session is live and a measurement is available. Below 28rem of screen pane width the
+once the session is live and a measurement is available, as a state: a dot toned by how it will feel
+and the figure. What carries the stream is plain text beside its codec. Below 28rem of screen pane width the
 name and state stack. Below 18rem the commands can wrap under the computer name. This keeps Disconnect in reach when a phone uses
 enlarged text. In the session tools, **How the screen
 is drawn** offers Control through guacd (labelled *Remote Desktop*, *Screen Sharing* or *VNC*)
@@ -288,6 +289,9 @@ control background file indexing and open package searches for optional host too
 picker labels **My workspace** when available. Other accounts see that label as the section title.
 The scope stays fixed while the form holds edits. Opening another page through a link or
 Search asks before discarding them, including the link to the detailed Workspace editor.
+If the defaults changed during editing, Save reads them again, applies only the switches
+edited here to the newer values and asks for review before writing. A change to whether
+indexing is available requires reopening Features. The read and save are separate requests.
 The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
 
 ## `/dashboard/migration`
@@ -412,8 +416,12 @@ which applies at once, **Used by** as rows leading to each deployment's Domains 
 (the line under the rows says why). Suspended and detached are a notice with the reason, what it
 means and the deployments it leaves without a name; detached offers the claim again with the old
 handle. Every refusal (protocol section 5, plus `domain_in_use`, `session_required`, `not_linked`)
-is a sentence from `refusalWords`, `address_mismatch` naming the address the site saw. Unlink's
-confirmation names the app names that stop resolving when the address is in use. A backend without
+is a sentence from `refusalWords`, `address_mismatch` naming the address the site saw. Connect
+reads the address afresh on entry and again when a change in this tab or another may affect it.
+The claim form keeps the handle through a pending request and a refusal. **Unlink** checks
+current usage before enabling confirmation and lists the names that would stop resolving. If
+the list changes while the question is open, the operator must acknowledge the new list.
+A failed check offers **Check again** and keeps the server linked. A backend without
 the route (404) draws no section at all. `JD_APP_DOMAINS=false` is one line naming the switch.
 An address the account chose when it approved the link (`offer`, claimed by the server itself;
 [app domains](../../backend/app-domains.md)) is one line led by a live dot, *Claiming
@@ -763,7 +771,9 @@ assistant](../../deployments/operator.md#providers)). Where Settings is the whol
 its name line, *Assistant* with *on* or *off* and who answers, and off the line holds the single
 **Set up the assistant** command in place of the Model section. A phone's head already has the name,
 so there the Model section says that it is off and holds the command. Either opens setup. An administrator can also choose a provider by name to open that provider's
-fields. Only saved providers carry a state. In a provider card narrower than 16rem
+fields. Each opening reads the current settings before accepting edits. Looking up models
+keeps the picker open. A save holds the form in place until the provider answers, with a refusal
+beside the fields the person can correct. Only saved providers carry a state. In a provider card narrower than 16rem
 the name stays beside the logo. The model or description and the state each get a full line. `?about=`
 and `?title=`, from the palette's *Ask the assistant about this page* on any page (`agent/about.ts`,
 unit-tested), begin a new chat told which page it came from, with a chip back to it;
@@ -901,8 +911,12 @@ In a card under 16rem, a long name wraps below the actions. Wider screens keep d
 shows that path for confirmation first. If the destination is taken, the conflict dialog offers
 **Keep both** or replacement. On a phone, **Delete permanently** is in the item's details and
 **Empty Trash** is in the *Trash actions* menu. From `lg`, Refresh and Empty Trash appear directly
-in the header. Permanent deletion and emptying require `destructive` and confirmation. Emptying
-refreshes the list even after a partial failure so the next confirmation counts what remains.
+in the header. Permanent deletion and emptying require `destructive` and confirmation. Empty Trash
+waits for a listing requested when the dialog opens. The sorted item ids are the question's
+`comesTo`, so a new set needs another review even when the names and count match. The dialog
+identifies additions by path. Confirmation checks the ids against a direct read and sends them
+as `expectedIds` for the server to check before deletion. A changed listing or a partial failure
+refreshes the page's list for another review. The partial-removal warning uses the confirmed count.
 
 **Implementation:** `app/(dashboard)/files/trash/page.tsx` and `components/files/trash*.ts*`; checked
 by `tests/browser/files-trash.spec.ts` and `trash.test.js`
@@ -1089,8 +1103,18 @@ blocked. The author can switch to
 names the account, source and destination, method and commit. A GitHub merge
 checks the confirmation against the latest poll. A missing request, a different
 repository or a changed base disables the confirmation even at the same commit.
-On GitLab an approval carries no comment, so the draft stays with **Comment**. GitLab and
-Gitea account setup clears the token when the provider or server changes.
+On GitLab an
+approval carries no comment, so the draft stays with **Comment**. In the GitLab
+and Gitea preview, a new head clears any approval, request for changes or merge
+choice. The draft stays and the reader must choose again for the new commit.
+
+The GitLab and Gitea preview waits for the checkout's account before offering
+setup or disconnect. It reads the account again when opening the form and before
+saving or disconnecting. A changed connection requires a fresh review. Changing
+the provider or server in the form clears the token. The account revision also
+keeps remembered request details, files and conversations separate across
+connections. With an older server the preview skips those remembered reads and
+compares the public account fields, which cannot detect a change to the token alone.
 
 The remote address, branch and each sync action have separate 44px touch targets.
 The two-row header uses its padding for those targets so the file list keeps its space.
@@ -1105,6 +1129,30 @@ Discarding one file restores its staged version, or its last commit if nothing i
 The **Discard all** choices name the checkout and branch and cover both staged and unstaged
 tracked changes. Only **Discard everything** deletes untracked files too. Ctrl+Enter and
 Cmd+Enter share Commit's eligibility checks and stay inactive during another operation.
+
+**Affected files** lists the paths each reset would touch. Discard reads status again at
+confirmation. A change to the checkout, branch, HEAD, operation or affected paths and their
+status requires a fresh review. Commit checks the checkout and staged changes again, and
+**Amend** stays tied to the HEAD where it was selected. **Commit & push** also checks
+that the branch and destination still match after the commit moves HEAD. The header's
+**Push** checks the tip as well. **Stage** and **Unstage** check the relevant side of
+Changes, including the whole-file and line controls in the diff. They wait for status on
+return, as do **Continue** and the confirmation for **Abort**. The question follows the
+operation, checkout and tip as the poll changes. A different target requires another
+acknowledgment and an ended operation leaves nothing to confirm.
+
+`change-target.ts` asks for status again at the press. Failed reads stop the action.
+Stage, Unstage, Push, Continue, Abort and changes to the working tree from Stashes also send
+the new `checkoutVersion` as `expectedCheckout` for the server to check under its checkout
+lock. Older servers lack that guard. A whole-file status can miss edits that leave the same
+status letters. A terminal can still change a checkout during the Git commands.
+
+`stash-place.ts` finds the selected stash by its SHA before opening its diff and again
+before Apply, Pop or Drop. The preview waits for its own answer (`remember: false`) and
+the query includes the SHA, so a reused number cannot recall another stash's diff. The
+preview and the Drop question show the same short ID. **Pop the latest stash** stops if
+the entry the list showed first has moved. `git-ui.spec.ts` moves the list before opening
+the diff and again with the confirmation open, and covers a removed entry.
 
 When Changes has at most 24rem of height, the files and commit form share one scroller.
 In a narrow column, the author and Amend move above the commit buttons. In a partial diff,

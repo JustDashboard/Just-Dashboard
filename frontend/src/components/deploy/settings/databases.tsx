@@ -2,7 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import {
   Archive,
   ArrowUpRight,
@@ -57,6 +57,7 @@ import {
 import { Select, SelectItem } from "@/components/ui/select"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
+import { Answered } from "@/components/answered"
 import { PreviewBranchesForm } from "@/components/deploy/settings/preview-branches"
 import { useConfiguration, useSettingDraft } from "@/components/deploy/settings/use-configuration"
 import {
@@ -69,6 +70,7 @@ import {
 } from "@/components/deploy/vocabulary"
 import { volumeProduct } from "@/components/deploy/service-product"
 import { useColumnWidth } from "@/hooks/use-column-width"
+import { useRowKeys } from "@/hooks/use-row-keys"
 import { OwnershipSelect } from "@/components/deploy/settings/mounts"
 import { useProject } from "@/components/deploy/project-context"
 import { ProjectDatabase } from "@/components/deploy/project-database"
@@ -172,6 +174,17 @@ export function DatabasesSettings({
 
 type Poll<T> = ReturnType<typeof usePoll<T>>
 
+const othersOf = (dependencies: DeploymentEnvironmentConfiguration["dependencies"]) =>
+  dependencies.filter((dependency) => dependency.kind !== "database")
+
+function useOthersDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
+  return useSettingDraft(
+    `deploy.${projectId}.settings.dependencies`,
+    othersOf(configuration.dependencies),
+    configuration,
+  )
+}
+
 function DatabasesBody({
   projectId,
   environmentId,
@@ -203,17 +216,15 @@ function DatabasesBody({
   const [column, columnWidth] = useColumnWidth("rem")
   const wide = columnWidth >= 37.5
   const databaseDependencies = configuration.dependencies.filter((d) => d.kind === "database")
-  const savedOthers = configuration.dependencies.filter((d) => d.kind !== "database")
   // Backup and volume dependencies stage through one draft and one Save, the
   // way the other settings forms do; a database link is its own mutation (it
   // also writes a variable), so it is never staged here.
-  const draft = useSettingDraft(`deploy.${projectId}.settings.dependencies`, savedOthers)
-  const otherDependencies = draft.value
-  const setOtherDependencies = draft.set
-  const [saving, setSaving] = useState(false)
+  const draft = useOthersDraft(projectId, configuration)
+  const { value: otherDependencies, saved: savedOthers, set: setOtherDependencies } = draft
   const [busy, setBusy] = useState<string>()
-  // The backup rows whose job is being changed: drawn as the job picker
-  // rather than as the job's card.
+  const { keys: rowKeys } = useRowKeys(otherDependencies)
+  // The backup rows whose job is being changed, by their keys: drawn as the
+  // job picker rather than as the job's card.
   const [changing, setChanging] = useState<number[]>([])
   const [dependencyError, setDependencyError] = useState<{
     kind: "database" | "other"
@@ -465,12 +476,11 @@ function DatabasesBody({
   }
 
   const onSaveOthers = async () => {
-    setSaving(true)
     setDependencyError(undefined)
     const merged = [...databaseDependencies, ...otherDependencies]
     try {
-      await save({ dependencies: merged })
-      setChanging([])
+      await draft.send(async () => othersOf((await save({ dependencies: merged })).dependencies))
+      setChanging((now) => (now === changing ? [] : now))
       return true
     } catch (error) {
       const index =
@@ -485,8 +495,6 @@ function DatabasesBody({
         notify.error("Could not save dependencies", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -499,9 +507,6 @@ function DatabasesBody({
     setOtherDependencies(otherDependencies.map((item, i) => (i === index ? next : item)))
   const removeOther = (index: number) => {
     setOtherDependencies(otherDependencies.filter((_, i) => i !== index))
-    setChanging((current) =>
-      current.filter((item) => item !== index).map((item) => (item > index ? item - 1 : item)),
-    )
   }
   const addOther = (dependency: Dependency) =>
     setOtherDependencies([...otherDependencies, dependency])
@@ -827,15 +832,16 @@ function DatabasesBody({
         </div>
       </SettingSection>
 
-      {/* What the linked databases give pull request previews: saved apart,
-          on the page's save bar, for the next preview built. */}
+      {/* Preview policies are saved apart from the plan and rest on the links' own read. */}
       {observedLinks.length > 0 && (
-        <PreviewBranchesForm
-          projectId={projectId}
-          environmentId={environmentId}
-          links={observedLinks}
-          onSaved={() => links.refresh()}
-        />
+        <Answered by={links}>
+          <PreviewBranchesForm
+            projectId={projectId}
+            environmentId={environmentId}
+            links={observedLinks}
+            read={links}
+          />
+        </Answered>
       )}
 
       <SettingForm
@@ -843,7 +849,7 @@ function DatabasesBody({
         onSave={onSaveOthers}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         canEdit={canAdmin}
         onDiscard={() => {
           setDependencyError(undefined)
@@ -926,7 +932,7 @@ function DatabasesBody({
             <div className="divide-y divide-hairline">
               {backupRows.map(({ dependency, index }) => (
                 <BackupPolicy
-                  key={index}
+                  key={rowKeys[index]}
                   index={index}
                   dependency={dependency}
                   job={jobFor(dependency.resourceId)}
@@ -938,10 +944,10 @@ function DatabasesBody({
                   canAdmin={canAdmin}
                   canRun={canRun}
                   busy={busy}
-                  changing={changing.includes(index) || !dependency.resourceId}
+                  changing={changing.includes(rowKeys[index]) || !dependency.resourceId}
                   error={errorFor("other", index)}
                   onChange={(next) => updateDependency(index, next)}
-                  onChangeJob={() => setChanging((current) => [...current, index])}
+                  onChangeJob={() => setChanging((current) => [...current, rowKeys[index]])}
                   onRemove={() => removeOther(index)}
                   onRun={(job) => void runBackup(job)}
                   onAddDump={(job, connectionId) => void addDump(job, connectionId)}
@@ -982,7 +988,7 @@ function DatabasesBody({
             <ul aria-label="Volumes this release needs" className="divide-y divide-hairline">
               {volumeRows.map(({ dependency, index }) => (
                 <VolumeRow
-                  key={index}
+                  key={rowKeys[index]}
                   index={index}
                   dependency={dependency}
                   volumes={volumes}

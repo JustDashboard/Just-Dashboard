@@ -5,6 +5,7 @@ import { StaleNotice } from "@/components/stale"
 import { RX, TX } from "@/components/in-out"
 import { useEffect, useState } from "react"
 import { del, get } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { plural } from "@/lib/format"
 import type { NetworkLink, ShapeDevice, ShapingView } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -51,11 +52,16 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
     (signal) => get("/network/shaping", undefined, signal),
     15_000,
   )
-  const [open, setOpen] = useState<string>()
+  const [open, setOpen] = useState<ShapeDevice>()
+  const current = currentRow(
+    shaping,
+    (answer) => answer.devices,
+    (device) => device.name,
+  )
   const { can } = useAuth()
   const admin = can("system.admin")
   const mayClear = admin && can("destructive")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(shaping)
   const [remembered, remember] = useViewState("network.traffic.queues", 4)
   const view = shaping.data
   const count = view?.devices.length
@@ -63,7 +69,7 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
     if (count !== undefined && count !== remembered) remember(count)
   }, [count, remembered, remember])
   const stale = Boolean(shaping.error)
-  const device = view?.devices.find((d) => d.name === open)
+  const device = view?.devices.find((d) => d.name === open?.name)
 
   const clear = (d: ShapeDevice) =>
     confirm({
@@ -129,7 +135,7 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
                           label: "Edit limits",
                           icon: Pencil,
                           disabled: stale,
-                          run: () => setOpen(d.name),
+                          run: () => void editCurrent(current, d, setOpen),
                         },
                       ]
                     : []),
@@ -153,7 +159,7 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
                     link={links?.find((l) => l.name === d.name)}
                     verb={editable ? `Edit the limits on ${d.name}` : `Open the queue on ${d.name}`}
                     verbs={verbs}
-                    onOpen={() => setOpen(d.name)}
+                    onOpen={() => void editCurrent(current, d, setOpen)}
                   />
                 )
               })}
@@ -164,10 +170,11 @@ export function Shaping({ links }: { links: NetworkLink[] | undefined }) {
 
       <CongestionPanel bbr={view?.bbr} onChanged={shaping.refresh} stale={stale} />
 
-      {device && view && (
+      {open && device && view && (
         <ShapeSheet
           key={device.name}
           device={device}
+          opened={open}
           qdiscs={view.qdiscs}
           onClose={() => setOpen(undefined)}
           onSaved={shaping.refresh}

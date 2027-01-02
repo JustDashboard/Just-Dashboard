@@ -6,6 +6,7 @@ import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { defaults, mockSystemUsers, people, session } from "./system-users-fixture"
+import { FRESH_MS } from "../../src/lib/answers"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -764,6 +765,83 @@ test.describe("an account", () => {
     expect(writes).toHaveLength(1)
   })
 
+  test("a removed command-limited rule cannot turn into unrestricted passwordless sudo", async ({
+    page,
+  }) => {
+    const path = "/system-users/zoro/sudo"
+    await mockSystemUsers(page)
+    await answer(page, path, {
+      rules: [{ id: "limited", managed: true }],
+      managed: { level: "password", commands: ["/usr/bin/true"] },
+    })
+    await page.goto("/system-users/user/zoro")
+    const root = page.getByRole("region", { name: "Root access" })
+    const grant = root.getByRole("radio", { name: "No password" })
+    await expect(root.getByRole("radio", { name: "Asks for password" })).toBeChecked()
+    const writes: Request[] = []
+    page.on("request", (r) => {
+      if (r.method() === "PUT" && r.url().endsWith(path)) writes.push(r)
+    })
+    await answer(page, path, { rules: [], managed: { level: "none", commands: [] } })
+    const release = await hold(page, path)
+    await grant.click()
+    await expect(grant).toBeDisabled()
+    expect(writes).toHaveLength(0)
+    release()
+    await expect(root.getByRole("radio", { name: "None", exact: true })).toBeChecked()
+    await expect(root).toContainText("Either password choice now grants every command")
+    await expect(grant).toBeDisabled()
+    await root.getByRole("button", { name: "I have read it" }).click()
+    await expect(grant).toBeEnabled()
+    expect(writes).toHaveLength(0)
+  })
+
+  test("editing sudo commands cannot restore a changed grant or bypass a failed read", async ({
+    page,
+  }) => {
+    const path = "/system-users/deploy/sudo"
+    await open(page, "/system-users/user/deploy")
+    const root = page.getByRole("region", { name: "Root access" })
+    await root.getByRole("button", { name: /Only these commands/ }).click()
+    const commands = root.getByRole("textbox")
+    const save = root.getByRole("button", { name: "Save", exact: true })
+    const writes: Request[] = []
+    page.on("request", (r) => {
+      if (r.method() === "PUT" && r.url().endsWith(path)) writes.push(r)
+    })
+    await commands.fill("/usr/bin/true")
+    await answer(
+      page,
+      path,
+      { error: { code: "internal", message: "Cannot read this rule." } },
+      500,
+    )
+    await save.click()
+    await expect(page.getByText("Cannot read this rule.")).toBeVisible()
+    await expect(commands).toHaveValue("/usr/bin/true")
+    expect(writes).toHaveLength(0)
+
+    await answer(page, path, {
+      rules: [{ id: "changed", managed: true }],
+      managed: { level: "password", commands: ["/usr/bin/false"] },
+    })
+    await save.click()
+    await expect(root.getByRole("radio", { name: "Asks for password" })).toBeChecked()
+    await expect(root).toContainText("It now allows /usr/bin/false")
+    await expect(commands).toHaveValue("/usr/bin/true")
+    await expect(save).toBeDisabled()
+    expect(writes).toHaveLength(0)
+    await root.getByRole("button", { name: "I have read it" }).click()
+    await expect(save).toBeDisabled()
+    await root.getByRole("button", { name: "Use current commands" }).click()
+    await expect(commands).toHaveValue("/usr/bin/false")
+    await commands.fill("/usr/bin/uptime")
+    await save.click()
+    await expect
+      .poll(() => writes.map((r) => r.postDataJSON()))
+      .toEqual([{ level: "password", commands: ["/usr/bin/uptime"] }])
+  })
+
   test("a daemon's account is read-only until asked, and then says so to the server", async ({
     page,
   }) => {
@@ -1221,17 +1299,19 @@ test.describe("an account's settings", () => {
     })
   }
 
-  test("the rules of an account that can sign in carry its expiry, as they did", async ({
-    page,
-  }) => {
+  test("the rules of an account carry its expiry only where that was typed", async ({ page }) => {
     await open(page, "/system-users/user/ion?tab=settings")
+    const patched = (r: Request) => r.method() === "PATCH" && r.url().endsWith("/system-users/ion")
+    const aging = { maxDays: 180, minDays: 0, warnDays: 14, inactiveDays: -1 }
     await page.getByLabel("Warn before it expires").fill("14")
-    const sent = write(page, (r) => r.method() === "PATCH" && r.url().endsWith("/system-users/ion"))
+    const rules = write(page, patched)
     await saveBar(page).getByRole("button", { name: /Save/ }).click()
-    expect((await sent).postDataJSON()).toEqual({
-      expiresOn: "",
-      aging: { maxDays: 180, minDays: 0, warnDays: 14, inactiveDays: -1 },
-    })
+    expect((await rules).postDataJSON()).toEqual({ aging })
+
+    await page.getByLabel("Account expires").fill("2031-05-01")
+    const dated = write(page, patched)
+    await saveBar(page).getByRole("button", { name: /Save/ }).click()
+    expect((await dated).postDataJSON()).toMatchObject({ expiresOn: "2031-05-01" })
   })
 
   test("saving the rules of a disabled account does not enable it", async ({ page }) => {
@@ -1378,6 +1458,31 @@ test.describe("deleting", () => {
       release()
     }
     await expect(page).toHaveURL(/\/system-users$/)
+  })
+
+  test("asked again, it offers nothing until the server has said again what would go", async ({
+    page,
+  }) => {
+    await expect(await dialog(page, "ion")).toContainText("12 processes")
+    const modal = page.getByRole("dialog", { name: "Delete ion" })
+    await modal.getByRole("button", { name: "Cancel" }).click()
+    await expect(modal).toHaveCount(0)
+    // An answer that has only just landed would do for the dialog opened again.
+    await page.waitForTimeout(FRESH_MS)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(pathIs("/system-users/ion/removal"), async (route) => {
+      await held
+      await route.fallback()
+    })
+    await page.getByRole("button", { name: "More for ion", exact: true }).click()
+    await page.getByRole("menuitem", { name: "Delete" }).click()
+    const confirm = modal.getByRole("button", { name: "Delete account" })
+    await expect(confirm).toBeDisabled()
+    await expect(modal).not.toContainText("12 processes")
+    answer()
+    await expect(modal).toContainText("12 processes")
+    await expect(confirm).toBeEnabled()
   })
 
   test("removing a home takes the typed name; keeping it does not", async ({ page }) => {
@@ -1834,6 +1939,51 @@ test.describe("a group", () => {
     expect(Object.keys(body)).toEqual(["members"])
     expect(body.members.sort()).toEqual(["alex", "ion", "mira", "zoro"])
     expect(new URL(request.url()).searchParams.get("allowSystem")).toBeNull()
+  })
+
+  test("a second Save leaves whom somebody else put in meanwhile", async ({ page }) => {
+    const developers = {
+      name: "developers",
+      gid: 1100,
+      members: ["ion", "mira"],
+      primary: [],
+      system: false,
+      rootEquivalent: false,
+      sudoRules: [],
+      protected: false,
+    }
+    await mockSystemUsers(page)
+    await page.route(pathIs("/system-accounts/groups"), (route) =>
+      route.fulfill({ json: [developers] }),
+    )
+    const sent: string[][] = []
+    let saved = () => {}
+    await page.route(pathIs("/system-accounts/groups/developers"), async (route) => {
+      const { members } = route.request().postDataJSON() as { members: string[] }
+      sent.push([...members].sort())
+      await new Promise<void>((done) => (saved = done))
+      developers.members = members
+      await route.fulfill({ json: {} })
+    })
+    await page.goto("/system-users/groups/developers?tab=members")
+    await page.getByRole("switch", { name: "zoro" }).click()
+    // A Save takes a reading of the last five seconds (`IN_HAND_MS`) for what the server has.
+    await page.waitForTimeout(5_100)
+    developers.members = ["ion", "mira", "www-data"]
+    const save = saveBar(page).getByRole("button", { name: /Save/ })
+    await save.click()
+    await expect.poll(() => sent).toEqual([["ion", "mira", "www-data", "zoro"]])
+    // Ticked and taken back while the first Save is on its way.
+    await page.getByRole("switch", { name: "alex" }).click()
+    await page.getByRole("switch", { name: "zoro" }).click()
+    saved()
+    await expect(saveBar(page)).toContainText("2 unsaved changes")
+    await expect(page.getByRole("switch", { name: "www-data" })).toBeChecked()
+    await expect(page.getByRole("switch", { name: "zoro" })).not.toBeChecked()
+    await save.click()
+    await expect.poll(() => sent[1]).toEqual(["alex", "ion", "mira", "www-data"])
+    saved()
+    await expect(saveBar(page).getByText(/unsaved/)).toHaveCount(0)
   })
 
   test("a member the people's list does not hold is shown, so it can be taken out", async ({

@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useReadSession } from "@/hooks/use-auth"
+import { answers } from "@/lib/answers"
 import { get } from "@/lib/api"
 import type { DeploymentEnvironment, DeploymentPreview, DeploymentSummary } from "@/lib/types"
 import { readProjectsAgain } from "@/hooks/use-projects"
@@ -42,11 +44,15 @@ const AT_ONCE = 2
 // names came from projects that account may not read, and what it was
 // refused is no answer for an account that may.
 onWorkingStateCleared(() => forgetTab(tab))
+answers.onDropped((_, session) => {
+  if (session) forgetTab(tab)
+})
 
 export function useOtherEnvironments(
   wanted: UnnamedEnvironment[],
   fleet: ReadonlyMap<number, DeploymentSummary>,
 ): ReadonlyMap<number, OtherEnvironment> {
+  const session = useReadSession()
   const key = wanted.map(({ id, preview }) => `${id}${preview ? "p" : ""}`).join(",")
   // Bumped when a walk names something, and when a failed read's minute is up.
   const [version, setVersion] = useState(0)
@@ -55,6 +61,7 @@ export function useOtherEnvironments(
   // the projects, not the fleet, again.
   const asked = useRef("")
   useEffect(() => {
+    if (session.aborted) return
     const ids = key
       .split(",")
       .filter(Boolean)
@@ -68,12 +75,13 @@ export function useOtherEnvironments(
     }
     if (fleet.size === 0) return
     const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, session])
     let timer: ReturnType<typeof setTimeout> | undefined
     const projects = [...fleet.values()]
     void (async () => {
       const { reads } = planWalk(ids, projects, tab, Date.now())
-      if (reads.length > 0 && (await walk(reads, controller.signal))) setVersion((v) => v + 1)
-      if (controller.signal.aborted) return
+      if (reads.length > 0 && (await walk(reads, signal))) setVersion((v) => v + 1)
+      if (signal.aborted) return
       const rest = ids.filter(({ id }) => !named.has(id))
       const { wakeAt } = planWalk(rest, projects, tab, Date.now())
       if (wakeAt !== undefined) {
@@ -84,10 +92,11 @@ export function useOtherEnvironments(
       controller.abort()
       clearTimeout(timer)
     }
-  }, [key, fleet, wake])
+  }, [key, fleet, wake, session])
   return useMemo(() => {
     void version
     const out = new Map<number, OtherEnvironment>()
+    if (session.aborted) return out
     for (const [id, each] of named) {
       const project = fleet.get(each.projectId)
       // Archived since, or not this account's to read.
@@ -95,7 +104,7 @@ export function useOtherEnvironments(
       out.set(id, { project: project ?? each.project, name: each.name })
     }
     return out
-  }, [version, fleet])
+  }, [version, fleet, session])
 }
 
 /** Makes the reads, `AT_ONCE` at a time and paced, until what they were for is named; whether any was. */

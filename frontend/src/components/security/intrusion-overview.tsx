@@ -73,7 +73,7 @@ export function IntrusionOverview({
       <BlocksPanel
         data={blocks.data}
         error={blocks.error}
-        loading={blocks.loading}
+        loading={blocks.loading && !blocks.data}
         onRetry={blocks.refresh}
         client={client}
         admin={admin}

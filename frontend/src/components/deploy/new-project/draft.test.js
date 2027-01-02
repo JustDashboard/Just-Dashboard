@@ -6,6 +6,7 @@ import {
   candidateStanding,
   configurationForSave,
   firstDeployRevision,
+  holdsValues,
   landingStep,
   lfsFilesForRoot,
   mergeDetectedConfiguration,
@@ -580,4 +581,13 @@ test("a candidate picked at its own root is never swapped for another sharing it
       recipe: "python",
     }),
   ).toBe(django)
+})
+
+test("an environment holds the tab once somebody has typed a value, not when it was only found", () => {
+  const draft = (rows, dotenv = "") => ({ draftId: "d", rows, dotenv, retainedKeys: [] })
+  expect(holdsValues(null)).toBe(false)
+  expect(holdsValues(draft([{ name: "API_TOKEN", value: "", detected: true }]))).toBe(false)
+  expect(holdsValues(draft([{ name: "SECRET", value: "minted", generated: true }]))).toBe(false)
+  expect(holdsValues(draft([{ name: "API_TOKEN", value: "typed" }]))).toBe(true)
+  expect(holdsValues(draft([], "API_TOKEN=typed"))).toBe(true)
 })

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, type ComponentPropsWithoutRef } from "react"
-import { useInView, useMotionValue, useSpring } from "motion/react"
+import { useInView, useMotionValue, useSpring } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 
 import { cn } from "@/lib/utils"

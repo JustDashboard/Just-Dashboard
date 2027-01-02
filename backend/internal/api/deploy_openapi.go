@@ -245,6 +245,11 @@ var (
 	queryBefore = openapiQuery{"before", "integer", "Return runs before this run id, for the next page."}
 )
 
+const (
+	watchDecisionNote  = "Send the optional " + expectedWindowHeader + " header with watch.id from the rollback-watch read to act only on that window. A replacement answers 409 rollback_watch_changed."
+	canaryDecisionNote = "Send the optional " + expectedWindowHeader + " header with canary.id from the canary read to act only on that trial. A replacement answers 409 canary_changed."
+)
+
 // deployOperations is one line per route of the deployment API, keyed as
 // deployKeyRoutes is: the method and the chi pattern under /api/v1.
 var deployOperations = map[string]deployOperation{
@@ -358,17 +363,17 @@ var deployOperations = map[string]deployOperation{
 	"GET /deploy/{id}/environments/{env}/promotion":                       {Tag: "releases", Summary: "Preview promoting staging's release into production: the image and its digest, blockers, and a comparison.", Query: []openapiQuery{{"releaseId", "integer", "A staging release other than the live one."}}, Response: (*deploy.PromotionPreview)(nil)},
 	"POST /deploy/{id}/environments/{env}/promote":                        {Tag: "releases", Summary: "Promote staging's release into production as the very same image, with no build, as a new run.", Request: promotionRequest{}, Response: (*deploy.EngineRun)(nil), Status: http.StatusAccepted},
 	"GET /deploy/{id}/environments/{env}/rollback-watch":                  {Tag: "releases", Summary: "Read the rollback watch: the terms a release is kept warm on, and the open window if there is one.", Response: rollbackWatchResponse{}},
-	"POST /deploy/{id}/environments/{env}/rollback-watch/rollback":        {Tag: "releases", Summary: "Switch traffic back to the warm release at once, as a new run.", Response: (*deploy.EngineRun)(nil), Status: http.StatusAccepted, Note: "Destructive, as a rollback from the release list is."},
+	"POST /deploy/{id}/environments/{env}/rollback-watch/rollback":        {Tag: "releases", Summary: "Switch traffic back to the warm release at once, as a new run.", Response: (*deploy.EngineRun)(nil), Status: http.StatusAccepted, Note: "Destructive, as a rollback from the release list is. " + watchDecisionNote},
 	"GET /deploy/{id}/environments/{env}/data-copies":                     {Tag: "releases", Summary: "List the side copies of the environment's linked databases restored as of a release: what each is of, its state and until when it is kept; never its sign-in.", Query: []openapiQuery{{"run", "integer", "Only copies the rollback run asked for."}, {"release", "integer", "Only copies as of this release."}}, Response: []deploy.DataCopy(nil)},
 	"POST /deploy/{id}/environments/{env}/releases/{release}/data-copies": {Tag: "releases", Summary: "Restore each linked database as it stood when the release went live into a side copy on the deployment's network, kept two hours.", Request: dataCopyRequest{}, Response: []deploy.DataCopy(nil), Status: http.StatusAccepted, Note: "The copy is for comparing or restoring from; production never runs against it."},
 	"GET /deploy/{id}/environments/{env}/data-copies/{copy}/url":          {Tag: "releases", Summary: "Reveal a side copy's connection details, audited.", Response: shape{"url": "", "host": "", "port": 0, "user": "", "database": ""}},
 	"POST /deploy/{id}/environments/{env}/data-copies/{copy}/extend":      {Tag: "releases", Summary: "Keep a side copy for more hours.", Request: dataCopyExtendRequest{}, Response: (*deploy.DataCopy)(nil)},
 	"DELETE /deploy/{id}/environments/{env}/data-copies/{copy}":           {Tag: "releases", Summary: "Remove a side copy now, with its container, volume and network.", Response: (*deploy.DataCopy)(nil)},
 	"GET /deploy/{id}/environments/{env}/data-copies/{copy}/comparison":   {Tag: "releases", Summary: "Compare a side copy with the live database: tables and row counts side by side.", Response: (*DataCopyComparison)(nil)},
-	"POST /deploy/{id}/environments/{env}/rollback-watch/keep":            {Tag: "releases", Summary: "Keep the new release now and retire the warm one.", Response: (*deploy.RollbackWatch)(nil)},
+	"POST /deploy/{id}/environments/{env}/rollback-watch/keep":            {Tag: "releases", Summary: "Keep the new release now and retire the warm one.", Response: (*deploy.RollbackWatch)(nil), Note: watchDecisionNote},
 	"GET /deploy/{id}/environments/{env}/canary":                          {Tag: "releases", Summary: "Read the environment's canary: the open trial, or the latest ended one, with both releases' readings and the verdict.", Response: canaryResponse{}},
-	"POST /deploy/{id}/environments/{env}/canary/promote":                 {Tag: "releases", Summary: "Promote the canary now; the run holding the trial carries it out.", Response: (*deploy.CanaryWindow)(nil), Status: http.StatusAccepted},
-	"POST /deploy/{id}/environments/{env}/canary/abort":                   {Tag: "releases", Summary: "Abort the canary now; the live release keeps every request and the candidate is removed.", Response: (*deploy.CanaryWindow)(nil), Status: http.StatusAccepted},
+	"POST /deploy/{id}/environments/{env}/canary/promote":                 {Tag: "releases", Summary: "Promote the canary now; the run holding the trial carries it out.", Response: (*deploy.CanaryWindow)(nil), Status: http.StatusAccepted, Note: canaryDecisionNote},
+	"POST /deploy/{id}/environments/{env}/canary/abort":                   {Tag: "releases", Summary: "Abort the canary now; the live release keeps every request and the candidate is removed.", Response: (*deploy.CanaryWindow)(nil), Status: http.StatusAccepted, Note: canaryDecisionNote},
 	"PUT /deploy/{id}/environments/{env}/rollback-policy":                 {Tag: "releases", Summary: "Set the terms a release is kept warm and rolled back on after a deploy.", Request: deploy.RollbackPolicy{}, Response: deploy.RollbackPolicy{}},
 	"GET /deploy/{id}/environments/{env}/sleep":                           {Tag: "releases", Summary: "Read an environment's sleep: whether its live release sleeps when idle, whether it is asleep now, since when and why, and the last seven days of it.", Response: deploy.SleepStatus{}, Note: "The terms are runtime.sleep in the configuration; a change goes live with the next release."},
 	"POST /deploy/{id}/environments/{env}/sleep/wake":                     {Tag: "releases", Summary: "Wake a sleeping environment now: start its live release's container and wait for its readiness checks.", Response: shape{"outcome": deploy.WakeOutcome{}, "sleep": deploy.SleepStatus{}}, Note: "Answers 409 not_asleep when there is nothing asleep to wake."},

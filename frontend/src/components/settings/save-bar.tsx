@@ -12,6 +12,7 @@ import {
   useState,
 } from "react"
 import { FloatingBar, SaveKey } from "@/components/floating-bar"
+import { useWaiting } from "@/components/answered"
 import { DiscardDialog } from "@/components/discard-guard"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useRouteGuard, useUnloadGuard } from "@/hooks/use-route-guard"
@@ -224,7 +225,9 @@ export function SaveBarProvider({
   const saveAll = useCallback(async () => {
     if (!showBar || phaseRef.current === "saving") return
     const dirty = Object.entries(latest.current).filter(([, entry]) => entry.dirty)
-    if (dirty.length === 0 || dirty.some(([, entry]) => entry.invalid)) return
+    // One that is saving was sent before this page was opened: the key must wait as the button does.
+    const held = Object.values(latest.current).some((entry) => entry.saving)
+    if (held || dirty.length === 0 || dirty.some(([, entry]) => entry.invalid)) return
     phaseRef.current = "saving"
     setPhase("saving")
     setSaved(dirty.map(([, entry]) => entry))
@@ -299,11 +302,17 @@ export function useSaveBarEntry(
 ): (() => Promise<void>) | undefined {
   const bar = useContext(SaveBarContext)
   const id = useId()
+  // The bar and its keyboard shortcut live outside the inert form. Keep the edit counted,
+  // but hold the whole Save until the server has answered for this form too.
+  const waiting = useWaiting("save")
+  const invalid = waiting || state.invalid
+  const note = waiting ? "waiting for the server" : state.note
   const ref = useRef(entryActions)
   useEffect(() => {
-    ref.current = entryActions
+    // A previous form in the same Save may have taken time to answer.
+    ref.current = invalid ? { ...entryActions, save: async () => false } : entryActions
   })
-  const { name, dirty, changes, saving, invalid, applies, verb, note, form } = state
+  const { name, dirty, changes, saving, applies, verb, form } = state
   useEffect(() => {
     if (!bar || !enabled) return
     bar.register(id, { name, dirty, changes, saving, invalid, applies, verb, note, form }, ref)

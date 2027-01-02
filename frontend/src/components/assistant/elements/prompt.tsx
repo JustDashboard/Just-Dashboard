@@ -1,7 +1,7 @@
 "use client"
 
 import { useImperativeHandle, useRef, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { IconAction, PlainActions } from "@/components/icon-action"
 import { ArrowUp, Cross, Image as ImageGlyph } from "@/components/icons"
 import { Spinner } from "@/components/loading"

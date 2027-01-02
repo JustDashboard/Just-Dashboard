@@ -31,6 +31,8 @@ import { MonoValue } from "@/components/wire/mono-value"
 
 export function DNSServiceConnectionForm(props: {
   connection?: DNSConnection
+  /** The one the page reads by now: a later one than `connection`'s, and the form is of before. */
+  generation?: number
   seed?: DNSConnectionSeed
   onConnected: (view: DNSServiceView) => void
   onCancel: () => void
@@ -45,11 +47,13 @@ export function DNSServiceConnectionForm(props: {
 
 function ConnectionEditor({
   connection,
+  generation = 0,
   seed,
   onConnected,
   onCancel,
 }: {
   connection?: DNSConnection
+  generation?: number
   seed?: DNSConnectionSeed
   onConnected: (view: DNSServiceView) => void
   onCancel: () => void
@@ -59,7 +63,6 @@ function ConnectionEditor({
   const id = useId()
   const [initial] = useState(() => dnsConnectionDraft(connection, seed))
   const [draft, setDraft] = useState(initial)
-  const [baseline] = useState(connection?.generation)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<DNSFormErrors>({})
   const [error, setError] = useState<string>()
@@ -95,7 +98,7 @@ function ConnectionEditor({
   })
   const submit = async () => {
     if (!admin || inFlight.current) return
-    if (baseline !== connection?.generation) {
+    if (connection && generation > connection.generation) {
       setError("The connection changed. Reopen its replacement form; your draft is retained here.")
       requestAnimationFrame(() => summary.current?.focus())
       return

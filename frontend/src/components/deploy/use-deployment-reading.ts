@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { usePoll } from "@/hooks/use-poll"
+import { isRecalling } from "@/lib/recall"
 import { get } from "@/lib/api"
 
 /**
@@ -13,21 +14,29 @@ export function useDeploymentReading<T>(
   path: string,
   environment: number | null | undefined,
   intervalMs: number,
-  { enabled, liveReleaseId, log }: { enabled: boolean; liveReleaseId?: number; log?: false },
+  {
+    enabled,
+    liveReleaseId,
+    log,
+    remember = true,
+  }: { remember?: boolean; enabled: boolean; liveReleaseId?: number; log?: false },
 ) {
   const [latest, setLatest] = useState<symbol>()
   const poll = usePoll(
     async (signal) => {
       const request = Symbol()
-      setLatest(request)
+      if (!isRecalling(signal)) setLatest(request)
       const data = await get<T>(path, { environment: environment ?? undefined, log }, signal)
       return { request, data }
     },
     intervalMs,
-    [path, environment, liveReleaseId, enabled, log],
-    { enabled },
+    [path, environment, liveReleaseId, enabled, log, remember],
+    { enabled, remember },
   )
   const data = poll.data?.data
-  const confirmed = enabled && !poll.error && poll.data?.request === latest ? data : undefined
+  const confirmed =
+    enabled && !poll.error && !poll.loading && latest !== undefined && poll.data?.request === latest
+      ? data
+      : undefined
   return { data, confirmed, error: poll.error, loading: poll.loading, refresh: poll.refresh }
 }

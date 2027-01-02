@@ -45,6 +45,9 @@ not.
 | `clearLabel` | The clear button's name. "Clear the search" by default; say what is cleared ("Clear the pattern"). |
 | `containerClassName` | The box's wrapper: its width in a toolbar. |
 
+Inside a form, Enter in the box does not send the form, unless the form is the search (`role="search"`;
+[`forms.md`](forms.md#button)).
+
 ```tsx
 // A plain list filter.
 <SearchInput value={filter} onChange={(e) => setFilter(e.target.value)} clearable

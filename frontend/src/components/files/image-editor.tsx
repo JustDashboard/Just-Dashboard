@@ -88,6 +88,7 @@ export function ImageEditorSheet({
       title: "Close without saving?",
       description: <p>Your image has unsaved edits.</p>,
       confirmLabel: "Discard and close",
+      sendsNothing: true,
       action: async () => onOpenChange(false),
     })
   }
@@ -275,6 +276,7 @@ export function ImageEditor({
       title: "Discard edits and reload the image?",
       description: <p>Your unsaved edits will be replaced with the current image on the server.</p>,
       confirmLabel: "Discard and reload",
+      sendsNothing: true,
       action: async () => {
         setError(undefined)
         setLoading(true)
@@ -293,8 +295,7 @@ export function ImageEditor({
     view.width = preview.width
     view.height = preview.height
     const ctx = view.getContext("2d")
-    if (!ctx) return
-    drawAdjusted(ctx, preview, compare ? undefined : adjust)
+    if (ctx) drawAdjusted(ctx, preview, compare ? undefined : adjust)
   }, [preview, adjust, compare, cropping])
 
   const push = useCallback((canvas: HTMLCanvasElement) => {

@@ -1,7 +1,12 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { forgetMemoryState, useMemoryState, useSessionState } from "@/lib/view-state"
+import {
+  forgetMemoryState,
+  useMemoryDraft,
+  useMemoryState,
+  useSessionState,
+} from "@/lib/view-state"
 import { Clock, Copy, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -573,9 +578,15 @@ export function JobCell({
   const program = cronProgram(job.command)
   const name = cronLineName(job)
   return (
-    <div className={cn("flex min-w-0 items-center gap-3", dim && "opacity-55")}>
-      <ProductLogo id={programProduct(program.segment)} size="sm" fallback={Clock} />
-      <div className="min-w-0">
+    <div className="flex min-w-0 items-center gap-3">
+      <ProductLogo
+        id={programProduct(program.segment)}
+        size="sm"
+        fallback={Clock}
+        className={cn(dim && "opacity-55")}
+      />
+      {/* A job that is off steps back in ink, never in opacity, which took its words under 4.5:1. */}
+      <div className={cn("min-w-0", dim && "text-muted-foreground")}>
         {onOpen ? (
           <button
             type="button"
@@ -590,7 +601,10 @@ export function JobCell({
           <p className="truncate text-body font-medium">{name}</p>
         )}
         <p
-          className="truncate font-id text-hint text-muted-foreground @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal"
+          className={cn(
+            "truncate font-id text-hint @max-lg/schedules:wrap-anywhere @max-lg/schedules:whitespace-normal",
+            dim ? "text-faint" : "text-muted-foreground",
+          )}
           title={job.command}
         >
           {program.segment}
@@ -603,9 +617,11 @@ export function JobCell({
 /** A five-field schedule in words, with the expression it was written as under it. */
 export function ScheduleCell({ schedule, dim }: { schedule: string; dim?: boolean }) {
   return (
-    <div className={cn("min-w-0", dim && "opacity-55")}>
+    <div className={cn("min-w-0", dim && "text-muted-foreground")}>
       <p className="truncate text-xs">{describeCron(schedule)}</p>
-      <p className="truncate font-id text-hint text-muted-foreground">{schedule}</p>
+      <p className={cn("truncate font-id text-hint", dim ? "text-faint" : "text-muted-foreground")}>
+        {schedule}
+      </p>
     </div>
   )
 }
@@ -719,14 +735,14 @@ function CronJobForm({
     setBaseline((previous) => previous)
   }, [setBaseline])
   const [saveError, setSaveError] = useState<string>()
-  const [preset, setPreset] = useMemoryState<CronPreset>(`${draft}.preset`, initial.preset)
-  const [time, setTime] = useMemoryState(`${draft}.time`, initial.time)
-  const [weekday, setWeekday] = useMemoryState(`${draft}.weekday`, initial.weekday)
-  const [monthDay, setMonthDay] = useMemoryState(`${draft}.monthDay`, initial.monthDay)
-  const [custom, setCustom] = useMemoryState(`${draft}.custom`, job?.schedule ?? "")
-  const [command, setCommand] = useMemoryState(`${draft}.command`, job?.command ?? "")
-  const [comment, setComment] = useMemoryState(`${draft}.comment`, job?.comment ?? "")
-  const [enabled, setEnabled] = useMemoryState(`${draft}.enabled`, job ? !job.disabled : true)
+  const [preset, setPreset] = useMemoryDraft<CronPreset>(`${draft}.preset`, initial.preset)
+  const [time, setTime] = useMemoryDraft(`${draft}.time`, initial.time)
+  const [weekday, setWeekday] = useMemoryDraft(`${draft}.weekday`, initial.weekday)
+  const [monthDay, setMonthDay] = useMemoryDraft(`${draft}.monthDay`, initial.monthDay)
+  const [custom, setCustom] = useMemoryDraft(`${draft}.custom`, job?.schedule ?? "")
+  const [command, setCommand] = useMemoryDraft(`${draft}.command`, job?.command ?? "")
+  const [comment, setComment] = useMemoryDraft(`${draft}.comment`, job?.comment ?? "")
+  const [enabled, setEnabled] = useMemoryDraft(`${draft}.enabled`, job ? !job.disabled : true)
   const [busy, setBusy] = useState(false)
 
   const [hh, mm] = time.split(":").map((v) => Number(v))

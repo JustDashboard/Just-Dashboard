@@ -139,16 +139,18 @@ import {
   downloadFrom,
   opensFile,
   leftoverRetirement,
+  linkRemoval,
   retireLeftovers,
   siteDeletable,
+  siteKey,
   sitePath,
   siteSwitchable,
   useSiteVerbs,
 } from "@/components/proxy/site-verbs"
 import { useSiteChanges } from "@/components/proxy/site-changes"
 import { isDisabled, sharedNames } from "@/components/proxy/site-order"
-import { MonoValue } from "@/components/wire/mono-value"
 import { Button } from "@/components/ui/button"
+import { asListed } from "@/lib/current-row"
 import { cn } from "@/lib/utils"
 import { saveText } from "@/lib/download"
 
@@ -176,7 +178,6 @@ const CHIP_TONE: Partial<Record<SiteChip, string>> = {
 }
 
 /** A card's identity in the list: two entries may share a name across layouts. */
-const siteKey = (v: VHost) => `${v.kind}:${v.layout ?? ""}:${v.name}`
 
 /**
  * One read of the list: the rows, and the error when the read failed; and the
@@ -202,6 +203,10 @@ type Busy = { verb: string; answered?: ListRead; unloaded?: Unloaded }
  */
 type OpenFile = { vhost: VHost; served?: boolean; override?: boolean }
 
+/** Whether one of them has nothing to say yet, not even what it said the last time. */
+const unread = (...reads: { loading: boolean; data?: unknown }[]) =>
+  reads.some((read) => read.loading && read.data === undefined)
+
 /**
  * The host's sites, each one line: what it fronts over the engine serving
  * it, its name over where its requests go, then in aligned columns its last
@@ -220,7 +225,6 @@ type OpenFile = { vhost: VHost; served?: boolean; override?: boolean }
 export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const admin = can("system.admin")
   const { status, loading: statusLoading } = useProxy()
   const [editing, setEditing] = useState<OpenFile | null>(null)
@@ -407,6 +411,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   }
 
   const hosts = useMemo(() => data ?? [], [data])
+  const { confirm, dialog } = useConfirm({ refresh }, hosts)
   const shared = useMemo(() => sharedNames(hosts), [hosts])
   const arrived = useArrivals(hosts.map(siteKey))
   const counts = useMemo(
@@ -562,25 +567,11 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     }
     return "reported"
   }
-  /** What a link removal asks, from a card or from the overview's finding. */
-  const linkRemoval = (vhost: VHost) => ({
-    title: `Remove sites-enabled/${vhost.name}`,
-    confirmLabel: "Remove and reload",
-    description:
-      vhost.broken === "dangling" ? (
-        <p>
-          The link points at <MonoValue value={vhost.linkTarget ?? ""} />, which is missing.
-          Removing it is what lets nginx load its configuration again; nothing else is deleted.
-        </p>
-      ) : (
-        <p>
-          nginx stops reading <MonoValue value={vhost.linkTarget ?? ""} /> once it reloads. The file
-          itself stays where it is, but nothing on this page links it back.
-        </p>
-      ),
-  })
   const unlink = (vhost: VHost) =>
-    confirm({ ...linkRemoval(vhost), action: () => removeLink(vhost) })
+    confirm((hosts) => {
+      const now = asListed(hosts, vhost, siteKey)
+      return { ...linkRemoval(now), action: () => removeLink(now) }
+    })
   // A save of the site as the form reads it with the switch changed, which
   // the server refuses for a file the form would not write back whole.
   const maintenance = (vhost: VHost, on: boolean) => {
@@ -728,18 +719,28 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // a deployment removes its own route, on either engine. Each row keeps its
   // busy word while the whole run is in flight.
   const leftovers = hosts.filter(isLeftover)
-  const removeLeftovers = () =>
-    confirm({
-      ...leftoverRetirement(leftovers),
-      action: async () => {
-        for (const v of leftovers) setBusy(v.name, "Removing")
-        try {
-          return await retireLeftovers(leftovers)
-        } finally {
-          for (const v of leftovers) reread(v.name, false)
-        }
-      },
+  const removeLeftovers = () => {
+    const asked = new Set(leftovers.map(siteKey))
+    confirm((hosts) => {
+      // Of those it was asked for, the ones nothing deploys by now either.
+      const left = hosts.filter((v) => isLeftover(v) && asked.has(siteKey(v)))
+      return {
+        ...leftoverRetirement(left.length > 0 ? left : leftovers),
+        ...(left.length === 0 && {
+          held: true,
+          description: <p>No route is left over by now, so there is nothing to remove.</p>,
+        }),
+        action: async () => {
+          for (const v of left) setBusy(v.name, "Removing")
+          try {
+            return await retireLeftovers(left)
+          } finally {
+            for (const v of left) reread(v.name, false)
+          }
+        },
+      }
     })
+  }
 
   const handlers = {
     admin,
@@ -921,7 +922,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // The cards wait for systemd's reading too, and for what nginx has not
   // loaded: drawn before either, a stopped nginx's sites — or an edit nginx
   // never read — read "serving" until it arrived.
-  if ((loading && !data) || statusLoading || unitPoll.loading || pendingPoll.loading) {
+  if (unread({ loading, data }, { loading: statusLoading, data: status }, unitPoll, pendingPoll)) {
     return (
       <Page>
         {header}
@@ -1515,7 +1516,8 @@ function SiteRow({
             )}
             <span
               className={cn(
-                "max-w-full shrink-0 truncate text-foreground",
+                "max-w-full shrink-0 truncate",
+                vhost.enabled && "text-foreground",
                 beside && "@3xs/route:max-w-3/4",
               )}
             >
@@ -1533,12 +1535,8 @@ function SiteRow({
       index={index}
       busy={Boolean(busy)}
       wrapTitle
-      className={cn(
-        phone && "gap-2 px-2",
-        cursor && rowChosen,
-        arrived && "animate-rise",
-        !vhost.enabled && "opacity-80",
-      )}
+      className={cn(phone && "gap-2 px-2", cursor && rowChosen, arrived && "animate-rise")}
+      off={!vhost.enabled}
       leading={
         <>
           {cursor && <ScrollHere />}
@@ -1569,6 +1567,7 @@ function SiteRow({
             hour={narrowHour}
             target={linkOnly ? vhost.linkTarget || kind : destination}
             route={linkOnly ? undefined : `${beside || names || "Default host"} → ${destination}`}
+            off={!vhost.enabled}
           />
         ) : (
           details
@@ -1641,6 +1640,7 @@ function PhoneSiteLine({
   hour,
   target,
   route,
+  off,
 }: {
   state: React.ReactNode
   risk?: string | false
@@ -1649,6 +1649,8 @@ function PhoneSiteLine({
   target: string
   /** The names and the address they reach, for the hover; a link to nothing has none. */
   route?: string
+  /** A site that is not served: its address takes the line's ink. */
+  off?: boolean
 }) {
   const quiet = hour && errorRateTone(hour.errorRate) === "default"
   return (
@@ -1695,7 +1697,7 @@ function PhoneSiteLine({
               ·
             </span>
           )}
-          <span className="text-foreground">{target.replace(/^http:\/\//, "")}</span>
+          <span className={cn(!off && "text-foreground")}>{target.replace(/^http:\/\//, "")}</span>
         </span>
       </span>
     </span>

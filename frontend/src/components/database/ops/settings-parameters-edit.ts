@@ -16,8 +16,11 @@ import {
  * the page holds a draft per parameter and sends one request for each.
  */
 
-/** A row's draft: a value typed or chosen, or the wish to go back to the default. */
-export type ParameterEdit = { value: string } | { reset: true }
+/**
+ * A row's draft: a value typed or chosen over the one it began `from`, or the wish to go back to
+ * the default.
+ */
+export type ParameterEdit = { value: string; from?: string } | { reset: true }
 
 export type ParameterEdits = Record<string, ParameterEdit>
 
@@ -50,6 +53,40 @@ export function shownValue(
   if (edit && "reset" in edit) return parameter.default ?? ""
   if (edit) return edit.value
   return held ?? startValue(parameter)
+}
+
+/**
+ * The draft of a row after `value` was typed in it, and none where that only puts back what it
+ * began from or says what the server has now: as an edit it would be sent over a value set since.
+ * While somebody is `typing`, one that is back at its beginning is held until the field is left, or
+ * the field would say what was set since under the hand that is typing (`lib/edits.ts`).
+ */
+export function typedIn(
+  parameter: Parameter,
+  edit: ParameterEdit | undefined,
+  value: string,
+  held?: string,
+  typing = false,
+): ParameterEdit | undefined {
+  const now = held ?? startValue(parameter)
+  const from = (edit && "value" in edit ? edit.from : undefined) ?? now
+  if (value === from) return typing ? { value, from } : undefined
+  return value === now ? undefined : { value, from }
+}
+
+/** Whether a draft is only held because its field is still being typed in: no change, and never sent. */
+export const isPutBack = (edit: ParameterEdit | undefined) =>
+  edit !== undefined && "value" in edit && edit.value === edit.from
+
+/** Only actual changes count towards Save or survive the field that held them. */
+export function unsavedParameters(draft: ParameterDraft | undefined): ParameterDraft | undefined {
+  if (!draft) return undefined
+  const all = Object.entries(draft.edits)
+  const pending = all.filter(([, edit]) => !isPutBack(edit))
+  if (!pending.length) return undefined
+  return pending.length === all.length
+    ? draft
+    : { target: draft.target, edits: Object.fromEntries(pending) }
 }
 
 export type ParameterChange = {
@@ -93,7 +130,7 @@ export function parameterChanges(
   const changes: ParameterChange[] = []
   for (const parameter of parameters) {
     const edit = edits[parameter.name]
-    if (!edit) continue
+    if (!edit || isPutBack(edit)) continue
     if ("reset" in edit) {
       if (parameter.changed) changes.push({ parameter, edit })
       continue
@@ -116,7 +153,10 @@ export function reviewParameterDraft(
   writable: boolean,
 ): { draft?: ParameterDraft; changes: ParameterChange[]; held?: string } {
   if (!draft) return { changes: [] }
-  const hold = (held: string) => ({ draft, changes: [], held })
+  const hold = (held: string) => {
+    const pending = unsavedParameters(draft)
+    return pending ? { draft: pending, changes: [], held } : { changes: [] }
+  }
   if (!target) return hold("Waiting for the original server")
   if (target !== draft.target) return hold("These edits belong to a different server")
   if (!writable) return hold("The parameters cannot be changed right now")
@@ -127,9 +167,13 @@ export function reviewParameterDraft(
   )
   if (rows.length !== names.length) return hold("An edited parameter is no longer available")
   const changes = parameterChanges(rows, draft.edits, kept)
-  if (changes.length === 0) return { changes }
-  if (changes.length === names.length) return { draft, changes }
-  const edits = Object.fromEntries(changes.map(({ parameter, edit }) => [parameter.name, edit]))
+  const typing = Object.entries(draft.edits).filter(([, edit]) => isPutBack(edit))
+  if (!changes.length && !typing.length) return { changes }
+  if (changes.length + typing.length === names.length) return { draft, changes }
+  const edits = Object.fromEntries([
+    ...typing,
+    ...changes.map(({ parameter, edit }) => [parameter.name, edit] as const),
+  ])
   return { draft: { target, edits }, changes }
 }
 

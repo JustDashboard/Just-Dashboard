@@ -374,7 +374,7 @@ for (const width of [1280, 1720]) {
     await page.setViewportSize({ width, height: 3400 })
     await page.goto("/metrics")
     await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
-    await expect(page.locator(".recharts-cartesian-grid").first()).toBeAttached({
+    await expect(page.locator("[data-slot=plot-grid]").first()).toBeAttached({
       timeout: 20_000,
     })
     // The page never scrolls sideways.
@@ -422,9 +422,11 @@ test.describe("the Metrics controls on touch", () => {
 
   test("enlarged text keeps the incident name and chart choices reachable", async ({ page }) => {
     await page.goto("/metrics")
-    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const incident = page.getByRole("button", { name: /api deploy failed/ })
     await expect(incident).toBeVisible({ timeout: 20_000 })
+    // Once it is drawn: Chrome keeps a container query in rem as it was answered when the text
+    // grows in the very frame that puts the container on the page. A reader's text size is there first.
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     await incident.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
     await expectTextFits(incident.getByText("api deploy failed", { exact: true }))
     await incident.tap()
@@ -542,7 +544,7 @@ test("workspace: a pinned moment has readings, adjacent samples and a precise lo
 }, testInfo) => {
   await page.goto("/metrics")
   const chart = page.getByRole("group", { name: /chart\. Click or press Enter/ }).first()
-  await expect(chart.locator("svg.recharts-surface")).toBeVisible({ timeout: 20_000 })
+  await expect(chart.locator("[data-slot=metric-plot] svg")).toBeVisible({ timeout: 20_000 })
   await chart.focus()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("status", { name: "" }).filter({ hasText: "Pinned" })).toBeVisible()
@@ -588,7 +590,7 @@ test("connections are charted by how they fared", async ({ page }) => {
   // Below the first screen, where a plot is drawn once the reader is near it.
   await panel("Resent segments").scrollIntoViewIfNeeded()
   for (const title of ["Resent segments", "Connection RTT", "Failed connections"]) {
-    await expect(panel(title).locator(".recharts-surface").first()).toBeVisible()
+    await expect(panel(title).locator("[data-slot=metric-plot] svg").first()).toBeVisible()
   }
   const reading = panel("Resent segments").locator("[data-slot=panel-header]")
   await expect(reading).toContainText("0.25%")
@@ -612,14 +614,14 @@ for (const size of [
 
     // Every chart's frame is in the page from the start; the plots are not.
     const frames = page.locator("[data-slot=metric-chart]")
-    const plots = page.locator("[data-slot=metric-chart] .recharts-wrapper")
+    const plots = page.locator("[data-slot=metric-chart] [data-slot=metric-plot]")
     const total = await frames.count()
     expect(total).toBeGreaterThanOrEqual(10)
     // The first is on the first screen at a laptop's width, a scroll away on a phone.
     await frames.first().scrollIntoViewIfNeeded()
-    await expect(frames.first().locator("svg.recharts-surface")).toBeVisible()
+    await expect(frames.first().locator("[data-slot=metric-plot] svg")).toBeVisible()
     const last = frames.last()
-    await expect(last.locator(".recharts-wrapper")).toHaveCount(0)
+    await expect(last.locator("[data-slot=metric-plot]")).toHaveCount(0)
     expect(await plots.count(), "plots drawn on arrival").toBeLessThan(total)
 
     // Coming near draws it where its frame stood: the frame keeps its place
@@ -637,14 +639,14 @@ for (const size of [
       })
     const before = { place: await place(), tall: await tall() }
     await last.scrollIntoViewIfNeeded()
-    await expect(last.locator("svg.recharts-surface")).toBeVisible()
+    await expect(last.locator("[data-slot=metric-plot] svg")).toBeVisible()
     expect(await place()).toEqual(before.place)
     expect(await tall()).toBe(before.tall)
 
     // One that is left stays drawn: going back up takes nothing away.
     const drawn = await plots.count()
     await frames.first().scrollIntoViewIfNeeded()
-    await expect(last.locator(".recharts-wrapper")).toHaveCount(1)
+    await expect(last.locator("[data-slot=metric-plot]")).toHaveCount(1)
     expect(await plots.count()).toBeGreaterThanOrEqual(drawn)
   })
 }
@@ -683,25 +685,33 @@ test("a live figure in a chart's head does not redraw the chart under it", async
   const sockets = page.locator("[data-slot=panel]", {
     has: page.getByRole("heading", { name: "Sockets" }),
   })
-  await expect(sockets.locator("svg.recharts-surface")).toBeVisible({ timeout: 20_000 })
+  await expect(sockets.locator("[data-slot=metric-plot] svg")).toBeVisible({ timeout: 20_000 })
   const head = sockets.locator("[data-slot=panel-header]")
   await expect(head.getByText("312", { exact: true })).toBeVisible()
 
-  // recharts measures a line's length each time it renders one, so a count of
-  // those measurements is a count of plots redrawn. The window on screen is
-  // the recorded hour: a frame of the socket changes the heads and no row.
+  // A plot writes some sixty times on its way to an axis each time it is
+  // drawn, so a count of times written is a count of plots redrawn. The window
+  // on screen is the recorded hour: a frame of the socket changes the heads
+  // and no row.
   await page.evaluate(() => {
-    const w = window as unknown as { measured: number }
-    w.measured = 0
-    const measure = SVGGeometryElement.prototype.getTotalLength
-    SVGGeometryElement.prototype.getTotalLength = function () {
-      w.measured++
-      return measure.call(this)
-    }
+    const w = window as unknown as { written: number }
+    w.written = 0
+    const face = Intl.DateTimeFormat.prototype
+    const { get } = Object.getOwnPropertyDescriptor(face, "format")!
+    Object.defineProperty(face, "format", {
+      get() {
+        w.written++
+        return get!.call(this)
+      },
+    })
   })
+  const written = () => page.evaluate(() => (window as unknown as { written: number }).written)
   push({ ...snapshot, sockets: { ...snapshot.sockets, tcpInUse: 313 } })
   await expect(head.getByText("313", { exact: true })).toBeVisible()
-  expect(await page.evaluate(() => (window as unknown as { measured: number }).measured)).toBe(0)
+  expect(await written()).toBeLessThan(20)
+  // And a window that did change is counted.
+  await page.getByRole("radio", { name: "6h", exact: true }).click()
+  await expect.poll(written).toBeGreaterThan(200)
 })
 
 /*
@@ -718,7 +728,7 @@ test("a server without a GPU has no Graphics anywhere and asks for none", async 
   })
   await page.goto("/metrics")
   await expect(page.getByText("CPU 97%", { exact: true })).toBeVisible({ timeout: 20_000 })
-  await expect(page.locator(".recharts-cartesian-grid").first()).toBeAttached({ timeout: 20_000 })
+  await expect(page.locator("[data-slot=plot-grid]").first()).toBeAttached({ timeout: 20_000 })
   await expect(
     page.getByTestId("metrics-readings").locator("[data-slot=reading-line]"),
   ).toHaveCount(5)
@@ -883,7 +893,7 @@ for (const [name, width, height] of [
     await page.getByRole("heading", { name: "Graphics" }).scrollIntoViewIfNeeded()
     // A chart draws once it is on screen.
     await expect(
-      page.getByTestId("graphics").locator(".recharts-cartesian-grid").first(),
+      page.getByTestId("graphics").locator("[data-slot=plot-grid]").first(),
     ).toBeAttached({
       timeout: 20_000,
     })

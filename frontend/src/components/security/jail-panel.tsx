@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import {
   Cross,
   LockOpen,
@@ -67,39 +67,42 @@ export function JailMark({ name, className }: { name: string; className?: string
  * first all the same, naming how many go: one press in a menu let a
  * campaign's thousands back in. Render `dialog` beside the menu.
  */
-export function useJailRelease(onChanged: () => void) {
+export function useJailRelease(onChanged: () => void, held: (jail: string) => number) {
   const [busy, setBusy] = useState(false)
-  const { confirm, dialog } = useConfirm()
-  const releaseAll = (jail: string, count: number) =>
-    confirm({
-      title: `Release all in ${jail}`,
-      confirmLabel: "Release all",
-      description: (
-        <p>
-          {count === 1 ? "1 address" : `${count.toLocaleString()} addresses`} may connect again
-          until they earn a ban.
-        </p>
-      ),
-      action: async () => {
-        setBusy(true)
-        try {
-          const res = await post<{ unbanned: number }>(
-            `/fail2ban/${encodeURIComponent(jail)}/unban-all`,
-            {},
-          )
-          const released = res?.unbanned ?? count
-          notify.success(
-            released === 1
-              ? `Released 1 ban in ${jail}`
-              : `Released ${released.toLocaleString()} bans in ${jail}`,
-          )
-        } finally {
-          // Released in batches: one that failed after others went through
-          // still released those, so the list is read again either way.
-          onChanged()
-          setBusy(false)
-        }
-      },
+  const { confirm, dialog } = useConfirm(undefined, held)
+  const releaseAll = (jail: string) =>
+    confirm((held) => {
+      const count = held(jail)
+      return {
+        title: `Release all in ${jail}`,
+        confirmLabel: "Release all",
+        description: (
+          <p>
+            {count === 1 ? "1 address" : `${count.toLocaleString()} addresses`} may connect again
+            until they earn a ban.
+          </p>
+        ),
+        action: async () => {
+          setBusy(true)
+          try {
+            const res = await post<{ unbanned: number }>(
+              `/fail2ban/${encodeURIComponent(jail)}/unban-all`,
+              {},
+            )
+            const released = res?.unbanned ?? count
+            notify.success(
+              released === 1
+                ? `Released 1 ban in ${jail}`
+                : `Released ${released.toLocaleString()} bans in ${jail}`,
+            )
+          } finally {
+            // Released in batches: one that failed after others went through
+            // still released those, so the list is read again either way.
+            onChanged()
+            setBusy(false)
+          }
+        },
+      }
     })
   return { busy, releaseAll, dialog }
 }
@@ -146,7 +149,10 @@ export function JailsTable({
   onChanged: () => void
 }) {
   const [tuning, setTuning] = useState<string | null>(null)
-  const { busy, releaseAll, dialog } = useJailRelease(onChanged)
+  const { busy, releaseAll, dialog } = useJailRelease(
+    onChanged,
+    (name) => jails.find((jail) => jail.name === name)?.currentlyBanned ?? 0,
+  )
 
   return (
     <Section title="Jails" count={jails.length}>
@@ -192,7 +198,7 @@ export function JailsTable({
                               label: "Release all",
                               icon: LockOpen,
                               disabled: busy || jail.currentlyBanned === 0,
-                              run: () => releaseAll(jail.name, jail.currentlyBanned),
+                              run: () => releaseAll(jail.name),
                             },
                           ]
                         : undefined

@@ -1,13 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Key, Plus, Trash, UserMinus } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { del, get, post } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import type { AuthFile } from "@/lib/types"
+import { useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
@@ -23,6 +24,7 @@ import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SecretField } from "@/components/secret-field"
+import { checkDeletion, deletionIdentity, dependencies } from "@/components/proxy/deletion"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 
 /** Who the login dialog is for: a new login, or a password change for one already there. */
@@ -43,15 +45,14 @@ type LoginTarget = { file: string; user: string; change: boolean }
  * every file made a list of three files a screen tall.
  */
 export function AuthFilesPanel() {
-  const { confirm, dialog } = useConfirm()
+  const session = useReadSession()
   const [target, setTarget] = useState<LoginTarget | null>(null)
   // The file whose sheet is open, by name, so the sheet follows the list as
   // logins come and go.
   const [opened, setOpened] = useState<string | null>(null)
-  const { data, error, loading, refresh } = usePoll<AuthFile[]>(
-    (signal) => get("/proxy/auth-files/", undefined, signal),
-    0,
-  )
+  const files = usePoll<AuthFile[]>((signal) => get("/proxy/auth-files/", undefined, signal), 0)
+  const { data, error, loading, refresh } = files
+  const { confirm, dialog } = useConfirm(files, files)
   const open = data?.find((file) => file.name === opened)
 
   const removeUser = (file: AuthFile, user: string) =>
@@ -74,26 +75,35 @@ export function AuthFilesPanel() {
 
   // The server refuses a file a site names unless told to go ahead, so the
   // sites are named here and going ahead is the confirmation.
-  const removeFile = (file: AuthFile) => {
-    const inUse = file.usedBy.length > 0
-    return confirm({
-      title: `Delete ${file.name}`,
-      confirmLabel: inUse ? "Delete anyway" : "Delete",
-      description: inUse ? (
-        <p className="text-destructive">
-          {file.usedBy.join(", ")} {file.usedBy.length === 1 ? "names" : "name"} this file. nginx
-          keeps running without it, and every login to{" "}
-          {file.usedBy.length === 1 ? "that site" : "those sites"} is refused. Point them at another
-          file first.
-        </p>
-      ) : (
-        <p>No site names this file. Its logins are gone for good once it is deleted.</p>
-      ),
-      action: async () => {
-        await del(`/proxy/auth-files/${encodeURIComponent(file.name)}${inUse ? "?force=1" : ""}`)
-        setOpened(null)
-        refresh()
-      },
+  const removeFile = (row: AuthFile) => {
+    const id = deletionIdentity(row)
+    confirm((now) => {
+      const file = now.data?.find((one) => one.name === row.name && deletionIdentity(one) === id)
+      const inUse = !!file?.usedBy.length
+      return {
+        title: `Delete ${row.name}`,
+        held: !file || now.loading || !!now.error,
+        comesTo: file && dependencies(file),
+        confirmLabel: inUse ? "Delete anyway" : "Delete",
+        description: !file ? (
+          <p>This password file changed or is no longer listed. Cancel and check the list again.</p>
+        ) : inUse ? (
+          <p className="text-destructive">
+            {file.usedBy.join(", ")} {file.usedBy.length === 1 ? "names" : "name"} this file. nginx
+            keeps running without it, and every login to{" "}
+            {file.usedBy.length === 1 ? "that site" : "those sites"} is refused. Point them at
+            another file first.
+          </p>
+        ) : (
+          <p>No site names this file. Its logins are gone for good once it is deleted.</p>
+        ),
+        action: async () => {
+          await checkDeletion(file, refresh, session)
+          await del(`/proxy/auth-files/${encodeURIComponent(row.name)}${inUse ? "?force=1" : ""}`)
+          setOpened(null)
+          refresh()
+        },
+      }
     })
   }
   const addLogin = (file = "") => setTarget({ file, user: "", change: false })
@@ -135,10 +145,10 @@ export function AuthFilesPanel() {
           }
         />
         <PanelBody flush>
-          {loading ? (
+          {loading && !data ? (
             <LoadingRows rows={2} />
           ) : error ? (
-            <ErrorState error={error} />
+            <ErrorState error={error} onRetry={refresh} />
           ) : !data?.length ? (
             <EmptyState
               icon={Key}

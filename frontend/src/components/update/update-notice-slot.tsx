@@ -1,6 +1,9 @@
 "use client"
 
-import dynamic from "next/dynamic"
+import { ArrowCircleUp } from "@/components/icons"
+import { RailNotice } from "@/components/rail-notice"
+import { Button } from "@/components/ui/button"
+import { useLatePart } from "@/hooks/use-late-part"
 import { updateHasNews, useSelfUpdate } from "@/hooks/use-self-update"
 
 /**
@@ -14,14 +17,37 @@ import { updateHasNews, useSelfUpdate } from "@/hooks/use-self-update"
  * it reads the one poll the shell already runs, and fetches the notice only
  * once there is something for it to say. It arrives with `animate-rise`, so a
  * moment's delay reads as the notice arriving.
+ *
+ * While the notice cannot be had, a line in its place says so and asks again.
  */
-const UpdateNotice = dynamic(
-  () => import("@/components/update/update-notice").then((notice) => notice.UpdateNotice),
-  { ssr: false },
-)
+const loadNotice = () =>
+  import("@/components/update/update-notice").then((notice) => notice.UpdateNotice)
 
 export function UpdateNoticeSlot({ collapsed }: { collapsed: boolean }) {
   const { report, outcome } = useSelfUpdate()
-  if (!updateHasNews(report, outcome)) return null
-  return <UpdateNotice collapsed={collapsed} />
+  const news = updateHasNews(report, outcome)
+  const { part: UpdateNotice, failed, again } = useLatePart(loadNotice, news)
+  if (!news) return null
+  if (UpdateNotice) return <UpdateNotice collapsed={collapsed} />
+  if (!failed) return null
+  return (
+    <RailNotice
+      tone="brand"
+      collapsed={collapsed}
+      label="There is news about the dashboard’s version"
+      href="/dashboard"
+      glyph={<ArrowCircleUp className="size-4" />}
+      section="Dashboard update"
+      head={(mark) => (
+        <p role="status" className="text-xs leading-4">
+          {mark}
+          The dashboard’s update notice could not be loaded.
+        </p>
+      )}
+    >
+      <Button type="button" size="xs" variant="outline" onClick={again}>
+        Try again
+      </Button>
+    </RailNotice>
+  )
 }

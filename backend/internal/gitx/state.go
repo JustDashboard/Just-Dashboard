@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -51,6 +52,8 @@ type headState struct {
 	// gone is an upstream that is configured and no longer there.
 	gone  bool
 	files []FileChange
+	// Keep the full HEAD and literal path records for the checkout check.
+	porcelain string
 }
 
 // statusLeaves is the most time kept for reading refs after a slow status.
@@ -87,6 +90,7 @@ func parseState(out string) headState {
 	if i := strings.Index(out, "# branch.oid "); i > 0 {
 		out = out[i:]
 	}
+	st.porcelain = out
 	fields := strings.Split(out, "\x00")
 	tracked := 0
 	counted := false
@@ -165,8 +169,8 @@ func (s *Service) Summary(ctx context.Context, path string) (*Repo, error) {
 	return r, nil
 }
 
-// summary is Summary with the changed files, and git's refusal to list them.
-func (s *Service) summary(ctx context.Context, path string) (*Repo, []FileChange, error) {
+// summary also returns the status reading and any refusal to list the files.
+func (s *Service) summary(ctx context.Context, path string) (*Repo, headState, error) {
 	r := &Repo{Path: path, Name: filepath.Base(path)}
 	r.Worktree, r.Main, _ = linkedWorktree(path)
 	var wg sync.WaitGroup
@@ -200,7 +204,7 @@ func (s *Service) summary(ctx context.Context, path string) (*Repo, []FileChange
 		}
 	}
 	r.Dirty = r.Changes > 0
-	return r, state.files, err
+	return r, state, err
 }
 
 // headOnly reads the refs without touching an unreadable index or walking
@@ -390,16 +394,36 @@ func (s *Service) eachCheckout(ctx context.Context, read func(path string) *Repo
 
 func (s *Service) Status(ctx context.Context, path string) (*Status, error) {
 	st := &Status{}
+	var config checkoutConfig
+	var configErr error
 	var wg sync.WaitGroup
 	wg.Go(func() { st.Stashes = s.stashes(ctx, path) })
-	wg.Go(func() { st.Identity = s.identity(ctx, path) })
-	repo, files, err := s.summary(ctx, path)
-	st.Operation = s.operationInProgress(ctx, path)
+	wg.Go(func() { config, configErr = s.checkoutConfig(ctx, path) })
+	repo, state, err := s.summary(ctx, path)
+	var marker string
+	st.Operation, marker = s.operationState(ctx, path)
 	wg.Wait()
 	if err != nil {
 		return nil, err
 	}
-	st.Repo, st.Files, st.Clean = repo, files, len(files) == 0
+	if configErr != nil {
+		return nil, configErr
+	}
+	st.Repo, st.Files, st.Clean = repo, state.files, len(state.files) == 0
+	st.Identity = Identity{
+		Name:  strings.TrimSpace(config.last("user.name")),
+		Email: strings.TrimSpace(config.last("user.email")),
+	}
+	st.PushVersion, err = s.pushVersion(ctx, repo, config)
+	if err != nil {
+		return nil, err
+	}
+	// The same porcelain reading supplies the full object id, branch (even
+	// before the first commit), both sides of renames and the index states.
+	st.CheckoutVersion = digest(strings.Join([]string{
+		path, repo.Main, strconv.FormatBool(repo.Worktree),
+		st.Operation, marker, st.PushVersion, digest(state.porcelain),
+	}, "\x00"))
 	return st, nil
 }
 
@@ -424,35 +448,106 @@ func (s *Service) stashes(ctx context.Context, path string) int {
 	return len(nonEmptyLines(out))
 }
 
-// identity reads the committer git would record here, repository config
-// winning over global exactly as git resolves it: the last of the values it
-// lists.
-func (s *Service) identity(ctx context.Context, path string) Identity {
-	var id Identity
-	out, err := s.run(ctx, path, "config", "-z", "--get-regexp", `^user\.(name|email)$`)
-	if err != nil {
-		return id
+// Read the identity and push settings together. Git applies includes and
+// orders the account and checkout settings. A single-valued key takes the
+// last entry, while a push can have several addresses and refspecs.
+type checkoutConfig struct {
+	values   map[string][]string
+	rewrites []string
+}
+
+func (c checkoutConfig) last(key string) string {
+	if values := c.values[key]; len(values) > 0 {
+		return values[len(values)-1]
 	}
-	for _, entry := range strings.Split(out, "\x00") {
+	return ""
+}
+
+func (s *Service) checkoutConfig(ctx context.Context, path string) (checkoutConfig, error) {
+	const keys = `^(user\.(name|email)|branch\..*\.(remote|pushremote)|remote\.pushdefault|` +
+		`remote\..*\.(url|pushurl|push|mirror)|push\.default|url\..*\.(insteadof|pushinsteadof))$`
+	// Exit 1 means none of these settings is present, as in a fresh init.
+	out, err := s.runAllowing(ctx, path, 1, "config", "-z", "--get-regexp", keys)
+	if err != nil {
+		return checkoutConfig{}, errors.New("cannot read the checkout's Git settings")
+	}
+	c := checkoutConfig{values: make(map[string][]string)}
+	for entry := range strings.SplitSeq(out, "\x00") {
 		key, value, _ := strings.Cut(entry, "\n")
-		switch key {
-		case "user.name":
-			id.Name = strings.TrimSpace(value)
-		case "user.email":
-			id.Email = strings.TrimSpace(value)
+		if strings.HasPrefix(key, "url.") {
+			c.rewrites = append(c.rewrites, entry)
+		} else if key != "" {
+			c.values[key] = append(c.values[key], value)
 		}
 	}
-	return id
+	return c, nil
+}
+
+// Match Push: it names the branch's remote explicitly to set up tracking.
+// Only a plain push follows pushRemote or pushDefault to a fork. Keep raw
+// address and rewrite settings out of both the response and command lines.
+func (s *Service) pushVersion(ctx context.Context, repo *Repo, c checkoutConfig) (string, error) {
+	branch := "branch." + repo.Branch + "."
+	remote := c.last(branch + "remote")
+	plain := repo.Detached || (repo.Upstream != "" && !repo.Gone)
+	if plain {
+		remote = cmp.Or(c.last(branch+"pushremote"), c.last("remote.pushdefault"), remote, "origin")
+	} else {
+		remote = publicationRemote(remote)
+	}
+	prefix := "remote." + remote + "."
+	addresses := c.values[prefix+"pushurl"]
+	if len(addresses) == 0 {
+		addresses = c.values[prefix+"url"]
+	}
+	switch {
+	case len(addresses) == 0:
+		// A pushRemote can itself be an address. Bind the review to any
+		// matching rewrite without passing that address to Git.
+		for _, rule := range c.rewrites {
+			_, from, _ := strings.Cut(rule, "\n")
+			if strings.HasPrefix(remote, from) {
+				addresses = append(addresses, rule)
+			}
+		}
+	case len(c.rewrites) != 0 && ValidateRef(remote) == nil:
+		// Let Git resolve the rewrite rules. The summary's cached, scrubbed
+		// fetch URL cannot tell us where a push goes.
+		out, err := s.run(ctx, repo.Path, "remote", "get-url", "--push", "--all", remote)
+		if err != nil {
+			return "", errors.New("cannot read the checkout's push destination")
+		}
+		addresses = strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	case len(c.rewrites) != 0:
+		// Keep names outside ValidateRef off the command line too.
+		addresses = append(addresses, c.rewrites...)
+	}
+	parts := []string{
+		repo.Remote, repo.Upstream, strconv.FormatBool(repo.Gone), remote,
+		digest(strings.Join(addresses, "\x00")),
+	}
+	if plain {
+		parts = append(parts, c.last("push.default"), c.last(prefix+"mirror"))
+		parts = append(parts, c.values[prefix+"push"]...)
+	}
+	return digest(strings.Join(parts, "\x00")), nil
 }
 
 // operationInProgress names the git operation a shell left half-finished, by
 // the marker files git itself leaves in the git directory.
 func (s *Service) operationInProgress(ctx context.Context, path string) string {
+	op, _ := s.operationState(ctx, path)
+	return op
+}
+
+// Two merges can stop at the same HEAD and paths. Include the incoming
+// commit as well as the marker's time, which can have coarse resolution.
+func (s *Service) operationState(ctx context.Context, path string) (string, string) {
 	gitDir := gitDirectory(path)
 	if gitDir == "" {
 		out, err := s.run(ctx, path, "rev-parse", "--git-dir")
 		if err != nil {
-			return ""
+			return "", ""
 		}
 		if gitDir = strings.TrimSpace(out); !filepath.IsAbs(gitDir) {
 			gitDir = filepath.Join(path, gitDir)
@@ -466,9 +561,18 @@ func (s *Service) operationInProgress(ctx context.Context, path string) string {
 		{"REVERT_HEAD", "revert"},
 		{"BISECT_LOG", "bisect"},
 	} {
-		if _, err := os.Stat(filepath.Join(gitDir, m.marker)); err == nil {
-			return m.op
+		if stamp := fileStamp(filepath.Join(gitDir, m.marker)); stamp != "" {
+			ref := m.marker
+			if m.op == "rebase" {
+				ref = "REBASE_HEAD"
+			}
+			// A paused rebase need not have reached a commit yet.
+			var id string
+			if m.op != "bisect" {
+				id, _ = s.commitID(ctx, path, ref)
+			}
+			return m.op, m.marker + ":" + stamp + ":" + id
 		}
 	}
-	return ""
+	return "", ""
 }

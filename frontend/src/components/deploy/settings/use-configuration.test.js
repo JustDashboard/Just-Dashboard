@@ -1,36 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { draftChanges, settingDigest } from "./use-configuration"
-
-describe("settingDigest", () => {
-  test("a saved value keys the same draft whatever order its fields arrived in", () => {
-    const one = { method: "recipe", recipe: "node", secrets: [{ name: "NPM_TOKEN" }] }
-    const two = { secrets: [{ name: "NPM_TOKEN" }], recipe: "node", method: "recipe" }
-    expect(settingDigest(one)).toBe(settingDigest(two))
-  })
-
-  test("a field set to undefined is the field left out, as it is after session storage", () => {
-    expect(settingDigest({ method: "dockerfile", goVersion: undefined })).toBe(
-      settingDigest({ method: "dockerfile" }),
-    )
-  })
-
-  test("a different value is a different draft, and no digest is a prefix of another", () => {
-    const a = settingDigest({ internalPort: 3000 })
-    const b = settingDigest({ internalPort: 8080 })
-    expect(a).not.toBe(b)
-    expect(a).toMatch(/^[0-9a-f]{8}$/)
-    expect(settingDigest("")).toMatch(/^[0-9a-f]{8}$/)
-  })
-
-  test("a sibling section's save leaves this section's key alone", () => {
-    // The defect this replaces: drafts keyed on the configuration's revision,
-    // which a Health checks save bumps, restarted the Runtime form beside it.
-    const runtime = { internalPort: 3000, memoryMb: 512 }
-    const before = { revision: 3, runtime, checks: [] }
-    const after = { revision: 4, runtime, checks: [{ name: "ready" }] }
-    expect(settingDigest(after.runtime)).toBe(settingDigest(before.runtime))
-  })
-})
+import { readdirSync, readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { draftChanges } from "./use-configuration"
 
 describe("draftChanges", () => {
   test("counts the fields of an object that differ", () => {
@@ -73,17 +44,33 @@ describe("fields the server leaves out", () => {
     expect(draftChanges({ privileged: false, capabilities: [] }, {})).toBe(0)
   })
 
-  test("the key of a saved value does not move when the server drops an empty field", () => {
-    expect(settingDigest({ ...saved, noCache: false, hostPort: 0 })).toBe(settingDigest(saved))
-    expect(settingDigest([{ name: "ready", config: { port: 0 } }])).toBe(
-      settingDigest([{ name: "ready", config: {} }]),
-    )
+  test("also in a row of a list", () => {
+    const checks = [{ name: "ready", config: {} }]
+    expect(draftChanges([{ name: "ready", config: { port: 0 } }], checks)).toBe(0)
   })
 
   test("a value that is not empty is still an edit, and a list keeps every position", () => {
     expect(draftChanges({ ...saved, noCache: true }, saved)).toBe(1)
     expect(draftChanges({ ...saved, rootDirectory: "apps/web" }, saved)).toBe(1)
     expect(draftChanges(["a", ""], ["a"])).toBe(1)
-    expect(settingDigest({ env: ["A", ""] })).not.toBe(settingDigest({ env: ["A"] }))
+    expect(draftChanges({ env: ["A", ""] }, { env: ["A"] })).toBe(1)
+  })
+})
+
+describe("a form's own save", () => {
+  const USE = /= useSettingDraft\b|return useSettingDraft\b/
+  const here = fileURLToPath(new URL(".", import.meta.url))
+  const forms = readdirSync(here)
+    .filter((file) => file.endsWith(".tsx") && file !== "use-configuration.tsx")
+    .map((file) => [file, readFileSync(`${here}/${file}`, "utf8")])
+    .filter(([, text]) => USE.test(text))
+
+  // What a draft stands on moves with a save that goes through `send`. One that goes past it is
+  // somebody else's change to the form, and what it wrote is typed over what it was answered with.
+  test("goes through the draft in every form that keeps one", () => {
+    expect(forms.length).toBeGreaterThan(8)
+    const times = (text, what) => text.split(what).length - 1
+    const silent = forms.filter(([, text]) => times(text, "draft.send(") < times(text, USE))
+    expect(silent.map(([file]) => file)).toEqual([])
   })
 })

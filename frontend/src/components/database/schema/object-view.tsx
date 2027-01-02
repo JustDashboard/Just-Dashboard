@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Code, Copy, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
+import { openWhenRead } from "@/lib/opening"
+import { notify } from "@/lib/toast"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
@@ -79,7 +81,7 @@ export function ObjectView({
   const { id, engine, href, goto, readOnly } = useDatabase()
   const { can } = useAuth()
   const [adding, setAdding] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<DbProgram>()
   const { destroy, dialog } = useDestroy()
   const read = usePoll(
     (signal) =>
@@ -141,6 +143,18 @@ export function ObjectView({
     [id, selected.kind, selected.schema, selected.name, selected.signature, selected.table],
     { enabled: mayAuthor && !missing },
   )
+  // The dialog replaces the whole program, so it opens on the one the server has.
+  const edit = () =>
+    openWhenRead(
+      () => editable.fresh("editor"),
+      (now) => {
+        if (now.editable) return setEditing(now)
+        editable.refresh()
+        notify.warning("It can no longer be edited here", {
+          description: now.reason ?? "The server has changed it since this page read it.",
+        })
+      },
+    )
   const drop = () => {
     if (!program || !data) return
     const trigger = program === "trigger"
@@ -193,7 +207,7 @@ export function ObjectView({
             </Button>
           )}
           {mayAuthor && data && editable.data && (
-            <Button size="sm" disabled={!editable.data.editable} onClick={() => setEditing(true)}>
+            <Button size="sm" disabled={!editable.data.editable} onClick={() => void edit()}>
               <Pencil />
               Edit
             </Button>
@@ -361,13 +375,13 @@ export function ObjectView({
         </div>
       )}
 
-      {editing && editable.data?.editable && editable.data.routine && (
+      {editing?.routine && (
         <RoutineDialog
-          kind={editable.data.routine.kind}
+          kind={editing.routine.kind}
           schemas={catalog?.schemas ?? []}
           schema={selected.schema}
-          existing={{ routine: editable.data.routine, signature: selected.signature }}
-          onClose={() => setEditing(false)}
+          existing={{ routine: editing.routine, signature: selected.signature }}
+          onClose={() => setEditing(undefined)}
           onDone={(answer) => {
             onChanged()
             // New parameter types make a different overload, and the address
@@ -381,14 +395,14 @@ export function ObjectView({
           }}
         />
       )}
-      {editing && editable.data?.editable && editable.data.trigger && (
+      {editing?.trigger && (
         <TriggerDialog
           schemas={catalog?.schemas ?? []}
           schema={selected.schema}
           tables={triggerTables(catalog)}
           functions={triggerFunctions(catalog)}
-          existing={editable.data.trigger}
-          onClose={() => setEditing(false)}
+          existing={editing.trigger}
+          onClose={() => setEditing(undefined)}
           onDone={() => {
             read.refresh()
             editable.refresh()

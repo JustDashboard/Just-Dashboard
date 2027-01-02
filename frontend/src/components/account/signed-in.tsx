@@ -1,7 +1,7 @@
 "use client"
 
 import { ROLE_NAME } from "@/components/account/role"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Key } from "@/components/icons"
 import { plural } from "@/lib/format"
 import { describeClient, keyProduct } from "@/lib/clients"

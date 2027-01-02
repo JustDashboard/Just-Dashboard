@@ -32,19 +32,25 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - In Git or Terminal, Ctrl-click or ⌘-click **Open in Files** in the file tree menu to open that folder in another tab.
 - **Open full editor** carries your image edits over. If the original changes on the server, use **Save as** to keep both versions. On a phone, tap the format for export settings and **Save as**.
 - Trash keeps recoverable items for 30 days. On a phone, **Restore** on the list shows the original path before you confirm. Open **Details** to delete one item permanently.
+- **Empty Trash** waits for the current list. If items change, review the list again, even if the
+  count stays the same. After a partial deletion, check the refreshed list for what remains.
 - Use **Undo** (or Ctrl+Z) after moving an item to Trash, moving it to another folder, renaming it or copying it.
 - Find that answers from an index of every name on the server, however big the tree
 - A full Git workspace: staging by line, history, branches, conflicts, PR reviews
 - Use **Stage** or **Unstage** beside a file. In its menu, **Discard** removes only unstaged edits and **Delete** removes an untracked file. Both ask first.
+- **Discard all** shows the branch, commit and **Affected files**. Discard and Commit check the checkout again before acting. If the branch or changes moved on, review the new status. Select **Amend** again to amend a different commit.
+- **Stage**, **Unstage**, **Push** and **Continue** check the checkout again when you press them. **Abort** shows the operation, branch and commit. If the operation changes while the question is open, read the new details before confirming.
+- Open a stash to see its changes and commit ID. **Apply**, **Pop** and **Drop** follow that same stash when a newer one moves it down the list. If it disappears, the action stops.
 - GitHub, GitLab and Gitea pull requests and Actions logs, with the screenshots and videos a pull request embeds drawn in place
 - Review a file draft and return to the same place in the editor. Save with Ctrl+S or ⌘S. The file menu holds History, Blame and Discard draft.
 - Keep editing while Git saves a file. If you reopen the draft before the save finishes, your later edits stay ready for the next save.
 - If you edit or reopen a draft while **Review current file** reads the disk, the earlier review stops. Choose it again to compare your latest edits.
 - Back keeps your conflict result in this tab. Reopen the same version of the conflict to continue editing or choose **Discard draft** to restore the original text. Reloading the tab or signing out clears the draft.
 - GitHub, GitLab and Gitea keep your review draft while you switch between the conversation and changed files. The merge dialog shows the source, target and commit.
+- On GitLab and Gitea, a new commit keeps your draft and asks you to choose again before approving, requesting changes or merging. **Change account** and **Disconnect** check the saved connection again before acting.
 - In Local Git, you can start your next review while a GitHub comment is sending. Your new text and verdict stay in the form.
 - Local Git uses the GitHub CLI's default repository, which can be the parent of your fork. If the repository, target branch or commit changes, review the request again before merging. **Test this pull request** checks that the project lists the same repository and request.
-- **Push and open** compares the checked-out branch with its GitHub target. The request keeps that target even if the GitHub CLI default changes during the push. Use separate remotes for a fork and its parent. **Yours is #…** follows the repository you push to, even when both branches have the same name.
+- **Push and open** compares the checked-out branch with its GitHub target. If a local revision or the push destination changes, check the branches again without losing your draft. The request keeps that target even if the GitHub CLI default changes during the push. Use separate remotes for a fork and its parent. **Yours is #…** follows the repository you push to, even when both branches have the same name.
 - If GitHub declines a request after the push, the branch stays published. Check the branches again without losing your draft. In a shallow clone, a new branch can be published even when Git cannot set its upstream. The dashboard warns you when the request opened but tracking still needs attention. For GitLab and Gitea, push the branch before using **Open request**.
 - On a phone, the row of names under the title switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
 

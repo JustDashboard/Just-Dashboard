@@ -9,7 +9,7 @@
       "LogsScreen": 564
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1034
+      "TerminalPage": 1033
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 562
@@ -30,13 +30,13 @@
       "Documents": 709
     },
     "src/components/database/query/index.tsx": {
-      "SqlQuery": 858
+      "SqlQuery": 857
     },
     "src/components/database/schema/table-view.tsx": {
       "TableView": 609
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 881
+      "Configure": 877
     },
     "src/components/deploy/new-project/step-project.tsx": {
       "StepProject": 987
@@ -45,19 +45,19 @@
       "RunPage": 713
     },
     "src/components/deploy/settings/build.tsx": {
-      "BuildForm": 1043
+      "BuildForm": 1031
     },
     "src/components/deploy/settings/databases.tsx": {
-      "DatabasesBody": 920
+      "DatabasesBody": 913
     },
     "src/components/deploy/settings/runtime.tsx": {
-      "RuntimeForm": 1137
+      "RuntimeForm": 1124
     },
     "src/components/deploy/settings/variables.tsx": {
       "VariablesBody": 808
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 866
+      "ManagerBody": 856
     },
     "src/components/files/image-editor.tsx": {
       "ImageEditor": 702
@@ -69,7 +69,7 @@
       "GitHubPanel": 572
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 961
+      "RepoWorkspace": 916
     },
     "src/components/github/list-page.tsx": {
       "GitHubListPage": 575
@@ -90,10 +90,10 @@
       "TLSReport": 696
     },
     "src/components/proxy/vhosts-panel.tsx": {
-      "SitesPage": 1100
+      "SitesPage": 1096
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 715
+      "RemoteSession": 699
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1390,

@@ -62,7 +62,7 @@ export function FirewallAccessPanel({ visible }: { visible: boolean }) {
   const checks = access.data?.checks ?? []
   // Whether there is a way in to list decides whether this is on the page at
   // all: the rules under it wait to find out rather than be pushed down.
-  const hold = <Hold until={!access.loading} />
+  const hold = <Hold until={!access.loading || access.data !== undefined} />
   return (
     <>
       <StaleNotice

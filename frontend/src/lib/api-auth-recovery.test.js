@@ -3,6 +3,7 @@ import {
   HUB_SESSION_REFUSED,
   UNREADABLE_ANSWER,
   errorFromResponse,
+  errorMessage,
   fetchResponse,
   get,
   post,
@@ -169,7 +170,7 @@ test("XHR uploads use the same recognized authentication failures and error deta
   }
   const events = refusal(503, "not_available")
   expect(errorFromResponse(503, "proxy unavailable", "/files/upload").message).toBe(
-    "proxy unavailable",
+    "The server did not answer (status 503).",
   )
   expect(events).toEqual([])
 })
@@ -224,6 +225,35 @@ test("an internal error says which request failed, and other refusals keep their
   )
   expect(plain.message).toBe("internal error")
   expect(plain.requestId).toBeUndefined()
+})
+
+test("a proxy's page is never shown as the reason", async () => {
+  // Every toast, notice and dialog takes its words from here.
+  const page = (status, body) => {
+    globalThis.fetch = async () => new Response(body, { status })
+    return get("/jobs").catch(errorMessage)
+  }
+  expect(await page(502, "<html>bad gateway</html>")).toBe(
+    "The server did not answer (status 502).",
+  )
+  expect(await page(504, "upstream timed out")).toBe("The server did not answer (status 504).")
+  expect(await page(524, "<!doctype html><title>A timeout occurred</title>")).toBe(
+    "The server did not answer (status 524).",
+  )
+  expect(await page(413, "<center>nginx/1.28</center>")).toBe(
+    "That is larger than the server takes (status 413).",
+  )
+  // JSON that is not the API's error is no sentence either.
+  expect(await page(500, '{"trace":"at main.go:12"}')).toBe(
+    "The server failed without saying why (status 500).",
+  )
+  expect(await page(404, "404 page not found")).toBe(
+    "The server refused without saying why (status 404).",
+  )
+  // What the API itself says with the same status is said as it is.
+  expect(
+    await page(502, JSON.stringify({ error: { code: "query_failed", message: "no such table" } })),
+  ).toBe("no such table")
 })
 
 test("a refusal carries the wait its Retry-After asked for", async () => {

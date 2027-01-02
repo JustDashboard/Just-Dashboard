@@ -86,7 +86,7 @@ export function MoveBar({
               aria-description={held ? why : undefined}
               variant="outline"
               size="icon-sm"
-              className={cn(held && "cursor-not-allowed opacity-50")}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               onClick={() => {
                 if (!held) onMove(direction)
               }}

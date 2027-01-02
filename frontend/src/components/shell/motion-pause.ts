@@ -1,7 +1,6 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { hasReducedMotionListener, prefersReducedMotion } from "motion/react"
 import { rootSwitch } from "@/components/shell/root-switch"
 import { reducedMotion } from "@/lib/motion"
 import { MOTION_PAUSED, MOTION_STORAGE_KEY } from "@/lib/themes"
@@ -23,10 +22,8 @@ import { MOTION_PAUSED, MOTION_STORAGE_KEY } from "@/lib/themes"
  *   the same name reads its answer once, when the component mounts, so a
  *   conversation open when the switch was turned kept easing after its
  *   newest line (ESLint refuses the library's);
- * - the motion library itself. Its elements read one module-level answer it
- *   takes from the media query, so the answer is written here instead:
- *   paused, or the system's setting. Each element reads it when it mounts, so
- *   a layout or exit glide of one already on screen keeps what it read.
+ * - the motion library itself, which a page that moves something with it
+ *   brings along and tells (`lib/motion-library.ts`).
  *
  * It is kept per browser, and a paused page never starts moving
  * (`root-switch.ts`).
@@ -40,18 +37,8 @@ const pause = rootSwitch({
   storageKey: MOTION_STORAGE_KEY,
 })
 
-/**
- * The library's lazy start would overwrite the answer with the media query's
- * alone, so it is told it has started; the listener it would have added is
- * the one in `subscribe` below.
- */
-function tellMotion() {
-  hasReducedMotionListener.current = true
-  prefersReducedMotion.current = pause.on() || window.matchMedia(REDUCED).matches
-}
-
-/** The reader's answer and the system's, together. */
-function subscribe(changed: () => void) {
+/** Calls back each time the reader's answer or the system's changes. */
+export function onReducedMotion(changed: () => void) {
   const query = window.matchMedia(REDUCED)
   const unsubscribe = pause.subscribe(changed)
   query.addEventListener("change", changed)
@@ -65,8 +52,6 @@ function subscribe(changed: () => void) {
 // reads a paused page as one.
 if (typeof window !== "undefined") {
   pause.follow()
-  tellMotion()
-  subscribe(tellMotion)
 }
 
 /** Pause or resume the product's animations, here and on the next load. */
@@ -85,5 +70,5 @@ export function useMotionPaused(): [boolean, (next: boolean) => void] {
  * the switch changes how it moves and never what it holds.
  */
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribe, reducedMotion, () => false)
+  return useSyncExternalStore(onReducedMotion, reducedMotion, () => false)
 }

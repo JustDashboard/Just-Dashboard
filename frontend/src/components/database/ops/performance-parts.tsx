@@ -1,9 +1,9 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { cn } from "@/lib/utils"
-import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
+import { ConfirmDialog, type ConfirmRequest, type Question } from "@/components/confirm-dialog"
 import { FormNote } from "@/components/form"
 import { EmptyState } from "@/components/state"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -13,6 +13,7 @@ import { nameHue, statementVerb } from "@/components/database/home/kinds"
 import { EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
 import { SESSION_STATES } from "@/components/database/ops/performance-activity"
+import { ChangedPerformanceTarget } from "@/components/database/ops/performance-api"
 import type { DbSessionStatus } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { statusLabel } from "@/components/database/shell/status"
@@ -310,23 +311,43 @@ export type ReturnFocus = ReturnType<typeof useReturnFocus>
  * A confirmation that gives the keyboard back to the control that asked for
  * it, whichever way it closes. `useConfirm` with the one thing added.
  */
-export function useAsk(focus?: ReturnFocus) {
-  const [request, setRequest] = useState<ConfirmRequest | null>(null)
+export function useAsk<N extends { ready: boolean }>(now?: N, focus?: ReturnFocus) {
+  const [question, setQuestion] = useState<Question<N> | null>(null)
   const own = useReturnFocus()
   const { remember, restore } = focus ?? own
   const confirm = useCallback(
-    (next: ConfirmRequest) => {
+    (next: Question<N>) => {
       remember()
-      setRequest(next)
+      setQuestion(() => next)
     },
     [remember],
   )
+  const request = typeof question === "function" ? question(now as N) : question
+  // Wait through a refresh. Once an answer rules the target out, an id
+  // turning up again must never rearm the old question.
+  if (typeof question === "function" && now?.ready && request?.held) setQuestion(request)
+  // The check on press can see the change before the page's next poll.
+  const checked: ConfirmRequest | null =
+    request && typeof question === "function"
+      ? {
+          ...request,
+          action: async (...args) => {
+            try {
+              return await request.action(...args)
+            } catch (error) {
+              if (error instanceof ChangedPerformanceTarget)
+                setQuestion({ ...request, held: true, description: error.message })
+              throw error
+            }
+          },
+        }
+      : request
   const dialog = (
     <ConfirmDialog
-      request={request}
+      request={checked}
       onOpenChange={(open) => {
         if (open) return
-        setRequest(null)
+        setQuestion(null)
         restore()
       }}
     />

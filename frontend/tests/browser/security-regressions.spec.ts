@@ -43,6 +43,8 @@ for (const admin of [false, true]) {
         })
       if (path === "/docker/ping")
         return fulfill(route, { available: true, serverVersion: "29.8.0" })
+      // Compose controls wait for confirmation that no command is running.
+      if (path === "/jobs/") return fulfill(route, [])
       if (path === "/docker/stacks/") return fulfill(route, [stack])
       if (path === "/docker/stacks/permission-test") return fulfill(route, stack)
       if (path === "/docker/stacks/permission-test/config")
@@ -76,9 +78,9 @@ for (const admin of [false, true]) {
     )
     await page.keyboard.press("Escape")
     await expect(actions).toBeFocused()
-    await expect(panel.getByRole("button", { name: "Create", exact: true })).toHaveCount(
-      admin ? 1 : 0,
-    )
+    const create = panel.getByRole("button", { name: "Create", exact: true })
+    await expect(create).toHaveCount(admin ? 1 : 0)
+    if (admin) await expect(create).toBeEnabled()
     // Why the page holds no compose verb is the line's Read-only fact, on hover.
     const readOnly = panel.locator("[data-slot=host-identity]").getByTitle(/Only an administrator/)
     if (admin) await expect(readOnly).toHaveCount(0)

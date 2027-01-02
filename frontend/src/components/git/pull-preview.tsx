@@ -234,7 +234,7 @@ export function PullPreview({
 
         {/* Checks can resolve to a single note or a list. Start the conversation
             read in parallel, but keep the tabs from moving under a press. */}
-        {p && <Hold until={!checks.loading} />}
+        {p && <Hold until={!checks.loading || checks.data !== undefined} />}
         {p && repoUrl && (
           <PullReview key={p.url} pull={p} ctx={ctx} repoUrl={repoUrl} onChanged={pull.refresh} />
         )}

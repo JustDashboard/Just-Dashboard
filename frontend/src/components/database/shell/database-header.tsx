@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { LANES, hueFor } from "@/lib/hue"
 import { cn } from "@/lib/utils"
 import { Fact } from "@/components/fact-line"

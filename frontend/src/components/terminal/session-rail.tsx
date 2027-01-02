@@ -132,6 +132,7 @@ function SessionRow({
       )}
     >
       <button
+        type="button"
         onClick={() => onSelect(session)}
         title={session.cwd}
         className="flex min-w-0 flex-1 items-center gap-1.5 text-left focus-ring-inset pointer-coarse:min-h-11"

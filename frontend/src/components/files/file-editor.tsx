@@ -277,6 +277,7 @@ function FileEditorPanel({
       title: "Discard your changes",
       description: <p>The editor goes back to what is on disk. Nothing is written.</p>,
       confirmLabel: "Discard",
+      sendsNothing: true,
       action: async () => {
         setError(undefined)
         setFile(undefined)
@@ -348,6 +349,7 @@ function FileEditorPanel({
         </p>
       ),
       confirmLabel: "Close and lose them",
+      sendsNothing: true,
       action: async () => onOpenChange(false),
     })
   }

@@ -131,7 +131,8 @@ export function ReachabilitySection() {
   const container = data?.container ?? "its container"
   const draft = data ? reachDraft(data, edit) : undefined
   const dirty = Boolean(mayChange && draft?.dirty)
-  const busy = Boolean(changing) || reviewing
+  // Nothing is chosen over a binding or a list that was only remembered.
+  const busy = Boolean(changing) || reviewing || (access.loading && access.data !== undefined)
   const subject = {
     mark: <EngineMark engine={engine} size="sm" />,
     name: conn.name,
@@ -492,7 +493,7 @@ export function ReachabilitySection() {
         onSave={save}
         dirty={dirty}
         changes={dirty ? 1 : 0}
-        saving={busy}
+        saving={Boolean(changing) || reviewing}
         invalid={dirty && Boolean(draft?.problem)}
         canEdit={mayChange}
         applies="immediately"

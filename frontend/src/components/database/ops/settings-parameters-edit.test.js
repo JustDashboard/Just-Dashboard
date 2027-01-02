@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   configBody,
+  isPutBack,
   parameterChanges,
   parameterReport,
   rangeWords,
@@ -8,6 +9,8 @@ import {
   settingBody,
   shownValue,
   startValue,
+  typedIn,
+  unsavedParameters,
   valueFacts,
 } from "./settings-parameters-edit"
 import { fromSettings } from "./settings-parameters-model"
@@ -57,6 +60,33 @@ describe("a parameter draft belongs to the verified server", () => {
     edits: { bgwriter_delay: { value: "250" }, fsync: { value: "off" } },
   }
   const rows = [FSYNC, DELAY]
+
+  test("revisiting the starting value while typing keeps the field but sends only the other row", () => {
+    const updated = { ...DELAY, value: "300" }
+    const edit = typedIn(updated, { value: "2100", from: "210" }, "210", undefined, true)
+    const typing = { ...draft, edits: { ...draft.edits, bgwriter_delay: edit } }
+    const review = reviewParameterDraft(typing, "original", [FSYNC, updated], {}, true)
+    expect(review.draft).toBe(typing)
+    expect(shownValue(updated, review.draft.edits.bgwriter_delay)).toBe("210")
+    expect(review.changes.map(settingBody)).toEqual([{ name: "fsync", value: "off" }])
+    const pending = { target: "original", edits: { fsync: { value: "off" } } }
+    expect(unsavedParameters(review.draft)).toEqual(pending)
+    expect(unsavedParameters(pending)).toBe(pending)
+    expect(reviewParameterDraft(typing, "replacement", rows, {}, true).draft).toEqual(pending)
+
+    // The other change has now reached the server. Nothing else needs to be saved.
+    const settled = reviewParameterDraft(
+      typing,
+      "original",
+      [FSYNC, updated],
+      { fsync: "off" },
+      true,
+    )
+    expect(settled.draft).toEqual({ target: "original", edits: { bgwriter_delay: edit } })
+    expect(settled.changes).toEqual([])
+    expect(unsavedParameters(settled.draft)).toBeUndefined()
+    expect(reviewParameterDraft(settled.draft, undefined, [], {}, false)).toEqual({ changes: [] })
+  })
 
   test("a failed summary, a replacement and a pending reread keep the draft without authorizing a write", () => {
     for (const [target, parameters, writable] of [
@@ -127,6 +157,25 @@ describe("the rows a save sends", () => {
     expect(
       parameterChanges(list, { bgwriter_delay: { value: "250" } }, { bgwriter_delay: "250" }),
     ).toEqual([])
+  })
+
+  test("a value put back to what it began from is none, whatever the server was set to since", () => {
+    const begun = typedIn(DELAY, undefined, "250")
+    expect(begun).toEqual({ value: "250", from: "210" })
+    const since = { ...DELAY, value: "300" }
+    expect(typedIn(since, begun, "210")).toBeUndefined()
+    expect(typedIn(since, begun, "300")).toBeUndefined()
+    expect(typedIn(since, begun, "260")).toEqual({ value: "260", from: "210" })
+  })
+
+  test("a value that is back at its beginning for one key is held until the field is left", () => {
+    const since = { ...DELAY, value: "300" }
+    const passing = typedIn(since, { value: "2100", from: "210" }, "210", undefined, true)
+    // The field goes on saying 210 and not the 300 that was set since, and nothing is sent of it.
+    expect(shownValue(since, passing)).toBe("210")
+    expect(isPutBack(passing)).toBe(true)
+    expect(parameterChanges([since], { bgwriter_delay: passing })).toEqual([])
+    expect(typedIn(since, passing, "2105", undefined, true)).toEqual({ value: "2105", from: "210" })
   })
 
   test("a value the server would refuse is said with it", () => {

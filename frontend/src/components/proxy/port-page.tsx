@@ -2,7 +2,7 @@
 
 import { PageViewsWaiting } from "@/components/page-views"
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { ArrowUpRight, Router } from "@/components/icons"
 import { get } from "@/lib/api"

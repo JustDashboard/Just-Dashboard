@@ -30,11 +30,12 @@ import { ListToolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
+import { useJobs } from "@/hooks/use-jobs"
 import { usePoll } from "@/hooks/use-poll"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import { get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
-import type { BackupJob, DashboardConfigReport, DeploymentFleet, Job } from "@/lib/types"
+import type { BackupJob, DashboardConfigReport, DeploymentFleet } from "@/lib/types"
 import { useSessionState } from "@/lib/view-state"
 
 const marks = { Job: ChartActivity, Deployment: Rocket, Backup: Archive, Maintenance: SettingsGear }
@@ -50,9 +51,7 @@ export default function OperationsPage() {
   const admin = can("system.admin")
   const deploy = !hidden.has("deploy")
   const backup = !hidden.has("backups")
-  const jobs = usePoll((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  })
+  const jobs = useJobs()
   const fleet = usePoll(
     (signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal),
     10000,

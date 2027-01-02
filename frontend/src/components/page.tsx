@@ -1,4 +1,4 @@
-import Link from "next/link"
+import Link from "@/components/link"
 import { cn } from "@/lib/utils"
 import { ArrowLeft } from "@/components/icons"
 import { ErrorState } from "@/components/state"
@@ -13,8 +13,10 @@ const FORM_FOOT =
 
 export const PAGE_FOOT = `${FORM_FOOT} pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]`
 
+// A notice that stands for as long as the server is silent is as much in the way
+// of a page's last rows as a dock (`components/shell/remembered-notice.tsx`).
 const STACK_CLEARANCE =
-  "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+0.5rem)]"
+  "[--stack-clearance:calc(max(var(--safe-bottom),var(--bottom-stack,0px))+var(--standing-notice,0px)+0.5rem)]"
 
 /**
  * A box held to the window ends above a phone's tabs and the home indicator,
@@ -183,7 +185,7 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
  * of the screen, or the phone's own head has it (`PhoneHead`).
  */
 const PHONE_TITLE =
-  "phone-screen:[[data-slot=sidebar-inset]:not(:has([data-identity]))_[data-register=reading]:not([data-fill])_&]:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
+  "phone-screen:[[data-slot=sidebar-inset]:not([data-named])_[data-register=reading]:not([data-fill])_&]:not-sr-only phone-screen:text-page phone-screen:font-bold phone-screen:wrap-anywhere phone-screen:[[data-slot=phone-head]~*_&]:sr-only!"
 
 /** Where a page's back link leads, and the list's name it says. */
 export type Back = { href: string; label: string }

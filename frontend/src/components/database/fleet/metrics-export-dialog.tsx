@@ -8,6 +8,7 @@ import {
   storedSentence,
   windowEstimate,
 } from "@/components/database/fleet/metrics-export"
+import { changeRetention, readRetention } from "@/components/database/fleet/metrics-retention"
 import { useApiOrigin } from "@/components/account/api-keys"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
@@ -21,14 +22,14 @@ import { DIALOG_ACTION, useDiscardGuard } from "@/components/discard-guard"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAdopted } from "@/hooks/use-adopted"
+import { useReadSession } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { get, post, put } from "@/lib/api"
+import { post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { ApiToken, DbMetricsExport } from "@/lib/types"
+import type { ApiToken } from "@/lib/types"
 import { useEffect, useRef, useState } from "react"
-
-const PATH = "/databases/metrics-export"
 
 /**
  * Where the recorded database activity leaves the dashboard, and for how long
@@ -70,10 +71,12 @@ function MetricsExportDialog({
   onCloseAutoFocus: (event: Event) => void
 }) {
   const origin = useApiOrigin()
-  const { confirm, dialog } = useConfirm()
-  const read = usePoll((signal) => get<DbMetricsExport>(PATH, undefined, signal), 30_000)
+  const session = useReadSession()
+  const read = usePoll(readRetention, 30_000, [], { remember: false })
   // The answer to a change stands until the next poll has read it back.
-  const [saved, setSaved] = useState<{ report: DbMetricsExport; at: number }>()
+  const [report, setReport] = useAdopted(read)
+  const ready = admin && !read.loading && !read.error && !!report
+  const { confirm, dialog } = useConfirm(read, { report, ready })
   const [saving, setSaving] = useState(false)
   const [keyName, setKeyName] = useState("prometheus")
   const [minting, setMinting] = useState(false)
@@ -89,38 +92,65 @@ function MetricsExportDialog({
     oneTime: created ? "API key" : undefined,
     onClose,
   })
-  const report = saved && saved.at > (read.lastSuccess ?? 0) ? saved.report : read.data
 
-  const choose = (days: number) => {
-    if (!report || days === report.retentionDays || saving) return
-    const write = async () => {
-      setSaving(true)
-      try {
-        setSaved({
-          report: await put<DbMetricsExport>(PATH, { retentionDays: days }),
-          at: Date.now(),
-        })
-        read.refresh()
-      } catch (err) {
-        notify.error("Could not change how long history is kept", err)
-      } finally {
-        setSaving(false)
-      }
+  const apply = async (days: number, reviewed?: number) => {
+    setSaving(true)
+    try {
+      const result = await changeRetention(days, session, reviewed)
+      setReport(result.report)
+      if (result.kind === "saved") read.refresh()
+      return result.kind
+    } catch (err) {
+      read.refresh()
+      throw err
+    } finally {
+      setSaving(false)
     }
-    if (!shortens(report, days)) {
-      void write()
+  }
+
+  const choose = async (days: number) => {
+    if (!ready || days === report.retentionDays || saving) return
+    try {
+      if ((await apply(days)) !== "review") return
+    } catch (err) {
+      notify.error("Could not change how long history is kept", err)
       return
     }
-    confirm({
-      title: `Keep ${days} days of history`,
-      confirmLabel: `Delete older than ${days} days`,
-      description: (
-        <p>
-          Readings older than {days} days are deleted at the recorder&rsquo;s next pass, within a
-          minute, and cannot be recovered. Charts and the metrics endpoint show only what is kept.
-        </p>
-      ),
-      action: write,
+    confirm(({ report, ready }) => {
+      const offered = report?.options.some((option) => option.days === days)
+      const shorter = report && shortens(report, days)
+      return {
+        title: `Keep ${days} days of history`,
+        confirmLabel: `Delete older than ${days} days`,
+        comesTo: String(report?.retentionDays),
+        held: !ready || !offered || !shorter,
+        description:
+          !ready || !report ? (
+            "Waiting for the server to confirm how long history is kept."
+          ) : !offered ? (
+            "The server no longer offers this window. Cancel and choose another one."
+          ) : !shorter ? (
+            "This change no longer shortens the available history. Cancel and choose a window again."
+          ) : (
+            <p>
+              {report.retentionDays === 0
+                ? "The saved window is invalid, so the recorder has stopped deleting old readings."
+                : `History is currently kept for ${report.retentionDays} days.`}{" "}
+              Readings older than {days} days are deleted at the recorder&rsquo;s next pass, within
+              a minute, and cannot be recovered. Charts and the metrics endpoint show only what is
+              kept.
+            </p>
+          ),
+        action: async () => {
+          if (
+            !report ||
+            !offered ||
+            !shorter ||
+            (await apply(days, report.retentionDays)) !== "saved"
+          )
+            throw new Error("The history window changed. Review it again before deleting readings.")
+        },
+      }
     })
   }
 
@@ -236,6 +266,7 @@ function MetricsExportDialog({
             </FormSection>
 
             <FormSection title="Retention">
+              {read.error && <ErrorState error={read.error} onRetry={read.refresh} retryable />}
               <Field
                 label="Keep history for"
                 hint={
@@ -252,8 +283,8 @@ function MetricsExportDialog({
                     label="Keep history for"
                     fill
                     value={String(report.retentionDays)}
-                    disabled={!admin || saving}
-                    onChange={(value) => choose(Number(value))}
+                    disabled={!ready || saving}
+                    onChange={(value) => void choose(Number(value))}
                     options={report.options.map((option) => ({
                       value: String(option.days),
                       label: `${option.days} days`,

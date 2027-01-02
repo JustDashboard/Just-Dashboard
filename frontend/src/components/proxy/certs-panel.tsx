@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import { Fact } from "@/components/fact-line"
@@ -229,11 +229,10 @@ export function CertificatesPage() {
             )}
             {admin && certs.data && (
               <UnusedCleanup
-                certs={certs.data}
+                inventory={certs}
                 certbotBusy={work.certbotBusy}
                 certbotGone={certbotGone}
                 onJob={work.attach}
-                onDeleted={certs.refresh}
               />
             )}
             {admin && (
@@ -639,8 +638,8 @@ function RenewalView({ onShowLog }: { onShowLog: () => void }) {
                 ? undefined
                 : (domains) => work.issue?.({ domains, staging: false })
             }
-            onRevoke={(name) => work.revoke(name)}
-            onDelete={(name) => work.remove("certbot", name)}
+            onRevoke={work.revoke}
+            onDelete={work.remove}
             onShowLog={onShowLog}
           />
         </Section>
@@ -724,7 +723,7 @@ function AuthorityView() {
     <LocalCAPanel
       ca={localCA.data}
       error={localCA.error}
-      loading={localCA.loading}
+      loading={localCA.loading && !localCA.data}
       admin={admin}
       onRetry={localCA.refresh}
       onIssue={() => work.issuePrivate?.("local-ca")}

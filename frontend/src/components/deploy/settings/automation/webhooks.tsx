@@ -4,7 +4,7 @@ import { useState } from "react"
 import { CredentialValue } from "@/components/credential-value"
 import { useDiscardGuard } from "@/components/discard-guard"
 import { focusHeading, openerOf } from "@/hooks/use-focus-return"
-import Link from "next/link"
+import Link from "@/components/link"
 import {
   Check,
   Copy,
@@ -25,6 +25,7 @@ import {
 } from "@/components/icons"
 import { SourceBranch, SourceCommit, SourcePull } from "@/components/git/glyphs"
 import { del, get, post, put } from "@/lib/api"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { hostOf } from "@/lib/clients"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
@@ -219,7 +220,7 @@ export function Webhooks({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(automation.triggers, automation.triggers.data)
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { triggers } = automation
   const [openId, setOpenId] = useState<number>()
@@ -241,13 +242,15 @@ export function Webhooks({
   const list = triggers.data ?? []
   const opened = list.find((trigger) => trigger.id === openId)
 
+  const current = currentRow(triggers, (now) => now)
   const toggle = async (trigger: DeploymentTrigger) => {
     try {
+      const { name, kind, provider, config } = await current(trigger)
       await put(`${base}/triggers/${trigger.id}`, {
-        name: trigger.name,
-        kind: trigger.kind,
-        provider: trigger.provider,
-        config: trigger.config,
+        name,
+        kind,
+        provider,
+        config,
         enabled: !trigger.enabled,
       })
       triggers.refresh()
@@ -257,25 +260,28 @@ export function Webhooks({
     }
   }
 
-  const remove = (trigger: DeploymentTrigger) =>
-    confirm({
-      title: `Remove ${trigger.name}`,
-      confirmLabel: "Remove webhook",
-      subject: {
-        mark: <TriggerMark trigger={{ ...trigger, enabled: true }} />,
-        name: trigger.name,
-        facts: <SenderFacts trigger={trigger} />,
-      },
-      description: trigger.config.repository
-        ? `Deliveries from ${trigger.config.repository} stop immediately.`
-        : "Anything that signs requests to its payload URL is refused from now on.",
-      action: async () => {
-        await del(`${base}/triggers/${trigger.id}`)
-      },
-      onDone: () => {
-        setOpenId(undefined)
-        automation.refresh()
-      },
+  const remove = (row: DeploymentTrigger) =>
+    confirm((listed) => {
+      const trigger = asListed(listed, row)
+      return {
+        title: `Remove ${trigger.name}`,
+        confirmLabel: "Remove webhook",
+        subject: {
+          mark: <TriggerMark trigger={{ ...trigger, enabled: true }} />,
+          name: trigger.name,
+          facts: <SenderFacts trigger={trigger} />,
+        },
+        description: trigger.config.repository
+          ? `Deliveries from ${trigger.config.repository} stop immediately.`
+          : "Anything that signs requests to its payload URL is refused from now on.",
+        action: async () => {
+          await del(`${base}/triggers/${trigger.id}`)
+        },
+        onDone: () => {
+          setOpenId(undefined)
+          automation.refresh()
+        },
+      }
     })
 
   const rotate = (trigger: DeploymentTrigger) => {
@@ -328,7 +334,7 @@ export function Webhooks({
       key: "edit",
       label: "Edit",
       icon: Pencil,
-      run: () => sheet.openEdit(trigger),
+      run: () => void editCurrent(current, trigger, sheet.openEdit),
     },
     // An App-delivered webhook has no payload URL of its own and its
     // deliveries are signed with the App's secret, so neither verb would do

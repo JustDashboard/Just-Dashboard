@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { ProductGlyph } from "@/components/product-logo"
@@ -33,7 +33,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
-import { useComposeJobs } from "@/components/docker/use-compose-jobs"
+import { useComposeJobs, useComposeWait } from "@/components/docker/use-compose-jobs"
 import {
   COMPOSE_ACTIONS,
   COMPOSE_PARTICIPLE as PARTICIPLE,
@@ -46,6 +46,7 @@ import { stackOwnerOf } from "@/components/docker/stack-readings"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
 import { DockerIdentityWaiting } from "@/components/docker/docker-identity"
 import { StackOverview } from "@/components/docker/stack-overview"
+import { stackDefinition } from "@/components/docker/stack-readings"
 import { useServiceVerbs } from "@/components/docker/stack-service-verbs"
 import {
   networkRates,
@@ -59,7 +60,7 @@ import {
   type ServiceChip,
   type ServiceReading,
 } from "@/components/docker/stack-service-readings"
-import { useConfirm } from "@/components/confirm-dialog"
+import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
@@ -228,7 +229,6 @@ function StackBody({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   // Which view a stack opens on: the one asked for by the address, else the
   // one last left.
   const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.stack.tab" })
@@ -400,6 +400,26 @@ function StackBody({
   const deployment = owner?.kind === "deployment" && owner.project ? owner : undefined
   const shown = deployment?.name ?? name
   const control = Boolean(data?.managed) && can("system.admin") && !own
+  const wait = useComposeWait(control && !pending ? runner.waiting : undefined)
+  const { confirm: ask, dialog } = useConfirm(
+    { refresh },
+    { control, data, error, busy, waiting: runner.waiting },
+  )
+  // Both the stack and its services can have a question open when another
+  // tab starts a job. The original button's disabled state no longer guards it.
+  const confirm = (request: ConfirmRequest) =>
+    ask((now) => {
+      const blocked =
+        now.waiting ||
+        (now.busy && "Compose is already running on this stack.") ||
+        ((!now.control ||
+          now.error ||
+          !now.data ||
+          !data ||
+          stackDefinition(now.data) !== stackDefinition(data)) &&
+          "This stack is no longer available for this command.")
+      return blocked ? { ...request, held: true, description: blocked } : request
+    })
   // Why the stack takes no command here, said on the line rather than as a
   // paragraph over the page: the dashboard's own stack, a stack compose
   // cannot be pointed at, or a reader below administrator.
@@ -428,7 +448,10 @@ function StackBody({
     }
     void run("up").catch((err) => notify.error("Deploy failed", err))
   }
-  const verbs = useStackVerbs({ data, own, deploySaved, confirmRun, busy })
+  const holdReason = busy
+    ? (!pending && runner.waiting) || "Compose is already running on this stack."
+    : undefined
+  const verbs = useStackVerbs({ data, own, deploySaved, confirmRun, holdReason })
   // Deploy where the reader has just read what it will do: the preview, and
   // the editor that saved a file nothing runs yet.
   const deploy = control && !busy && can("service.control") ? deploySaved : undefined
@@ -436,7 +459,7 @@ function StackBody({
   // The Overview's per-service verbs (stack-service-verbs.tsx).
   const service = useServiceVerbs({
     control,
-    busy,
+    holdReason,
     run,
     confirm,
     productOf,
@@ -512,7 +535,12 @@ function StackBody({
               <StackMark stack={data} containers={containers} own={own} deployment={deployment} />
             }
             title={shown}
-            facts={stackFacts({ data, running, readOnly, deployment })}
+            facts={
+              <>
+                {wait}
+                {stackFacts({ data, running, readOnly, deployment })}
+              </>
+            }
             {...IdentityVerbs({ verbs, name: shown })}
             state={
               pending ? (
@@ -592,7 +620,7 @@ function StackBody({
                 verbsFor={service.verbsFor}
                 onCreate={service.onCreate}
                 pending={pending}
-                busy={busy}
+                holdReason={holdReason}
                 state={state}
                 setState={setState}
                 onDeploy={deploy}
@@ -829,14 +857,14 @@ function useStackVerbs({
   own,
   deploySaved,
   confirmRun,
-  busy,
+  holdReason,
 }: {
   data?: StackDetail
   /** The dashboard's own stack, which keeps only the way into its directory. */
   own: boolean
   deploySaved: () => void
   confirmRun: (action: ComposeActionKey, title: string, description: React.ReactNode) => void
-  busy: boolean
+  holdReason?: string
 }): Verb[] {
   const { can } = useAuth()
   const router = useRouter()
@@ -877,6 +905,7 @@ function useStackVerbs({
     )
   }
 
+  const held = { disabled: Boolean(holdReason), reason: holdReason }
   const verbs: Verb[] = []
   if (can("service.control")) {
     verbs.push({
@@ -884,7 +913,7 @@ function useStackVerbs({
       label: COMPOSE_ACTIONS.up.label,
       icon: Play,
       inline: true,
-      disabled: busy,
+      ...held,
       run: deploySaved,
     })
   }
@@ -893,14 +922,14 @@ function useStackVerbs({
       key: "restart",
       label: COMPOSE_ACTIONS.restart.label,
       icon: RotateClockwise,
-      disabled: busy,
+      ...held,
       run: () => act("restart"),
     })
     verbs.push({
       key: "update",
       label: COMPOSE_ACTIONS.update.label,
       icon: ArrowCircleUp,
-      disabled: busy,
+      ...held,
       run: () => act("update"),
     })
   }
@@ -909,7 +938,7 @@ function useStackVerbs({
       key: "build",
       label: COMPOSE_ACTIONS.build.label,
       icon: Wrench,
-      disabled: busy,
+      ...held,
       run: () => act("build"),
     })
   }
@@ -920,7 +949,7 @@ function useStackVerbs({
       label: COMPOSE_ACTIONS.down.label,
       icon: StopCircle,
       danger: true,
-      disabled: busy,
+      ...held,
       run: () =>
         act(
           "down",

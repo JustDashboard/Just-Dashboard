@@ -598,8 +598,11 @@ test("a refresh that finishes without a socket updates its console and the packa
   await page.route("**/api/v1/packages/refresh", (route) => route.fulfill({ json: job }))
   await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
   await page.route("**/api/v1/jobs/", (route) => route.fulfill({ json: finished ? [done] : [] }))
-  await page.route("**/api/v1/jobs/refresh-2", (route) =>
-    route.fulfill({
+  await page.route("**/api/v1/jobs/refresh-2", (route) => {
+    // The write can refresh the list before it includes this job. The console
+    // checks the job itself in that case, even before the next regular poll.
+    if (!finished) return route.fulfill({ json: { job, lines: [] } })
+    return route.fulfill({
       json: {
         job: done,
         lines: [
@@ -607,8 +610,8 @@ test("a refresh that finishes without a socket updates its console and the packa
           { seq: 2, stream: "stdout", text: "Fetched package lists", at: job.startedAt },
         ],
       },
-    }),
-  )
+    })
+  })
   await page.route("**/api/v1/packages/updates", (route) =>
     route.fulfill({ json: finished ? { ...report, packages: [], securityCount: 0 } : report }),
   )

@@ -9,7 +9,7 @@ import { recentLabels } from "@/lib/recent-jobs"
 import { cn } from "@/lib/utils"
 import type { Job, JobLine } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { useJobs } from "@/hooks/use-jobs"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Spinner } from "@/components/loading"
 import { ConsoleView, type ConsoleState } from "@/components/console-view"
@@ -230,9 +230,7 @@ export function RecentJobs({
   // Keyed, so the page's own reading of the job list and this one are one
   // request: the certificates page ran two five-second loops over `/jobs`.
   // A failed read keeps the last list, as the loop this replaced did.
-  const all = usePoll<Job[]>((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  }).data
+  const all = useJobs().data
   const jobs = useMemo(() => {
     const wanted = key.split(",")
     return (Array.isArray(all) ? all : []).filter((j) => wanted.some((k) => j.kind.startsWith(k)))
@@ -247,6 +245,7 @@ export function RecentJobs({
       <span className="eyebrow">recent</span>
       {shown.map((job, i) => (
         <button
+          type="button"
           key={job.id}
           onClick={() => onOpen(job.id)}
           title={`${job.title} · ${job.status}${job.startedBy ? ` · started by ${job.startedBy}` : ""}`}

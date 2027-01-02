@@ -1,126 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { admin, json, mockNetwork } from "./network-fixture"
+import { json, mockNetwork } from "./network-fixture"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
-import type { PathRequest, PathResult } from "../../src/lib/network/investigator-types"
-
-const id = "a".repeat(64)
-const evidence = (
-  id: string,
-  title: string,
-  basis: "observed" | "modeled" | "measured" | "unknown",
-  state: string,
-  summary: string,
-) => ({
-  id,
-  title,
-  basis,
-  state,
-  summary,
-  scope: "selected source",
-  owner: "native owner",
-  checkedAt: new Date().toISOString(),
-  facts: [],
-  limitations: [],
-})
-
-function report(request: PathRequest): PathResult {
-  return {
-    request,
-    scope: {
-      vantage: request.sourceKind === "host" ? "dashboard_host" : "container_network_namespace",
-      source: request.sourceKind === "host" ? "Dashboard host" : "web",
-      sourceAddress:
-        request.sourceAddress || (request.family === "inet" ? "192.0.2.3" : "2001:db8::3"),
-      target: request.target,
-      address: request.address || (request.family === "inet" ? "192.0.2.8" : "2001:db8::8"),
-      family: request.family,
-      protocol: request.protocol,
-      port: request.port,
-      limitations: ["Provider policy and remote service ownership remain unknown."],
-    },
-    startedAt: new Date().toISOString(),
-    endedAt: new Date().toISOString(),
-    addresses:
-      request.family === "inet" ? ["192.0.2.8", "192.0.2.9"] : ["2001:db8::8", "2001:db8::9"],
-    evidence: [
-      evidence("dns", "DNS", "measured", "observed", "Native resolver answered this private name."),
-      evidence("rules", "Policy rules", "observed", "observed", "Ordered native candidates."),
-      evidence(
-        "route",
-        "Kernel route",
-        "observed",
-        "observed",
-        "The kernel selected eth0; no connectivity is implied.",
-      ),
-      evidence(
-        "firewall",
-        "Firewall",
-        "modeled",
-        "modeled",
-        "UFW OUT default models deny for this tuple.",
-      ),
-      evidence("nat", "NAT", "unknown", "unknown", "Foreign and provider NAT remain unknown."),
-      evidence(
-        "tunnel",
-        "Tunnel / interface",
-        "observed",
-        "observed",
-        "Native interface metadata identifies eth0.",
-      ),
-      evidence(
-        "proxy",
-        "Proxy",
-        "unknown",
-        "unknown",
-        "Remote or foreign proxy configuration is unknown.",
-      ),
-      evidence(
-        "owner",
-        "Destination owner",
-        "unknown",
-        "unknown",
-        "Remote ownership remains unknown.",
-      ),
-      evidence(
-        "probe",
-        "Connection measurement",
-        request.measure ? "measured" : "unknown",
-        request.measure ? "connected" : "not_requested",
-        request.measure
-          ? "TCP connected from this source at this time."
-          : "No TCP connection was attempted.",
-      ),
-    ],
-    comparison: request.measure
-      ? "Host firewall adapter prediction: deny. Selected-source TCP measurement: connected. Unknown foreign/provider/application layers remain unknown."
-      : "No connection measurement was requested.",
-  }
-}
+import type { PathRequest } from "../../src/lib/network/investigator-types"
+import { mockInvestigator, report, evidence, id } from "./network-investigator-fixture"
 
 // Connection path is a tool of the workbench; `/network/investigate` is the
 // address other pages still name, and it lands there.
 const pane = (page: Page) => page.locator("[data-tool=path]")
 const run = (page: Page) => pane(page).getByRole("button", { name: "Run", exact: true })
 const box = async (locator: Locator) => (await locator.boundingBox())!
-
-async function setup(page: Page, readonly = false) {
-  const calls: PathRequest[] = []
-  await mockNetwork(page, [], {
-    ...(readonly
-      ? { session: { ...admin, capabilities: ["read"], user: { ...admin.user, role: "readonly" } } }
-      : {}),
-  })
-  await page.route("**/api/v1/network/investigate/sources", (route) =>
-    json(route, { containers: [{ id, name: "web" }] }),
-  )
-  await page.route("**/api/v1/network/investigate", (route) => {
-    const request = route.request().postDataJSON() as PathRequest
-    calls.push(request)
-    return json(route, report(request))
-  })
-  return calls
-}
 
 test.describe("Connection path on a phone", () => {
   test.use({ hasTouch: true })
@@ -133,7 +22,7 @@ test.describe("Connection path on a phone", () => {
       page,
     }) => {
       await page.setViewportSize(viewport)
-      const calls = await setup(page)
+      const calls = await mockInvestigator(page)
       await page.goto("/network/investigate")
       const example = pane(page).getByRole("button", { name: "Try example.com" })
       await example.evaluate((el) => el.scrollIntoView({ block: "center" }))
@@ -150,7 +39,7 @@ test.describe("Connection path on a phone", () => {
 test("keeps model and selected-source measurement distinct with provider layers unknown", async ({
   page,
 }) => {
-  const calls = await setup(page)
+  const calls = await mockInvestigator(page)
   await page.goto("/network/investigate")
   await page.getByLabel("Destination", { exact: true }).fill("private.corp")
   await page.getByRole("checkbox", { name: "Measure a TCP connection" }).check()
@@ -182,7 +71,7 @@ test("keeps model and selected-source measurement distinct with provider layers 
 })
 
 test("pins a chosen native DNS candidate on the next investigation", async ({ page }) => {
-  const calls = await setup(page)
+  const calls = await mockInvestigator(page)
   await page.goto("/network/investigate")
   await page.getByLabel("Destination", { exact: true }).fill("private.corp")
   await run(page).click()
@@ -200,7 +89,7 @@ test("pins a chosen native DNS candidate on the next investigation", async ({ pa
 test("container UDP investigation retains source/family/port and sends no TCP substitute", async ({
   page,
 }) => {
-  const calls = await setup(page)
+  const calls = await mockInvestigator(page)
   await page.goto("/network/investigate")
   await page.getByLabel("Source", { exact: true }).click()
   await page.getByRole("option", { name: "web", exact: true }).click()
@@ -227,7 +116,7 @@ test("container UDP investigation retains source/family/port and sends no TCP su
 test("unavailable private DNS shows skipped later evidence and retains a failed next draft", async ({
   page,
 }) => {
-  await setup(page)
+  await mockInvestigator(page)
   let attempts = 0
   await page.route("**/api/v1/network/investigate", (route) => {
     attempts++
@@ -291,7 +180,7 @@ test("unavailable private DNS shows skipped later evidence and retains a failed 
 test("read-only accounts are shown no diagnostic they cannot start, and no source is read", async ({
   page,
 }) => {
-  const calls = await setup(page, true)
+  const calls = await mockInvestigator(page, true)
   let inventories = 0
   await page.route("**/api/v1/network/investigate/sources", (route) => {
     inventories++
@@ -406,7 +295,7 @@ test("a stream's link opens the tuple, and the report joins the stream and the b
 test("a container handed over by name is the source once the inventory names it", async ({
   page,
 }) => {
-  const calls = await setup(page)
+  const calls = await mockInvestigator(page)
   await page.goto("/network/investigate?container=web")
   await expect(page).toHaveURL(/\/network\/tools\?tool=path&container=web$/)
   await expect(page.getByLabel("Source", { exact: true })).toContainText("web")
@@ -417,7 +306,7 @@ test("a container handed over by name is the source once the inventory names it"
 })
 
 test("the report is a chain of hops, each in the colour of what it rests on", async ({ page }) => {
-  await setup(page)
+  await mockInvestigator(page)
   await page.goto("/network/tools?tool=path&target=private.corp")
   await run(page).click()
   const result = page.getByRole("region", { name: "Connection path report" })
@@ -462,7 +351,7 @@ test("the report is a chain of hops, each in the colour of what it rests on", as
 })
 
 test("a layer saved with the old Ports address still opens the Ports page", async ({ page }) => {
-  await setup(page)
+  await mockInvestigator(page)
   // A run saved before the investigator named the Ports page by its address.
   await page.route("**/api/v1/network/investigate", (route) => {
     const base = report(route.request().postDataJSON())
@@ -488,7 +377,7 @@ for (const width of [390, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
-    const calls = await setup(page)
+    const calls = await mockInvestigator(page)
     await page.goto("/network/investigate?target=resolver.test&port=5353&protocol=udp")
     await expect(page).toHaveURL(
       /\/network\/tools\?tool=path&target=resolver\.test&port=5353&protocol=udp$/,
@@ -506,7 +395,7 @@ for (const width of [390, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
-    await setup(page)
+    await mockInvestigator(page)
     let releaseSources: (() => void) | undefined
     const sourcesHeld = new Promise<void>((resolve) => (releaseSources = resolve))
     await page.route("**/api/v1/network/investigate/sources", async (route) => {
@@ -553,7 +442,7 @@ for (const width of [390, 1280]) {
 test("Connection path left the Network rail and stands among the reachability tools", async ({
   page,
 }) => {
-  await setup(page)
+  await mockInvestigator(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/network/tools")
   await expect(page.getByRole("link", { name: "Connection path", exact: true })).toHaveCount(0)
@@ -566,7 +455,7 @@ test("Connection path left the Network rail and stands among the reachability to
 })
 
 test("Back restores a bookmarked investigator prefix without running a test", async ({ page }) => {
-  const requests = await setup(page)
+  const requests = await mockInvestigator(page)
   const prefix = "2001:db8:8:42::/64"
   await page.goto(`/network/investigate?target=${encodeURIComponent(prefix)}&family=inet6&port=443`)
   await expect(page).toHaveURL(/tools\?tool=path/)

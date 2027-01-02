@@ -330,9 +330,45 @@ func (c *Client) VolumeExists(ctx context.Context, name string) (bool, error) {
 }
 
 func (c *Client) RemoveVolume(ctx context.Context, name string, force bool) error {
+	return c.RemoveVolumeIfUnchanged(ctx, name, force, nil)
+}
+
+// VolumeIdentity is the part of a volume's list and inspect answers that
+// identifies what the operator agreed to remove. A size or reference count
+// comes from a separate disk walk and is not part of that identity.
+type VolumeIdentity struct {
+	Name       string `json:"name"`
+	CreatedAt  string `json:"createdAt"`
+	Driver     string `json:"driver"`
+	Scope      string `json:"scope"`
+	Mountpoint string `json:"mountpoint"`
+	MountType  string `json:"mountType"`
+	DataPath   string `json:"dataPath"`
+}
+
+var ErrVolumeChanged = errors.New("the volume changed since it was reviewed")
+
+// RemoveVolumeIfUnchanged inspects the name on the Engine immediately before
+// removing it. Docker has no conditional volume delete. Keep the two calls
+// adjacent, without VolumeDetail's disk accounting or container listing.
+func (c *Client) RemoveVolumeIfUnchanged(ctx context.Context, name string, force bool, expected *VolumeIdentity) error {
 	cli, err := c.api(ctx)
 	if err != nil {
 		return err
+	}
+	if expected != nil {
+		v, err := cli.VolumeInspect(ctx, name)
+		if err != nil {
+			return err
+		}
+		got := VolumeIdentity{
+			Name: v.Name, CreatedAt: v.CreatedAt, Driver: v.Driver, Scope: v.Scope,
+			Mountpoint: v.Mountpoint, MountType: optionMount(v.Options),
+			DataPath: volumeDataPath(v.Driver, v.Mountpoint, v.Options),
+		}
+		if got.Name != name || got.CreatedAt == "" || got.Driver == "" || got != *expected {
+			return ErrVolumeChanged
+		}
 	}
 	defer c.forgetDiskUsage()
 	return cli.VolumeRemove(ctx, name, force)

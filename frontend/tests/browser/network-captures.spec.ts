@@ -4,53 +4,8 @@ import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork } from "./network-fixture"
 import { risen } from "./risen"
-import type { CaptureList, CaptureRun } from "../../src/lib/network/captures"
-
-const id = "c".repeat(32)
-const incident = "d".repeat(32)
-const run: CaptureRun = {
-  id,
-  name: "Private IPv6 incident",
-  status: "completed",
-  createdBy: "operator",
-  request: {
-    interface: "ens3",
-    family: "inet6",
-    protocol: "udp",
-    source: "2001:db8:100:200:300:400:500:600",
-    destination: "2001:db8:200:300:400:500:600:700",
-    port: 8443,
-    packets: 20,
-    seconds: 10,
-    maxBytes: 65536,
-    snapshotLength: 128,
-    incidentRunId: incident,
-  },
-  createdAt: "2026-10-08T12:00:00Z",
-  startedAt: "2026-10-08T12:00:01Z",
-  endedAt: "2026-10-08T12:00:11Z",
-  limitations: ["Provider paths and traffic in other namespaces remain unknown."],
-  result: {
-    checkedAt: "2026-10-08T12:00:11Z",
-    packets: 3,
-    bytes: 412,
-    linkType: 1,
-    sha256: "a".repeat(64),
-    stopReason: "time_limit",
-    partialPacket: true,
-    cleanup: { termSent: false, killSent: false, exitCode: 124 },
-    interfaceIndex: 2,
-    identityVerified: true,
-    artifactAvailable: true,
-  },
-}
-const collection = (current: CaptureRun): CaptureList => ({
-  runs: [current],
-  maxRunning: 2,
-  maxRetained: 32,
-  retentionHours: 24,
-  maxArtifactBytes: 2097152,
-})
+import type { CaptureRun } from "../../src/lib/network/captures"
+import { run, incident, id, mockCaptures, collection } from "./network-captures-fixture"
 const second: CaptureRun = {
   ...run,
   id: "e".repeat(32),
@@ -67,24 +22,6 @@ const second: CaptureRun = {
   },
   result: undefined,
   status: "failed",
-}
-async function setup(page: Page, current: () => CaptureRun = () => run, others: CaptureRun[] = []) {
-  await mockNetwork(page)
-  await page.route("**/api/v1/network/captures/", (route) =>
-    json(route, { ...collection(current()), runs: [current(), ...others] }),
-  )
-  for (const other of others)
-    await page.route(`**/api/v1/network/captures/${other.id}`, (route) => json(route, other))
-  await page.route(`**/api/v1/network/captures/${id}`, (route) => json(route, current()))
-  await page.route("**/api/v1/network/captures/interfaces", (route) =>
-    json(route, [{ name: "ens3", index: 2, up: true }]),
-  )
-  await page.route("**/api/v1/network/diagnostics/", (route) =>
-    json(route, [{ id: incident, name: "Related private path" }]),
-  )
-  await page.route(`**/api/v1/network/diagnostics/${incident}`, (route) =>
-    json(route, { id: incident, name: "Related private path", startedAt: "2026-10-08T11:59:00Z" }),
-  )
 }
 async function pick(page: Page, label: string, name: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click()
@@ -103,7 +40,7 @@ for (const width of [390, 1440]) {
       if (request.method() === "POST" && request.url().includes("/network/captures"))
         launches.push(request.url())
     })
-    await setup(page)
+    await mockCaptures(page)
     // The address that selected a capture beside the list lands on its page.
     await page.goto(`/network/captures?capture=${id}`)
     await expect(page).toHaveURL(new RegExp(`/network/captures/${id}$`))
@@ -162,7 +99,7 @@ for (const width of [390, 1440]) {
 test("a refused launch preserves its full bounded IPv6 filter and incident before explicit retry", async ({
   page,
 }) => {
-  await setup(page)
+  await mockCaptures(page)
   const launches: unknown[] = []
   await page.route("**/api/v1/network/captures/", (route) => {
     if (route.request().method() === "GET") return json(route, collection(run))
@@ -206,7 +143,7 @@ test("a refused launch preserves its full bounded IPv6 filter and incident befor
 })
 
 test("failed polls keep dated retained evidence and expose a retry", async ({ page }) => {
-  await setup(page)
+  await mockCaptures(page)
   await page.goto("/network/captures")
   await expect(page.getByRole("link", { name: `Open ${run.name}` })).toBeVisible()
   await expect(page.getByRole("region", { name: "About packet captures" })).toContainText(
@@ -226,7 +163,7 @@ test("failed polls keep dated retained evidence and expose a retry", async ({ pa
 })
 
 test("a measured zero is kept with the retained download and on Facts", async ({ page }) => {
-  await setup(page, () => ({ ...run, result: { ...run.result!, kernelDropped: 0 } }))
+  await mockCaptures(page, () => ({ ...run, result: { ...run.result!, kernelDropped: 0 } }))
   await page.goto(`/network/captures/${id}`)
   await expect(detail(page)).toContainText("0 kernel drops")
   await expect(detail(page)).not.toContainText("kernel drops unknown")
@@ -248,7 +185,7 @@ test("stop waits for native cleanup and reload never replays an interrupted capt
     endedAt: undefined,
     result: { ...run.result!, artifactAvailable: false },
   }
-  await setup(page, () => current)
+  await mockCaptures(page, () => current)
   let cancels = 0
   await page.route(`**/api/v1/network/captures/${id}/cancel`, (route) => {
     cancels++
@@ -269,7 +206,7 @@ test("stop waits for native cleanup and reload never replays an interrupted capt
 
 test("deleting a capture confirms first and returns to the list", async ({ page }) => {
   const deletes: string[] = []
-  await setup(page)
+  await mockCaptures(page)
   await page.route(`**/api/v1/network/captures/${id}`, (route) => {
     if (route.request().method() === "DELETE") {
       deletes.push(route.request().url())
@@ -313,7 +250,7 @@ test("read accounts do not request private capture metadata, interfaces or artif
 for (const width of [390, 1280]) {
   test(`capture rows keep one height with and without a result at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
-    await setup(page, () => run, [second])
+    await mockCaptures(page, () => run, [second])
     await page.goto("/network/captures")
     const rows = page.getByRole("list", { name: "Packet captures" }).getByRole("listitem")
     await expect(rows).toHaveCount(2)
@@ -354,7 +291,7 @@ for (const width of [390, 1280]) {
 test("the opening line stands in one place while the list loads and once it has", async ({
   page,
 }) => {
-  await setup(page)
+  await mockCaptures(page)
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await page.route("**/api/v1/network/captures/", async (route) => {
@@ -374,7 +311,7 @@ test("the opening line stands in one place while the list loads and once it has"
 
 test("on a phone a capture's line is as tall while it is read as once it is", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await setup(page)
+  await mockCaptures(page)
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await page.route(`**/api/v1/network/captures/${id}`, async (route) => {
@@ -398,7 +335,7 @@ test("on a phone a capture's line is as tall while it is read as once it is", as
 
 test("the capture keeps the full width and reads only its own facts", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await setup(page, () => run, [second])
+  await mockCaptures(page, () => run, [second])
   const lists: string[] = []
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/v1/network/captures/") lists.push(request.url())
@@ -414,7 +351,7 @@ test("the capture keeps the full width and reads only its own facts", async ({ p
 })
 
 test("an empty capture list keeps one New capture action in the empty state", async ({ page }) => {
-  await setup(page)
+  await mockCaptures(page)
   await page.route("**/api/v1/network/captures/", (route) =>
     json(route, { ...collection(run), runs: [] }),
   )
@@ -434,7 +371,7 @@ test("an empty capture list keeps one New capture action in the empty state", as
 })
 
 test("the list keeps every subject operable at twice the text size", async ({ page }) => {
-  await setup(page)
+  await mockCaptures(page)
   await page.goto("/network/captures")
   await doubleNetworkText(page)
   await expectNetworkSubjects(page)

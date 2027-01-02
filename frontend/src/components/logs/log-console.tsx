@@ -700,6 +700,9 @@ function Divider({ line, label, time }: { line: LogLine; label: string; time: Lo
   )
 }
 
+/** The ink of a line around a match (`LogLine.context`). */
+const ASIDE = "text-muted-foreground"
+
 type LineProps = {
   line: LogLine
   phone?: boolean
@@ -792,6 +795,9 @@ export const LogRow = memo(function LogRow({
     eventColumn || showSource || (phone && wrap && ((showTime && line.timestamp) || level)),
   )
   const beside = stack && cont ? "@max-md:hidden" : undefined
+  // A line that is there for the match beside it keeps its words, in the
+  // second ink and without the colours its event, level and shapes have.
+  const aside = Boolean(line.context)
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a line is pressed by the pointer and walked by the keyboard: the console above takes the arrows and Enter
     <div
@@ -812,7 +818,6 @@ export const LogRow = memo(function LogRow({
         // The opened line is a selection, and takes the fill every selection
         // in the product takes; hover stays the row's own.
         open ? rowChosen : "hover:bg-row-hover",
-        line.context && "opacity-60",
       )}
     >
       {showLineNumbers && (
@@ -854,21 +859,23 @@ export const LogRow = memo(function LogRow({
           highlight ? (
             <span
               title={line.event}
-              className={cn("truncate", EVENT_WORD[event.tone ?? "default"])}
+              className={cn("truncate", aside ? ASIDE : EVENT_WORD[event.tone ?? "default"])}
             >
               {event.label}
             </span>
           ) : (
-            <Tag tone={event.tone} className="truncate leading-[inherit]">
+            <Tag tone={aside ? undefined : event.tone} className="truncate leading-[inherit]">
               {event.label}
             </Tag>
           )
         ) : (
           LEVEL_MARK[level] &&
           (highlight ? (
-            <span className={cn("capitalize", LEVEL_WORD[level])}>{LEVEL_MARK[level]}</span>
+            <span className={cn("capitalize", aside ? ASIDE : LEVEL_WORD[level])}>
+              {LEVEL_MARK[level]}
+            </span>
           ) : (
-            <Tag tone={LEVEL_TONE[level]} className="leading-[inherit]">
+            <Tag tone={aside ? undefined : LEVEL_TONE[level]} className="leading-[inherit]">
               {LEVEL_MARK[level]}
             </Tag>
           ))
@@ -884,7 +891,16 @@ export const LogRow = memo(function LogRow({
               className={cn("hidden shrink-0 overflow-hidden @4xl:flex", width)}
               style={width ? undefined : { width: `${columnWidths?.[key] || 6}ch` }}
             >
-              {value && <FieldValue name={key} value={value} compact lens={lens} />}
+              {value && (
+                <FieldValue
+                  name={key}
+                  value={value}
+                  compact
+                  plain={aside}
+                  lens={lens}
+                  className={aside ? ASIDE : undefined}
+                />
+              )}
             </span>
           )
         })}
@@ -899,7 +915,7 @@ export const LogRow = memo(function LogRow({
             "max-w-40 shrink-0 truncate font-medium text-muted-foreground @md:w-(--log-service-width)",
             beside,
           )}
-          style={highlight ? laneStyle(line.source) : undefined}
+          style={highlight && !aside ? laneStyle(line.source) : undefined}
           title={line.source}
         >
           {line.source}
@@ -933,14 +949,19 @@ export const LogRow = memo(function LogRow({
           // column, the line's own time is the only one on screen.
           body={showTime && !structured ? line.body : undefined}
           hostname={hostname}
-          className={cn("min-w-0 text-foreground", flow, stack && !cont && "@max-md:basis-full")}
+          className={cn(
+            "min-w-0",
+            aside ? `${ASIDE} [&_*]:text-muted-foreground!` : "text-foreground",
+            flow,
+            stack && !cont && "@max-md:basis-full",
+          )}
         />
       ) : (
         <span
           className={cn(
             "min-w-0",
             flow,
-            line.level && LEVEL_TEXT[line.level],
+            aside ? ASIDE : line.level && LEVEL_TEXT[line.level],
             stack && !cont && "@max-md:basis-full",
           )}
         >

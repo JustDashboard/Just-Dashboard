@@ -1,8 +1,9 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowLeft, Information, ListUnordered, Logs, Notes } from "@/components/icons"
+import { NAMES_PAGE } from "@/components/names-page"
 import { PaneHeader } from "@/components/panel"
 import { PaneBack, PaneBar, type PaneStop } from "@/components/phone-panes"
 import { Button } from "@/components/ui/button"
@@ -84,7 +85,7 @@ export function RunPanes({
       {/* On a short screen this row says which deployment it is, so the page
           draws no title over it. */}
       {compact && (
-        <PaneHeader data-identity="" className="gap-2 px-2 py-1">
+        <PaneHeader {...NAMES_PAGE} className="gap-2 px-2 py-1">
           {summary ? (
             <PaneBack
               label={stop === "step" ? "Back to step details" : `Back to ${stop}`}

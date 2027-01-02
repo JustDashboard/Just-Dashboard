@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Archive, ArrowUpRight, Copy, Download, Eye, FolderOpen, Trash } from "@/components/icons"
 import { Fact } from "@/components/fact-line"
 import { ForgeFace } from "@/components/git/marks"

@@ -489,14 +489,14 @@ function latest(a: string | undefined, b: string | undefined): string | undefine
 function Maintenance({ detail, onRan }: { detail: DbTableDetail; onRan: () => void }) {
   const { id, engine } = useDatabase()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
-  useSurfaceFocusReturn((dialog.props as { request: unknown }).request !== null)
   const list = usePoll(
     (signal) =>
       get<{ actions?: DbMaintenanceAction[] }>(`/databases/${id}/maintenance`, undefined, signal),
     0,
     [id],
   )
+  const { confirm, dialog } = useConfirm(list)
+  useSurfaceFocusReturn((dialog.props as { request: unknown }).request !== null)
   const key = maintenanceKey(id, detail.schema, detail.name)
   const { run, outcome } = useMaintenance(key)
   useMaintenanceReader(key)

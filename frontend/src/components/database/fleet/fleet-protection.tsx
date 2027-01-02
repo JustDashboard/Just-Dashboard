@@ -25,7 +25,7 @@ import { bytes, duration, plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BackupJob, DbAlertKind, DbFleetEntry, NotificationChannel } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRef, useState } from "react"
 
 /** What a rule the Turn on press adds tells you of, in the words of its default line. */

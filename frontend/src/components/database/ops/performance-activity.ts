@@ -1,6 +1,8 @@
 import type {
+  ChQuery,
   DbActivity,
   DbActivityResponse,
+  DbLocks,
   DbLockWait,
   DbSessionStatus,
 } from "@/components/database/ops/performance-types"
@@ -255,6 +257,103 @@ export function stopsFor(
     cancel: engine.cancel && (status === "active" || status === "blocked"),
     terminate: engine.kill && status !== "background",
   }
+}
+
+export type StopSubject = DbActivity & { lockOnly?: true }
+
+/** Some accounts see a waiter or a named blocker only in the lock list. */
+export function lockSession(node: LockNode): StopSubject | undefined {
+  if (!node.wait && !node.user) return
+  const running = node.query && !/idle|sleep/i.test(node.state ?? "")
+  return {
+    lockOnly: true,
+    pid: node.pid,
+    user: node.user,
+    query: node.query,
+    status: node.wait ? "blocked" : running ? "active" : "idle",
+    seconds: node.seconds ?? 0,
+  }
+}
+
+function findLock(nodes: LockNode[], pid: string): LockNode | undefined {
+  for (const node of nodes) {
+    if (node.pid === pid) return node
+    const waiter = findLock(node.waiters, pid)
+    if (waiter) return waiter
+  }
+}
+
+/** A reused pid, or a new statement on a pooled connection, needs a new question. */
+export function sameStop(
+  reviewed: StopSubject,
+  action: "cancel" | "terminate",
+  activity: DbActivityResponse | undefined,
+  locks?: DbLocks,
+): boolean {
+  let now: StopSubject | undefined = activity?.supported
+    ? activity.sessions.find((session) => session.pid === reviewed.pid)
+    : undefined
+  if (locks) {
+    const node = locks.supported && findLock(lockTree(locks.waits), reviewed.pid)
+    if (!node) return false
+    // The session list and lock tree are independent reads. Even when the
+    // pid is unchanged, the latter can already describe a different owner
+    // or a new statement. The engines limit lock text to 2,000 characters.
+    const disagrees = (user?: string, query?: string) => {
+      if (user && reviewed.user && user !== reviewed.user) return true
+      if (action !== "cancel" || !query || query === reviewed.query) return false
+      return Array.from(query).length !== 2000 || !reviewed.query?.startsWith(query)
+    }
+    if (
+      locks.waits.some(
+        (wait) =>
+          (wait.waitingPid === reviewed.pid && disagrees(wait.waitingUser, wait.waitingQuery)) ||
+          (wait.blockingPid === reviewed.pid && disagrees(wait.blockingUser, wait.blockingQuery)),
+      )
+    )
+      return false
+    now ??= lockSession(node)
+  }
+  // Losing sight of a listed session cannot turn it into a lock-only target.
+  if (
+    !now ||
+    now.lockOnly !== reviewed.lockOnly ||
+    now.connectedAt !== reviewed.connectedAt ||
+    now.user !== reviewed.user ||
+    now.application !== reviewed.application ||
+    now.client !== reviewed.client ||
+    now.database !== reviewed.database ||
+    !stopsFor(now, { cancel: true, kill: true })[action]
+  )
+    return false
+  if (action === "terminate") return true
+  if (now.query !== reviewed.query) return false
+  if (now.queryStart === reviewed.queryStart) return true
+  // MySQL and Oracle derive both times from a whole-second state age.
+  // PostgreSQL reports the actual statement start, even for identical SQL.
+  return Boolean(
+    !now.connectedAt &&
+    now.queryStart &&
+    reviewed.queryStart &&
+    now.queryStart === now.stateSince &&
+    reviewed.queryStart === reviewed.stateSince &&
+    Math.abs(Date.parse(now.queryStart) - Date.parse(reviewed.queryStart)) < 1000,
+  )
+}
+
+export function sameRunningQuery(reviewed: ChQuery, queries: readonly ChQuery[]): boolean {
+  return queries.some(
+    (now) =>
+      now.id === reviewed.id &&
+      now.elapsed >= reviewed.elapsed &&
+      !now.self &&
+      !now.cancelled &&
+      now.user === reviewed.user &&
+      now.client === reviewed.client &&
+      now.clientName === reviewed.clientName &&
+      now.database === reviewed.database &&
+      now.query === reviewed.query,
+  )
 }
 
 /**

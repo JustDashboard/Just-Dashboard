@@ -47,7 +47,7 @@ export function ExceptionList({
   onNew?: () => void
 }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const removable = can("system.admin") && can("destructive")
   const remove = (e: ProtectionException) =>
     confirm({

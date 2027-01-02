@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowRight, ArrowUpRight, Heart, RefreshClockwise, Warning } from "@/components/icons"
 import { commandWords } from "@/lib/account-link"
 import { relativeTime, timestamp } from "@/lib/format"
@@ -245,9 +245,9 @@ export function HubLinkMenu({
   /** Disconnects, and answers whether the hub was told. */
   onDisconnect: () => Promise<boolean>
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(undefined, idle)
   const askDisconnect = () =>
-    confirm({
+    confirm((idle) => ({
       title: "Disconnect from Just Hub",
       confirmLabel: "Disconnect",
       workingLabel: "Disconnecting…",
@@ -279,7 +279,7 @@ export function HubLinkMenu({
           })
         return "reported"
       },
-    })
+    }))
 
   return (
     <>

@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import { Copy, Eye, Minus, Plus, Trash } from "@/components/icons"
+import { useConfirm } from "@/components/confirm-dialog"
+import { asListed } from "@/lib/current-row"
 import { errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { duration, grouped, plural, timestamp } from "@/lib/format"
@@ -593,10 +595,9 @@ function TrimDialog({
 function Groups({
   redis,
   name,
-  confirm,
   tabs,
   info,
-}: KeyEditorProps & {
+}: Omit<KeyEditorProps, "confirm"> & {
   tabs: React.ReactNode
   info: ReturnType<typeof usePoll<Awaited<ReturnType<typeof redisStream>>>>
 }) {
@@ -604,6 +605,7 @@ function Groups({
   const [creating, setCreating] = useState(false)
   const [moving, setMoving] = useState<RedisStreamGroup | null>(null)
   const stream = info.data
+  const { confirm, dialog } = useConfirm(info, stream?.groups)
 
   const subject = (label: React.ReactNode) => ({
     mark: <EngineMark engine={engine} size="sm" />,
@@ -618,35 +620,44 @@ function Groups({
     ),
   })
 
-  const destroy = (group: RedisStreamGroup) =>
-    confirm({
-      title: "Destroy group",
-      subject: subject(bytesLabel(group.name)),
-      description: `The group, its ${plural(group.consumers.length, "consumer")} and its record of ${plural(group.pending, "pending entry", "pending entries")} are removed. The stream's entries stay.`,
-      confirmLabel: "Destroy group",
-      action: async () => {
-        // No `consumer`: that is what makes this the whole group.
-        await redisGroupRemove(target, { key: name, group: group.name })
-      },
-      onDone: info.refresh,
+  const destroy = (row: RedisStreamGroup) =>
+    confirm((groups) => {
+      const group = asListed(groups, row, (one) => bytesLabel(one.name))
+      return {
+        title: "Destroy group",
+        subject: subject(bytesLabel(group.name)),
+        description: `The group, its ${plural(group.consumers.length, "consumer")} and its record of ${plural(group.pending, "pending entry", "pending entries")} are removed. The stream's entries stay.`,
+        confirmLabel: "Destroy group",
+        action: async () => {
+          // No `consumer`: that is what makes this the whole group.
+          await redisGroupRemove(target, { key: name, group: group.name })
+        },
+        onDone: info.refresh,
+      }
     })
 
-  const dropConsumer = (group: RedisStreamGroup, consumer: RedisBytes, pending: number) =>
-    confirm({
-      title: "Remove consumer",
-      subject: subject(bytesLabel(consumer) || "(empty name)"),
-      description: `The consumer is removed from ${bytesLabel(group.name)}, with the ${plural(pending, "entry", "entries")} it was handed and has not acknowledged. The group stays.`,
-      confirmLabel: "Remove consumer",
-      action: async () => {
-        // `consumer` is always sent here, even when its name is empty: that
-        // is what keeps this from destroying the group.
-        await redisGroupRemove(target, { key: name, group: group.name, consumer })
-      },
-      onDone: info.refresh,
+  const dropConsumer = (group: RedisStreamGroup, consumer: RedisBytes) =>
+    confirm((groups) => {
+      const { consumers } = asListed(groups, group, (one) => bytesLabel(one.name))
+      const pending =
+        consumers.find((one) => bytesLabel(one.name) === bytesLabel(consumer))?.pending ?? 0
+      return {
+        title: "Remove consumer",
+        subject: subject(bytesLabel(consumer) || "(empty name)"),
+        description: `The consumer is removed from ${bytesLabel(group.name)}, with the ${plural(pending, "entry", "entries")} it was handed and has not acknowledged. The group stays.`,
+        confirmLabel: "Remove consumer",
+        action: async () => {
+          // `consumer` is always sent here, even when its name is empty: that
+          // is what keeps this from destroying the group.
+          await redisGroupRemove(target, { key: name, group: group.name, consumer })
+        },
+        onDone: info.refresh,
+      }
     })
 
   return (
     <>
+      {dialog}
       <EditorStrip className="py-0">
         {tabs}
         <span className="min-w-0 flex-1" />
@@ -786,9 +797,7 @@ function Groups({
                                     <IconAction
                                       label={`Remove consumer ${bytesLabel(consumer.name)} from ${label}`}
                                       className="size-6 pointer-coarse:size-11"
-                                      onClick={() =>
-                                        dropConsumer(group, consumer.name, consumer.pending)
-                                      }
+                                      onClick={() => dropConsumer(group, consumer.name)}
                                     >
                                       <Trash />
                                     </IconAction>

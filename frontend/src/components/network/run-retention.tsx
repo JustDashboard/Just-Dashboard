@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Field, FieldRow } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -8,8 +7,11 @@ import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { useEdits } from "@/hooks/use-edits"
 import { put } from "@/lib/api"
+import { typed } from "@/lib/edits"
 import { plural } from "@/lib/format"
+import type { PollState } from "@/hooks/use-poll"
 import { diagnosticRetentionProblem, type DiagnosticRetention } from "@/lib/network/diagnostics"
 
 /** The policy as the identity line says it: "keeps 100 for 7 days". */
@@ -23,27 +25,27 @@ export function retentionWords(policy: DiagnosticRetention) {
  * How many finished runs are kept and for how long: a small form, so a
  * dialog (it was a disclosure under the list). Shrinking either erases
  * records at once, so saving asks first; running records are never erased.
+ *
+ * A field nobody typed in follows the policy, on screen and in what is sent:
+ * the server takes both limits at once, and the other one may have been
+ * changed since this page read it.
  */
 export function RetentionDialog({
   open,
   onOpenChange,
-  policy,
-  error,
-  onRetry,
+  read,
   onChanged,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  policy?: DiagnosticRetention
-  error?: Error
-  onRetry: () => void
+  read: PollState<DiagnosticRetention>
   onChanged: () => void
 }) {
-  if (open && policy)
+  if (open && read.data)
     return (
       <RetentionEditor
-        key={`${policy.maxRuns}:${policy.maxAgeHours}`}
-        policy={policy}
+        policy={read.data}
+        read={read}
         onOpenChange={onOpenChange}
         onChanged={() => {
           onChanged()
@@ -53,25 +55,41 @@ export function RetentionDialog({
     )
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Retention policy">
-      {error ? <ErrorState error={error} onRetry={onRetry} /> : <LoadingRows rows={2} />}
+      {read.error ? (
+        <ErrorState error={read.error} onRetry={read.refresh} />
+      ) : (
+        <LoadingRows rows={2} />
+      )}
     </Modal>
   )
 }
 
+const fieldsOf = (policy: DiagnosticRetention) => ({
+  runs: String(policy.maxRuns),
+  hours: String(policy.maxAgeHours),
+})
+
 function RetentionEditor({
   policy,
+  read,
   onOpenChange,
   onChanged,
 }: {
   policy: DiagnosticRetention
+  /** For the policy as the server has it when the change is sent. */
+  read: PollState<DiagnosticRetention>
   onOpenChange: (open: boolean) => void
   onChanged: () => void
 }) {
-  const [runs, setRuns] = useState(String(policy.maxRuns))
-  const [hours, setHours] = useState(String(policy.maxAgeHours))
-  const { confirm, dialog } = useConfirm()
+  const { draft, edits, changes, set } = useEdits(fieldsOf(policy))
+  const { runs, hours } = draft
+  /** What was typed, over the policy as it is then. */
+  const over = (now: DiagnosticRetention) => {
+    const fields = { ...fieldsOf(now), ...typed(edits) }
+    return { maxRuns: Number(fields.runs), maxAgeHours: Number(fields.hours) }
+  }
+  const { confirm, dialog } = useConfirm(read, policy)
   const problem = diagnosticRetentionProblem(runs, hours)
-  const changed = Number(runs) !== policy.maxRuns || Number(hours) !== policy.maxAgeHours
   return (
     <Modal
       open
@@ -83,19 +101,19 @@ function RetentionEditor({
             Cancel
           </Button>
           <Button
-            disabled={!changed || Boolean(problem)}
+            disabled={changes === 0 || Boolean(problem)}
             onClick={() =>
-              confirm({
-                title: "Change diagnostic retention",
-                description: `Keep up to ${plural(Number(runs), "finished run")} for ${plural(Number(hours), "hour")}. Finished runs beyond either limit will be erased immediately. Running records remain available.`,
-                confirmLabel: "Save retention",
-                action: async () => {
-                  await put("/network/diagnostics/policy", {
-                    maxRuns: Number(runs),
-                    maxAgeHours: Number(hours),
-                  })
-                },
-                onDone: onChanged,
+              confirm((policy) => {
+                const { maxRuns, maxAgeHours } = over(policy)
+                return {
+                  title: "Change diagnostic retention",
+                  description: `Keep up to ${plural(maxRuns, "finished run")} for ${plural(maxAgeHours, "hour")}. Finished runs beyond either limit will be erased immediately. Running records remain available.`,
+                  confirmLabel: "Save retention",
+                  action: async () => {
+                    await put("/network/diagnostics/policy", over(await read.fresh()))
+                  },
+                  onDone: onChanged,
+                }
               })
             }
           >
@@ -114,7 +132,7 @@ function RetentionEditor({
               id="retain-runs"
               inputMode="numeric"
               value={runs}
-              onChange={(event) => setRuns(event.target.value)}
+              onChange={(event) => set({ runs: event.target.value })}
             />
           </Field>
           <Field label="Retention hours" htmlFor="retain-hours">
@@ -122,7 +140,7 @@ function RetentionEditor({
               id="retain-hours"
               inputMode="numeric"
               value={hours}
-              onChange={(event) => setHours(event.target.value)}
+              onChange={(event) => set({ hours: event.target.value })}
             />
           </Field>
         </FieldRow>

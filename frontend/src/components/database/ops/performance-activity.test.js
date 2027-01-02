@@ -8,10 +8,13 @@ import {
   countByState,
   directWaits,
   heldUp,
+  lockSession,
   lockTree,
   longestRunning,
   matchesSession,
   orderSessions,
+  sameRunningQuery,
+  sameStop,
   stateSeconds,
   statusOf,
   stopsFor,
@@ -163,6 +166,82 @@ describe("the ways of stopping a session", () => {
       cancel: false,
       terminate: true,
     })
+  })
+
+  test("a stop stays with the reviewed session and cancellation with its statement", () => {
+    const reviewed = session("12,3301", "active", {
+      user: "app",
+      connectedAt: "2026-10-01T05:00:00Z",
+      query: "SELECT 1",
+      queryStart: "2026-10-01T09:00:00Z",
+    })
+    const check = (change, action = "cancel") =>
+      sameStop(reviewed, action, { supported: true, sessions: [{ ...reviewed, ...change }] })
+    expect(check({ status: "blocked", seconds: 14 })).toBe(true)
+    expect(check({ status: "idle" })).toBe(false)
+    expect(check({ queryStart: "2026-10-01T09:00:00.010Z" })).toBe(false)
+    expect(check({ query: "SELECT 2" })).toBe(false)
+    expect(check({ status: "idle" }, "terminate")).toBe(true)
+    expect(check({ connectedAt: "2026-10-01T08:30:00Z" }, "terminate")).toBe(false)
+    expect(check({ self: true }, "terminate")).toBe(false)
+    expect(check({ user: "other" }, "terminate")).toBe(false)
+    expect(sameStop(reviewed, "terminate", { supported: true, sessions: [] })).toBe(false)
+    expect(sameStop(reviewed, "cancel", { supported: false, sessions: [reviewed] })).toBe(false)
+  })
+
+  test("a start inferred from whole seconds can move within that second", () => {
+    const at = (time) => session("7", "active", { queryStart: time, stateSince: time })
+    const reviewed = at("2026-10-01T09:00:00.300Z")
+    const check = (time) => sameStop(reviewed, "cancel", { supported: true, sessions: [at(time)] })
+    expect(check("2026-10-01T09:00:00.950Z")).toBe(true)
+    expect(check("2026-10-01T09:00:02.300Z")).toBe(false)
+  })
+
+  test("a lock-only blocker must still be named, and cannot replace a listed session", () => {
+    const wait = { waitingPid: "2", blockingPid: "1", blockingUser: "app" }
+    const locks = { supported: true, waits: [wait] }
+    const listing = { supported: true, sessions: [] }
+    const blocker = lockSession(lockTree(locks.waits)[0])
+    expect(sameStop(blocker, "terminate", listing, locks)).toBe(true)
+    const anotherWait = { ...wait, waitingPid: "3" }
+    expect(sameStop(blocker, "terminate", listing, { ...locks, waits: [wait, anotherWait] })).toBe(
+      true,
+    )
+    expect(
+      sameStop(blocker, "terminate", listing, {
+        ...locks,
+        waits: [wait, { ...anotherWait, blockingUser: "another" }],
+      }),
+    ).toBe(false)
+    expect(sameStop(blocker, "cancel", listing, locks)).toBe(false)
+    expect(sameStop(blocker, "terminate", listing, { ...locks, waits: [] })).toBe(false)
+    expect(sameStop(session("1", "idle", { user: "app" }), "terminate", listing, locks)).toBe(false)
+  })
+
+  test("a conflicting lock owner or statement rules out stopping a listed session", () => {
+    const query = "x".repeat(2000) + " WHERE id = 1"
+    const reviewed = session("1", "active", { user: "app", query })
+    const activity = { supported: true, sessions: [reviewed] }
+    const check = (change, action = "cancel") =>
+      sameStop(reviewed, action, activity, {
+        supported: true,
+        waits: [{ waitingPid: "2", blockingPid: "1", blockingUser: "app", ...change }],
+      })
+    expect(check({ blockingQuery: query.slice(0, 2000) })).toBe(true)
+    expect(check({ blockingQuery: query.slice(0, 50) })).toBe(false)
+    expect(check({ blockingQuery: "SELECT 2" })).toBe(false)
+    expect(check({ blockingUser: "another" }, "terminate")).toBe(false)
+    expect(check({ blockingQuery: "SELECT 2" }, "terminate")).toBe(true)
+  })
+
+  test("an analytic query may progress, but cannot be replaced or stopped twice", () => {
+    const query = { id: "q", user: "etl", query: "SELECT * FROM events", elapsed: 42 }
+    expect(sameRunningQuery(query, [{ ...query, elapsed: 43, progress: 0.9 }])).toBe(true)
+    expect(sameRunningQuery(query, [{ ...query, elapsed: 1 }])).toBe(false)
+    expect(sameRunningQuery(query, [{ ...query, cancelled: true }])).toBe(false)
+    expect(sameRunningQuery(query, [{ ...query, self: true }])).toBe(false)
+    expect(sameRunningQuery(query, [{ ...query, query: "SELECT 2" }])).toBe(false)
+    expect(sameRunningQuery(query, [])).toBe(false)
   })
 })
 

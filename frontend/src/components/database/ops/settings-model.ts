@@ -33,8 +33,9 @@ export function connectionChanges(
   draft: ConnectionDraft,
 ): Partial<ConnectionDraft> {
   const changes: Partial<ConnectionDraft> = {}
-  if (draft.name.trim() !== saved.name) changes.name = draft.name.trim()
-  if (draft.environment.trim() !== saved.environment) changes.environment = draft.environment.trim()
+  if (draft.name.trim() !== saved.name.trim()) changes.name = draft.name.trim()
+  if (draft.environment.trim() !== saved.environment.trim())
+    changes.environment = draft.environment.trim()
   if (draft.notes !== saved.notes) changes.notes = draft.notes
   if (draft.readOnly !== saved.readOnly) changes.readOnly = draft.readOnly
   return changes

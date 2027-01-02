@@ -266,7 +266,6 @@ export function RequestConsole({
                 rising && arrived.has(key) && "animate-rise",
               )
               const opener = {
-                type: "button" as const,
                 onClick: () => select(i),
                 "data-inspect-row": i,
                 "aria-pressed": selected === i,
@@ -282,6 +281,7 @@ export function RequestConsole({
                 >
                   {wide ? (
                     <button
+                      type="button"
                       {...opener}
                       className={cn(
                         face,
@@ -330,6 +330,7 @@ export function RequestConsole({
                     </button>
                   ) : (
                     <button
+                      type="button"
                       {...opener}
                       className={cn(face, "gap-3 px-2 text-left focus-ring-inset")}
                     >

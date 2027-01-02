@@ -43,6 +43,7 @@ import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { asListed } from "@/lib/current-row"
 import { plural } from "@/lib/format"
 import { useMemo, useState } from "react"
 import { Stale } from "@/components/database/kit/read"
@@ -64,7 +65,6 @@ import { Stale } from "@/components/database/kit/read"
 export function SqlAccess() {
   const { id, conn, engine, readOnly, status, param, select } = useDatabase()
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   // Every dialog here is opened by state: this hands the keyboard back to
   // the row or the button that opened one.
   useFocusTrail()
@@ -88,6 +88,7 @@ export function SqlAccess() {
     [id],
     { enabled: !down },
   )
+  const { confirm, dialog } = useConfirm(undefined, roles.data?.roles)
   const matrix = engine.can("privileges")
   const privileges = usePoll(
     (signal) =>
@@ -156,7 +157,10 @@ export function SqlAccess() {
               label: "Drop account",
               icon: Trash,
               danger: true,
-              run: () => confirm(dropAccountRequest(id, role, refresh)),
+              run: () =>
+                confirm((listed) =>
+                  dropAccountRequest(id, asListed(listed, role, accountKey), refresh),
+                ),
             },
           ]
         : []),

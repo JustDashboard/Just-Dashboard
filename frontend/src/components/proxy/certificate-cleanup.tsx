@@ -2,11 +2,13 @@
 
 import { useRef, useState } from "react"
 import { Trash } from "@/components/icons"
-import { del, errorMessage, post } from "@/lib/api"
+import { errorMessage } from "@/lib/api"
 import { certSource, cleanupTicked, unusedDeletable } from "@/lib/certificates"
 import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { CaddyCertificateDelete, Certificate, Job } from "@/lib/types"
+import type { Certificate, Job } from "@/lib/types"
+import { useReadSession } from "@/hooks/use-auth"
+import type { PollState } from "@/hooks/use-poll"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Modal } from "@/components/modal"
 import { ROW_BLEED } from "@/components/row-list"
@@ -16,18 +18,13 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 import { SOURCE_LABELS } from "@/components/proxy/certificate-inventory"
-
-// A poll must not select a new certificate, even a replacement at the same path.
-function identity(cert: Certificate) {
-  return JSON.stringify([
-    cert.source,
-    cert.name,
-    cert.path,
-    cert.fingerprint,
-    cert.serial,
-    cert.notAfter,
-  ])
-}
+import {
+  checkCertificates,
+  deleteLineages,
+  deletePair,
+  deletionIdentity as identity,
+  stillReviewed,
+} from "@/components/proxy/deletion"
 
 /**
  * The certificates nothing on this server serves, as a checklist to delete:
@@ -46,21 +43,22 @@ function identity(cert: Certificate) {
  * one a site or a route has started serving since.
  */
 export function UnusedCleanup({
-  certs,
+  inventory,
   certbotBusy,
   certbotGone,
   onJob,
-  onDeleted,
 }: {
-  certs: Certificate[]
+  inventory: PollState<Certificate[]>
   certbotBusy: boolean
   /** certbot is not here to delete its lineages with. */
   certbotGone: boolean
   onJob: (job: Job) => void
-  onDeleted: () => void
 }) {
-  const candidates = certs.filter(
-    (cert) => unusedDeletable(cert) && !(cert.source === "certbot" && certbotGone),
+  const session = useReadSession()
+  const unread = inventory.loading || !!inventory.error || !inventory.data
+  const candidates = (inventory.data ?? []).filter(
+    (cert) =>
+      cert.fingerprint && unusedDeletable(cert) && !(cert.source === "certbot" && certbotGone),
   )
   const [open, setOpen] = useState(false)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -74,7 +72,8 @@ export function UnusedCleanup({
     ? candidates.filter((cert) => failures.has(identity(cert)))
     : candidates
   const chosen = remaining.filter((cert) => selected.has(identity(cert)))
-  const waiting = certbotBusy && chosen.some((cert) => cert.source === "certbot")
+  const waiting = certbotBusy && (review ?? chosen).some((cert) => cert.source === "certbot")
+  const changed = review && (review.length !== chosen.length || !stillReviewed(review, chosen))
   const start = () => {
     setSelected(new Set(candidates.filter(cleanupTicked).map(identity)))
     setFailures(undefined)
@@ -92,19 +91,16 @@ export function UnusedCleanup({
     // Keep the final question tied to the inventory the operator reviewed.
     const lineages = confirmed.filter((cert) => cert.source === "certbot")
     if (lineages.length && certbotBusy) throw new Error("Wait for certbot to finish.")
-    if (confirmed.some((cert) => !chosen.some((c) => identity(c) === identity(cert)))) {
+    if (unread || changed) {
       throw new Error("The unused certificates changed. Cancel and review the list again.")
     }
+    await checkCertificates(confirmed, inventory.refresh, session)
     setPending(true)
     const failed = new Map<string, string>()
     let removed = 0
     for (const cert of confirmed.filter((c) => c.source !== "certbot")) {
       try {
-        if (cert.source === "caddy") {
-          await del<CaddyCertificateDelete>("/certificates/caddy", { body: { path: cert.path } })
-        } else {
-          await del(`/certificates/imported/${encodeURIComponent(cert.name)}`)
-        }
+        await deletePair(cert, false, session)
         removed++
       } catch (err) {
         failed.set(identity(cert), `${cert.name}: ${errorMessage(err)}`)
@@ -112,12 +108,7 @@ export function UnusedCleanup({
     }
     if (lineages.length > 0) {
       try {
-        onJob(
-          await post<Job>("/certificates/delete", {
-            names: lineages.map((cert) => cert.name),
-            force: false,
-          }),
-        )
+        onJob(await deleteLineages(lineages, false, session))
       } catch (err) {
         for (const cert of lineages)
           failed.set(identity(cert), `${cert.name}: ${errorMessage(err)}`)
@@ -131,7 +122,7 @@ export function UnusedCleanup({
       if (removed > 0) notify.success(`Deleted ${plural(removed, "certificate")}`)
       setOpen(false)
     }
-    onDeleted()
+    inventory.refresh()
     return "reported"
   }
 
@@ -142,7 +133,7 @@ export function UnusedCleanup({
         data-slot="unused-cleanup"
         title={plural(candidates.length, "unused certificate")}
         action={
-          <Button size="xs" variant="danger" onClick={start}>
+          <Button size="xs" variant="danger" disabled={unread} onClick={start}>
             <Trash className="size-3.5" />
             Delete unused
           </Button>
@@ -165,7 +156,7 @@ export function UnusedCleanup({
               Cancel
             </Button>
             <Button
-              disabled={pending || chosen.length === 0 || waiting}
+              disabled={unread || pending || chosen.length === 0 || waiting}
               onClick={() => setReview(chosen)}
               variant="outline"
             >
@@ -231,8 +222,19 @@ export function UnusedCleanup({
             ? {
                 title: `Delete ${plural(review.length, "unused certificate")}`,
                 confirmLabel: `Delete ${plural(review.length, "certificate")}`,
+                restsOn: inventory,
+                held: unread || changed || waiting,
                 description: (
                   <>
+                    {changed ? (
+                      <p role="status">
+                        The unused certificates changed. Cancel and review the list again.
+                      </p>
+                    ) : unread ? (
+                      <p role="status">The current certificates could not be verified.</p>
+                    ) : waiting ? (
+                      <p role="status">Wait for certbot to finish.</p>
+                    ) : null}
                     <p>
                       Nothing is revoked. Imports lose their keys and certbot stops renewing deleted
                       lineages.

@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CodeBracket, GridSquare } from "@/components/icons"
@@ -81,8 +81,9 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
   const { id, conn, engine, href, goto, param } = useDatabase()
   const stats = usePoll((signal) => readTableStats(id, signal), 60_000, [id], {
     key: tableStatsKey(id),
+    retainOnChange: true,
   })
-  const maintenance = useMaintenance(stats.refresh)
+  const maintenance = useMaintenance(stats)
   const all = stats.data?.tables
   const every = useMemo(() => tableColumns(all ?? []), [all])
   const table = named
@@ -139,6 +140,8 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
           ) : undefined
         }
       >
+        {/* A refusal or a dropped table must not take Stop away from a running command. */}
+        {maintenance.dialogs}
         {named && !stats.data && !stats.error ? (
           // The table's figures decide whether Maintenance exists at all.
           <PageViewsWaiting className="min-h-0 flex-1">

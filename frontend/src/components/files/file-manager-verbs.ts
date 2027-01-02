@@ -1,6 +1,6 @@
 import type { FileEntry } from "@/lib/types"
 import { plural } from "@/lib/format"
-import type { FolderColour } from "@/components/file-icon"
+import type { FolderColour } from "@/components/folder-colours"
 import { colourVerb } from "@/components/files/file-actions"
 import type { MenuVerb } from "@/components/verbs"
 import type { TileSize } from "@/components/files/grid-view"

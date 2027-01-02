@@ -54,9 +54,13 @@ A summary is one `git status --porcelain=v2 --branch -z`, fresh on every request
 branch, the commit's id, the upstream with its divergence and the changed files together
 (`gitx/state.go`). The commit's subject, author and date are kept by its id and the remote by the
 modification time, size and inode of the checkout's configuration files, each for a minute at most, so a
-first summary is three Git processes and a poll of an unchanged checkout is one. A checkout's status adds
-the committer identity (one `config` read) and `stash list` only where the stash has a reflog. If Git
-cannot read the index or finish scanning the working tree in time, the summary reads the branch and
+first summary is three Git processes and a poll of an unchanged checkout is one. The checkout page
+reads the committer identity and push settings together with one fresh `git config`. An ordinary poll
+there takes two processes with or without a remote. When a named remote has URL rewrite rules to
+consider, `git remote get-url --push --all` resolves their precedence and all the effective addresses.
+The cached, masked fetch address cannot answer that question. A stash reflog or reftable adds
+`git stash list`, and a paused operation other than bisect adds a lookup of its incoming commit.
+If Git cannot read the index or finish scanning the working tree in time, the summary reads the branch and
 commit directly and asks `for-each-ref` for that branch's upstream, whether it is gone and the ahead
 and behind counts. `gitx.StatusContext` reserves three seconds of the caller's deadline for those reads,
 or half the remaining time when it is under six seconds. `Origins` reads the remotes alone,
@@ -99,9 +103,20 @@ so no operation can open an interactive editor. Local rebase instead uses the se
 Refs reject leading dashes, traversal-like
 `..`, invalid characters, and `.lock` suffixes (`~` and `^` are allowed, for `HEAD~1`); a working-tree
 path is judged by segment, so `v1..v2.diff` is an ordinary file, and rejects absolute, traversing and
-option-shaped values behind an explicit `--`. A stash is addressed by integer index and the `stash@{N}`
-form is built server-side, because the braces are exactly what the ref validator refuses. Remote URLs
-accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
+option-shaped values behind an explicit `--`.
+
+A stash keeps its integer index in the API and the server builds `stash@{N}`. Git counts
+from the newest, so the page looks up the current index by SHA before both the preview
+and each action. `GET /git/stash/diff` and `POST /git/stash/apply`, `/git/stash/pop`
+and `/git/stash/drop` take an optional `sha` query parameter with the full object ID.
+When present the server checks that ID at the given position (zero for the latest stash)
+and refuses a moved or missing entry with `409 stash_changed`. Show and Apply then use
+the object ID. A checked Pop applies first and checks the position again before Drop.
+If that check fails it reports that the work was applied and leaves the list alone.
+Drop itself still needs Git's numbered reflog entry. A terminal can move it between the
+last check and the command. Calls without `sha` retain the original index semantics.
+
+Remote URLs accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
 a local path or an option. A clone also restricts Git's transport list to these protocols.
 A clone's directory name is one path segment that is neither hidden nor
 option-shaped. Pull is fast-forward-only and preserves a configured upstream, including one that is
@@ -139,6 +154,20 @@ defaults to Git's merged-only mode; stash includes untracked files; discard rest
 deletes an untracked one (`clean -fd`); a hard reset may also clean untracked files; an identity is
 written into the repository's own config; a clone lands only in a new directory under a root, as the
 root's owner, and `init` starts an existing directory on `main`.
+
+`GET /git/status` returns an opaque `checkoutVersion` covering the resolved checkout, operation,
+push destination and the same porcelain v2 reading that supplied the branch, full HEAD and literal
+file paths. The operation includes its marker and the incoming commit where present, so a second
+merge at the same HEAD with the same conflicts still has to be reviewed. The separate `pushVersion`
+covers the destination, including every effective push URL, so Commit & push can compare it across
+its own commit. A plain push follows `branch.<name>.pushRemote` and `remote.pushDefault` before the
+branch's remote. To publish a missing or gone upstream, Push names the branch's remote explicitly
+and falls back to `origin`. No additional URL goes into the response or a command argument. Stage, Unstage,
+`/patch/stage`, Push, Stash, stash Apply and Pop, and operation Continue and Abort accept
+the optional `expectedCheckout` query parameter. They compare it with a new status inside
+the dashboard's mutation lock and refuse a mismatch with `409 checkout_changed`. Without it
+they keep their previous behavior. Porcelain includes the index object IDs, but two unstaged edits
+can still have identical status records. These checks cannot lock out a terminal.
 
 **Match origin** makes a checkout look like a fresh copy of its remote in one confirmed step, for the
 server whose list has grown to hundreds of finished branches. The page fetches with prune, then reads

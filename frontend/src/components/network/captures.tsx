@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -342,7 +342,7 @@ export function useCaptureActions(
   { onChanged, onDeleted }: { onChanged: () => void; onDeleted: () => void },
 ) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<Error>()
   const finished = captureFinished(run)

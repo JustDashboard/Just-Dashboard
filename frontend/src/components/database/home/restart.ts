@@ -1,4 +1,6 @@
+import { answers } from "@/lib/answers"
 import { get, post } from "@/lib/api"
+import { writes } from "@/lib/in-turn"
 import type { DbFleetEntry } from "@/lib/types"
 import type { PowerAction, PowerResponse } from "@/components/database/home/power"
 import { settingsAddress } from "@/components/database/ops/settings-pending-model"
@@ -53,9 +55,16 @@ export async function requestRestart(reviewed: Reviewed | undefined) {
   const changed = "The server has changed. Check its details and review the restart again."
   if (!reviewed) throw new Error(changed)
   const path = `/databases/${reviewed.id}`
-  const now = await get<DbConnectionSummary>(path)
+  const session = answers.session()
+  const now = await writes.inTurn(
+    [path],
+    (signal) => get<DbConnectionSummary>(path, undefined, signal),
+    { session, mark: answers.mark },
+  )
   if (!matchesRestart(reviewed, now)) throw new Error(changed)
   // The connection can move again before the POST. Pin the target the server
   // must find when it resolves placement for the action itself.
-  return post<PowerResponse>(`${path}/power`, powerRequest(reviewed, "restart"))
+  return post<PowerResponse>(`${path}/power`, powerRequest(reviewed, "restart"), {
+    signal: session,
+  })
 }

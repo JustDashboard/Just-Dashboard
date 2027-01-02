@@ -16,6 +16,7 @@ import {
   steps,
 } from "./deploy-fixture"
 import { stillFrame } from "./risen"
+import { changeRead } from "./instant-fixture"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 
@@ -1441,6 +1442,31 @@ test.describe("Databases & backups evidence", () => {
     })
   })
 
+  test("a preview database edit cannot silently replace a new masking policy", async ({ page }) => {
+    await mockLinkedDatabase(page)
+    await page.route("**/api/v1/backups/", (route) => json(route, []))
+    const sent: unknown[] = []
+    await page.route("**/api/v1/deploy/7/environments/12/database-links/9/previews", (route) => {
+      sent.push(route.request().postDataJSON())
+      return json(route, sent.at(-1))
+    })
+    await page.goto("/deploy/7/settings/databases")
+    const form = page.getByRole("form", { name: "Database branches for previews" })
+    await form.getByRole("radio", { name: "A branch", exact: true }).click()
+    const answer = await changeRead(page, "/deploy/7/environments/12/database-links", (links) => {
+      links[0].previews = { connectionId: 9, mode: "masked", maskedColumns: ["users.email"] }
+    })
+    answer()
+    await saveSettings(page)
+    await expect(form.getByRole("alert")).toContainText("Somebody changed it")
+    await expect(saveBar(page)).toContainText("1 unsaved change")
+    expect(sent).toEqual([])
+    await saveBar(page).getByRole("button", { name: "Discard" }).click()
+    await expect(form.getByRole("textbox", { name: "Columns of orders-db to mask" })).toHaveValue(
+      "users.email",
+    )
+  })
+
   test("the variable that carries a database is named, and removal takes it with the link", async ({
     page,
   }) => {
@@ -2343,6 +2369,48 @@ test.describe("One Save writes every edited form on the page", () => {
     expect(first.runtime.memoryMb).toBe(768)
     expect(second.runtime.memoryMb).toBe(768)
     expect(second.checks.length).toBe(first.checks.length + 1)
+  })
+
+  test("a list the server sorts keeps each edit in its row", async ({ page }) => {
+    await mockProject(page, { normalized: true, showcase: true })
+    const puts: { checks: { name: string; required: boolean }[] }[] = []
+    const held = Promise.withResolvers<void>()
+    await page.route("**/api/v1/deploy/7/environments/12/configuration", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback()
+      const body = route.request().postDataJSON() as (typeof puts)[number]
+      puts.push(body)
+      if (puts.length === 1) await held.promise
+      const checks = [...body.checks].sort((a, b) => (a.name < b.name ? -1 : 1))
+      await route.fallback({ postData: { ...body, checks } })
+    })
+    await page.goto("/deploy/7/settings/runtime")
+    const checks = page.getByRole("form", { name: "Health checks" })
+    const sheet = page.getByRole("dialog")
+    await checks.getByRole("button", { name: "Add check", exact: true }).click()
+    await sheet.getByLabel(/^Health check \d name$/).fill("Aaa first")
+    await sheet.getByRole("button", { name: "Done", exact: true }).click()
+    await saveSettings(page)
+
+    // While it is saved, another check's form is open, and stays open on that one.
+    await checks.getByRole("button", { name: "Edit Answers on /health" }).click()
+    await sheet.getByRole("switch", { name: "Required" }).click()
+    held.resolve()
+    // By its words: an open sheet hides the bar from a search by role.
+    await expect(page.getByText("1 unsaved change")).toBeVisible()
+    await expect(sheet.getByLabel(/^Health check \d name$/)).toHaveValue("Answers on /health")
+    await expect(sheet.getByRole("switch", { name: "Required" })).not.toBeChecked()
+    await sheet.getByRole("button", { name: "Done", exact: true }).click()
+    await expect(checks.getByRole("button", { name: /^Edit / }).first()).toHaveAccessibleName(
+      "Edit Aaa first",
+    )
+    await saveSettings(page)
+    await expect.poll(() => puts.length).toBe(2)
+    expect(puts[1].checks.map(({ name, required }) => [name, required])).toEqual([
+      ["Aaa first", true],
+      ["Answers on /health", false],
+      ["Checkout page renders", false],
+    ])
+    await expectSaved(page)
   })
 
   test("Discard on the bar drops every form's edits", async ({ page }) => {

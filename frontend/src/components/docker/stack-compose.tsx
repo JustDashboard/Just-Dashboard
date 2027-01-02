@@ -10,7 +10,7 @@ import { usePanelSize } from "@/lib/panel-size"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { rowChosen } from "@/components/row-list"
-import { useMemoryState } from "@/lib/view-state"
+import { useMemoryDraft } from "@/lib/view-state"
 import type { ComposeValidation, StackDetail } from "@/lib/types"
 import { CodeEditor, type EditorCommands } from "@/components/code-editor"
 import { Explain } from "@/components/explain"
@@ -42,7 +42,7 @@ import {
 export type ComposeDraft = { content: string; from?: string; original?: string; revision?: string }
 
 export function useComposeDraft(stack: string) {
-  return useMemoryState<ComposeDraft | null>(`docker.stack.${stack}.draft`, null)
+  return useMemoryDraft<ComposeDraft | null>(`docker.stack.${stack}.draft`, null)
 }
 
 type Config = { path: string; content: string; revision?: string }

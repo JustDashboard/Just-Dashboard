@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { sharePercent } from "@/lib/format"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
@@ -297,7 +297,7 @@ export type SplitPart = {
   note?: React.ReactNode
   /** Drawn before the name in place of the dot in the part's colour: a kind's own mark. */
   mark?: React.ReactNode
-  /** What pressing the part's legend entry does, as its accessible name. */
+  /** What pressing the part's legend entry does, said after the words it shows: "show only hash keys". */
   pickLabel?: string
 }
 
@@ -416,10 +416,10 @@ export function SplitBar({
               )}
               {part.label !== undefined && (
                 <span className="truncate text-muted-foreground">{part.label}</span>
-              )}
+              )}{" "}
               {part.figure !== undefined && (
                 <span className="numeric font-medium text-foreground">{part.figure}</span>
-              )}
+              )}{" "}
               {part.note !== undefined && (
                 <span className="numeric text-muted-foreground">{part.note}</span>
               )}
@@ -432,7 +432,6 @@ export function SplitBar({
                 <button
                   type="button"
                   aria-pressed={pressed}
-                  aria-label={part.pickLabel}
                   onClick={() => onPick(part.key)}
                   className={cn(
                     "-mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 focus-ring transition-colors hover:bg-row-hover",
@@ -440,6 +439,7 @@ export function SplitBar({
                   )}
                 >
                   {words}
+                  {part.pickLabel && <span className="sr-only">, {part.pickLabel}</span>}
                 </button>
               ) : (
                 <span className="flex min-w-0 items-center gap-1.5">{words}</span>

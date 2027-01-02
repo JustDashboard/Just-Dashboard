@@ -56,7 +56,16 @@ func TestCanaryRoutesReadDecideAndAudit(t *testing.T) {
 	if res := reader.do(http.MethodPost, base+"/abort", "", nil); res.Code != http.StatusForbidden {
 		t.Fatalf("abort by a reader = %d %s", res.Code, res.Body.String())
 	}
-	res := limited.do(http.MethodPost, base+"/abort", "", nil)
+	for _, verb := range []string{"promote", "abort"} {
+		stale := map[string]string{expectedWindowHeader: fmt.Sprint(window.ID + 1)}
+		if res := limited.do(http.MethodPost, base+"/"+verb, "", stale); res.Code != http.StatusConflict || keyErrorCode(res) != "canary_changed" {
+			t.Fatalf("%s for a different trial = %d %s", verb, res.Code, res.Body.String())
+		}
+	}
+	if after := read(); after.ID != window.ID || after.Decision != "" {
+		t.Fatalf("a stale decision changed the running canary: %+v", after)
+	}
+	res := limited.do(http.MethodPost, base+"/abort", "", map[string]string{expectedWindowHeader: fmt.Sprint(window.ID)})
 	var decided deploy.CanaryWindow
 	if err := json.Unmarshal(res.Body.Bytes(), &decided); err != nil || res.Code != http.StatusAccepted ||
 		decided.Decision != deploy.CanaryAbort || decided.DecidedBy != "canary-operator" {

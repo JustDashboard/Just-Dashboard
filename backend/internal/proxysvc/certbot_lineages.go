@@ -230,6 +230,7 @@ func lineagesFrom(confs []renewalConf) []CertbotCert {
 		cert.DaysLeft = summary.DaysLeft
 		cert.Valid = !summary.Expired
 		cert.Serial = leaf.SerialNumber.Text(16)
+		cert.Fingerprint = summary.Fingerprint
 		cert.Staging = conf.testCertificate(leaf)
 		certs = append(certs, cert)
 	}

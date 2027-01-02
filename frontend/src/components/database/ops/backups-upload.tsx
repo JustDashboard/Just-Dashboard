@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { CloudUpload } from "@/components/icons"
+import { changedBy } from "@/lib/answers"
 import { downloadUrl, errorFromResponse, errorMessage, mutationHeaders } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { Field, FormFact, FormNote } from "@/components/form"
@@ -31,6 +32,7 @@ function sendDump(
 ): Promise<DbBackupFile> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
+    changedBy(request, "/databases/backups/upload")
     request.open("POST", url)
     request.withCredentials = true
     for (const [name, value] of Object.entries(mutationHeaders())) {
@@ -50,14 +52,7 @@ function sendDump(
         resolve(parsed as DbBackupFile)
         return
       }
-      reject(
-        errorFromResponse(
-          request.status,
-          request.responseText,
-          "/databases/backups/upload",
-          request.statusText,
-        ),
-      )
+      reject(errorFromResponse(request.status, request.responseText, "/databases/backups/upload"))
     }
     signal.addEventListener("abort", () => request.abort())
     const body = new FormData()

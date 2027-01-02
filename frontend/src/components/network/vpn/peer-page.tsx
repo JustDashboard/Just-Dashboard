@@ -3,10 +3,11 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { DesktopDevice, Location, Pencil, Trash } from "@/components/icons"
 import { del, get } from "@/lib/api"
+import { currentRow, editCurrent, type CurrentRow } from "@/lib/current-row"
 import { bytes, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { decodeSegment } from "@/lib/route-params"
@@ -75,6 +76,11 @@ export function PeerPage() {
   })
   const tunnel = vpn.data?.wireguard.interfaces.find((t) => t.name === tunnelName)
   const peer = findPeer(tunnel?.peers ?? [], segment)
+  const current = currentRow(
+    vpn,
+    (answer) => answer.wireguard.interfaces.find((t) => t.name === tunnelName)?.peers,
+    (one) => one.publicKey,
+  )
   const back = { href: tunnelHref(tunnelName), label: tunnelName }
   const name = peer ? peer.name || peer.address : segment
 
@@ -102,6 +108,7 @@ export function PeerPage() {
           <PeerIdentity
             tunnel={tunnel}
             peer={peer}
+            current={current}
             onChanged={vpn.refresh}
             onRemoved={() => {
               vpn.refresh()
@@ -172,18 +179,20 @@ export function PeerPage() {
 function PeerIdentity({
   tunnel,
   peer,
+  current,
   onChanged,
   onRemoved,
 }: {
   tunnel: WGInterface
   peer: WGPeer
+  current: CurrentRow<WGPeer>
   onChanged: () => void
   onRemoved: () => void
 }) {
   const { can } = useAuth()
   const hub = useHubSession()
-  const { confirm, dialog } = useConfirm()
-  const [editing, setEditing] = useState(false)
+  const { confirm, dialog } = useConfirm({ refresh: onChanged }, peer.hasConfig)
+  const [editing, setEditing] = useState<WGPeer>()
   const handshake = handshakeReading(peer)
   const findings = peerFindings(tunnel, peer).length
   const made = peer.id > 0 && tunnel.managed
@@ -191,14 +200,14 @@ function PeerIdentity({
   const moved = peer.rxBytes + peer.txBytes
   const base = `/network/vpn/wireguard/${encodeURIComponent(tunnel.name)}/peers/${peer.id}`
   const remove = () =>
-    confirm({
+    confirm((hasConfig) => ({
       title: `Remove ${name}`,
       confirmLabel: "Remove",
       description: (
         <p>
           Its key stops working now. The device or site is cut off from {tunnel.name} until it is
           added again with a new one.
-          {peer.hasConfig && " To delete only the saved configuration, forget the saved copy."}
+          {hasConfig && " To delete only the saved configuration, forget the saved copy."}
         </p>
       ),
       action: async () => {
@@ -206,7 +215,7 @@ function PeerIdentity({
         notify.success(`${name} removed`)
         onRemoved()
       },
-    })
+    }))
   const verbs: Verb[] = []
   if (made && !hub)
     verbs.push({
@@ -214,7 +223,7 @@ function PeerIdentity({
       label: "Edit",
       icon: Pencil,
       inline: true,
-      run: () => setEditing(true),
+      run: () => void editCurrent(current, peer, setEditing),
     })
   // Removing a peer is a destructive route.
   if (made && can("destructive"))
@@ -263,9 +272,9 @@ function PeerIdentity({
       {editing && (
         <EditPeer
           tunnel={tunnel}
-          peer={peer}
+          peer={editing}
           open
-          onOpenChange={setEditing}
+          onOpenChange={() => setEditing(undefined)}
           onChanged={onChanged}
         />
       )}
@@ -341,7 +350,7 @@ function PeerOverview({
   // A session opened through Just Hub is refused the configuration, which
   // holds the peer's key: it is not offered.
   const hub = useHubSession()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const [config, setConfig] = useState<{ config: string; qr: string }>()
   const [loading, setLoading] = useState(false)
   const made = peer.id > 0 && tunnel.managed

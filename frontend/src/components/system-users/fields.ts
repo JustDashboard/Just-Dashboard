@@ -46,8 +46,3 @@ export function validLimit(value: string, min: number, whole = true) {
   if (!(whole ? /^\d+$/ : /^\d+(\.\d+)?$/).test(text)) return false
   return Number(text) === 0 || Number(text) >= min
 }
-
-/** How many of a form's boxes differ from what was read, for the save bar's count. */
-export function countChanged(pairs: [unknown, unknown][]) {
-  return pairs.filter(([now, before]) => now !== before).length
-}

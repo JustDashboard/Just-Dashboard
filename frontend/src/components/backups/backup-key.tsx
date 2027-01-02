@@ -8,7 +8,7 @@ import { notify } from "@/lib/toast"
 import type { BackupArchiveKey } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import type { useConfirm } from "@/components/confirm-dialog"
+import { useConfirm } from "@/components/confirm-dialog"
 import { Field, FormNote } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -22,8 +22,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { keyReach } from "@/components/backups/encryption"
 import { saveText } from "@/lib/download"
 import { MonoValue } from "@/components/wire/mono-value"
-
-type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
 /**
  * The server's backup key: the one key every encrypted archive is sealed to,
@@ -42,13 +40,11 @@ type Confirm = ReturnType<typeof useConfirm>["confirm"]
 export function BackupKeyPanel({
   sectionPending,
   encrypting,
-  confirm,
   importing = false,
 }: {
   /** The lists above the key can still move it out of view. */
   sectionPending: boolean
   encrypting: boolean
-  confirm: Confirm
   /** Jobs were imported, so a key from another server may be what opens them. */
   importing?: boolean
 }) {
@@ -56,10 +52,11 @@ export function BackupKeyPanel({
   const key = usePoll((signal) => get<BackupArchiveKey>("/backups/key", undefined, signal), 60_000)
   const [importOpen, setImportOpen] = useState(false)
   const data = key.data
+  const { confirm, dialog } = useConfirm(key, data)
   const imported = data?.imported ?? []
   // Whether there is a key decides whether this block is on the page at all,
   // and what it says decides how tall it is: what is under it waits for that.
-  const hold = <Hold until={!key.loading} />
+  const hold = <Hold until={!key.loading || key.data !== undefined} />
   const visible = Boolean(
     encrypting ||
     importing ||
@@ -74,7 +71,7 @@ export function BackupKeyPanel({
   const mayImport = can("system.admin")
 
   const exportKey = () =>
-    confirm({
+    confirm((data) => ({
       title: "Export the backup key",
       confirmLabel: "Export key",
       workingLabel: "Exporting the backup key…",
@@ -107,12 +104,12 @@ export function BackupKeyPanel({
         key.refresh()
         return "reported"
       },
-    })
+    }))
 
   return (
     <Panel
       id="backup-key"
-      data-section-pending={sectionPending || key.loading || undefined}
+      data-section-pending={sectionPending || (key.loading && !key.data) || undefined}
       aria-label="Backup key"
       className="scroll-mt-6"
     >
@@ -222,6 +219,7 @@ export function BackupKeyPanel({
           }}
         />
       )}
+      {dialog}
       {hold}
     </Panel>
   )

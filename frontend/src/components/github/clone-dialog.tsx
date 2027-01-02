@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { CloudDownload, GitBranch } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
 import { githubRepoApi, localCheckoutsOf, localGitHref } from "@/lib/github"

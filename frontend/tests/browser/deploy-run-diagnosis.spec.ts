@@ -7,6 +7,7 @@ import {
   steps as fixtureSteps,
   user,
 } from "./deploy-fixture"
+import { holdRead, INTERNAL, leave, open, slowly } from "./instant-fixture"
 import { liveDiagnosis, liveCause, liveTranscript } from "./deploy-run-diagnosis-fixture"
 import type {
   DeploymentEngineRun,
@@ -232,6 +233,43 @@ test("an administrator sets the assistant up from the failed run", async ({ page
   await ask.getByRole("button", { name: "Set up the assistant" }).click()
   await expect(page.getByRole("dialog", { name: "Set up the assistant" })).toBeVisible()
   await expect(page.getByRole("dialog")).toContainText("everywhere the dashboard asks a model")
+})
+
+test("who answers now is not guessed when it could not be read", async ({ page }) => {
+  await mockProject(page)
+  await mockFailedRun(page, lines)
+  const path = "/deploy/7/runs/84"
+  const settings = { configured: false, keySet: false, models: claude.models }
+  await mockDiagnosis(page, { settings })
+  const setUp = page.getByRole("button", { name: "Set up the assistant" })
+  await page.goto(path)
+  await slowly(setUp).toBeVisible()
+
+  // The page remembers enough to offer setup. The editor needs its own fresh settings.
+  await leave(page)
+  const answer = await holdRead(page, "/assistant", INTERNAL, 500)
+  const sheet = page.getByRole("dialog", { name: "Set up the assistant" })
+  const form = sheet.locator("#assistant-settings")
+  const save = sheet.getByRole("button", { name: "Save and use" })
+  try {
+    await open(page, path)
+    await slowly(setUp).toBeVisible()
+    await setUp.click()
+    await expect(sheet.getByRole("status")).toHaveText("Reading assistant settings")
+    await expect(form).toHaveCount(0)
+    await expect(save).toHaveCount(0)
+  } finally {
+    answer()
+  }
+  await slowly(sheet.getByRole("alert")).toContainText("Could not read who answers now")
+  await expect(form).toHaveCount(0)
+  await expect(save).toHaveCount(0)
+
+  const models = [{ id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }]
+  await page.route("**/api/v1/assistant", (route) => json(route, { ...settings, models }))
+  await sheet.getByRole("button", { name: "Try again" }).click()
+  await expect(form.getByRole("radio", { name: "Sonnet 5.5" })).toBeChecked()
+  await expect(save).toBeVisible()
 })
 
 test("an account that may not ask sees an answer somebody asked for, and nothing else", async ({

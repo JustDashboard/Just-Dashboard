@@ -39,7 +39,9 @@ var (
 	// ErrRemoteMismatch is a remote change refused because the remote is not
 	// set to the address the caller read (SetRemoteURL's was): a conflict
 	// with what is there, not a malformed request.
-	ErrRemoteMismatch = errors.New("the remote is not set to the address read")
+	ErrRemoteMismatch  = errors.New("the remote is not set to the address read")
+	ErrCheckoutChanged = errors.New("the checkout changed, review its status before trying again")
+	ErrStashChanged    = errors.New("the stash moved or was removed, check the stash list again")
 )
 
 // safeRef is what a branch, tag or commit-ish may contain. git itself allows
@@ -465,6 +467,10 @@ type Status struct {
 	// halfway, either in the workspace or a shell. The workspace resolves
 	// conflicts before continuing or explicitly aborting it.
 	Operation string `json:"operation,omitempty"`
+	// CheckoutVersion covers the state a write is based on. PushVersion
+	// identifies the destination separately because a commit moves HEAD.
+	CheckoutVersion string `json:"checkoutVersion"`
+	PushVersion     string `json:"pushVersion"`
 }
 
 var statusLabels = map[byte]string{
@@ -526,6 +532,25 @@ func parseStatus(out string) []FileChange {
 		files = append(files, f)
 	}
 	return files
+}
+
+// CheckStatus runs under the checkout's mutation lock. Older callers do not
+// supply a version. A malformed or repeated precondition must never opt out.
+func (s *Service) CheckStatus(ctx context.Context, path string, expected []string) (*Status, error) {
+	if len(expected) == 0 {
+		return nil, nil
+	}
+	if len(expected) != 1 || expected[0] == "" {
+		return nil, ErrCheckoutChanged
+	}
+	st, err := s.Status(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if st.CheckoutVersion != expected[0] {
+		return nil, ErrCheckoutChanged
+	}
+	return st, nil
 }
 
 type Commit struct {

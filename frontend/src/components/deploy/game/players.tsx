@@ -85,7 +85,6 @@ const ACTIONS: Record<PlayerAction, { label: string; progressive: string; done: 
  */
 export function GamePlayers({ projectId }: { projectId: number }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   // One entry per player, so an answer for one never clears another's.
   // `sent` marks an action the server took, waiting for the list to show it.
   const [pending, setPending] = useState<Record<string, { action: PlayerAction; sent: boolean }>>(
@@ -97,6 +96,7 @@ export function GamePlayers({ projectId }: { projectId: number }) {
     20000,
     [projectId],
   )
+  const { confirm, dialog } = useConfirm(players)
   // A list that landed after an action was taken is the one that shows it,
   // so that is when its row stops saying "Kicking…" — not when the request
   // returned, which left the row still for a moment and then jumped. Adjusted

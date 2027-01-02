@@ -26,7 +26,7 @@ import type { Job, VMCloudChoices, VMInventory, VMProvider } from "@/lib/types"
 import {
   forgetMemoryState,
   forgetSessionState,
-  useMemoryState,
+  useMemoryDraft,
   useSessionState,
 } from "@/lib/view-state"
 import { canCreateVM, creationJobs, matchesVMTarget, providerHref } from "@/lib/vms"
@@ -48,7 +48,7 @@ const BACK = { href: "/vms", label: "Virtual machines" }
 export function CreatePage() {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const inventory = useVMInventory(admin)
+  const inventory = useVMInventory(admin, { creating: true })
   const jobs = useVMJobs(admin)
   const search = useSearchParams()
   const provider = inventory.data?.providers.find((item) => item.id === search.get("provider"))
@@ -153,7 +153,7 @@ function CreateFlow({
   const [saved, setDraft] = useSessionState(key, newDraft(id))
   // Account-specific selections can include free-form values. Keep them in
   // memory, scoped to this connection, and out of both storage and the URL.
-  const [values, setValues] = useMemoryState<Record<string, string>>(key, {})
+  const [values, setValues] = useMemoryDraft<Record<string, string>>(key, {})
   const clone = provider?.create === "clone"
   const cloud = provider?.create === "cloud"
   const offered = !!provider && canCreateVM(provider)
@@ -296,7 +296,7 @@ function CreateFlow({
       } else advance(at + 1)
       return
     }
-    if (!request || !jobs.data || jobs.error || error) return
+    if (!request || !jobs.data || jobs.loading || jobs.error || error) return
     const location = window.location.href
     submitting.current = true
     setPending(true)
@@ -508,7 +508,7 @@ function CreateFlow({
                   <Button
                     type="submit"
                     form={formId}
-                    pending={pending || (reviewing && !jobs.data && !jobs.error)}
+                    pending={pending || (reviewing && jobs.loading && !jobs.error)}
                     disabled={reviewing && (!request || !!error || !!jobs.error)}
                   >
                     {at === 1 ? "Continue" : at === 2 ? "Review" : "Create VM"}

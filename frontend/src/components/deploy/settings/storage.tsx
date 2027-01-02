@@ -107,9 +107,9 @@ function StorageForm({
   const draft = useSettingDraft<MountValue[]>(
     `deploy.${project.projectId}.settings.storage`,
     configuration.runtime.mounts ?? [],
+    configuration,
   )
   const mounts = draft.value
-  const [saving, setSaving] = useState(false)
   const [mountError, setMountError] = useState<{ index: number; message: string }>()
   const storage = facts.operations?.storage
 
@@ -121,10 +121,12 @@ function StorageForm({
   )
 
   const onSave = async () => {
-    setSaving(true)
     setMountError(undefined)
     try {
-      await save({ runtime: (latest) => ({ ...latest.runtime, mounts }) })
+      await draft.send(async () => {
+        const now = await save({ runtime: (latest) => ({ ...latest.runtime, mounts }) })
+        return now.runtime.mounts ?? []
+      })
       return true
     } catch (error) {
       const index =
@@ -135,8 +137,6 @@ function StorageForm({
         notify.error("Could not save storage", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -185,7 +185,7 @@ function StorageForm({
         onSave={onSave}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         canEdit={canAdmin}
         onDiscard={() => {
           setMountError(undefined)

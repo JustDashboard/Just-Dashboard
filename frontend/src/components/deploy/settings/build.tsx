@@ -93,7 +93,7 @@ import { MonoValue } from "@/components/wire/mono-value"
  * the select it replaced offered three.
  *
  * Two forms, two saves: Build (four sections, one PUT) and Release
- * tasks. Each keeps its own draft, keyed on its own saved value, so saving
+ * tasks. Each keeps a draft of its own over its own saved value, so saving
  * one never restarts the other's unsaved edits.
  *
  * What a field needs while it is typed stays under it — what the repository
@@ -119,14 +119,31 @@ function buildDraftOf(build: BuildPlan): BuildDraft {
   return draft
 }
 
+/**
+ * Release tasks and the detected framework are not the build form's to write,
+ * so they are taken from the copy the save goes out against.
+ */
+function planOf(draft: BuildDraft) {
+  return ({ build }: DeploymentEnvironmentConfiguration): BuildPlan => ({
+    ...draft,
+    releaseTasks: build.releaseTasks,
+    framework: build.framework,
+  })
+}
+
 function useBuildDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
-  return useSettingDraft(`deploy.${projectId}.settings.build`, buildDraftOf(configuration.build))
+  return useSettingDraft(
+    `deploy.${projectId}.settings.build`,
+    buildDraftOf(configuration.build),
+    configuration,
+  )
 }
 
 function useTasksDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
   return useSettingDraft<ReleaseTask[]>(
     `deploy.${projectId}.settings.releaseTasks`,
     configuration.build.releaseTasks ?? [],
+    configuration,
   )
 }
 
@@ -557,7 +574,6 @@ function BuildForm({
   const draft = useBuildDraft(projectId, configuration)
   const build = draft.value
   const setBuild = (next: BuildDraft) => draft.set(next)
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [fieldError, setFieldError] = useState<{ id: string; message: string }>()
   const errorFor = (id: string) => (fieldError?.id === id ? fieldError.message : undefined)
@@ -646,17 +662,8 @@ function BuildForm({
     }
     setError(undefined)
     setFieldError(undefined)
-    setSaving(true)
     try {
-      // Release tasks and the detected framework are not this form's to
-      // write, so they are taken from the copy the save goes out against.
-      await save({
-        build: (latest) => ({
-          ...next,
-          releaseTasks: latest.build.releaseTasks,
-          framework: latest.build.framework,
-        }),
-      })
+      await draft.send(async () => buildDraftOf((await save({ build: planOf(next) })).build))
       return true
     } catch (caught) {
       if (caught instanceof ApiError && caught.field && BUILD_FIELD_IDS[caught.field]) {
@@ -669,8 +676,6 @@ function BuildForm({
         notify.error("Could not save build settings", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -806,7 +811,7 @@ function BuildForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -1718,7 +1723,6 @@ function ReleaseTasksForm({
   const { deployment } = useProject().detail
   const draft = useTasksDraft(projectId, configuration)
   const tasks = draft.value
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [rowError, setRowError] = useState<{ index: number; message: string }>()
 
@@ -1734,9 +1738,11 @@ function ReleaseTasksForm({
     }
     setError(undefined)
     setRowError(undefined)
-    setSaving(true)
     try {
-      await save({ build: (latest) => ({ ...latest.build, releaseTasks: tasks }) })
+      await draft.send(async () => {
+        const now = await save({ build: (latest) => ({ ...latest.build, releaseTasks: tasks }) })
+        return now.build.releaseTasks ?? []
+      })
       return true
     } catch (caught) {
       const index =
@@ -1749,8 +1755,6 @@ function ReleaseTasksForm({
         notify.error("Could not save release tasks", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1760,7 +1764,7 @@ function ReleaseTasksForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)

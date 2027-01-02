@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Bone } from "@/components/bone"
 import { ChoiceMark, PickSurface } from "@/components/pick-surface"
@@ -86,6 +86,7 @@ export function ChoiceRow({
   href,
   chosen,
   disabled,
+  off,
   busy,
   index,
   children,
@@ -136,6 +137,13 @@ export function ChoiceRow({
    */
   disabled?: boolean
   /**
+   * The thing this row names is switched off (a site that is not served, a
+   * paused stream, a rule that tells nobody) and still opens. It steps back in
+   * ink, never in opacity, which takes the words under 4.5:1: the name in the
+   * second ink, the line under it in the faint one. Only the mark fades.
+   */
+  off?: boolean
+  /**
    * The thing this row names is working right now — a run in flight, a test
    * delivery being sent, a backup being taken — so a light runs around its
    * edge (§11 *live*), and the eye finds it in a list without reading. It is
@@ -160,6 +168,7 @@ export function ChoiceRow({
   const press = useChoicePress({ href, onSelect, disabled })
   const nameClass = cn(
     CHOICE_ROW_TITLE,
+    off && "text-muted-foreground",
     "block max-w-full min-w-0",
     wrapTitle
       ? "line-clamp-2 wrap-anywhere @max-3xs/choice:line-clamp-none"
@@ -184,7 +193,9 @@ export function ChoiceRow({
             "@3xs/choice:@max-xs/choice:flex @3xs/choice:@max-xs/choice:min-w-0 @3xs/choice:@max-xs/choice:flex-auto @3xs/choice:@max-xs/choice:items-center @3xs/choice:@max-xs/choice:gap-x-3",
         )}
       >
-        {leading && <span className="flex shrink-0 items-center">{leading}</span>}
+        {leading && (
+          <span className={cn("flex shrink-0 items-center", off && "opacity-80")}>{leading}</span>
+        )}
         <span
           className={cn(
             "min-w-0 flex-1 @max-3xs/choice:order-last @max-3xs/choice:col-span-full @3xs/choice:min-w-16 @sm/choice:min-w-24 @lg/choice:min-w-32",
@@ -242,7 +253,8 @@ export function ChoiceRow({
             // baseline, the shorter mono inside it lifted it 1.5px.
             <span
               className={cn(
-                "block truncate text-hint text-muted-foreground @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-id]:leading-none [&_.font-id.truncate]:leading-tight [&>.inline-flex]:align-top",
+                "block truncate text-hint @max-3xs/choice:wrap-anywhere @max-3xs/choice:whitespace-normal [&_.font-id]:leading-none [&_.font-id.truncate]:leading-tight [&>.inline-flex]:align-top",
+                off ? "text-faint" : "text-muted-foreground",
                 whole && "@3xs/choice:@max-xs/choice:contain-inline-size",
               )}
             >

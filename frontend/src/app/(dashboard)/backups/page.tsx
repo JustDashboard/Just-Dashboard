@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Archive, CloudDownload, Plus, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -91,7 +91,6 @@ const FACT_LINE = "max-sm:min-h-9 [&>span]:gap-y-1"
  */
 export default function BackupsPage() {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
   const router = useRouter()
   // `?job=` opened a sheet here until 2026-09-21, and `?source=` and
@@ -109,6 +108,7 @@ export default function BackupsPage() {
   }, [incomingJob, incoming, incomingDatabase, router])
 
   const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 15000)
+  const { confirm, dialog } = useConfirm(jobs)
   const coverage = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     60000,
@@ -237,7 +237,7 @@ export default function BackupsPage() {
 
         {/* Container marks fill their existing slots. Neither the marks nor
             coverage need to hold up the jobs or their retry. */}
-        <Hold until={!jobs.loading}>
+        <Hold until={!jobs.loading || jobs.data !== undefined}>
           <LoadingRows rows={3} />
         </Hold>
 
@@ -302,7 +302,7 @@ export default function BackupsPage() {
         <CoveragePanel
           report={coverage.data}
           containers={containers}
-          loading={coverage.loading}
+          loading={coverage.loading && !coverage.data}
           canCreate={admin && !coverage.error}
           filter={filter}
           onFilter={setFilter}
@@ -311,10 +311,9 @@ export default function BackupsPage() {
         />
 
         <BackupKeyPanel
-          sectionPending={jobs.loading || coverage.loading}
+          sectionPending={(jobs.loading && !jobs.data) || (coverage.loading && !coverage.data)}
           encrypting={list.some((job) => job.encrypt)}
           importing={list.some((job) => job.imported)}
-          confirm={confirm}
         />
 
         <KeptPeersPanel admin={admin} confirm={confirm} />

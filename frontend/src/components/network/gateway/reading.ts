@@ -170,6 +170,21 @@ export function natRequest(n: GatewayNAT, enabled?: boolean): NATRequest {
   }
 }
 
+/** A reviewed change belongs to the entry that opened the sheet. Counters and checks can move. */
+export function checkGatewayEntry<T extends GatewayForward | GatewayNAT>(
+  opened: T,
+  current: T,
+  request: (entry: T) => ForwardRequest | NATRequest,
+) {
+  if (
+    opened.id !== current.id ||
+    opened.enabled !== current.enabled ||
+    JSON.stringify(request(opened)) !== JSON.stringify(request(current))
+  ) {
+    throw new Error("This entry changed while you were editing. Reopen it to review the changes.")
+  }
+}
+
 /** An entry's mode, from the field or, for an older reading, from its address. */
 export function natMode(n: Pick<GatewayNAT, "mode" | "toAddress">): NATMode {
   return n.mode ?? (n.toAddress ? "snat" : "masquerade")

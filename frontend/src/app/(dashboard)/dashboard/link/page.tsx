@@ -60,8 +60,7 @@ export default function AccountLinkPage() {
   const account = useAccountLink()
   const { status } = account
   // Asked only where linking is on: with JD_ACCOUNT_LINK=false there is no address to have.
-  const appDomain = useAppDomain({ enabled: Boolean(status?.enabled) })
-  const held = appDomain.status?.domain
+  const appDomain = useAppDomain({ enabled: Boolean(status?.enabled), editor: true })
   // Least access first: the person who only presses Link has chosen the scope that cannot act.
   const [choice, setChoice] = useState<AccountLinkScope>("observe")
 
@@ -125,16 +124,7 @@ export default function AccountLinkPage() {
         command={link ? <LinkSync onSync={sync} /> : undefined}
         menu={
           link ? (
-            <LinkMenu
-              site={site}
-              owner={link.owner}
-              appDomain={
-                held && held.status !== "detached"
-                  ? { hostname: held.hostname, usedBy: appDomain.status?.usedBy ?? [] }
-                  : undefined
-              }
-              onUnlink={account.unlink}
-            />
+            <LinkMenu site={site} owner={link.owner} domain={appDomain} onUnlink={account.unlink} />
           ) : undefined
         }
       />

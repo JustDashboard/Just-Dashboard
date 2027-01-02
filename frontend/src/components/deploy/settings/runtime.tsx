@@ -76,6 +76,7 @@ import {
 import {
   HealthChecks,
   hasReadiness,
+  checkProblems,
   savedChecks,
   type Check,
 } from "@/components/deploy/settings/health-checks"
@@ -117,7 +118,7 @@ import {
  * blue/green on such a plan used to be offered here and then refused at start.
  *
  * Two forms, two saves: Runtime (its sections, one PUT) and Health
- * checks. Each keeps its own draft keyed on its own saved value, so saving
+ * checks. Each keeps a draft of its own over its own saved value, so saving
  * one no longer restarts the other.
  *
  * A head says only what the fields under it do not: the command as one line,
@@ -193,6 +194,8 @@ function runtimePlanOf(draft: RuntimeDraft): RuntimePlan {
     command: linesOf(draft.commandText),
     capabilities: linesOf(draft.capabilitiesText),
     devices: linesOf(draft.devicesText),
+    // Somebody else may have chosen another strategy while the terms of this one were typed.
+    canary: draft.strategy === "canary" ? draft.canary : undefined,
     replay: replayPlanOf(draft.replayDraft),
     sleep: sleepPlanOf(draft.sleepDraft),
     ...runtimeFlagsOf(draft.flagsDraft).plan,
@@ -210,11 +213,16 @@ function useRuntimeDraft(projectId: number, configuration: DeploymentEnvironment
   return useSettingDraft(
     `deploy.${projectId}.settings.runtime`,
     runtimeDraftOf(configuration.runtime),
+    configuration,
   )
 }
 
 function useChecksDraft(projectId: number, configuration: DeploymentEnvironmentConfiguration) {
-  return useSettingDraft<Check[]>(`deploy.${projectId}.settings.checks`, configuration.checks)
+  return useSettingDraft<Check[]>(
+    `deploy.${projectId}.settings.checks`,
+    configuration.checks,
+    configuration,
+  )
 }
 
 const BIND_ADDRESSES: [string, string][] = [
@@ -384,11 +392,13 @@ export function RuntimeSettings({
             }
             skew={{
               saved: Boolean(configuration.runtime.skewProtection),
+              from: configuration,
               refusal: skewRefusal(configuration),
               save: (on) =>
                 state.save({
                   runtime: (latest) => ({ ...latest.runtime, skewProtection: on || undefined }),
                 }),
+              refresh: state.refresh,
             }}
           />
           <HealthChecksForm projectId={projectId} configuration={configuration} save={state.save} />
@@ -462,7 +472,6 @@ function RuntimeForm({
   const draft = useRuntimeDraft(projectId, configuration)
   const runtime = draft.value
   const patch = (fields: Partial<RuntimeDraft>) => draft.set((prev) => ({ ...prev, ...fields }))
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [fieldError, setFieldError] = useState<{ id: string; message: string }>()
   const [accessOpen, setAccessOpen] = useState(false)
@@ -551,32 +560,22 @@ function RuntimeForm({
       })
       return false
     }
-    setSaving(true)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...runtimePlanOf(runtime),
-          allowFrom: latest.runtime.allowFrom,
-          responseHeaders: latest.runtime.responseHeaders,
-          forwardAuth: latest.runtime.forwardAuth,
-          maintenance: latest.runtime.maintenance,
-          errorPages: latest.runtime.errorPages,
-          interceptErrors: latest.runtime.interceptErrors,
-          skewProtection: latest.runtime.skewProtection,
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...runtimePlanOf(runtime),
+            allowFrom: latest.runtime.allowFrom,
+            responseHeaders: latest.runtime.responseHeaders,
+            forwardAuth: latest.runtime.forwardAuth,
+            maintenance: latest.runtime.maintenance,
+            errorPages: latest.runtime.errorPages,
+            interceptErrors: latest.runtime.interceptErrors,
+            skewProtection: latest.runtime.skewProtection,
+          }),
+        })
+        return runtimeDraftOf(now.runtime)
       })
-      // The lists go to the server one entry per line, trimmed; the draft
-      // takes the same shape, or a stray blank line would read as an edit
-      // the save did not make.
-      draft.set((prev) => ({
-        ...prev,
-        commandText: linesOf(prev.commandText).join("\n"),
-        capabilitiesText: linesOf(prev.capabilitiesText).join("\n"),
-        devicesText: linesOf(prev.devicesText).join("\n"),
-        replayDraft: replayDraftOf(replayPlanOf(prev.replayDraft)),
-        sleepDraft: sleepDraftOf(sleepPlanOf(prev.sleepDraft)),
-        flagsDraft: runtimeFlagsDraftOf(runtimeFlagsOf(prev.flagsDraft).plan ?? {}),
-      }))
       return true
     } catch (caught) {
       // An entry of a list — a refused prefix, a writable path, a limit, a
@@ -593,8 +592,6 @@ function RuntimeForm({
         notify.error("Could not save runtime settings", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -614,7 +611,7 @@ function RuntimeForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -1713,20 +1710,15 @@ function HealthChecksForm({
   const draft = useChecksDraft(projectId, configuration)
   const checks = draft.value
   const port = useRuntimeDraft(projectId, configuration).value.internalPort
-  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string>()
   const [rowError, setRowError] = useState<{ index: number; message: string }>()
 
   const submit = async () => {
     setError(undefined)
     setRowError(undefined)
-    setSaving(true)
     const next = savedChecks(checks)
     try {
-      await save({ checks: next })
-      // What was sent, not what was typed: a command's blank lines stay out
-      // of the draft too, or they would read as an edit the save did not make.
-      draft.set(next)
+      await draft.send(async () => (await save({ checks: next })).checks)
       return true
     } catch (caught) {
       const index = caught instanceof ApiError ? refusedIndex(caught.field, "checks") : undefined
@@ -1738,11 +1730,10 @@ function HealthChecksForm({
         notify.error("Could not save health checks", caught)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
+  const problems = checkProblems(checks, draft.saved)
   const required = checks.filter((check) => check.required).length
   const web = deployment.profile === "web" || deployment.profile === "static"
 
@@ -1752,7 +1743,8 @@ function HealthChecksForm({
       onSave={submit}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
+      invalid={problems.some(Boolean)}
       canEdit={canEdit}
       onDiscard={() => {
         setError(undefined)
@@ -1787,7 +1779,7 @@ function HealthChecksForm({
           ),
           settingStatus({
             dirty: draft.dirty,
-            refused: rowError !== undefined || Boolean(error),
+            refused: rowError !== undefined || Boolean(error) || problems.some(Boolean),
             notLive: configuration.pending.changes.some((change) => change.kind === "check"),
           }),
         )}
@@ -1796,7 +1788,9 @@ function HealthChecksForm({
           checks={checks}
           disabled={!canEdit}
           onChange={(next) => draft.set(next)}
-          rowError={(index) => (rowError?.index === index ? rowError.message : undefined)}
+          rowError={(index) =>
+            problems[index] ?? (rowError?.index === index ? rowError.message : undefined)
+          }
           port={port}
         />
       </SettingSection>

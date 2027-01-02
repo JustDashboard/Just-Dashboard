@@ -611,6 +611,11 @@ export function choosable(line: Pick<StackLine, "stack">, owner: Pick<ContainerO
   return line.stack.managed && owner.kind !== "dashboard"
 }
 
+/** A different Compose project may take a name while a selection or question is open. */
+export function stackDefinition(stack: ComposeStack) {
+  return JSON.stringify([stack.name, stack.workingDir, stack.configFiles])
+}
+
 /**
  * Which of the chosen stacks a verb reaches: Deploy whatever is not wholly
  * running (it starts what is stopped and creates what is missing), Restart

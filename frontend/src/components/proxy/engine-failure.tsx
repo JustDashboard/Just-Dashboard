@@ -1,7 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { clock } from "@/lib/format"
@@ -85,7 +85,7 @@ export function EngineFailure({
           }}
         >
           <div className="space-y-2 pb-1">
-            {journal.loading ? (
+            {journal.loading && !journal.data ? (
               <LoadingRows rows={3} />
             ) : journal.error ? (
               <ErrorState error={journal.error} />

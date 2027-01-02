@@ -58,14 +58,21 @@ func (s *Server) decideCanary(w http.ResponseWriter, r *http.Request, decision, 
 	if _, err := s.modules.deployRuns.EnvironmentExecutionTarget(r.Context(), projectID, environmentID); err != nil {
 		return mapDeployError(err)
 	}
+	expected, err := expectedWindowID(r)
+	if err != nil {
+		return err
+	}
 	actor := httpx.MustPrincipal(r).Username()
-	window, err := s.modules.deployRuns.RequestCanaryDecision(r.Context(), projectID, environmentID, decision, actor)
+	window, err := s.modules.deployRuns.RequestCanaryDecision(r.Context(), projectID, environmentID, expected, decision, actor)
 	if errors.Is(err, deploy.ErrNoCanary) {
 		return httpx.Err(http.StatusConflict, "no_canary",
 			"No canary is running for this environment, so there is nothing to promote or abort.")
 	}
 	if errors.Is(err, deploy.ErrCanaryDecided) {
 		return httpx.Err(http.StatusConflict, "canary_decided", err.Error())
+	}
+	if errors.Is(err, deploy.ErrCanaryChanged) {
+		return httpx.Err(http.StatusConflict, "canary_changed", "A different canary is running. Review it before deciding.")
 	}
 	if err != nil {
 		return mapDeployError(err)

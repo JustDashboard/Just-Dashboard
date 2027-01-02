@@ -106,6 +106,14 @@ A function takes the client, the path parameters in the path's order, the body w
 one, the query parameters as an object, and options (`headers`, `signal`). A browser cannot send a key
 to the dashboard from another origin, so call it from a server, a script or a CI job.
 
+## Release decisions
+
+When keeping or rolling back a watched release, send the `watch.id` you read in the
+`X-JD-Expected-Window-Id` header. When promoting or aborting a canary, use `canary.id`.
+Pass the positive decimal id with `WithHeader` in Go or `headers` in TypeScript. If the open
+window has changed, the server returns 409. Read the new window and review the releases before
+deciding again. Without the header the decision applies to whichever window is open.
+
 ## Rate limits
 
 A key has a budget of its own: 600 requests a minute with a burst of 120, shared with nothing else

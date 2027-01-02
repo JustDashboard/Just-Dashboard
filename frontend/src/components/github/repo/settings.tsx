@@ -17,12 +17,14 @@ import {
   draftOf,
   nameProblem,
   parseTopics,
+  sameTopics,
   settingsChanges,
   topicProblem,
   type SettingsDraft,
 } from "@/components/github/repo/model"
 import { useActReason, useRepo } from "@/components/github/repo/shared"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, get, patch, post } from "@/lib/api"
 import { checkoutMoves } from "@/lib/github"
@@ -102,17 +104,10 @@ export function RepoSettings({
   /** Told whether an edit waits unsaved, so the page can mark the view that holds it. */
   onDirty?: (dirty: boolean) => void
 }) {
-  const { repo } = useRepo()
   return (
     <SaveBarProvider guard="page">
       <SettingsColumn>
-        {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
-        <SettingsForm
-          key={JSON.stringify(draftOf(repo))}
-          onRenamed={onRenamed}
-          checkouts={checkouts}
-          onDirty={onDirty}
-        />
+        <SettingsForm onRenamed={onRenamed} checkouts={checkouts} onDirty={onDirty} />
         <DangerZone />
       </SettingsColumn>
     </SaveBarProvider>
@@ -177,16 +172,19 @@ function SettingsForm({
   checkouts?: GitRepo[]
   onDirty?: (dirty: boolean) => void
 }) {
-  const { repo, path, refresh } = useRepo()
+  const { repo, asked, path, refresh } = useRepo()
   const { can } = useAuth()
   const administer = useActReason("administer")
   // The archive's own sentence, as Access and the backend say it.
   const held = administer ?? (repo.archived ? archivedReason(repo.fullName) : undefined)
   const canEdit = !held
-  const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(repo))
-  const [topicsText, setTopicsText] = useState((repo.topics ?? []).join(", "))
+  const { saved, edits, draft, next, set, discard, settle } = useEdits(draftOf(repo), asked)
+  // As they were typed, commas and all, for as long as they still say the topics of the draft.
+  const [topicsTyped, setTopicsTyped] = useState("")
+  const topicsText = sameTopics(parseTopics(topicsTyped), draft.topics)
+    ? topicsTyped
+    : draft.topics.join(", ")
   const [saving, setSaving] = useState(false)
-  const [renamedRepo, setRenamedRepo] = useState<GitHubRepositoryDetail>()
   // What a refused save sent, so an edit made after it is not marked refused.
   const [refused, setRefused] = useState<{ message: string; field?: string; sent: string[] }>()
   const branches = usePoll(
@@ -195,8 +193,7 @@ function SettingsForm({
     [repo.fullName],
     { enabled: canEdit },
   )
-  const set = (patchDraft: Partial<SettingsDraft>) => setDraft((d) => ({ ...d, ...patchDraft }))
-  const changes = settingsChanges(renamedRepo ?? repo, draft)
+  const changes = settingsChanges(saved, next)
   const count = changeCount(changes)
   const dirty = count > 0
   // Once another view is open the bar still says an edit waits, but not
@@ -205,7 +202,7 @@ function SettingsForm({
     onDirty?.(dirty)
   }, [dirty, onDirty])
   const errors = {
-    name: draft.name !== repo.name ? nameProblem(draft.name) : undefined,
+    name: edits.name ? nameProblem(draft.name) : undefined,
     topics: draft.topics.map(topicProblem).find(Boolean),
   }
   const branchNames = [
@@ -219,26 +216,21 @@ function SettingsForm({
   const merging = stated(MERGING)
   const signoff = typeof repo.settings.webCommitSignoffRequired === "boolean"
 
-  const discard = () => {
-    setDraft(draftOf(repo))
-    setTopicsText((repo.topics ?? []).join(", "))
-    setRefused(undefined)
-  }
   const save = async () => {
     setSaving(true)
     setRefused(undefined)
     try {
-      const saved = await patch<GitHubRepositoryDetail>(path(), changes)
-      const renamed = Boolean(changes.name) && saved.name !== repo.name
-      // The rename is already on GitHub. While the checkouts catch up, only
+      const now = await patch<GitHubRepositoryDetail>(path(), changes)
+      const renamed = Boolean(changes.name) && now.name !== repo.name
+      // A rename is already on GitHub. While the checkouts catch up, only
       // edits made since that save should stop the reader leaving the page.
-      if (renamed) setRenamedRepo(saved)
+      settle()
       // Before the page moves, so the new address reads the checkouts there.
       const description = renamed
-        ? await moveCheckouts(checkouts, repo.fullName, saved.fullName, can("service.control"))
+        ? await moveCheckouts(checkouts, repo.fullName, now.fullName, can("service.control"))
         : undefined
       notify.success("Saved", description ? { description } : undefined)
-      if (renamed) onRenamed(saved.name)
+      if (renamed) onRenamed(now.name)
       else refresh()
       return true
     } catch (err) {
@@ -278,7 +270,11 @@ function SettingsForm({
       saving={saving}
       invalid={Boolean(errors.name || errors.topics)}
       onSave={save}
-      onDiscard={discard}
+      onDiscard={() => {
+        discard()
+        setTopicsTyped("")
+        setRefused(undefined)
+      }}
       applies="immediately"
       error={refused?.message}
       note={held}
@@ -357,7 +353,7 @@ function SettingsForm({
               value={topicsText}
               disabled={!canEdit}
               onChange={(e) => {
-                setTopicsText(e.target.value)
+                setTopicsTyped(e.target.value)
                 set({ topics: parseTopics(e.target.value) })
               }}
             />

@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react"
 import { Trash, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { get, post } from "@/lib/api"
+import { get } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { CleanupCategory, CleanupPreview, PruneReport } from "@/lib/types"
+import type { CleanupCategory, CleanupPreview } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { PanelBody, PanelFooter } from "@/components/panel"
 import { BLED_LINES } from "@/components/docker/owned-row"
@@ -15,15 +15,21 @@ import { Section } from "@/components/section"
 import { Explain } from "@/components/explain"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { useConfirm } from "@/components/confirm-dialog"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
+  cleanupPreview,
+  cleanupScope,
+  cleanupSelection,
+  sendCleanup,
+  type CleanupScope,
+} from "@/components/docker/cleanup-scope"
+import {
   cleanupAside,
   cleanupFreesTheirImages,
   cleanupFreesTheirUntagged,
-  cleanupReach,
   type CleanupAside,
 } from "@/components/docker/images"
 
@@ -40,19 +46,13 @@ import {
  * them out sends people hunting for missing disk in the wrong place, and are
  * never selected by default because they are the one category that is the data.
  */
-export function CleanupPanel({
-  confirm,
-  onDone,
-  className,
-}: {
-  confirm: ConfirmFn
-  onDone?: () => void
-  className?: string
-}) {
-  const { data, error, loading, refresh } = usePoll<CleanupPreview>(
-    (signal) => get<CleanupPreview>("/docker/cleanup/preview", undefined, signal),
+export function CleanupPanel({ onDone, className }: { onDone?: () => void; className?: string }) {
+  const preview = usePoll<CleanupPreview>(
+    (signal) => get<CleanupPreview>(cleanupPreview, undefined, signal),
     120_000,
   )
+  const { data, error, loading, refresh } = preview
+  const { confirm, dialog } = useConfirm(preview, preview)
   // `null` means "nothing has been chosen yet", which is not the same as "the
   // empty selection" — the default below is derived from the preview rather
   // than written into state by an effect, so it appears with the data instead
@@ -60,30 +60,8 @@ export function CleanupPanel({
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const selected = useMemo(() => {
-    if (picked) return picked
-    // The recommended set. Never volumes: that is the one category that is the
-    // data, and it is opt-in every single time.
-    return new Set(
-      (data?.categories ?? []).filter((c) => c.recommended && c.items > 0).map((c) => c.key),
-    )
-  }, [picked, data])
-
-  // What the sweep reaches: the unused images' prune takes the untagged too,
-  // where there are any.
-  const reach = useMemo(() => cleanupReach(selected), [selected])
-  const chosen = useMemo(
-    () =>
-      (data?.categories ?? []).filter(
-        (c) => selected.has(c.key) || (reach.has(c.key) && c.items > 0),
-      ),
-    [data, selected, reach],
-  )
-  const stopped = chosen.some((c) => c.key === "containers" && c.items > 0)
-  const moreImages = stopped && cleanupFreesTheirImages(reach)
-  const moreUntagged = stopped && cleanupFreesTheirUntagged(reach)
-  const total = chosen.reduce((sum, c) => sum + c.reclaimable, 0)
-  const destroys = chosen.some((c) => c.destroys)
+  const selected = useMemo(() => cleanupSelection(data?.categories ?? [], picked), [picked, data])
+  const { chosen, total, destroys, comesTo } = cleanupScope(data?.categories, selected)
 
   const toggle = (key: string) => {
     const next = new Set(selected)
@@ -93,44 +71,75 @@ export function CleanupPanel({
   }
 
   const run = () =>
-    confirm({
-      title: destroys ? "Remove volumes and reclaim disk" : `Reclaim ${bytes(total)}`,
-      confirmLabel: "Remove",
-      workingLabel: "Reclaiming Docker space…",
-      description: (
-        <>
-          <ul className="space-y-1.5 text-body">
-            {chosen.map((c) => (
-              <li key={c.key} className={cn(c.destroys && "text-destructive")}>
-                <b>{c.label}</b> — {c.items} {c.items === 1 ? "item" : "items"}
-                {c.reclaimable > 0 && `, ${bytes(c.reclaimable)}`}
-                <span className="block text-muted-foreground">{c.cost}</span>
-              </li>
-            ))}
-          </ul>
-          {moreImages && <p>The images the stopped containers were made from go with them.</p>}
-          {moreUntagged && (
-            <p>Any untagged image only the stopped containers use goes with them.</p>
-          )}
-          {!destroys && (
-            <p>
-              No volume is touched. Everything here comes back from a registry, a rebuild, or the
-              next deploy.
-            </p>
-          )}
-        </>
-      ),
-      action: async (phrase) => {
-        setBusy(true)
-        try {
-          await runCleanup([...reach], phrase)
-          refresh()
-          onDone?.()
-          return "reported" as const
-        } finally {
-          setBusy(false)
-        }
-      },
+    confirm((now) => {
+      const sweep = cleanupScope(now.data?.categories, selected)
+      const { chosen, total, destroys } = sweep
+      const reach = new Set(sweep.keys)
+      const waiting =
+        now.error || now.loading || !now.data
+          ? "Docker could not confirm what would be removed. Wait for a new preview or cancel."
+          : !sweep.comesTo
+            ? "A selected category is no longer available. Cancel and review the cleanup again."
+            : undefined
+      return {
+        title: selected.has("volumes")
+          ? "Remove volumes and reclaim disk"
+          : `Reclaim ${bytes(total)}`,
+        confirmLabel: "Remove",
+        workingLabel: "Reclaiming Docker space…",
+        held: Boolean(waiting),
+        comesTo: waiting ? comesTo : sweep.comesTo,
+        description: waiting || (
+          <>
+            <ul className="space-y-1.5 text-body">
+              {chosen.map((c) => (
+                <li key={c.key} className={cn(c.destroys && "text-destructive")}>
+                  <b>{c.label}</b> — {c.items} {c.items === 1 ? "item" : "items"}
+                  {c.reclaimable > 0 && `, ${bytes(c.reclaimable)}`}
+                  <span className="block text-muted-foreground">
+                    {c.key === "containers" && reach.has("volumes")
+                      ? "Removing the containers deletes their writable layers and can leave their volumes unused."
+                      : c.cost}
+                  </span>
+                  {c.examples.length > 0 && (
+                    <span className="block font-id text-hint wrap-anywhere">
+                      {c.examples.join(", ")}
+                      {c.items > c.examples.length && ` and ${c.items - c.examples.length} more`}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {cleanupFreesTheirImages(reach) && (
+              <p>The images the stopped containers were made from go with them.</p>
+            )}
+            {cleanupFreesTheirUntagged(reach) && (
+              <p>Any untagged image only the stopped containers use goes with them.</p>
+            )}
+            {reach.has("volumes") && (
+              <p>
+                Docker deletes all eligible volumes that are unused when the cleanup runs.
+                {reach.has("containers") &&
+                  " That includes volumes left unused by removing stopped containers first."}
+              </p>
+            )}
+            {!destroys && <p>No volume is touched.</p>}
+          </>
+        ),
+        action: async (phrase) => {
+          if (waiting) throw new Error(waiting)
+          setBusy(true)
+          try {
+            await runCleanup(sweep, phrase)
+            setPicked(null)
+            onDone?.()
+            return "reported" as const
+          } finally {
+            refresh()
+            setBusy(false)
+          }
+        },
+      }
     })
 
   return (
@@ -183,7 +192,7 @@ export function CleanupPanel({
             size="sm"
             variant={destroys ? "danger" : "outline"}
             className="ml-auto"
-            disabled={busy || chosen.length === 0}
+            disabled={busy || loading || Boolean(error) || !comesTo}
             onClick={run}
           >
             <Trash className="size-3.5" />
@@ -195,6 +204,7 @@ export function CleanupPanel({
           </Button>
         </PanelFooter>
       )}
+      {dialog}
     </Section>
   )
 }
@@ -204,12 +214,8 @@ export function CleanupPanel({
  * not the estimate that prompted the press, and any part that refused. The
  * overview's cleanup and the Images page's Reclaim run it the same way.
  */
-export async function runCleanup(categories: string[], phrase?: string) {
-  const res = await post<{ reports: PruneReport[]; reclaimed: number }>(
-    "/docker/cleanup",
-    { categories },
-    { confirm: phrase },
-  )
+export async function runCleanup(sweep: CleanupScope, phrase?: string) {
+  const res = await sendCleanup(sweep, phrase)
   const failed = res.reports.filter((r) => r.error)
   // Removing a tag or a network can succeed without freeing a single byte.
   if (failed.length && res.reclaimed === 0 && !res.reports.some((report) => report.items.length)) {
@@ -270,7 +276,6 @@ export function CategoryRow({
         "@max-md/reclaim:grid @max-md/reclaim:grid-cols-[auto_minmax(0,1fr)] @max-md/reclaim:gap-y-1",
         "@max-3xs/reclaim:compact-toolbar @max-3xs/reclaim:gap-x-2",
         ROW_BLEED,
-        empty && "opacity-50",
         category.destroys && !empty && "bg-wash-danger",
       )}
     >
@@ -293,6 +298,8 @@ export function CategoryRow({
           <span
             className={cn(
               "truncate @max-md/reclaim:wrap-anywhere @max-md/reclaim:whitespace-normal",
+              // Nothing to clear: its words step back in ink.
+              empty && "text-muted-foreground",
               aside?.words && "sm:shrink-0 @max-md/reclaim:shrink",
             )}
           >
@@ -326,10 +333,20 @@ export function CategoryRow({
           dash sit on the same right edge. In the narrower Reclaim review,
           keep both readings together beneath the full category name. */}
       <div className="contents @max-md/reclaim:col-start-2 @max-md/reclaim:flex @max-md/reclaim:min-w-0 @max-md/reclaim:flex-wrap @max-md/reclaim:items-baseline @max-md/reclaim:gap-x-3">
-        <span className="numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span
+          className={cn(
+            "numeric w-20 shrink-0 text-right text-body font-medium @max-md/reclaim:w-auto @max-md/reclaim:text-left",
+            empty && "text-faint",
+          )}
+        >
           {category.reclaimable > 0 ? bytes(category.reclaimable) : "—"}
         </span>
-        <span className="numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left">
+        <span
+          className={cn(
+            "numeric w-16 shrink-0 text-right text-hint text-muted-foreground max-sm:w-24 @max-md/reclaim:w-auto @max-md/reclaim:text-left",
+            empty && "text-faint",
+          )}
+        >
           {category.destroys ? (
             <>
               <span aria-hidden className="text-destructive sm:hidden">

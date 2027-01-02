@@ -1635,8 +1635,9 @@ are decided here, not by the page.
   audited as `database.metrics.retention` with `days` and `previousDays`) chooses it. The UI is the
   *Metrics export* dialog of the control center
   (`components/database/fleet/metrics-export-dialog.tsx`): the URL, a button that makes a
-  metrics-only key and shows it once, a copyable `prometheus.yml` job, and the retention choice,
-  confirmed when it shortens. The activity charts offer the 14, 30 and 90 day ranges that the
+  metrics-only key and shows it once, a copyable `prometheus.yml` job, and the retention choice.
+  The dialog confirms shortening the window and replacing an unreadable setting (`retentionDays: 0`),
+  which resumes pruning. The activity charts offer the 14, 30 and 90 day ranges that the
   retention allows.
 
 - **The diagnostic surface is what a data browser usually lacks.** `activity.go` lists what the server is

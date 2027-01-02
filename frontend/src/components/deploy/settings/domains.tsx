@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useMemoryState, useSessionState } from "@/lib/view-state"
+import { useMemoryDraft, useSessionState } from "@/lib/view-state"
+import { Answered } from "@/components/answered"
 import {
   ArrowUpRight,
   Copy,
@@ -21,6 +22,7 @@ import {
 } from "@/components/icons"
 import { ApiError, get, put, refusedIndex } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
+import { afterSave } from "@/lib/edits"
 import { plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -87,11 +89,7 @@ import {
   useConfiguration,
   useSettingDraft,
 } from "@/components/deploy/settings/use-configuration"
-import {
-  withPasswords,
-  withTypedPassword,
-  withoutPassword,
-} from "@/components/deploy/settings/domain-passwords"
+import { withPasswords, withTypedPassword } from "@/components/deploy/settings/domain-passwords"
 import {
   PASSWORD_MIN,
   hostnameFromInput,
@@ -243,6 +241,13 @@ export function DomainsSettings({
 
 type TailnetDraft = { on: boolean; allow: string[] }
 
+const tailnetDraftOf = ({
+  tailnet,
+}: DeploymentEnvironmentConfiguration["runtime"]): TailnetDraft => ({
+  on: Boolean(tailnet),
+  allow: tailnet?.allow ?? [],
+})
+
 /**
  * Tailnet only — the environment answers on this server's tailnet address
  * and nowhere else, the way a pull request preview does: tailscale serve
@@ -274,22 +279,26 @@ function TailnetForm({
   const preview = Boolean(configuration.runtime.previewIsolation)
   const canAdmin = can("system.admin") && !preview
   const savedTailnet = configuration.runtime.tailnet
-  const saved: TailnetDraft = { on: Boolean(savedTailnet), allow: savedTailnet?.allow ?? [] }
-  const draft = useSettingDraft(`deploy.${project.projectId}.settings.tailnet`, saved)
+  const draft = useSettingDraft(
+    `deploy.${project.projectId}.settings.tailnet`,
+    tailnetDraftOf(configuration.runtime),
+    configuration,
+  )
   const value = draft.value
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const live = project.operations?.tailnet
   const clears = value.on && !savedTailnet ? tailnetSwitchClears(configuration) : []
   const blockers = value.on ? tailnetBlockers(configuration.runtime) : []
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
-      await save({
-        ...(value.on ? { domains: [] } : {}),
-        runtime: (latest) => tailnetRuntime(latest.runtime, value.on ? value.allow : undefined),
+      await draft.send(async () => {
+        const now = await save({
+          ...(value.on ? { domains: [] } : {}),
+          runtime: (latest) => tailnetRuntime(latest.runtime, value.on ? value.allow : undefined),
+        })
+        return tailnetDraftOf(now.runtime)
       })
       return true
     } catch (error) {
@@ -299,8 +308,6 @@ function TailnetForm({
         notify.error("Could not save the tailnet setting", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -310,7 +317,7 @@ function TailnetForm({
       onSave={onSave}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       held={blockers.length > 0 ? `it cannot be tailnet-only while ${blockers[0]}` : undefined}
       canEdit={canAdmin}
       onDiscard={() => {
@@ -449,6 +456,7 @@ function DomainsForm({
   const draft = useSettingDraft(
     `deploy.${project.projectId}.settings.domains`,
     configuration.domains,
+    configuration,
   )
   const domains = draft.value
   const setDomains = draft.set
@@ -456,20 +464,14 @@ function DomainsForm({
   // draft above is written to sessionStorage: it stays in memory, beside the
   // draft, and joins it only on the way to the server.
   const scope = useDraftScope()
-  const [passwords, setPasswords] = useMemoryState<Record<string, string>>(
+  const [passwords, setPasswords] = useMemoryDraft<Record<string, string>>(
     `deploy.${project.projectId}.settings.domains.passwords${scope}`,
     {},
   )
   const toSave = withPasswords(domains, passwords)
-  const changes = draftChanges(toSave, configuration.domains)
-  // A tab open across the upgrade can still hold a draft written before this.
-  const written = draft.value.some((domain) => domain.protection?.password)
-  useEffect(() => {
-    if (written) setDomains((current) => current.map(withoutPassword))
-  }, [written, setDomains])
-  const [saving, setSaving] = useState(false)
+  const changes = draftChanges(toSave, draft.saved)
   const [adding, setAdding] = useSessionState(
-    `deploy.${project.projectId}.settings.domains.adding`,
+    `deploy.${project.projectId}.settings.domains.adding${scope}`,
     false,
   )
   const [rowError, setRowError] = useState<{ index: number; message: string }>()
@@ -532,18 +534,20 @@ function DomainsForm({
   const typePassword = (hostname: string, password: string) =>
     setPasswords((typed) => withTypedPassword(typed, hostname, password))
 
-  const persist = async (next: DomainValue[]) => {
-    await save({ domains: next })
-    setPasswords({})
+  const write = async (list: DomainValue[]) => {
+    await draft.send(async () => (await save({ domains: list })).domains)
+    setPasswords((now) => afterSave(now, passwords, {}))
+  }
+
+  const persist = async (added: DomainValue) => {
+    await write([...toSave, added])
     notify.success("Domains saved")
   }
 
   const onSave = async () => {
-    setSaving(true)
     setRowError(undefined)
     try {
-      await save({ domains: toSave })
-      setPasswords({})
+      await write(toSave)
       return true
     } catch (error) {
       const index = error instanceof ApiError ? refusedIndex(error.field, "domains") : undefined
@@ -553,15 +557,13 @@ function DomainsForm({
         notify.error("Could not save domains", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
   // A name the live release still routes but the draft no longer has: it
   // stops answering once a deployment carries the change, and until then it
   // is still being served — so it stays on the page, struck through.
-  const saved = new Set(configuration.domains.map((domain) => domain.hostname.toLowerCase()))
+  const saved = new Set(draft.saved.map((domain) => domain.hostname.toLowerCase()))
   const drafted = new Set(domains.map((domain) => domain.hostname.toLowerCase()))
   const leaving = (routes ?? []).filter(
     (route) => route.route === "served" && !drafted.has(route.hostname.toLowerCase()),
@@ -576,20 +578,16 @@ function DomainsForm({
   // Served through Cloudflare Tunnel, a deployment's names live in the operator's own zone.
   const tunnelled = domains.length > 0 && domains.every((domain) => domain.tunnel)
   const appNameHere = appName ? drafted.has(appName) : false
-  const [assigning, setAssigning] = useState(false)
   const switchAppName = async (on: boolean) => {
     if (!appName) return
     if (!on) return removeName(appName)
     // A saved name removed only in the draft comes back as it was saved.
-    const kept = configuration.domains.find((domain) => domain.hostname.toLowerCase() === appName)
+    const kept = draft.saved.find((domain) => domain.hostname.toLowerCase() === appName)
     if (kept) return setDomains([...domains, kept])
-    setAssigning(true)
     try {
-      await persist([...toSave, { hostname: appName, https: true, ownership: "managed" }])
+      await persist({ hostname: appName, https: true, ownership: "managed" })
     } catch (error) {
       notify.error("Could not save domains", error)
-    } finally {
-      setAssigning(false)
     }
   }
 
@@ -663,7 +661,7 @@ function DomainsForm({
         onSave={onSave}
         dirty={changes > 0}
         changes={changes}
-        saving={saving}
+        saving={draft.saving}
         invalid={protectionsIncomplete(domains, passwords)}
         canEdit={canAdmin}
         onDiscard={() => {
@@ -734,8 +732,7 @@ function DomainsForm({
                   gated={gated}
                   fenced={fenced}
                   savedProtection={
-                    configuration.domains.find((item) => item.hostname === domain.hostname)
-                      ?.protection
+                    draft.saved.find((item) => item.hostname === domain.hostname)?.protection
                   }
                   sharedWith={sharedUser(domains, passwords, domain.hostname)}
                   password={passwords[domain.hostname] ?? ""}
@@ -783,7 +780,7 @@ function DomainsForm({
                   </>
                 }
                 checked={appNameHere}
-                disabled={assigning}
+                disabled={draft.saving}
                 onCheckedChange={(on) => void switchAppName(on)}
               />
             </OptionList>
@@ -798,8 +795,9 @@ function DomainsForm({
         existing={domains}
         gated={gated}
         fenced={fenced}
+        saving={draft.saving}
         onAdd={async (domain) => {
-          await persist([...toSave, domain])
+          await persist(domain)
           setAdding(false)
         }}
       />
@@ -1272,8 +1270,8 @@ function DomainRow({
               aria-label={`Password on ${host}`}
               aria-disabled={passwordHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
-                passwordHeld && "cursor-not-allowed opacity-50 hover:bg-transparent",
+                "h-11 gap-1.5 px-2 text-body aria-disabled:opacity-50 data-[state=off]:text-muted-foreground sm:h-9",
+                passwordHeld && "cursor-not-allowed hover:bg-transparent",
               )}
             >
               <Key
@@ -1293,8 +1291,8 @@ function DomainRow({
               aria-label={`Cloudflare Tunnel on ${host}`}
               aria-disabled={tunnelHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
-                tunnelHeld && "cursor-not-allowed opacity-50 hover:bg-transparent",
+                "h-11 gap-1.5 px-2 text-body aria-disabled:opacity-50 data-[state=off]:text-muted-foreground sm:h-9",
+                tunnelHeld && "cursor-not-allowed hover:bg-transparent",
               )}
             >
               <ProductGlyph
@@ -1471,6 +1469,7 @@ function AddDomainPanel({
   existing,
   gated,
   fenced,
+  saving,
   onAdd,
 }: {
   open: boolean
@@ -1487,11 +1486,13 @@ function AddDomainPanel({
   gated: boolean
   /** The route has a saved address list, which rules out a tunnel. */
   fenced: boolean
+  /** The list is being saved: by this panel, or by the page's bar before it. */
+  saving: boolean
   onAdd: (domain: DomainValue) => Promise<void>
 }) {
-  // Kept per project: a name half-typed for one is not the next one's.
+  // A name half-typed for staging belongs to that environment alone.
   const project = useProject()
-  const scope = `deploy.${project.projectId}.settings.domains.add`
+  const scope = `deploy.${project.projectId}.settings.domains.add${project.draftScope}`
   const [hostname, setHostname] = useSessionState(`${scope}.hostname`, "")
   const [https, setHttps] = useSessionState(`${scope}.https`, true)
   const [wantsTunnel, setTunnel] = useSessionState(`${scope}.tunnel`, false)
@@ -1504,7 +1505,6 @@ function AddDomainPanel({
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [checking, setChecking] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [suggestion, setSuggestion] = useState<DeploymentHostnameSuggestion>()
 
   const reset = () => {
@@ -1578,7 +1578,6 @@ function AddDomainPanel({
 
   const add = async () => {
     if (!typed || problem) return
-    setSaving(true)
     try {
       await onAdd({
         hostname: typed,
@@ -1590,8 +1589,6 @@ function AddDomainPanel({
       reset()
     } catch (error) {
       notify.error("Could not save domains", error)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1855,6 +1852,13 @@ type RouteRules = {
   hsts?: DeploymentRouteHSTS
 }
 
+const routeRulesOf = (runtime: DeploymentEnvironmentConfiguration["runtime"]): RouteRules => ({
+  allowFrom: runtime.allowFrom ?? [],
+  responseHeaders: runtime.responseHeaders ?? [],
+  forwardAuth: runtime.forwardAuth,
+  hsts: runtime.hsts,
+})
+
 type SignInField = "provider" | "verify" | "signIn"
 
 /** Which of the form's fields a refusal names, and which sign-in field. */
@@ -1910,15 +1914,12 @@ function RouteRulesForm({
   const { can } = useAuth()
   const canAdmin = can("system.admin")
   const project = useProject()
-  const saved: RouteRules = {
-    allowFrom: configuration.runtime.allowFrom ?? [],
-    responseHeaders: configuration.runtime.responseHeaders ?? [],
-    forwardAuth: configuration.runtime.forwardAuth,
-    hsts: configuration.runtime.hsts,
-  }
-  const draft = useSettingDraft(`deploy.${project.projectId}.settings.route-rules`, saved)
+  const draft = useSettingDraft(
+    `deploy.${project.projectId}.settings.route-rules`,
+    routeRulesOf(configuration.runtime),
+    configuration,
+  )
   const rules = draft.value
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<{
     rule: keyof RouteRules
     part?: SignInField
@@ -1930,17 +1931,19 @@ function RouteRulesForm({
   const tunnelled = configuration.domains.some((domain) => domain.tunnel)
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...latest.runtime,
-          allowFrom: rules.allowFrom.length > 0 ? rules.allowFrom : undefined,
-          responseHeaders: rules.responseHeaders.length > 0 ? rules.responseHeaders : undefined,
-          forwardAuth: savedSignIn(rules.forwardAuth),
-          hsts: savedHSTS(rules.hsts),
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...latest.runtime,
+            allowFrom: rules.allowFrom.length > 0 ? rules.allowFrom : undefined,
+            responseHeaders: rules.responseHeaders.length > 0 ? rules.responseHeaders : undefined,
+            forwardAuth: savedSignIn(rules.forwardAuth),
+            hsts: savedHSTS(rules.hsts),
+          }),
+        })
+        return routeRulesOf(now.runtime)
       })
       return true
     } catch (error) {
@@ -1951,8 +1954,6 @@ function RouteRulesForm({
         notify.error("Could not save access and headers", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1962,7 +1963,7 @@ function RouteRulesForm({
       onSave={onSave}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       canEdit={canAdmin}
       onDiscard={() => {
         setRefusal(undefined)
@@ -2227,91 +2228,98 @@ function MaintenanceForm({
     [path],
   )
   const switched = live.data
-  const draft = useSettingDraft(`deploy.${projectId}.settings.maintenance`, {
-    on: switched?.on ?? false,
-  })
-  const [saving, setSaving] = useState(false)
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.maintenance`,
+    { on: switched?.on ?? false },
+    switched,
+  )
   const [refusal, setRefusal] = useState<string>()
   const unready = maintenanceUnready(switched)
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
-      await put<DeploymentMaintenanceSwitch>(path, { on: draft.value.on })
-      live.refresh()
+      await draft.send(async () => {
+        const { on } = await put<DeploymentMaintenanceSwitch>(path, { on: draft.value.on })
+        return { on }
+      })
       return true
     } catch (error) {
       setRefusal(error instanceof Error ? error.message : String(error))
       return false
     } finally {
-      setSaving(false)
+      // Whatever was said of it: it may have been stored and its answer lost.
+      live.refresh()
     }
   }
 
   return (
-    <SettingForm
-      name="Maintenance"
-      onSave={onSave}
-      dirty={draft.dirty}
-      changes={draft.changes}
-      saving={saving}
-      canEdit={canSwitch}
-      applies="immediately"
-      onDiscard={() => {
-        setRefusal(undefined)
-        draft.discard()
-      }}
-    >
-      <SettingSection
-        id="maintenance"
-        title="Maintenance"
-        state={
-          <span>
-            {maintenanceState(switched)}
-            {switched?.on && switched.since && (
-              <>
-                {" · turned on "}
-                <time dateTime={switched.since} title={timestamp(switched.since)}>
-                  {relativeTime(switched.since)}
-                </time>
-              </>
-            )}
-          </span>
-        }
-        status={
-          draft.dirty || refusal ? (
-            settingStatus({ dirty: draft.dirty, refused: Boolean(refusal) })
-          ) : switched?.on ? (
-            <Status key="on" tone="warning" label="In maintenance" className="animate-rise" />
-          ) : null
-        }
+    <Answered by={live}>
+      <SettingForm
+        name="Maintenance"
+        onSave={onSave}
+        dirty={draft.dirty}
+        changes={draft.changes}
+        saving={draft.saving}
+        canEdit={canSwitch}
+        applies="immediately"
+        onDiscard={() => {
+          setRefusal(undefined)
+          draft.discard()
+        }}
       >
-        <OptionList>
-          <OptionRow
-            title="Answer with the maintenance page"
-            hint={
-              switched && !unready
-                ? "Switches as soon as you save, without a deployment."
-                : undefined
-            }
-            tone={draft.value.on ? "warning" : "default"}
-            checked={draft.value.on}
-            disabled={!canSwitch || (!draft.value.on && !switched?.ready)}
-            onCheckedChange={(on) => draft.set({ on })}
-          />
-        </OptionList>
-        {unready && <FormNote>{unready}</FormNote>}
-        {live.error && !switched && (
-          <FormNote tone="warning">The live route could not be read: {live.error.message}</FormNote>
-        )}
-        {refusal && (
-          <FormNote role="alert" tone="danger">
-            {refusal}
-          </FormNote>
-        )}
-      </SettingSection>
-    </SettingForm>
+        <SettingSection
+          id="maintenance"
+          title="Maintenance"
+          state={
+            <span>
+              {maintenanceState(switched)}
+              {switched?.on && switched.since && (
+                <>
+                  {" · turned on "}
+                  <time dateTime={switched.since} title={timestamp(switched.since)}>
+                    {relativeTime(switched.since)}
+                  </time>
+                </>
+              )}
+            </span>
+          }
+          status={
+            draft.dirty || refusal ? (
+              settingStatus({ dirty: draft.dirty, refused: Boolean(refusal) })
+            ) : switched?.on ? (
+              <Status key="on" tone="warning" label="In maintenance" className="animate-rise" />
+            ) : null
+          }
+        >
+          <OptionList>
+            <OptionRow
+              title="Answer with the maintenance page"
+              hint={
+                switched && !unready
+                  ? "Switches as soon as you save, without a deployment."
+                  : undefined
+              }
+              tone={draft.value.on ? "warning" : "default"}
+              checked={draft.value.on}
+              disabled={!canSwitch || (!draft.value.on && !switched?.ready)}
+              onCheckedChange={(on) => draft.set({ on })}
+            />
+          </OptionList>
+          {unready && <FormNote>{unready}</FormNote>}
+          {live.error && !switched && (
+            <FormNote tone="warning">
+              The live route could not be read: {live.error.message}
+            </FormNote>
+          )}
+          {refusal && (
+            <FormNote role="alert" tone="danger">
+              {refusal}
+            </FormNote>
+          )}
+        </SettingSection>
+      </SettingForm>
+    </Answered>
   )
 }
 
@@ -2321,6 +2329,13 @@ type RoutePages = {
   errorPages: DeploymentErrorPage[]
   interceptErrors: boolean
 }
+
+const routePagesOf = (runtime: DeploymentEnvironmentConfiguration["runtime"]): RoutePages => ({
+  retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
+  bypassFrom: runtime.maintenance?.bypassFrom ?? [],
+  errorPages: runtime.errorPages ?? [],
+  interceptErrors: runtime.interceptErrors ?? false,
+})
 
 /** What a page's code is for, under its switch. */
 const ERROR_PAGE_HINT: Record<DeploymentErrorPage, string> = {
@@ -2362,15 +2377,12 @@ function RoutePagesForm({
   const canAdmin = can("system.admin")
   const { responseDrafts } = useProject()
   const { runtime } = configuration
-  const saved: RoutePages = {
-    retryAfter: runtime.maintenance?.retryAfter ? String(runtime.maintenance.retryAfter) : "",
-    bypassFrom: runtime.maintenance?.bypassFrom ?? [],
-    errorPages: runtime.errorPages ?? [],
-    interceptErrors: runtime.interceptErrors ?? false,
-  }
-  const draft = useSettingDraft(`deploy.${projectId}.settings.route-pages`, saved)
+  const draft = useSettingDraft(
+    `deploy.${projectId}.settings.route-pages`,
+    routePagesOf(runtime),
+    configuration,
+  )
   const pages = draft.value
-  const [saving, setSaving] = useState(false)
   const [finding, setFinding] = useState(false)
   const [refusal, setRefusal] = useState<{ field: keyof RoutePages; message: string }>()
   const [editing, setEditing] = useState<DeploymentPageName | null>(null)
@@ -2379,16 +2391,19 @@ function RoutePagesForm({
   const set = (patch: Partial<RoutePages>) => draft.set({ ...pages, ...patch })
 
   const onSave = async () => {
-    setSaving(true)
     setRefusal(undefined)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...latest.runtime,
-          maintenance: routeMaintenanceOf(retryAfter ?? undefined, pages.bypassFrom),
-          errorPages: pages.errorPages.length > 0 ? pages.errorPages : undefined,
-          interceptErrors: pages.errorPages.length > 0 && pages.interceptErrors ? true : undefined,
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...latest.runtime,
+            maintenance: routeMaintenanceOf(retryAfter ?? undefined, pages.bypassFrom),
+            errorPages: pages.errorPages.length > 0 ? pages.errorPages : undefined,
+            interceptErrors:
+              pages.errorPages.length > 0 && pages.interceptErrors ? true : undefined,
+          }),
+        })
+        return routePagesOf(now.runtime)
       })
       return true
     } catch (error) {
@@ -2396,8 +2411,6 @@ function RoutePagesForm({
       if (error instanceof ApiError && field) setRefusal({ field, message: error.message })
       else notify.error("Could not save the pages", error)
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -2419,7 +2432,7 @@ function RoutePagesForm({
 
   // A page exists to edit once its code is saved: one switched on and not yet
   // saved has no file behind it.
-  const editable = ERROR_PAGES.filter((code) => saved.errorPages.includes(code)).map(
+  const editable = ERROR_PAGES.filter((code) => draft.saved.errorPages.includes(code)).map(
     (code) => String(code) as DeploymentPageName,
   )
 
@@ -2430,7 +2443,7 @@ function RoutePagesForm({
         onSave={onSave}
         dirty={draft.dirty}
         changes={draft.changes}
-        saving={saving}
+        saving={draft.saving}
         invalid={retryAfter === null}
         canEdit={canAdmin}
         onDiscard={() => {

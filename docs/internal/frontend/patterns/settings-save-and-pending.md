@@ -39,12 +39,18 @@ says how many edits the page holds, where they are and when they take effect.
 
 ## The rules
 
-1. **One Save on a page.** A form never ends on its own button.
+1. **One Save on a page.** A form never ends on its own button. The bar's Save, Ctrl+S or ⌘S and Enter
+   in a field each send it once, and nothing else that can be pressed in it does
+   ([`forms.md`](../components/forms.md#button), held by `form-submit.spec.ts`). Enter in a search box
+   inside the form searches.
 2. **The bar says when it applies.** `applies` on the form is `immediately`, `next-reload`,
    `restart` or `next-deployment`, and the bar's line says it in words (`appliesLine`).
 3. **A save that needs an answer waits for it.** Where saving replaces a container or turns
    something off, the bar asks first; Save waits on the confirmation, and a cancelled or refused
    change leaves the draft as it was chosen ([`confirmations.md`](confirmations.md)).
+   A remembered dirty form counts on the bar immediately. Its `Answered` holds Save and the
+   keyboard shortcuts while the read is out, unless the server checks the draft's revision
+   ([`data-flow.md`](data-flow.md#remembered-answers)).
    The page's save shortcut waits while a dialog, menu or listbox owns the keyboard.
    Moving the highlight in an open `Select` leaves both the selection and the draft alone.
 4. **A save that is held names the field.** *Fix “Cache size” before saving*, by the field's label, and
@@ -61,7 +67,11 @@ says how many edits the page holds, where they are and when they take effect.
    the reasoning behind the ⓘ beside its name. A small closed choice is `Segments`. A setting with
    a shape gets one line under its section's title saying what the fields decide, never a picture.
 8. **A draft outlives a visit to another page.** A reader who comes back sees which heads still
-   hold unsaved edits.
+   hold unsaved edits. It outlives a change by somebody else too: what was typed stays, the fields
+   nobody touched follow the server, and Save sends the difference (`useEdits`,
+   [`data-flow.md`](data-flow.md#remembered-answers)). And it outlives its own save: after the write a
+   form calls `settle()`, which leaves what was typed since as unsaved. `discard()` is the bar's Discard
+   and never follows a save, unless the fields are shut while it runs.
 9. **A setting on a reading page takes the same bar.** The page mounts a `SaveBarProvider` around
    one `SettingSection`. A column beside a rail passes `inline`, so the bar holds to the foot of
    the column it saves instead of floating over the area.
@@ -84,6 +94,7 @@ row's title an `h3`.
 ## Held by
 
 `deploy-settings-a.spec.ts` and `deploy-settings-b.spec.ts` (the column, the bar, the strip),
+`deploy-settings-saves.spec.ts` (the returning draft, the shortcut and concurrent changes),
 `design-system.spec.ts` (*a settings page's sections are the level under its title*),
 `proxy-config.spec.ts` (keyboard ownership), `system-users.spec.ts` (rename order, locked
 fields, retry and separate account number and limit changes),

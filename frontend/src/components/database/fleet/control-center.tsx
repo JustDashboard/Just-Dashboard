@@ -66,7 +66,7 @@ import { bytes, plural, relativeTime } from "@/lib/format"
 import type { BackupJob, DbConnection, DbFleetEntry } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 const GROUPINGS: { value: FleetGrouping; label: string }[] = [
@@ -129,7 +129,7 @@ export function ControlCenter() {
     return new Set(jobs.data.filter(runsByItself).flatMap((job) => job.databaseDumps ?? []))
   }, [jobs.data])
 
-  const { confirm, dialog } = useFleetConfirm()
+  const { confirm, dialog } = useFleetConfirm(data.entries)
   const [connecting, setConnecting] = useState<DbFleetEntry | null>(null)
   const control = useFleetControl({
     data,

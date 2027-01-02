@@ -1,11 +1,12 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { usePathname } from "next/navigation"
 import { ArrowRight } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import { nearestPage } from "@/components/missing-page-model"
 import { Button } from "@/components/ui/button"
+import { NAMES_PAGE } from "@/components/names-page"
 import { MonoValue } from "@/components/wire/mono-value"
 
 /**
@@ -23,7 +24,7 @@ export function MissingPage() {
     <div
       data-slot="empty-state"
       data-kind="missing-page"
-      data-identity=""
+      {...NAMES_PAGE}
       className="mx-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-8 pt-2 text-center lg:pt-8"
     >
       <div className="w-full min-w-0 space-y-2">

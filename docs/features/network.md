@@ -15,6 +15,8 @@ See what the server's links and tunnels carry, what the firewall admits and wher
 - In **Gateway**, review **What saving does** before saving a port forward or NAT entry.
   Each edit starts a new check. If the check fails, you can retry without losing your edits.
   Turning on forwarding checks the draft again and leaves it open for you to save.
+  If someone changes an entry while you edit it, reopen it to review the change before
+  saving or removing it.
 - A link or **Search** asks before you leave the firewall with staged rules or changes to
   **Defaults**. **Keep editing** keeps both. You get the same choice for unsaved changes to
   forwarding, Tailscale routes, DNS resolvers and host records, including when you open

@@ -1,6 +1,8 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { DOCKER_CONTAINERS, DOCKER_DISK, DOCKER_STACKS, dockerStats } from "./docker-fixture"
 import { ENGINE_EVENTS, mockDockerEngine } from "./docker-engine-fixture"
+import { CLEANUP } from "./docker-images-fixture"
+import { nextRound } from "./instant-fixture"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 
@@ -1475,6 +1477,62 @@ test("the cleanup names what a choice takes with it", async ({ page }) => {
   await dialog.getByRole("button", { name: "Remove" }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect([...sent[0]].sort()).toEqual(["containers", "dangling-images", "unused-images"])
+})
+
+test("cleanup holds a missing preview and asks again when the volumes change", async ({ page }) => {
+  await mockDockerEngine(page, { disk: WORTH_A_SWEEP })
+  const cache = CLEANUP.categories.find((c) => c.key === "build-cache")!
+  const volumes = CLEANUP.categories.find((c) => c.key === "volumes")!
+  let categories = [cache, volumes]
+  let gone = false
+  const sent: string[][] = []
+  await page.route("**/api/v1/docker/cleanup/preview", (route) =>
+    gone
+      ? route.fulfill({ status: 410, json: { error: { code: "gone", message: "No preview" } } })
+      : route.fulfill({ json: { categories } }),
+  )
+  await page.route("**/api/v1/docker/cleanup", (route) => {
+    sent.push(route.request().postDataJSON().categories)
+    return route.fulfill({ json: { reports: [], reclaimed: MB } })
+  })
+  await page.goto("/docker")
+  const cleanup = page.getByRole("region", { name: "Docker cleanup" })
+  await cleanup.getByRole("checkbox", { name: /Volumes attached/ }).click()
+  await cleanup.getByRole("button", { name: /Reclaim/ }).click()
+  const question = page.getByRole("dialog", { name: "Remove volumes and reclaim disk" })
+  const remove = question.getByRole("button", { name: "Remove", exact: true })
+  await expect(question).toContainText("old_pgdata")
+  await expect(remove).toBeEnabled()
+  gone = true
+  await nextRound(page)
+  await expect(question).toContainText("Docker could not confirm what would be removed")
+  await expect(question).not.toContainText("No volume is touched")
+  await expect(remove).toBeDisabled()
+
+  gone = false
+  categories = [cache]
+  await nextRound(page)
+  await expect(question).toContainText("A selected category is no longer available")
+  await expect(question).not.toContainText("No volume is touched")
+  await expect(remove).toBeDisabled()
+
+  categories = [cache, { ...volumes, examples: ["new_pgdata", "scratch"] }]
+  await nextRound(page)
+  await expect(question).toContainText("new_pgdata")
+  await expect(remove).toBeDisabled()
+  const acknowledge = question.getByRole("button", { name: "I have read it" })
+  await acknowledge.click()
+  // The press must check for a change that has not reached the poll yet.
+  categories = [cache, { ...volumes, examples: ["replacement", "scratch"] }]
+  await remove.click()
+  await expect(question).toContainText("replacement")
+  await expect(remove).toBeDisabled()
+  expect(sent).toEqual([])
+  await acknowledge.click()
+  await remove.click()
+  await expect(question).toBeHidden()
+  expect(sent).toEqual([["build-cache", "volumes"]])
+  await expect(cleanup.getByRole("checkbox", { name: /Volumes attached/ })).not.toBeChecked()
 })
 
 test("a server with nothing on it teaches rather than reports", async ({ page }) => {

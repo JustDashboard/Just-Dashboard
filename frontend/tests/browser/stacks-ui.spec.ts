@@ -11,6 +11,7 @@ import {
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
+import { duringRefresh } from "./instant-fixture"
 
 /**
  * The Stacks page as the list it is since 9 Dec 2026, drawn as the
@@ -344,6 +345,10 @@ test("a Compose job from another page holds just its own stack", async ({ page }
   await expect(wiki).toContainText("Running Compose")
   await expect(wiki.getByRole("button", { name: "Deploy", exact: true })).toBeDisabled()
   await expect(row(page, "n8n").getByRole("button", { name: "Deploy", exact: true })).toBeEnabled()
+  await duringRefresh(page, "/jobs/", async () => {
+    await expect(wiki.getByRole("button", { name: "Deploy", exact: true })).toBeDisabled()
+    await expect(wiki).toContainText("Running Compose")
+  })
   expect(mocks.actions).toEqual([])
 })
 

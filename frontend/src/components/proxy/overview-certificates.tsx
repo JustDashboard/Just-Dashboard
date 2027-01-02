@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { LockClosed } from "@/components/icons"
 import { certificateTone, certificateWords } from "@/lib/certificates"
 import type { Certificate } from "@/lib/types"

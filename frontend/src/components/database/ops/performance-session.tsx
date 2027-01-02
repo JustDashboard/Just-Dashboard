@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CodeBracket, Copy, Cross, StopCircle } from "@/components/icons"
@@ -47,6 +47,7 @@ import { activityKey } from "@/components/database/ops/performance-lists"
 import { SessionState } from "@/components/database/ops/performance-parts"
 import { ClientTile, StateFigure, Who } from "@/components/database/ops/performance-session-parts"
 import { useStops } from "@/components/database/ops/performance-stops"
+import { settingsAddress } from "@/components/database/ops/settings-pending-model"
 import type { DbActivity, DbSessionStatus } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -70,7 +71,7 @@ const isState = (value: string): value is DbSessionStatus =>
  * find out, not a failure to show them.
  */
 export function SessionPage() {
-  const { engine } = useDatabase()
+  const { engine, conn } = useDatabase()
   const params = useParams<{ pid: string }>()
   const pid = unsegment(params.pid ?? "")
   return (
@@ -80,7 +81,7 @@ export function SessionPage() {
       has={engine.kind === "sql" && engine.can("sessions") && !engine.can("clickhouseViews")}
       thing="a session"
     >
-      <Session key={pid ?? ""} pid={pid} />
+      <Session key={JSON.stringify([settingsAddress(conn), conn.createdAt, pid])} pid={pid} />
     </DetailGate>
   )
 }
@@ -90,21 +91,26 @@ function Session({ pid }: { pid: string | null }) {
   const { can } = useAuth()
   const activity = usePoll((signal) => readActivity(id, signal), EVERY_MS, [id], {
     key: activityKey(id),
+    retainOnChange: true,
   })
-  const stopping = useStops(activity.refresh)
+  const stopping = useStops(activity)
   const known = useKnownClients()
   const asked = param("state")
   const state = isState(asked) ? asked : null
 
-  const sessions = activity.data?.sessions
+  const sessions = activity.data?.supported ? activity.data.sessions : undefined
   const held = useMemo(() => blockedBy(sessions ?? []), [sessions])
-  const live = pid ? sessions?.find((session) => session.pid === pid) : undefined
+  const listed = pid ? sessions?.find((session) => session.pid === pid) : undefined
+  const live = !activity.loading && !activity.error ? listed : undefined
   // Kept as it was last seen, so a session that ends while it is being read
   // does not take its page with it.
   const [kept, setKept] = useState<DbActivity | null>(null)
   if (live && live !== kept) setKept(live)
-  const shown = live ?? kept ?? undefined
-  const ended = Boolean(shown) && !live && Boolean(sessions)
+  // A direct recheck can retire the poll's answer just before it refreshes.
+  // Keep the detail through that gap, but show it only with an authorised list.
+  if (!sessions && kept && (!activity.loading || activity.error || activity.data)) setKept(null)
+  const shown = listed ?? (sessions && kept)
+  const ended = Boolean(shown) && !listed
 
   const behind = shown ? blockersOf(shown) : []
   const holding = shown ? (held.get(shown.pid) ?? []) : []
@@ -142,6 +148,7 @@ function Session({ pid }: { pid: string | null }) {
           ) : undefined
         }
       >
+        {stopping.dialog}
         {pid !== null && !activity.data && !activity.error ? (
           <>
             {/* The page's own shape while it is read: the strip is where it will be. */}
@@ -182,10 +189,10 @@ function Session({ pid }: { pid: string | null }) {
 
   const session = shown
   const status = statusOf(session)
-  const offered = ended ? { cancel: false, terminate: false } : stopsFor(session, stopping.can)
+  const offered = live && stopsFor(live, stopping.can)
   const query = session.query
   const mayQuery = Boolean(query) && engine.has("query") && can("service.control")
-  const concern = ended ? undefined : concernOf(session)
+  const concern = live && concernOf(live)
   const menu: Verb[] = [
     ...(query && mayQuery
       ? [
@@ -209,7 +216,7 @@ function Session({ pid }: { pid: string | null }) {
       : []),
     // Both interrupts are destructive and ask different questions. Neither
     // belongs on the identity line as its suggested command.
-    ...(offered.cancel
+    ...(offered?.cancel
       ? [
           {
             key: "cancel",
@@ -220,7 +227,7 @@ function Session({ pid }: { pid: string | null }) {
           },
         ]
       : []),
-    ...(offered.terminate
+    ...(offered?.terminate
       ? [
           {
             key: "terminate",
@@ -252,6 +259,8 @@ function Session({ pid }: { pid: string | null }) {
           state={
             ended ? (
               <Status tone="stopped" label="Ended, shown as it was last seen" />
+            ) : !live ? (
+              <Status tone="unknown" label="Last seen, waiting for the session list" />
             ) : (
               <>
                 <SessionState status={status} late={Boolean(concern)} />

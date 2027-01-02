@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Database } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
@@ -80,7 +80,6 @@ export function VolumePage() {
 
 function VolumeBody({ name }: { name: string }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [entry, setEntry] = useState<string>()
   const search = useSearchParams()
   // Accept shared links using the plural spelling, then keep the usual tab address.
@@ -133,6 +132,10 @@ function VolumeBody({ name }: { name: string }) {
     () => (detail.data ? withLiveStates([detail.data], live.states)[0] : undefined),
     [detail.data, live.states],
   )
+  const { confirm, dialog } = useConfirm([detail, report, jobs], {
+    volumes: volume ? [volume] : [],
+    read: detail,
+  })
   const { verbsFor } = useVolumeVerbs({
     confirm,
     backupOf: () => backup,

@@ -1,9 +1,11 @@
+import { Suspense } from "react"
 import type { Metadata, Viewport } from "next"
 import { headers } from "next/headers"
 import { Toaster } from "@/components/ui/sonner"
 import { AuthProvider } from "@/hooks/use-auth"
 import { API_BASE } from "@/lib/api"
 import { breakpointQuery } from "@/lib/breakpoints"
+import { earlyReadsScript } from "@/lib/early-reads"
 import { sessionProbeScript } from "@/lib/session-probe"
 import { themeBootstrapScript } from "@/lib/themes"
 import { EXCALIDRAW_ASSETS } from "@/lib/vendored"
@@ -56,19 +58,34 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Every page below is a splash until the session is known, so the
             question is asked from here, while the JavaScript that will read
             the answer is still downloading (`AuthProvider` takes it). */}
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: sessionProbeScript(API_BASE) }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{
+            // And with it, what the page at this address will ask for first.
+            __html: `${sessionProbeScript(API_BASE)};${earlyReadsScript(API_BASE)}`,
+          }}
+        />
       </head>
-      <body className="antialiased">
-        <AuthProvider>
-          {children}
-          {/* Position and surface are sonner's defaults — bottom right, one
+      {/* What React waits at while the shell's JavaScript is still arriving.
+          With nothing to wait at it renders the document, finds a part missing,
+          and starts over at once: hundreds of empty passes on a slow line, on
+          the phone's one core that has the JavaScript to read. It draws
+          nothing, the splash is in the document. Around the body rather than
+          in it, or the server sends a long page (sign-in) hidden, with a script
+          to put it in place. */}
+      <Suspense fallback={null}>
+        <body className="antialiased">
+          <AuthProvider>
+            {children}
+            {/* Position and surface are sonner's defaults — bottom right, one
               neutral popover for every type — lifted above the bottom stack
               (components/ui/sonner.tsx). `closeButton` is the one addition:
               a failure carries its reason underneath it and stays up until
               dismissed, which is too long to wait out. */}
-          <Toaster closeButton />
-        </AuthProvider>
-      </body>
+            <Toaster closeButton />
+          </AuthProvider>
+        </body>
+      </Suspense>
     </html>
   )
 }

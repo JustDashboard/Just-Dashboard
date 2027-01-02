@@ -1599,8 +1599,19 @@
   lineage or import — unless `force`, which the page sends only after its dialog has named those
   sites. Host-Caddy `tls` file references are not detected, and neither is a Docker Caddy route that
   serves a copy of a lineage or import (`docker_caddy_copies.go`): `UsedBy` is nginx's sites only.
+  **Checking the reviewed certificate.** The page sends `expect` on these two routes, on
+  `DELETE /certificates/caddy` and on `POST /certificates/revoke`. It carries the inventory's
+  `path`, SHA-256 `fingerprint`, `usedBy` and `usedByStreams`. The lineage delete takes an array
+  of these in the order of `names`. Older callers may omit it. A different leaf or set of users
+  stops the operation (409 `certificate_changed` or the existing `in_use` refusal).
+  `DeleteReviewedImport` checks under the site lock and the pair writers' `privateMu`.
+  `CheckLineage` compares the inventory file and the leaf in certbot's renewal configuration
+  before starting the job and again after `HoldCertbot`, immediately before each command. A change
+  during the wait fails the job. The renewal list also carries `fingerprint` so its selection
+  can be checked against the inventory. These locks cover dashboard operations. An independent
+  process can still change a file between the last check and the external command.
   **A certificate the Docker ingress holds** is deleted by `DELETE /certificates/caddy {path}`
-  (`docker_caddy_cert_delete.go`, `DeleteCaddyCertificate`; system.admin, destructive with an ordinary
+  (`docker_caddy_cert_delete.go`, `DeleteReviewedCaddyCertificate`; system.admin, destructive with an ordinary
   confirmation, audited as `certificates.caddy.delete` with the path and the release copies removed and
   kept). `path` is the inventory's, and must be exactly
   `/data/caddy/certificates/<issuer>/<name>/<file>.crt`, each part a plain directory name
@@ -1612,8 +1623,8 @@
   (`rm -rf -- <dir>` as a fixed script's argument). The release copies for the certificate's names go
   with it through `PruneCertificateEvidence`, so one a release still names is kept and reported in
   `keptCopies`. Nothing is revoked; Caddy orders a new certificate if a route names the domain again.
-  The page's "Delete unused" checklist offers every certbot, imported and Caddy certificate whose
-  `UsedBy` and `UsedByStreams` are empty, expired or not, never forces, and ticks only Caddy's: a
+  The page's "Delete unused" checklist offers readable certbot, imported and Caddy certificates
+  with a fingerprint and empty `UsedBy` and `UsedByStreams`, expired or not, never forces, and ticks only Caddy's: a
   lineage or import no nginx site names, expired or not, may still be what a Caddy route's copy is
   refreshed from.
 - **Where an issuance or a renewal failed, and whose it is to fix** (`issue_diagnosis.go`).

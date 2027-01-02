@@ -3,23 +3,37 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Archive, Copy, FolderOpen, Trash } from "@/components/icons"
-import { del, get, post } from "@/lib/api"
+import { get } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { VolumeDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import type { ConfirmFn } from "@/components/docker/shared"
+import type { PollState } from "@/hooks/use-poll"
+import type { Confirm } from "@/components/confirm-dialog"
+import {
+  prepareVolumeDeletion,
+  pruneProblem,
+  pruneReviewedVolumes,
+} from "@/components/docker/volume-deletion"
 import {
   backUpFolder,
+  deletable,
   deleteKeepsFiles,
   holderOf,
   pruneShare,
   pruneSurprise,
   standing,
+  volumeDeletion,
   type Backup,
 } from "@/components/docker/volumes"
 import type { Verb } from "@/components/verbs"
+
+export type VolumeReading = {
+  volumes: readonly VolumeDetail[]
+  read: Pick<PollState<unknown>, "loading" | "error" | "refresh">
+  fromList?: boolean
+}
 
 /**
  * What can be done to a volume, declared once for its row and its page (§13).
@@ -37,7 +51,8 @@ export function useVolumeVerbs({
   onRemoved,
   ownerOf = holderOf,
 }: {
-  confirm: ConfirmFn
+  /** Of a `useConfirm` that is given the volumes as they stand, for what a question says of one. */
+  confirm: Confirm<VolumeReading>
   /** What the Backups page says about a volume; undefined when it could not be read. */
   backupOf: (name: string) => Backup | undefined
   onRemoved: (volume: VolumeDetail) => void
@@ -48,56 +63,74 @@ export function useVolumeVerbs({
   const router = useRouter()
   const [removing, setRemoving] = useState<string>()
 
-  const remove = (volume: VolumeDetail) =>
-    confirm({
-      title: "Delete volume",
-      confirmLabel: "Delete",
-      description: (
-        <>
-          <p className="text-destructive">
-            {deleteKeepsFiles(volume) ? (
-              // Docker unmounts it and removes the empty mount point; the
-              // folder or share it mounted is not touched.
-              <>
-                Docker forgets <b>{volume.name}</b>; what it mounts ({volume.mountType}) keeps its
-                files.
-              </>
-            ) : (
-              <>
-                Everything stored in <b>{volume.name}</b>
-                {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
-              </>
-            )}
-          </p>
-          <p>
-            {volume.usersUnread
-              ? "Which containers mount it could not be read. Docker refuses to delete a volume a container mounts, running or stopped."
-              : standing(volume) === "down"
+  const remove = (row: VolumeDetail) =>
+    confirm(({ volumes, read, fromList }) => {
+      const { apply, skipped, comesTo } = volumeDeletion([row], volumes)
+      const volume = apply[0]
+      const waiting = read.error
+        ? "Which containers mount it could not be read."
+        : read.loading
+          ? "Waiting for Docker to confirm which containers mount it."
+          : undefined
+      return {
+        title: "Delete volume",
+        confirmLabel: "Delete",
+        comesTo,
+        held: Boolean(waiting) || !volume,
+        description: waiting || skipped[0] || (
+          <>
+            {comesTo && <p>A different volume now has this name.</p>}
+            <p className="text-destructive">
+              {deleteKeepsFiles(volume) ? (
+                // Docker unmounts it and removes the empty mount point; the
+                // folder or share it mounted is not touched.
+                <>
+                  Docker forgets <b>{volume.name}</b>; what it mounts ({volume.mountType}) keeps its
+                  files.
+                </>
+              ) : (
+                <>
+                  Everything stored in <b>{volume.name}</b>
+                  {volume.size > 0 && <> — {bytes(volume.size)} —</>} is destroyed permanently.
+                </>
+              )}
+            </p>
+            <p>
+              {standing(volume) === "down"
                 ? `It is what ${ownerOf(volume).name} left when it was taken down; deploying it again would start it empty.`
                 : "Nothing mounts it. A volume outlives the container that created it, so this is often the data from something that was removed and rebuilt — look at what is in it first if you are not sure."}
-          </p>
-        </>
-      ),
-      action: async (phrase) => {
-        setRemoving(volume.name)
-        try {
-          await del(`/docker/volumes/${encodeURIComponent(volume.name)}`, { confirm: phrase })
-          notify.success(`${volume.name} deleted`)
-          onRemoved(volume)
-        } finally {
-          setRemoving(undefined)
-        }
-        return "reported"
-      },
+            </p>
+          </>
+        ),
+        action: async (phrase) => {
+          if (!volume || waiting) return
+          setRemoving(volume.name)
+          try {
+            const remove = await prepareVolumeDeletion(apply, read.refresh, fromList)
+            await remove(volume, phrase)
+            notify.success(`${volume.name} deleted`)
+            onRemoved(volume)
+          } finally {
+            setRemoving(undefined)
+          }
+          return "reported"
+        },
+      }
     })
 
   const verbsFor = (volume: VolumeDetail): Verb[] => {
     const verbs: Verb[] = []
-    const held = volume.usedBy.length > 0
+    const held = !deletable(volume)
     if (can("destructive")) {
       verbs.push({
         key: "remove",
-        label: held ? `Remove — mounted by ${plural(volume.usedBy.length, "container")}` : "Remove",
+        label: volume.usersUnread
+          ? "Remove — mounts not read"
+          : !volume.createdAt || !volume.driver
+            ? "Remove — Docker could not identify this volume"
+            : held
+              ? `Remove — mounted by ${plural(volume.usedBy.length, "container")}`
+              : "Remove",
         icon: Trash,
         inline: true,
         danger: true,
@@ -159,7 +192,7 @@ export function useVolumeReclaim({
   onDone,
   ownerOf = holderOf,
 }: {
-  confirm: ConfirmFn
+  confirm: Confirm<VolumeReading>
   /** The fresh list, read before the confirmation opens. */
   onRead: () => void
   onDone: () => void
@@ -178,72 +211,84 @@ export function useVolumeReclaim({
     }
     onRead()
     const named = pruneShare(fresh)
-    if (named.volumes.length === 0) {
-      notify.info("Nothing to reclaim: a container mounts every volume")
+    if (named.volumes.length === 0 && !fresh.some((v) => v.usersUnread)) {
+      notify.info("Docker has no unused volumes to reclaim.")
+      return
+    }
+    const problem = pruneProblem(named.volumes, fresh)
+    if (problem) {
+      notify.error(problem)
       return
     }
     const size = named.size > 0 ? bytes(named.size) : plural(named.volumes.length, "volume")
-    confirm({
-      title: `Reclaim ${size}`,
-      confirmLabel: "Reclaim",
-      workingLabel: "Removing unused volumes…",
-      description: (
-        <>
-          <p className="text-destructive">
-            Deletes {plural(named.volumes.length, "volume")}
-            {named.size > 0 && <> and the {bytes(named.size)} in them</>}, permanently:
-          </p>
-          <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
-            {named.volumes.map((v) => (
-              <li key={v.name} className="flex min-w-0 justify-between gap-3">
-                <span className="truncate">{v.name}</span>
-                <span className="shrink-0 text-muted-foreground">
-                  {standing(v) === "down" ? `${ownerOf(v).name} · ` : ""}
-                  {v.size > 0 ? bytes(v.size) : "—"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p>
-            Each is a local volume no container mounts, running or stopped — Docker&apos;s own
-            meaning of unused. A volume a stopped container holds is kept.
-            {named.volumes.some((v) => standing(v) === "down") &&
-              " The ones naming a stack are what it left when it was taken down: deploying it again would start it empty."}
-          </p>
-          <p className="text-muted-foreground">
-            Docker decides as the prune runs: a volume unmounted after this list was read goes too,
-            and the result names it.
-          </p>
-        </>
-      ),
-      action: async (phrase) => {
-        setReclaiming(true)
-        try {
-          const rep = await post<{ spaceReclaimed: number; items: string[] }>(
-            "/docker/volumes/prune",
-            undefined,
-            { confirm: phrase },
-          )
-          const { extra, kept } = pruneSurprise(
-            named.volumes.map((v) => v.name),
-            rep.items,
-          )
-          const done = `Deleted ${plural(rep.items.length, "volume")}, reclaimed ${bytes(rep.spaceReclaimed)}`
-          const said = [
-            extra.length > 0 &&
-              `Not on the list, and deleted because nothing mounted ${extra.length === 1 ? "it" : "them"} by then: ${extra.join(", ")}.`,
-            kept.length > 0 &&
-              `Kept because a container mounted ${kept.length === 1 ? "it" : "them"} by then: ${kept.join(", ")}.`,
-          ].filter(Boolean)
-          const description = said.length > 0 ? said.join(" ") : undefined
-          if (extra.length > 0) notify.warning(done, { description })
-          else notify.success(done, { description })
-          onDone()
-        } finally {
-          setReclaiming(false)
-        }
-        return "reported"
-      },
+    confirm(({ volumes, read }) => {
+      const waiting =
+        read.loading || read.error
+          ? "Docker could not confirm which volumes are unused."
+          : pruneProblem(named.volumes, volumes)
+      return {
+        title: `Reclaim ${size}`,
+        confirmLabel: "Reclaim",
+        workingLabel: "Removing unused volumes…",
+        held: Boolean(waiting),
+        description: waiting || (
+          <>
+            <p className="text-destructive">
+              Deletes {plural(named.volumes.length, "volume")}
+              {named.size > 0 && <> and the {bytes(named.size)} in them</>}, permanently:
+            </p>
+            <ul className="max-h-48 space-y-0.5 overflow-auto font-id text-xs">
+              {named.volumes.map((v) => (
+                <li key={v.name} className="flex min-w-0 justify-between gap-3">
+                  <span className="truncate">{v.name}</span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {standing(v) === "down" ? `${ownerOf(v).name} · ` : ""}
+                    {v.size > 0 ? bytes(v.size) : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p>
+              Each is a local volume no container mounts, running or stopped — Docker&apos;s own
+              meaning of unused. A volume a stopped container holds is kept.
+              {named.volumes.some((v) => standing(v) === "down") &&
+                " The ones naming a stack are what it left when it was taken down: deploying it again would start it empty."}
+            </p>
+            <p className="text-muted-foreground">
+              Docker decides as the prune runs: a volume unmounted after this list was read goes
+              too, and the result names it.
+            </p>
+          </>
+        ),
+        action: async (phrase) => {
+          if (waiting) throw new Error(waiting)
+          setReclaiming(true)
+          try {
+            const rep = await pruneReviewedVolumes(named.volumes, phrase)
+            const { extra, kept } = pruneSurprise(
+              named.volumes.map((v) => v.name),
+              rep.items,
+            )
+            const done = `Deleted ${plural(rep.items.length, "volume")}, reclaimed ${bytes(rep.spaceReclaimed)}`
+            const said = [
+              extra.length > 0 &&
+                `Not on the list, and deleted because nothing mounted ${extra.length === 1 ? "it" : "them"} by then: ${extra.join(", ")}.`,
+              kept.length > 0 &&
+                `Kept because a container mounted ${kept.length === 1 ? "it" : "them"} by then: ${kept.join(", ")}.`,
+            ].filter(Boolean)
+            const description = said.length > 0 ? said.join(" ") : undefined
+            if (extra.length > 0) notify.warning(done, { description })
+            else notify.success(done, { description })
+            onDone()
+          } catch (error) {
+            read.refresh()
+            throw error
+          } finally {
+            setReclaiming(false)
+          }
+          return "reported"
+        },
+      }
     })
   }
 

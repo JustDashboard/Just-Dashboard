@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { INLINE_LINK } from "@/components/inline-link"
 import { cn } from "@/lib/utils"
 import { ArrowUpRight } from "@/components/icons"

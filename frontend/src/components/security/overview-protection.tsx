@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Bone } from "@/components/bone"
 import { ProductGlyph, hasProductLogo, processProduct } from "@/components/product-logo"
 import { RowList } from "@/components/row-list"

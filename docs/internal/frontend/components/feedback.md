@@ -40,6 +40,12 @@ covers a save bar's Save, a phone's tab bar, a dock or the indicator. When the s
 moves under a toast that is up (the save bar going after *Saved*), the toast slides with it over
 `duration-base`, as the docks do.
 
+It arrives unasked, and may arrive over the button a hand is on its way to. So it takes no press for its
+first 600 ms (`--animate-arriving`): the press goes to what it covers. That is a delay and no movement, and
+holds under reduced motion. A toast that is swiped away is without it, or Sonner's own animation would wait
+as long and the toast be gone before it moved. A browser test that presses inside a toast waits for it, as Playwright's `click`
+does by itself.
+
 **The phone.** Keep the toast inside the safe edges, including in landscape. The first-line mark
 sits beside the title. Title, reason and action use `text-body`. Only the message scrolls.
 Close stays at the top right and a grey action has its own line. Both have a 44px minimum,
@@ -47,7 +53,10 @@ Close stays at the top right and a grey action has its own line. Both have a 44p
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
 `loading` and `dismiss(id)`. Pass the id returned by `loading` to the next `loading` call to
-update progress without losing Cancel. Dismiss it before showing the result.
+update progress without losing Cancel. Dismiss it before showing the result. `standing(kind, title,
+{ id, description, action, onDismiss })` is for how the page is rather than for what happened: it stays until
+it is dismissed, and given the `id` of the one that stands it changes its words in place. The one in the
+product is the shell's `RememberedNotice`.
 
 **How long.** A failure stays until it is dismissed; raised again with the same title and reason
 it replaces its copy. Success, info and warning leave on the toaster's own timer (4 seconds). A
@@ -122,6 +131,10 @@ them. In the build console the blocks and their lists are `role="none"` and each
 upgrade): it attaches to a job by id and resumes from the last line it saw, so a dropped connection
 costs nothing and a console opened late shows everything from the beginning. `RecentJobs` lists the
 ones that ran recently, so a job started before lunch can be read after it.
+
+`useJobs` shares one five-second read of `/jobs/`. While a write refreshes that list, an open
+console keeps the previous reading and its Stop dialog. A running Compose or certbot job
+continues to hold its controls until the replacement list reports that it finished.
 
 **ConsoleView** (`components/console-view.tsx`) is the one console: `ConsoleView({ title, label?,
 state: "running" | "ok" | "failed" | "cancelled", detail?, note?, lines: { key, line, prefix? }[],

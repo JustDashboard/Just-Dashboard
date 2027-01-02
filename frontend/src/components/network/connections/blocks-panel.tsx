@@ -2,7 +2,7 @@
 
 import { TextLink } from "@/components/inline-link"
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { del } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
@@ -42,7 +42,7 @@ export function BlocksPanel({
 }) {
   const { can } = useAuth()
   const now = useNow(30_000)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh })
   const active = (blocks ?? []).filter((b) => b.state === "active")
   if (!blocks && !error) return null
   if (blocks && blocks.length === 0) return null

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { keepFormUnsent } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { useFieldControl } from "@/components/form"
 
@@ -46,6 +47,14 @@ function Input({ className, type, ...rest }: React.ComponentProps<"input">) {
         "max-sm:text-base pointer-coarse:text-base",
       )}
       {...props}
+      onKeyDown={
+        type === "search"
+          ? (event) => {
+              props.onKeyDown?.(event)
+              keepFormUnsent(event, event.currentTarget.form)
+            }
+          : props.onKeyDown
+      }
     />
   )
 }

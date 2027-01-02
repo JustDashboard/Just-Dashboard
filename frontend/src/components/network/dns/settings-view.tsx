@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { PollState } from "@/hooks/use-poll"
 import type { DNSView, HostRecords } from "@/lib/types"
+import { Answered } from "@/components/answered"
 import { useAuth } from "@/hooks/use-auth"
 import { FormNote, FormSection, FormSections } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
@@ -35,17 +36,15 @@ const SECTIONS = ["Upstreams", "DNS over TLS", "DNSSEC", "Cache", "Host records"
  * the column.
  */
 export function SettingsView({
-  view,
+  dns,
   hosts,
-  onChanged,
   onReveal,
 }: {
-  /** Undefined while the first read is out. */
-  view?: DNSView
+  dns: PollState<DNSView>
   hosts: PollState<HostRecords>
-  onChanged: () => void
   onReveal: () => void
 }) {
+  const view = dns.data
   const { can } = useAuth()
   const [outcome, setOutcome] = useState<ResolverOutcome>()
   if (!view) {
@@ -92,14 +91,19 @@ export function SettingsView({
           )
         )}
         <FormSections>
-          <ResolverSettings
-            view={view}
-            readOnly={readOnly}
-            onChanged={onChanged}
-            onOutcome={setOutcome}
-          />
+          <Answered by={dns}>
+            <ResolverSettings
+              view={view}
+              asked={dns.asked}
+              readOnly={readOnly}
+              onChanged={dns.refresh}
+              onOutcome={setOutcome}
+            />
+          </Answered>
           {hosts.data ? (
-            <HostRecordsEditor records={hosts.data} onSaved={hosts.refresh} />
+            <Answered by={hosts}>
+              <HostRecordsEditor records={hosts.data} onSaved={hosts.refresh} />
+            </Answered>
           ) : (
             <FormSection
               aside

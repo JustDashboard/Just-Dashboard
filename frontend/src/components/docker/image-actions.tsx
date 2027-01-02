@@ -8,13 +8,16 @@ import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DockerImage, ImageDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import type { Confirm } from "@/components/confirm-dialog"
 import { PullDialog, TagDialog, usePull } from "@/components/docker/image-pull"
 import { imageNames, imagePhrase, primaryTag, shortId } from "@/components/docker/images"
-import type { ConfirmFn } from "@/components/docker/shared"
 import type { Verb } from "@/components/verbs"
 
 /** An image as its verbs need it: its handles, and whether any container was made from it. */
 export type NamedImage = Pick<DockerImage, "id" | "repoTags" | "repoDigests"> & { inUse: boolean }
+
+/** An image that has disappeared or been left out of this removal cannot be added back. */
+export type ImageReading = (image: NamedImage) => NamedImage | undefined
 
 /**
  * Deletes one image, for its own verb and for a removal over several.
@@ -54,7 +57,8 @@ export function useImageActions({
   onPulled,
   onRemoved,
 }: {
-  confirm: ConfirmFn
+  /** The question is put with the image as it stands now. */
+  confirm: Confirm<ImageReading>
   /** An image was pulled or given a name, or turned out to be in use: read again whatever draws it. */
   onChanged: () => void
   /**
@@ -72,45 +76,52 @@ export function useImageActions({
   const pull = usePull()
   const pulled = useRef(false)
 
-  const remove = (image: NamedImage) => {
-    const names = imageNames(image)
-    const others = names.slice(1)
-    confirm({
-      title: "Delete image",
-      confirmLabel: "Delete",
-      description: (
-        <>
-          <p>
-            Deletes <b>{imagePhrase(image)}</b>
-            {others.length > 0 && (
-              <>
-                {" "}
-                and its other {others.length === 1 ? "name" : "names"},{" "}
-                <span className="font-id">{others.join(", ")}</span>
-              </>
-            )}
-            .
-          </p>
-          <p>
-            No container is using it. Anything that needs it later has to pull or rebuild it — which
-            for an image built here and never pushed means rebuilding from source.
-          </p>
-        </>
-      ),
-      action: async (phrase) => {
-        const users = await deleteImage(image, phrase)
-        if (users > 0) {
-          notify.error(
-            "Not deleted",
-            `${plural(users, "container")} ${users === 1 ? "uses" : "use"} this image now.`,
-          )
-          onChanged()
-          return "reported"
-        }
-        onRemoved(image.id)
-      },
+  const remove = (row: NamedImage) =>
+    confirm((asItStands) => {
+      const image = asItStands(row)
+      const others = image ? imageNames(image).slice(1) : []
+      return {
+        title: "Delete image",
+        confirmLabel: "Delete",
+        held: !image || image.inUse,
+        description: !image ? (
+          <p>Check the image list again before removing {imagePhrase(row)}.</p>
+        ) : image.inUse ? (
+          <p>A container uses {imagePhrase(image)} now, so Docker will not delete it.</p>
+        ) : (
+          <>
+            <p>
+              Deletes <b>{imagePhrase(image)}</b>
+              {others.length > 0 && (
+                <>
+                  {" "}
+                  and its other {others.length === 1 ? "name" : "names"},{" "}
+                  <span className="font-id">{others.join(", ")}</span>
+                </>
+              )}
+              .
+            </p>
+            <p>
+              No container is using it. Anything that needs it later has to pull or rebuild it —
+              which for an image built here and never pushed means rebuilding from source.
+            </p>
+          </>
+        ),
+        action: async (phrase) => {
+          if (!image || image.inUse) return
+          const users = await deleteImage(image, phrase)
+          if (users > 0) {
+            notify.error(
+              "Not deleted",
+              `${plural(users, "container")} ${users === 1 ? "uses" : "use"} this image now.`,
+            )
+            onChanged()
+            return "reported"
+          }
+          onRemoved(image.id)
+        },
+      }
     })
-  }
 
   const verbsFor = (image: NamedImage): Verb[] => {
     const tag = primaryTag(image)

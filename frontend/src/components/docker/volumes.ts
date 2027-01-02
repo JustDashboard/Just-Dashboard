@@ -92,8 +92,15 @@ export function standing(volume: Pick<VolumeDetail, "usedBy" | "labels" | "name"
  * with options is a remote filesystem or a bind, and pruning one would free
  * nothing, so the daemon skips it — as it skips every other driver.
  */
-export function prunable(volume: Pick<VolumeDetail, "usedBy" | "driver" | "mountType">): boolean {
-  return volume.usedBy.length === 0 && volume.driver === "local" && !volume.mountType
+export function prunable(
+  volume: Pick<VolumeDetail, "usedBy" | "usersUnread" | "driver" | "mountType">,
+): boolean {
+  return (
+    !volume.usersUnread &&
+    volume.usedBy.length === 0 &&
+    volume.driver === "local" &&
+    !volume.mountType
+  )
 }
 
 /**
@@ -417,7 +424,7 @@ export function visibleVolumes(
 }
 
 /** What a prune would take right now: the volumes and the bytes Docker measured in them. */
-export function pruneShare(volumes: VolumeDetail[]) {
+export function pruneShare(volumes: readonly VolumeDetail[]) {
   const taken = volumes.filter(prunable)
   return { volumes: taken, size: taken.reduce((sum, v) => sum + Math.max(v.size, 0), 0) }
 }
@@ -472,9 +479,10 @@ export function shortName(volume: Pick<VolumeDetail, "name" | "labels">): string
  * read; `warning` is that it would be deleted.
  */
 export function standingWords(
-  volume: Pick<VolumeDetail, "usedBy" | "labels" | "name" | "driver" | "mountType">,
+  volume: Pick<VolumeDetail, "usedBy" | "usersUnread" | "labels" | "name" | "driver" | "mountType">,
   long = true,
 ): { word: string; warning: boolean } {
+  if (volume.usersUnread) return { word: "mounts not read", warning: true }
   const s = standing(volume)
   if (s === "running" || s === "stopped") return { word: STANDING_WORD[s], warning: false }
   if (prunable(volume)) return { word: long ? "prune deletes it" : "prune deletes", warning: true }
@@ -714,12 +722,13 @@ export function groupByOwner(
 /* ----------------------------------------------------------------- choice -- */
 
 /**
- * Whether a volume can be chosen to be deleted: nothing mounts it, running
- * or stopped. Docker refuses to delete one a container holds, so a box that
- * chose it would choose nothing.
+ * Docker refuses to delete a volume a container holds, even a stopped one.
+ * Without a creation time or driver we cannot check what now has this name.
  */
-export function deletable(volume: Pick<VolumeDetail, "usedBy">): boolean {
-  return volume.usedBy.length === 0
+export function deletable(volume: VolumeDetail): boolean {
+  return (
+    Boolean(volume.createdAt && volume.driver) && !volume.usersUnread && volume.usedBy.length === 0
+  )
 }
 
 /**
@@ -732,6 +741,37 @@ export function deletable(volume: Pick<VolumeDetail, "usedBy">): boolean {
  */
 export function deleteKeepsFiles(volume: Pick<VolumeDetail, "driver" | "mountType">): boolean {
   return volume.driver === "local" && Boolean(volume.mountType) && volume.mountType !== "tmpfs"
+}
+
+/** The same public fields are available on a row and an inspect. Never echo driver credentials. */
+export function volumeIdentity(volume: VolumeDetail) {
+  const { name, createdAt, driver, scope, mountpoint, mountType = "", dataPath = "" } = volume
+  return { name, createdAt, driver, scope, mountpoint, mountType, dataPath }
+}
+
+/** A smaller selection changes the count. Reusing a name changes what the reader is deleting. */
+export function volumeDeletion(asked: readonly VolumeDetail[], listed: readonly VolumeDetail[]) {
+  const current = new Map(listed.map((volume) => [volume.name, volume]))
+  const apply: VolumeDetail[] = []
+  const skipped: string[] = []
+  const replaced: VolumeDetail[] = []
+  for (const before of asked) {
+    const now = current.get(before.name)
+    if (!now) skipped.push(`${before.name} is no longer listed.`)
+    else if (now.usersUnread)
+      skipped.push(`${now.name} cannot be deleted. Which containers mount it could not be read.`)
+    else if (!now.createdAt || !now.driver)
+      skipped.push(`${now.name} cannot be deleted. Docker could not identify this volume.`)
+    else if (!deletable(now))
+      skipped.push(`${now.name} is mounted by ${now.usedBy.map((user) => user.name).join(", ")}.`)
+    else {
+      apply.push(now)
+      if (JSON.stringify(volumeIdentity(before)) !== JSON.stringify(volumeIdentity(now)))
+        replaced.push(now)
+    }
+  }
+  const comesTo = replaced.length ? JSON.stringify(replaced.map(volumeIdentity)) : undefined
+  return { apply, skipped, replaced, comesTo }
 }
 
 /** The bytes Docker measured in some volumes, the unmeasured counted as nothing. */

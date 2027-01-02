@@ -17,14 +17,6 @@ export function withTypedPassword(
   return next
 }
 
-/** A domain as the stored draft may hold it: the sealed hash, never the password. */
-export function withoutPassword(domain: DomainValue): DomainValue {
-  if (!domain.protection) return domain
-  const protection = { ...domain.protection }
-  delete protection.password
-  return { ...domain, protection }
-}
-
 /**
  * The draft as the server is sent it. A password goes only with a name that
  * still asks for one, and an empty one is left off, which keeps the saved hash.

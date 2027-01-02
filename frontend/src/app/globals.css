@@ -324,8 +324,9 @@
   /* The chosen face of a switcher, and the track it slides in. White at a low
      alpha, so each is one step up from whatever it sits on, with no outline. */
   --chosen: oklch(1 0 0 / 0.16);
-  /* The quiet ink inside a chosen row: the usual one is 4.2:1 on that face. */
-  --chosen-note: oklch(0.785 0.0115 286.1);
+  /* The quiet ink inside a chosen row: the usual one is 4.2:1 on that face. It is 4.5:1 on the
+     lightest ground a chosen face has, a dialog's glass. */
+  --chosen-note: oklch(0.795 0.0115 286.1);
   --track: oklch(1 0 0 / 0.08);
 
   /* A field is a step up from its group with a soft edge; hover and focus
@@ -886,6 +887,16 @@
    * A finished transform would pin fixed screens to a scrolled page. */
   --animate-rise: jd-rise var(--duration-base) var(--ease-arrive) backwards;
   --animate-sweep: jd-sweep 1.4s var(--ease-standard) infinite;
+  /* A skeleton is unseen for the page's first moment of waiting, then breathes
+   * as `animate-pulse` does. The wait is a delay, so it holds under reduced
+   * motion too, which shortens durations (`lib/waiting-since.ts`). */
+  --animate-bone:
+    jd-unseen 1ms linear var(--bone-grace, 0ms) backwards,
+    pulse 2s cubic-bezier(0.4, 0, 0.6, 1) var(--bone-grace, 0ms) infinite;
+  /* What arrives over the page unasked takes no press for its first moment: a
+   * finger that is already coming down was sent to what it covers. A delay, as
+   * above, so it holds under reduced motion. */
+  --animate-arriving: jd-untouched 1ms linear 600ms backwards;
   --animate-drill: jd-drill var(--duration-base) var(--ease-arrive) both;
 }
 
@@ -965,17 +976,17 @@
  * its skeleton, or one that was not there at all, has nothing under it to
  * push: things appear, and nothing already on the page moves. The first line
  * is for what follows the marker where it stands; the second is for the blocks
- * of the page under the one the marker is inside.
+ * of the page under the one the marker is inside, which the marker marks.
  *
- * The second names its subject as one of the page's own blocks. A selector is
- * matched from the right: written `… ~ *`, every element restyled anywhere —
- * each line of a build console, each frame of a shimmer — ran the `:has()`
- * over the whole subtree of every sibling before it, and a run page with
- * three thousand lines spent a quarter of a second a frame on it. Now an
- * element that is not a block of the page fails at the first test.
+ * The block is marked and not asked with `:has()`: whatever was added to a
+ * block or taken from it, a row or a figure, then had the whole of it
+ * restyled, on every page that holds anything, long after it let go. And the
+ * subject is one of the page's own blocks. A selector is matched from the
+ * right: written `… ~ *`, every element restyled anywhere, each line of a
+ * build console, each frame of a shimmer, looked back over its siblings.
  */
 [data-hold] ~ *,
-[data-slot="page"] > :has([data-hold]) ~ :is([data-slot="page"] > *) {
+[data-slot="page"] > [data-holds] ~ :is([data-slot="page"] > *) {
   display: none !important;
 }
 
@@ -987,6 +998,25 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes jd-unseen {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes jd-untouched {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+
+@keyframes jd-opening {
+  to {
+    opacity: 0.5;
   }
 }
 
@@ -1147,6 +1177,14 @@
   [role="menuitemradio"]:not([data-disabled]),
   [role="option"]:not([data-disabled]) {
     cursor: pointer;
+  }
+
+  /* Pressed, and what it opens is still being read (`lib/opening.ts`): it is
+   * dimmed like a button whose request is out. Not for the first moment, which
+   * is all that usually takes. */
+  [data-opening][aria-busy="true"] {
+    cursor: progress;
+    animation: jd-opening var(--duration-fast) linear 150ms forwards;
   }
 
   /* A label wrapping a control belongs to that control: clicking the words is

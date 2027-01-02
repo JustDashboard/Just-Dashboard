@@ -31,6 +31,7 @@ export function useDraftClose({
       title: "Discard changes?",
       description: <p>Lose the unsaved changes to {name}?</p>,
       confirmLabel: "Discard",
+      sendsNothing: true,
       action: async () => "reported",
       onDone: () => {
         releaseNavigation()

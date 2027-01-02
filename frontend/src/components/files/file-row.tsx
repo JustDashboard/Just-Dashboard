@@ -66,7 +66,7 @@ export const FileRow = memo(function FileRow({
   entry,
   selected,
   active,
-  dimmed,
+  cut,
   dragging,
   caps,
   handlers,
@@ -75,8 +75,8 @@ export const FileRow = memo(function FileRow({
   selected: boolean
   /** The row the inspector is currently showing. */
   active?: boolean
-  /** Faded because it is on the clipboard waiting to be moved. */
-  dimmed?: boolean
+  /** On the clipboard to be moved: its words step back in ink and its mark fades. */
+  cut?: boolean
   dragging?: boolean
   caps: RowCaps
   handlers: EntryHandlers
@@ -130,7 +130,7 @@ export const FileRow = memo(function FileRow({
       {...drop.handlers}
       className={cn(
         "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none pointer-coarse:h-11",
-        dimmed && "opacity-50",
+        cut && "[&>td]:text-faint!",
         dragging && "opacity-40",
         active && OPEN_ROW,
         drop.over && "bg-wash-brand",
@@ -154,14 +154,18 @@ export const FileRow = memo(function FileRow({
       <TableCell className="py-1.5 @max-xl:px-2 @max-xs:px-1">
         <div className="flex max-w-[30rem] min-w-0 items-center gap-2.5 @max-xs:gap-1.5">
           {near || active ? (
-            <Thumbnail entry={entry} size="row" />
+            <Thumbnail entry={entry} size="row" className={cn(cut && "opacity-50")} />
           ) : (
             <span aria-hidden className="size-7 shrink-0" />
           )}
           <div className="min-w-0">
             <button
+              type="button"
               data-file-name
-              className="flex max-w-full items-center text-left text-body hover:underline"
+              className={cn(
+                "flex max-w-full items-center text-left text-body hover:underline",
+                cut && "text-muted-foreground",
+              )}
               onClick={(e) => {
                 e.stopPropagation()
                 onSelect(e)

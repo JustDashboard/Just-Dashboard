@@ -672,7 +672,12 @@ function KeyRow({
 }) {
   const typeId = useId()
   const label = bytesLabel(entry.key)
+  const kind = kindOf(entry.type)
   const size = entry.type === "string" ? bytes(entry.size, 0) : grouped(entry.size)
+  // What the row shows after the key, and says after it too.
+  const left = entry.ttl >= 0 ? ttlShort(entry.ttl) : ""
+  const held = kind.member ? size : ""
+  const words = [label || "(empty name)", left, held].filter(Boolean).join(" ")
   // The open key's row is brought into sight when it arrives and when it
   // becomes the open one: the tree opened itself to show where the key is.
   const row = useRef<HTMLButtonElement>(null)
@@ -686,7 +691,7 @@ function KeyRow({
       data-roving
       tabIndex={-1}
       aria-current={current ? "true" : undefined}
-      aria-label={`Open ${label}`}
+      aria-label={`Open ${words}`}
       aria-describedby={typeId}
       title={entry.ttl >= 0 ? `${label} — expires in ${ttlWord(entry.ttl)}` : label}
       onClick={() => onOpen(entry.key)}
@@ -696,14 +701,15 @@ function KeyRow({
       {/* The chevron's width, so a key's mark sits under its namespace's name. */}
       {depth > 0 && <span className="w-3 shrink-0" />}
       <KindMark type={entry.type} />
-      <span id={typeId} className="sr-only">
-        {kindOf(entry.type).label}
+      {/* Not drawn at all rather than for a screen reader alone, or it would count as a word the
+          row shows and its name leaves out. */}
+      <span id={typeId} hidden>
+        {kind.label}
       </span>
-      <span className="min-w-0 truncate font-id">{name || "(empty name)"}</span>
+      <span className="min-w-0 truncate font-id">{name || "(empty name)"}</span>{" "}
       <span className="numeric ml-auto flex shrink-0 items-baseline gap-1.5 pl-2 text-hint text-muted-foreground">
         {/* How long it has left, in words: a glyph this small read as a dot. */}
-        {entry.ttl >= 0 && <span className="text-faint">{ttlShort(entry.ttl)}</span>}
-        {kindOf(entry.type).member && <span>{size}</span>}
+        {left && <span className="text-faint">{left}</span>} {held && <span>{held}</span>}
       </span>
     </button>
   )

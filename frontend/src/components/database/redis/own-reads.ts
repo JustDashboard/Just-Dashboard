@@ -1,5 +1,6 @@
 import { bytesId } from "@/components/database/redis/bytes"
 import type { RedisBytes } from "@/components/database/redis/types"
+import { isRecalling } from "@/lib/recall"
 
 /**
  * When this page last read each key.
@@ -19,6 +20,8 @@ const slot = (id: number, db: number, key: RedisBytes) => `${id}:${db}:${bytesId
 
 /** `db` is the database the server says it read, never the one the address may have left unnamed. */
 export function noteRead(id: number, db: number, key: RedisBytes, at = Date.now()) {
+  // A poll run against its own memory (`lib/recall.ts`) has read no key.
+  if (isRecalling()) return
   if (reads.size >= CAP) {
     let drop = CAP / 4
     for (const name of reads.keys()) {

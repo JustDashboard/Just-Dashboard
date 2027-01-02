@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
 import { get, put } from "@/lib/api"
+import { afterSave } from "@/lib/edits"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { BlueprintConfigFile, BlueprintProperty, GameProperties } from "@/lib/types"
@@ -144,7 +145,7 @@ function PropertiesForm({
             }
           : undefined,
       )
-      setDraft({})
+      setDraft((now) => afterSave(now, draft, {}))
       properties.refresh()
       return true
     } catch (error) {

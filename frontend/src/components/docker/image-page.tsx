@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { Layers } from "@/components/icons"
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useDetailTab } from "@/components/detail-page"
-import { useImageActions } from "@/components/docker/image-actions"
+import { useImageActions, type NamedImage } from "@/components/docker/image-actions"
 import { ImageConfiguration } from "@/components/docker/image-configuration"
 import { ImageLayersView } from "@/components/docker/image-layers"
 import { ImageLogo, ReferenceWords, RegistryState } from "@/components/docker/image-marks"
@@ -84,7 +84,6 @@ function ImageBody({
   request: string
 }) {
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.image.view" })
   const tab: View =
     asked === "history"
@@ -180,6 +179,9 @@ function ImageBody({
       following.current = false
     }
   }
+  const { confirm, dialog } = useConfirm(reading, (image: NamedImage) =>
+    detail ? { ...detail, inUse: detail.usedBy.length > 0 } : image,
+  )
   const actions = useImageActions({
     confirm,
     onChanged: changed,

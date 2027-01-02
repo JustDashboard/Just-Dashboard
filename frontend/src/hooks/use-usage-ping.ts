@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { get, put } from "@/lib/api"
 import type { UsagePingStatus } from "@/lib/types"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 
 /**
@@ -22,20 +23,20 @@ export function useUsagePing({ enabled = true }: { enabled?: boolean } = {}) {
     [],
     { enabled },
   )
-  const [adopted, setAdopted] = useState<{ status: UsagePingStatus; at: number }>()
+  const [status, adopt] = useAdopted(poll)
   const [answering, setAnswering] = useState(false)
 
-  const answer = useCallback(async (on: boolean) => {
-    setAnswering(true)
-    try {
-      const status = await put<UsagePingStatus>("/dashboard/usage-ping", { on })
-      setAdopted({ status, at: Date.now() })
-    } finally {
-      setAnswering(false)
-    }
-  }, [])
-
-  const status = adopted && (poll.lastSuccess ?? 0) < adopted.at ? adopted.status : poll.data
+  const answer = useCallback(
+    async (on: boolean) => {
+      setAnswering(true)
+      try {
+        adopt(await put<UsagePingStatus>("/dashboard/usage-ping", { on }))
+      } finally {
+        setAnswering(false)
+      }
+    },
+    [adopt],
+  )
 
   return useMemo(() => ({ status, answering, answer }), [status, answering, answer])
 }

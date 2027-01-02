@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+// eslint-disable-next-line no-restricted-imports -- what the library itself exports is what is tested
 import { hasReducedMotionListener, prefersReducedMotion } from "motion/react"
 
 // `motion-pause.ts` writes the library's one module-level answer, which is not

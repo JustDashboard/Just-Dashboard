@@ -268,6 +268,7 @@ function WindowTab({
       )}
     >
       <button
+        type="button"
         aria-current={active ? "page" : undefined}
         title={hint}
         className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-full focus-ring-inset @max-sm/terminal:gap-1"

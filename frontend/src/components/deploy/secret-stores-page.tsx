@@ -4,6 +4,7 @@ import { readersByProject } from "@/components/deploy/readers-by-project"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -180,7 +181,7 @@ export function SecretStoresPage() {
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<number[]>([])
   const [formError, setFormError] = useState<string>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(stores, stores.data)
   const list = stores.data
   const problem = draft && saveProblem(draft)
 
@@ -188,6 +189,12 @@ export function SecretStoresPage() {
     setFormError(undefined)
     setDraft(next)
   }
+  const edit = (store: SecretStore) =>
+    void editCurrent(
+      currentRow(stores, (now) => now),
+      store,
+      (now) => open(draftOf(now)),
+    )
   const close = () => {
     setDraft(undefined)
     setFormError(undefined)
@@ -240,21 +247,25 @@ export function SecretStoresPage() {
     }
   }
 
-  const remove = (store: SecretStore) =>
-    confirm({
-      title: `Remove ${store.name}`,
-      confirmLabel: "Remove store",
-      description: (
-        <p>
-          This deletes the connection and its sealed credentials. Secrets in the store stay intact.
-          {store.usedBy.length > 0 &&
-            ` The server will refuse removal until you change the references in ${plural(store.usedBy.length, "variable")}.`}
-        </p>
-      ),
-      action: async () => {
-        await del(`/deploy/secret-stores/${store.id}`)
-      },
-      onDone: () => stores.refresh(),
+  const remove = (row: SecretStore) =>
+    confirm((listed) => {
+      const store = asListed(listed, row)
+      return {
+        title: `Remove ${store.name}`,
+        confirmLabel: "Remove store",
+        description: (
+          <p>
+            This deletes the connection and its sealed credentials. Secrets in the store stay
+            intact.
+            {store.usedBy.length > 0 &&
+              ` The server will refuse removal until you change the references in ${plural(store.usedBy.length, "variable")}.`}
+          </p>
+        ),
+        action: async () => {
+          await del(`/deploy/secret-stores/${store.id}`)
+        },
+        onDone: () => stores.refresh(),
+      }
     })
 
   const verbsFor = (store: SecretStore): Verb[] => {
@@ -268,7 +279,7 @@ export function SecretStoresPage() {
         disabled: testing.includes(store.id),
         run: () => void test(store),
       },
-      { key: "edit", label: "Edit store", icon: Pencil, run: () => open(draftOf(store)) },
+      { key: "edit", label: "Edit store", icon: Pencil, run: () => edit(store) },
       { key: "remove", label: "Remove store", icon: Trash, danger: true, run: () => remove(store) },
     ]
   }
@@ -292,9 +303,11 @@ export function SecretStoresPage() {
             label="About secret stores"
             title="Secret stores"
             fallback={LockClosed}
-            loading={stores.loading}
+            loading={stores.loading && !stores.data}
             oneLine
-            state={state ? <Status tone={state.tone} label={state.label} /> : stores.loading}
+            state={
+              state ? <Status tone={state.tone} label={state.label} /> : stores.loading && !list
+            }
             facts={
               list ? (
                 <>
@@ -389,7 +402,7 @@ export function SecretStoresPage() {
                   wide={wide}
                   testing={testing.includes(store.id)}
                   verbs={verbsFor(store)}
-                  onEdit={admin ? () => open(draftOf(store)) : undefined}
+                  onEdit={admin ? () => edit(store) : undefined}
                 />
               ))}
             </ChoiceList>

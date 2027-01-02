@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import type * as Guac from "guacamole-common-js"
 import {
@@ -35,6 +35,7 @@ import { Input } from "@/components/ui/input"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu } from "@/components/verbs"
 import { put, wsUrl } from "@/lib/api"
+import { currentRow } from "@/lib/current-row"
 import {
   combosFor,
   defaultSessionMode,
@@ -74,6 +75,7 @@ import {
 } from "@/components/remote-desktop/session-panel"
 import type { HeldState } from "@/components/remote-desktop/held-sessions"
 import { useColumnRoom } from "@/hooks/use-column-width"
+import { useLatePart } from "@/hooks/use-late-part"
 import { useBelow } from "@/lib/breakpoints"
 
 type Phase =
@@ -82,6 +84,9 @@ type Phase =
   | { kind: "connected" }
   | { kind: "ended" }
   | { kind: "failed"; code: number; message: string }
+
+/** How the session stands for the reader: its phase, or that Guacamole's client did not come. */
+type Standing = Phase | { kind: "without-client" }
 
 type GuacModule = typeof Guac
 
@@ -124,6 +129,35 @@ function useOwnMode(
     settled.current = next.settled
     if (next.to) onMode(next.to)
   }, [chosen, preferred, mode, onMode])
+}
+
+/** Keeps what was typed to sign in with the computer, which is saved whole. */
+const saveSignIn = (computer: RdComputerView, typed: Record<string, string>) =>
+  put(
+    `/remote-desktop/computers/${computer.id}`,
+    inputOf(
+      {
+        ...draftOf(computer),
+        username: typed.username ?? computer.username,
+        domain: typed.domain ?? computer.domain,
+        password: typed.password ?? "",
+      },
+      true,
+    ),
+  )
+
+/**
+ * Guacamole's client, which comes with the first screen it draws and may not come. A session
+ * without it was never connected, so one the reader has left is let go: no panel calls it open,
+ * and it does not connect behind another page once the client can be had.
+ */
+function useGuacamole(wanted: boolean, visible: boolean, letGo: () => void) {
+  const client = useLatePart(loadGuacamole, wanted)
+  const over = client.failed && !visible
+  useEffect(() => {
+    if (over) letGo()
+  }, [over, letGo])
+  return client
 }
 
 /**
@@ -175,7 +209,8 @@ export function RemoteSession({
   /** What the shell shows of a session kept connected while another page is up. */
   onState: (state: HeldState) => void
 }) {
-  const { data, error, refresh } = useRemoteDesktop(visible ? 15_000 : 0)
+  const overview = useRemoteDesktop(visible ? 15_000 : 0)
+  const { data, error, refresh } = overview
   const computer = data?.computers.find((candidate) => candidate.id === id)
   useOwnMode(computer, mode, modeChosen, onMode)
   const { rowRef, width, rem, element: workspace } = useColumnRoom()
@@ -232,6 +267,9 @@ export function RemoteSession({
   const pin = stream?.pairing ? stream.pin : undefined
   const known = computer !== undefined
   const control = mode === "control"
+  const guacamole = useGuacamole(known && control, visible, onDisconnect)
+  const G = guacamole.part
+  const standing: Standing = guacamole.failed ? { kind: "without-client" } : phase
   const live = control ? phase.kind === "connected" : playing
   const latencyMs = control ? computer?.reach.latencyMs : stream?.sunshine.latencyMs
   const drawn = computer
@@ -258,168 +296,158 @@ export function RemoteSession({
   }, [])
 
   useEffect(() => {
-    if (!known || !control) return
-    let cancelled = false
-    let teardown = () => {}
-    void (async () => {
-      const G = await loadGuacamole()
-      const frame = viewport.current
-      const holder = stage.current
-      if (cancelled || !frame || !holder) return
-      guac.current = G
-      const size = displaySize(
+    const frame = viewport.current
+    const holder = stage.current
+    if (!known || !control || !G || !frame || !holder) return
+    guac.current = G
+    const size = displaySize(
+      frame.clientWidth,
+      frame.clientHeight,
+      window.devicePixelRatio,
+      sharpRef.current,
+    )
+    const tunnel = new G.WebSocketTunnel(wsUrl(`/remote-desktop/computers/${id}/session`))
+    const session = new G.Client(tunnel)
+    client.current = session
+    // Read after the client has taken the tunnel, so its handlers are the
+    // ones wrapped.
+    const meter = meterTunnel(tunnel)
+    const meterTimer = window.setInterval(() => setControlStats(meter.read()), 1000)
+    const display = session.getDisplay()
+    const node = display.getElement()
+    holder.appendChild(node)
+
+    const fit = () => {
+      const width = display.getWidth()
+      const height = display.getHeight()
+      if (!width || !height || !frame.clientWidth) return
+      display.scale(Math.min(frame.clientWidth / width, frame.clientHeight / height))
+    }
+    display.onresize = fit
+
+    const mouse = new G.Mouse(node)
+    const touch = new G.Mouse.Touchscreen(node)
+    const pointer = (event: Guac.Mouse.Event) => session.sendMouseState(event.state, true)
+    mouse.onEach(["mousedown", "mousemove", "mouseup"], pointer as never)
+    touch.onEach(["mousedown", "mousemove", "mouseup"], pointer as never)
+    // The computer's own cursor, drawn by the browser: it moves at the
+    // pointer's speed rather than the network's.
+    display.oncursor = (canvas, x, y) => display.showCursor(!mouse.setCursor(canvas, x, y))
+
+    const keyboard = new G.Keyboard(frame)
+    keyboard.onkeydown = (keysym) => {
+      session.sendKeyEvent(1, keysym)
+    }
+    keyboard.onkeyup = (keysym) => session.sendKeyEvent(0, keysym)
+
+    // libvncclient crashes on a size update that arrives while it is still
+    // signing in, and Apple's sign-in is slow enough for the first resize
+    // to land in it: the screen's size follows the frame only once it is up.
+    let connected = false
+    const followFrame = () => {
+      // A session held while another page is up has no frame to follow;
+      // the computer keeps the size it had until the session is shown.
+      if (!connected || !frame.clientWidth || !frame.clientHeight) return
+      const next = displaySize(
         frame.clientWidth,
         frame.clientHeight,
         window.devicePixelRatio,
         sharpRef.current,
       )
-      const tunnel = new G.WebSocketTunnel(wsUrl(`/remote-desktop/computers/${id}/session`))
-      const session = new G.Client(tunnel)
-      client.current = session
-      // Read after the client has taken the tunnel, so its handlers are the
-      // ones wrapped.
-      const meter = meterTunnel(tunnel)
-      const meterTimer = window.setInterval(() => setControlStats(meter.read()), 1000)
-      const display = session.getDisplay()
-      const node = display.getElement()
-      holder.appendChild(node)
+      session.sendSize(next.width, next.height)
+      fit()
+    }
+    refit.current = followFrame
 
-      const fit = () => {
-        const width = display.getWidth()
-        const height = display.getHeight()
-        if (!width || !height || !frame.clientWidth) return
-        display.scale(Math.min(frame.clientWidth / width, frame.clientHeight / height))
-      }
-      display.onresize = fit
-
-      const mouse = new G.Mouse(node)
-      const touch = new G.Mouse.Touchscreen(node)
-      const pointer = (event: Guac.Mouse.Event) => session.sendMouseState(event.state, true)
-      mouse.onEach(["mousedown", "mousemove", "mouseup"], pointer as never)
-      touch.onEach(["mousedown", "mousemove", "mouseup"], pointer as never)
-      // The computer's own cursor, drawn by the browser: it moves at the
-      // pointer's speed rather than the network's.
-      display.oncursor = (canvas, x, y) => display.showCursor(!mouse.setCursor(canvas, x, y))
-
-      const keyboard = new G.Keyboard(frame)
-      keyboard.onkeydown = (keysym) => {
-        session.sendKeyEvent(1, keysym)
-      }
-      keyboard.onkeyup = (keysym) => session.sendKeyEvent(0, keysym)
-
-      // libvncclient crashes on a size update that arrives while it is still
-      // signing in, and Apple's sign-in is slow enough for the first resize
-      // to land in it: the screen's size follows the frame only once it is up.
-      let connected = false
-      const followFrame = () => {
-        // A session held while another page is up has no frame to follow;
-        // the computer keeps the size it had until the session is shown.
-        if (!connected || !frame.clientWidth || !frame.clientHeight) return
-        const next = displaySize(
-          frame.clientWidth,
-          frame.clientHeight,
-          window.devicePixelRatio,
-          sharpRef.current,
-        )
-        session.sendSize(next.width, next.height)
+    session.onstatechange = (state) => {
+      if (state === CONNECTED) {
+        connected = true
+        followFrame()
+        setPhase({ kind: "connected" })
+        // A connection can finish after the reader moved to a different pane.
+        if (frame.clientWidth && frame.clientHeight && !document.querySelector('[role="dialog"]'))
+          frame.focus()
         fit()
       }
-      refit.current = followFrame
-
-      session.onstatechange = (state) => {
-        if (state === CONNECTED) {
-          connected = true
-          followFrame()
-          setPhase({ kind: "connected" })
-          // A connection can finish after the reader moved to a different pane.
-          if (frame.clientWidth && frame.clientHeight && !document.querySelector('[role="dialog"]'))
-            frame.focus()
-          fit()
-        }
-        if (state === DISCONNECTED) {
-          connected = false
-          setControlStats(undefined)
-          setPhase((held) => (held.kind === "failed" ? held : { kind: "ended" }))
-        }
-      }
-      // A Mac signs in with its account, and a computer asks for what the
-      // dashboard does not hold: the page asks in its place and answers. The
-      // tunnel reuses the array it hands over, so the names are copied out.
-      session.onrequired = (fields) => setPhase({ kind: "sign-in", fields: [...fields] })
-      session.onerror = (status) =>
-        setPhase({ kind: "failed", code: status.code, message: status.message ?? "" })
-      session.onclipboard = (stream, mimetype) => {
-        if (!mimetype.startsWith("text/")) return
-        const reader = new G.StringReader(stream)
-        let text = ""
-        reader.ontext = (chunk) => (text += chunk)
-        reader.onend = () => {
-          setRemoteClip(text)
-          void copyTextQuietly(text)
-        }
-      }
-      session.onfilesystem = () => setDrive(true)
-      // A file the computer drops into the drive's Download folder arrives
-      // here as a stream, and is saved the way any download is.
-      session.onfile = (stream, mimetype, filename) => {
-        const key = `down:${filename}:${Date.now()}`
-        setTransfers((held) => [
-          { key, name: filename, size: 0, sent: 0, direction: "down", state: "moving" },
-          ...held,
-        ])
-        const reader = new G.BlobReader(stream, mimetype)
-        reader.onprogress = (length) => track(key, { sent: length })
-        reader.onend = () => {
-          const blob = reader.getBlob()
-          const url = URL.createObjectURL(blob)
-          const link = document.createElement("a")
-          link.href = url
-          link.download = filename
-          link.click()
-          setTimeout(() => URL.revokeObjectURL(url), 30_000)
-          track(key, { state: "done", size: blob.size, sent: blob.size })
-        }
-        stream.sendAck("Ready", G.Status.Code.SUCCESS)
-      }
-
-      const observer = new ResizeObserver(() => {
-        if (!connected) return
-        window.clearTimeout(resizeTimer)
-        resizeTimer = window.setTimeout(followFrame, 250)
-      })
-      let resizeTimer = 0
-      observer.observe(frame)
-
-      session.connect(
-        new URLSearchParams({
-          width: String(size.width),
-          height: String(size.height),
-          dpi: String(size.dpi),
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }).toString(),
-      )
-
-      teardown = () => {
-        observer.disconnect()
-        window.clearTimeout(resizeTimer)
-        window.clearInterval(meterTimer)
-        refit.current = () => {}
+      if (state === DISCONNECTED) {
+        connected = false
         setControlStats(undefined)
-        keyboard.onkeydown = null
-        keyboard.onkeyup = null
-        keyboard.reset()
-        session.onstatechange = null
-        session.onerror = null
-        session.disconnect()
-        node.remove()
-        client.current = null
+        setPhase((held) => (held.kind === "failed" ? held : { kind: "ended" }))
       }
-    })()
-    return () => {
-      cancelled = true
-      teardown()
     }
-  }, [id, known, control, attempt, track])
+    // A Mac signs in with its account, and a computer asks for what the
+    // dashboard does not hold: the page asks in its place and answers. The
+    // tunnel reuses the array it hands over, so the names are copied out.
+    session.onrequired = (fields) => setPhase({ kind: "sign-in", fields: [...fields] })
+    session.onerror = (status) =>
+      setPhase({ kind: "failed", code: status.code, message: status.message ?? "" })
+    session.onclipboard = (stream, mimetype) => {
+      if (!mimetype.startsWith("text/")) return
+      const reader = new G.StringReader(stream)
+      let text = ""
+      reader.ontext = (chunk) => (text += chunk)
+      reader.onend = () => {
+        setRemoteClip(text)
+        void copyTextQuietly(text)
+      }
+    }
+    session.onfilesystem = () => setDrive(true)
+    // A file the computer drops into the drive's Download folder arrives
+    // here as a stream, and is saved the way any download is.
+    session.onfile = (stream, mimetype, filename) => {
+      const key = `down:${filename}:${Date.now()}`
+      setTransfers((held) => [
+        { key, name: filename, size: 0, sent: 0, direction: "down", state: "moving" },
+        ...held,
+      ])
+      const reader = new G.BlobReader(stream, mimetype)
+      reader.onprogress = (length) => track(key, { sent: length })
+      reader.onend = () => {
+        const blob = reader.getBlob()
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement("a")
+        link.href = url
+        link.download = filename
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 30_000)
+        track(key, { state: "done", size: blob.size, sent: blob.size })
+      }
+      stream.sendAck("Ready", G.Status.Code.SUCCESS)
+    }
+
+    const observer = new ResizeObserver(() => {
+      if (!connected) return
+      window.clearTimeout(resizeTimer)
+      resizeTimer = window.setTimeout(followFrame, 250)
+    })
+    let resizeTimer = 0
+    observer.observe(frame)
+
+    session.connect(
+      new URLSearchParams({
+        width: String(size.width),
+        height: String(size.height),
+        dpi: String(size.dpi),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }).toString(),
+    )
+
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(resizeTimer)
+      window.clearInterval(meterTimer)
+      refit.current = () => {}
+      setControlStats(undefined)
+      keyboard.onkeydown = null
+      keyboard.onkeyup = null
+      keyboard.reset()
+      session.onstatechange = null
+      session.onerror = null
+      session.disconnect()
+      node.remove()
+      client.current = null
+    }
+  }, [id, known, control, G, attempt, track])
 
   useEffect(() => {
     const onChange = () => {
@@ -476,18 +504,7 @@ export function RemoteSession({
     setPhase({ kind: "connecting" })
     if (!remember) return
     try {
-      await put(
-        `/remote-desktop/computers/${computer.id}`,
-        inputOf(
-          {
-            ...draftOf(computer),
-            username: values.username ?? computer.username,
-            domain: values.domain ?? computer.domain,
-            password: values.password ?? "",
-          },
-          true,
-        ),
-      )
+      await saveSignIn(await currentRow(overview, (now) => now.computers)(computer), values)
       refresh()
     } catch (err) {
       notify.error(`Could not save the sign-in for ${computer.name}`, err)
@@ -683,7 +700,7 @@ export function RemoteSession({
             />
           ) : (
             <ControlState
-              phase={phase}
+              phase={standing}
               latencyMs={computer?.reach.latencyMs}
               fps={controlStats?.clientFps}
               path={path}
@@ -819,12 +836,13 @@ export function RemoteSession({
                 {computer && pin && (
                   <PinCard computer={computer} pin={pin} onStream={() => switchMode("stream")} />
                 )}
-                {computer && phase.kind !== "connected" && (
+                {computer && standing.kind !== "connected" && (
                   <ControlStatus
                     computer={computer}
-                    phase={phase}
+                    phase={standing}
                     onSignIn={signIn}
                     onRetry={() => {
+                      guacamole.again()
                       setPhase({ kind: "connecting" })
                       setAttempt((held) => held + 1)
                       refresh()
@@ -878,12 +896,19 @@ function ControlStatus({
   onRetry,
 }: {
   computer: RdComputerView
-  phase: Exclude<Phase, { kind: "connected" }>
+  phase: Exclude<Standing, { kind: "connected" }>
   onSignIn: (values: Record<string, string>, remember: boolean) => void
   onRetry: () => void
 }) {
-  const problem =
-    phase.kind === "failed" ? sessionProblem(phase.code, phase.message, computer) : undefined
+  const unread = phase.kind === "without-client"
+  const problem = unread
+    ? {
+        title: "The remote session could not be loaded",
+        detail: `The code that draws its screen did not arrive. Nothing was sent to ${computer.name}.`,
+      }
+    : phase.kind === "failed"
+      ? sessionProblem(phase.code, phase.message, computer)
+      : undefined
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-md min-w-0 flex-col items-center justify-center gap-4 p-4 text-center wrap-anywhere">
@@ -912,7 +937,7 @@ function ControlStatus({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button size="sm" onClick={onRetry}>
                 <RefreshClockwise className="size-3.5" />
-                Connect again
+                {unread ? "Try again" : "Connect again"}
               </Button>
               <Button size="sm" variant="outline" asChild>
                 <Link href={REMOTE_DESKTOP_HREF}>Back to the computers</Link>
@@ -1015,7 +1040,7 @@ function ControlState({
   fps,
   path,
 }: {
-  phase: Phase
+  phase: Standing
   latencyMs: number | undefined
   fps: number | undefined
   path: string | undefined
@@ -1033,8 +1058,8 @@ function ControlState({
     return <Status tone="notice" label="waiting for a sign-in" className="px-2" />
   return (
     <Status
-      tone={phase.kind === "failed" ? "warning" : "stopped"}
-      label={phase.kind === "failed" ? "not connected" : "ended"}
+      tone={phase.kind === "ended" ? "stopped" : "warning"}
+      label={phase.kind === "ended" ? "ended" : "not connected"}
       className="px-2"
     />
   )

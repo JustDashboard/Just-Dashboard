@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { FactLine, hasFacts } from "@/components/fact-line"
+import { NAMES_PAGE } from "@/components/names-page"
 
 const PLATFORM_NAME: Record<string, string> = {
   ubuntu: "Ubuntu",
@@ -192,7 +193,7 @@ export function IdentityHeader({
   return (
     <div
       data-slot={slot}
-      data-identity=""
+      {...NAMES_PAGE}
       aria-label={label}
       aria-busy={loading || undefined}
       role={label ? "region" : undefined}
@@ -337,7 +338,7 @@ function ProjectLine({
       aria-label={label}
       aria-busy={loading || undefined}
       data-slot={slot}
-      data-identity=""
+      {...NAMES_PAGE}
       data-layout="project"
       className={cn(
         "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 pb-1 max-sm:@container/identity max-sm:gap-x-[12px]",
@@ -549,13 +550,20 @@ function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>, always 
   const measure = useCallback(() => {
     const box = boxRef.current
     if (!box) return
+    // A line that wraps leaves nothing off, so there is nothing to measure:
+    // reading one rectangle has the browser lay out the page first, on every
+    // render of every page's header.
+    if (!phone && !always) {
+      for (const fact of factsOf(box)) if (fact.inert) fact.inert = false
+      return
+    }
     const edge = box.getBoundingClientRect()
     for (const fact of factsOf(box)) {
       const rect = fact.getBoundingClientRect()
       // A first fact has no earlier neighbour to wrap behind. Even one
       // remaining pixel let its first letter show beside a wide status.
       const off =
-        ((phone || always) && rect.top >= edge.bottom) ||
+        rect.top >= edge.bottom ||
         (phone && fact.dataset.slot === "fact" && rect.right > edge.right + 0.5)
       if (fact.inert !== off) fact.inert = off
       // A fact that grows or shrinks moves the ones after it across the
@@ -798,6 +806,7 @@ export function IdentityVerbs({ verbs, name }: { verbs: Verb[]; name: string }):
       <Button
         size="sm"
         disabled={lead.disabled}
+        aria-description={lead.disabled ? lead.reason : undefined}
         aria-label={lead.short ? lead.label : undefined}
         onClick={lead.run}
       >

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import {
   expectSaved,
   json,
@@ -8,6 +8,7 @@ import {
   saveSettings,
   steps as fixtureSteps,
 } from "./deploy-fixture"
+import { holdRead, leave, nextRound, open, slowly } from "./instant-fixture"
 import type { DeploymentCanary, DeploymentEngineRun, DeploymentStep } from "../../src/lib/types"
 
 /**
@@ -84,6 +85,69 @@ function trial(overrides: Partial<DeploymentCanary> = {}): DeploymentCanary {
   }
 }
 
+const canaryPath = "/deploy/7/environments/12/canary"
+const nextTrial = () =>
+  trial({
+    id: 6,
+    runId: 85,
+    releaseId: 22,
+    releaseNumber: 3,
+    liveReleaseId: 21,
+    liveReleaseNumber: 2,
+  })
+
+async function runningCanary(page: Page) {
+  await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
+    socket.send(
+      JSON.stringify({ type: "snapshot", data: { run, steps: canarySteps }, ts: Date.now() }),
+    )
+  })
+}
+
+test("a remembered canary cannot decide the trial on the next run", async ({ page }) => {
+  const server = await mockProject(page)
+  await runningCanary(page)
+  await page.route("**/api/v1/deploy/7/environments/12/canary", (route) =>
+    json(route, { canary: trial() }),
+  )
+  await page.goto("/deploy/7/runs/84")
+  const panel = page.getByRole("region", { name: "Canary trial" })
+  const promote = panel.getByRole("button", { name: "Promote now" })
+  await expect(promote).toBeEnabled()
+  await leave(page)
+  const release = await holdRead(page, canaryPath, { canary: nextTrial() })
+  await open(page, "/deploy/7/runs/84")
+  await slowly(promote).toBeDisabled()
+  await expect(panel.getByRole("button", { name: "Abort" })).toBeDisabled()
+  release()
+  await expect(panel).toHaveCount(0)
+  expect(server.mutationCount()).toBe(0)
+})
+
+test("an open abort confirmation goes away with its run's trial", async ({ page }) => {
+  const server = await mockProject(page)
+  await runningCanary(page)
+  let canary = trial()
+  await page.route("**/api/v1/deploy/7/environments/12/canary", (route) => json(route, { canary }))
+  await page.goto("/deploy/7/runs/84")
+  await page
+    .getByRole("region", { name: "Canary trial" })
+    .getByRole("button", { name: "Abort" })
+    .click()
+  const dialog = page.getByRole("dialog", { name: "Abort the canary" })
+  const abort = dialog.getByRole("button", { name: "Abort" })
+  await expect(abort).toBeEnabled()
+  canary = trial({ decision: "promote" })
+  await nextRound(page)
+  await expect(dialog).toContainText("This trial no longer accepts a decision.")
+  await expect(abort).toBeDisabled()
+  canary = nextTrial()
+  await nextRound(page)
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Canary trial" })).toHaveCount(0)
+  expect(server.mutationCount()).toBe(0)
+})
+
 test("the run page reads the canary beside the live release and promotes it", async ({
   page,
 }, testInfo) => {
@@ -94,7 +158,7 @@ test("the run page reads the canary beside the live release and promotes it", as
   await page.route("**/api/v1/deploy/7/environments/12/canary", (route) => json(route, { canary }))
   await page.route("**/api/v1/deploy/7/environments/12/canary/*", async (route) => {
     const verb = route.request().url().split("/").at(-1) ?? ""
-    decisions.push(verb)
+    decisions.push(`${verb}:${await route.request().headerValue("X-JD-Expected-Window-Id")}`)
     canary = { ...canary, decision: verb as "promote", decidedBy: "operator" }
     await route.fulfill({
       status: 202,
@@ -102,11 +166,7 @@ test("the run page reads the canary beside the live release and promotes it", as
       body: JSON.stringify(canary),
     })
   })
-  await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
-    socket.send(
-      JSON.stringify({ type: "snapshot", data: { run, steps: canarySteps }, ts: Date.now() }),
-    )
-  })
+  await runningCanary(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/deploy/7/runs/84")
 
@@ -122,7 +182,7 @@ test("the run page reads the canary beside the live release and promotes it", as
   await panel.getByRole("button", { name: "Promote now" }).click()
   await page.getByRole("button", { name: "Promote", exact: true }).click()
   await expect(panel.getByText("Promoting release #2")).toBeVisible()
-  expect(decisions).toEqual(["promote"])
+  expect(decisions).toEqual(["promote:5"])
   await expect(panel.getByRole("button", { name: "Promote now" })).toHaveCount(0)
 
   await page.setViewportSize({ width: 390, height: 844 })

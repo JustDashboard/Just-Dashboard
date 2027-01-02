@@ -66,6 +66,11 @@ export type Restored = { path: string; name: string; replaced?: TrashItem }
 
 export const TRASH_ROUTE = "/files/trash"
 
+/** The order, the total and the names can all stay the same across a replacement. */
+export function trashIdentity(items: Pick<TrashItem, "id">[]) {
+  return JSON.stringify(items.map((item) => item.id).sort())
+}
+
 const DAY = 24 * 60 * 60 * 1000
 
 /** How long an item stays, in words: "kept 29 more days", "goes today", "kept until emptied". */

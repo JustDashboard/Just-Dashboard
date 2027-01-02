@@ -12,6 +12,7 @@ import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectTextFits } from "./text-fit"
 import { expectInventoryFacts, expectInventoryFilters } from "./docker-inventory"
+import { nextRound } from "./instant-fixture"
 
 /**
  * /docker/volumes as the list it is since 10 Dec 2026, drawn as the
@@ -178,6 +179,24 @@ test("a stopped container's volume is held, and a stack taken down is what Recla
   // Nothing left to reclaim, so the verb has gone and no row is marked.
   await expect(reclaim(page)).toHaveCount(0)
   await expect(page.locator("[data-reclaimable]")).toHaveCount(0)
+})
+
+test("Reclaim refuses a new volume under a name already in the question", async ({ page }) => {
+  const before = volumeLike("archive", { created: 8, size: 1024 })
+  const { calls } = await mockVolumes(page, { volumes: [before] })
+  await open(page)
+  await reclaim(page).click()
+  const question = page.getByRole("dialog", { name: /^Reclaim/ })
+  const remove = question.getByRole("button", { name: "Reclaim" })
+  await expect(question).toContainText("archive")
+  await expect(remove).toBeEnabled()
+  await page.route("**/api/v1/docker/volumes/", (route) =>
+    route.fulfill({ json: [volumeLike("archive", { created: 1, size: 1024 })] }),
+  )
+  await remove.click()
+  await expect(question).toContainText("The unused volumes changed")
+  await expect(remove).toBeDisabled()
+  expect(calls).not.toContain("POST /docker/volumes/prune")
 })
 
 test("pointing at Reclaim marks the rows it would take, and only those", async ({ page }) => {
@@ -730,6 +749,120 @@ test("removing a volume nothing mounts deletes it and its row leaves", async ({ 
   await expect.poll(() => mocks.calls).toContain("DELETE /docker/volumes/scratch")
   await expect(row(page, "scratch")).toHaveCount(0)
 })
+
+test("a replacement between the check and DELETE needs a new review", async ({ page }) => {
+  const archive = volumeLike("archive", { created: 8, size: 1024 })
+  const replaced = volumeLike("archive", { created: 1, size: 1024 })
+  await mockVolumes(page, { volumes: [archive] })
+  const attempts: string[] = []
+  await page.route("**/api/v1/docker/volumes/archive", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback()
+    attempts.push(route.request().postDataJSON().expected.createdAt)
+    if (attempts.length > 1) return route.fallback()
+    Object.assign(archive, replaced)
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "volume_changed", message: "The volume changed." } },
+    })
+  })
+  await open(page)
+  await row(page, "archive").getByRole("button", { name: "Remove", exact: true }).click()
+  const question = page.getByRole("dialog", { name: "Delete volume" })
+  const remove = question.getByRole("button", { name: "Delete" })
+  const before = archive.createdAt
+  await remove.click()
+  await expect(question).toContainText("A different volume now has this name.")
+  await expect(remove).toBeDisabled()
+  expect(attempts).toEqual([before])
+  await question.getByRole("button", { name: "I have read it" }).click()
+  await remove.click()
+  await expect(question).toBeHidden()
+  expect(attempts).toEqual([before, replaced.createdAt])
+})
+
+test("Delete follows a volume that is mounted and then disappears while the question is open", async ({
+  page,
+}) => {
+  const scratch = volumeLike("scratch", { created: 8, size: 1024 })
+  const { calls } = await mockVolumes(page, { volumes: [scratch] })
+  await open(page)
+  await row(page, "scratch").getByRole("button", { name: "Remove", exact: true }).click()
+  const question = page.getByRole("dialog", { name: "Delete volume" })
+  const remove = question.getByRole("button", { name: "Delete" })
+  await expect(question).toContainText("Nothing mounts it")
+  scratch.usedBy = [mountLike("minio", "/data")]
+  await nextRound(page)
+  await expect(question).toContainText("scratch is mounted by minio")
+  await expect(question).not.toContainText("Nothing mounts it")
+  await expect(remove).toBeDisabled()
+  scratch.name = "another-volume"
+  await nextRound(page)
+  await expect(question).toContainText("scratch is no longer listed")
+  await expect(remove).toBeDisabled()
+  expect(calls.filter((call) => call.startsWith("DELETE"))).toEqual([])
+})
+
+test("bulk Delete counts and sends only the chosen volumes still free", async ({ page }) => {
+  const volumes = ["scratch", "cache", "archive"].map((name) =>
+    volumeLike(name, { created: 8, size: 1024 }),
+  )
+  const { calls } = await mockVolumes(page, { volumes })
+  await open(page)
+  await page
+    .getByRole("checkbox", { name: "Choose every volume shown that nothing mounts" })
+    .click()
+  await bar(page).getByRole("button", { name: "Delete 3 volumes" }).click()
+  const question = page.getByRole("dialog")
+  await expect(question.getByRole("listitem")).toHaveCount(3)
+  volumes[0].usedBy = [mountLike("n8n", "/data")]
+  volumes[1].name = "another-volume"
+  await nextRound(page)
+  await expect(question).toHaveAccessibleName("Delete 1 volume")
+  await expect(question.getByRole("listitem")).toHaveCount(1)
+  await expect(question.getByRole("listitem")).toContainText("archive")
+  await question.getByRole("button", { name: "Delete 1" }).click()
+  await expect(page.getByText("1 volume deleted")).toBeVisible()
+  expect(calls.filter((call) => call.startsWith("DELETE"))).toEqual([
+    "DELETE /docker/volumes/archive",
+  ])
+})
+
+for (const bulk of [false, true])
+  test(`${bulk ? "bulk" : "individual"} deletion waits for acknowledgement when a share is replaced with local data`, async ({
+    page,
+  }) => {
+    const share = volumeLike("archive", { created: 48, size: 0, mountType: "cifs" })
+    const { calls } = await mockVolumes(page, { volumes: [share] })
+    await open(page)
+    if (bulk) {
+      await row(page, "archive").getByRole("checkbox").click()
+      await bar(page).getByRole("button", { name: "Delete 1 volume" }).click()
+    } else {
+      await row(page, "archive").getByRole("button", { name: "Remove", exact: true }).click()
+    }
+    const question = page.getByRole("dialog")
+    const remove = question.getByRole("button", { name: /^Delete/ })
+    await expect(question).toContainText("keeps its files")
+    if (bulk) {
+      share.usedBy = [mountLike("minio", "/data")]
+      await nextRound(page)
+      await expect(question).toContainText("archive is mounted by minio")
+      await expect(remove).toBeDisabled()
+    }
+    Object.assign(share, volumeLike("archive", { created: 1, size: 1024 }))
+    // The single delete catches the replacement at the press, before the next poll.
+    if (bulk) await nextRound(page)
+    else await remove.click()
+    await expect(question).toContainText("destroyed permanently")
+    await expect(remove).toBeDisabled()
+    expect(calls.filter((call) => call.startsWith("DELETE"))).toEqual([])
+    await question.getByRole("button", { name: "I have read it" }).click()
+    await remove.click()
+    await expect(question).toBeHidden()
+    expect(calls.filter((call) => call.startsWith("DELETE"))).toEqual([
+      "DELETE /docker/volumes/archive",
+    ])
+  })
 
 test("volumes nothing mounts are chosen and deleted together; a mounted one cannot be", async ({
   page,

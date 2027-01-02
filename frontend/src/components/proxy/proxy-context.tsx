@@ -86,7 +86,13 @@ export function useProxyRead<K extends keyof ProxyReads>(
   key: K,
 ): PollState<NonNullable<ProxyReads[K]["data"]>["value"]> {
   const poll = useProxy().reads[key]
-  return { data: poll.data?.value, error: poll.error, loading: poll.loading, refresh: poll.refresh }
+  return {
+    data: poll.data?.value,
+    error: poll.error,
+    loading: poll.loading,
+    refresh: poll.refresh,
+    fresh: async (wanted) => (await poll.fresh(wanted)).value,
+  }
 }
 
 /**
@@ -110,7 +116,7 @@ export function engineUnit(status: ProxyStatus | undefined): string | undefined 
 export function useProxyStatusRead(
   every: number,
   enabled = true,
-  scope: "shared" | "fresh" = "shared",
+  scope: "shared" | "layout" | "fresh" = "shared",
 ) {
   return usePoll(
     (signal) => reading(get<ProxyStatus>("/proxy/status", undefined, signal)),
@@ -118,7 +124,9 @@ export function useProxyStatusRead(
     [],
     // A migration recheck must wait for its own answer, even if the rail
     // has just read the status or is holding the last one through an error.
-    { key: scope === "shared" ? "/proxy/status" : undefined, enabled },
+    scope === "fresh"
+      ? { enabled, remember: false }
+      : { key: "/proxy/status", enabled, retainOnChange: scope === "layout" },
   )
 }
 

@@ -15,11 +15,66 @@ whole: it drops neither the exports a route never names nor what they import. So
 re-exports several pages, or one file that holds several, hands every one of them to each route that
 names one. The database section did both until 0.8.6 (`ops/index.tsx` over thirteen pages, the eight
 settings pages in one `ops/settings.tsx`, `mongo/index.tsx` and `redis/index.tsx` over the engines'
-pages): a settings page loaded 2.2 MB of entry JavaScript, half of it other pages and recharts. Each
+pages): a settings page loaded 2.2 MB of entry JavaScript, half of it other pages and a chart library. Each
 route now names its page's own file (`ops/settings-version-page.tsx`), what the settings pages share
 is `ops/settings-frame.tsx`, and `ops/page-modules.test.js` walks every database route's imports and
 fails when two routes share a page module or one reaches another's. An index over small shared parts
 (`database/kit`) is not this: every page that imports it uses most of it.
+
+## What a page brings, and what it costs at rest
+
+`bun scripts/page-weight.ts` opens every route with its fixture against a running build and prints what
+it sent (JavaScript, styles, fonts, reads) and what it did in thirty seconds while nobody touched it
+(times React changed the page, components drawn, reads). `--compare before.json` sets a run beside an
+earlier one. Run it before and after a change to the shell, a provider or a shared component. Six
+rules keep the figures where they are:
+
+- **The shell carries what every page draws.** What a few pages need arrives with them. The motion
+  library comes through `lib/motion-library.ts`, which only a component that moves something imports;
+  a remote session, its dock, the dock of a running conversation and the update notice are read when
+  there is one (`remote-desktop/held-sessions.tsx`, `remote-desktop/held-dock.tsx`,
+  `assistant/agent/dock-slot.tsx`, `update/update-notice-slot.tsx`); the shell reads the colours of
+  folders from `components/folder-colours.tsx` and leaves the file drawings to the pages with files.
+  The shell stands above the page's error screen, so a part of it that throws takes the window and a
+  live session with it. Such a part is read with `useLatePart` (`hooks/use-late-part.ts`), not
+  `next/dynamic`: a tab left open over an update asks for files that are gone, and there the part is
+  only missing until the next page, the line or the reader's *Try again* asks once more. What the
+  reader asked for says that it could not be loaded, with *Try again*: a session's page and the
+  Guacamole client it draws the screen with, the held sessions, the update notice. A session whose code
+  or client never came was never connected, so it is let go when its page is left.
+- **A page is fetched when its link is about to be pressed.** `components/link.tsx` is Next's link
+  without its prefetch of every link in view, which cost up to 46 requests a page and saved the press
+  nothing. `lib/routing/link-intent.ts` listens once, on the document: a pointer or the focus that rests
+  on a link, a mouse button that goes down, or a finger that is lifted where it came down (not one that
+  scrolls) fetches the page's code. The router keeps it for an
+  hour (`staleTimes` in `next.config.ts`), so a page opened again asks the frontend's server for
+  nothing. It is the names of a page's scripts, the same for every account; the readings are not in it.
+  A tab that outlives an update holds the old build's: once the update report, read every five minutes,
+  is answered by another build (`lib/routing/server-build.ts`), a press on a link loads the page anew.
+  While the tab has something a load would end (a remote session, an answer being written, a secret
+  typed and not saved) it stays in the app instead
+  ([`patterns/data-flow.md`](patterns/data-flow.md#remembered-answers), *What a caller has to know*).
+  The same listener asks for what the page reads first (`readAhead`,
+  [`patterns/data-flow.md`](patterns/data-flow.md#remembered-answers)).
+  ESLint refuses `next/link` anywhere else.
+- **A time that runs draws its own words.** `useClock` and `ClockText` read one timer per pace for the
+  whole page and draw again when the words change. `useNow` draws its component on every beat, so a
+  list or a page must not hold it.
+- **A chart is written in one pass** ([`components/readings.md`](components/readings.md)).
+- **React has somewhere to wait.** The root layout has a `Suspense` around `<body>`. Without one, a
+  document whose shell code is still arriving is drawn, found incomplete and started over without a
+  pause, hundreds of times a second on the slowest devices. It stands around the body and not in it:
+  inside, the server sends any page over 12 KB hidden, with a script to reveal it.
+- **No rule searches a page or its blocks with `:has()`.** Where the thing that has it is that large
+  (`main:has(…) .title`), whatever is added to it or taken from it has all of it restyled, some 1,500
+  elements for one figure. The part that is searched for says it instead, with a ref and `mark`
+  (`lib/mark.ts`): the line that names a page spreads `NAMES_PAGE` (`components/names-page.ts`), which
+  marks the pane `data-named`, and a phone's title goes by that; `Hold` marks its block `data-holds`.
+  ESLint refuses `data-identity` written by hand. On a row, a control or a header `:has()` is fine.
+
+`tests/browser/page-cost.spec.ts` holds the second and the last two, `hooks/clock.test.js` the third,
+`tests/browser/metric-chart.spec.ts` what a chart does under the pointer. The files a spec makes
+unreadable are named with `forgetCode` (`tests/browser/missing-code.ts`).
 
 ## The shell
 
@@ -43,7 +98,9 @@ so they stay connected across pages (the session page only names which one is sh
 redirect to `/login` is convenience, not a control; every API call behind it is authenticated server-side.
 The authenticated workspace is keyed by account ID. Session recovery for a different account remounts
 its providers and pages after account working-state cleanup, removing mounted editor buffers and held
-sessions. Recovery for the same account keeps those mounts and their drafts.
+sessions. Recovery for the same account with unchanged permissions keeps those mounts and their drafts.
+A change in role or capabilities remounts the workspace too. A session change announced by another
+tab hides the workspace until the new session is known and remounts it even for the same account.
 
 **The pane inside `SidebarInset` owns the scroll.** A page can ask for the remaining height
 (`<Page fill>`). Keep `data-workspace-shell-scroll` positioned. It contains absolutely positioned
@@ -131,9 +188,11 @@ link or history traversal. The route chooses its own tab and decides whether the
 see the section. Give the destination an `id`, register the fragment in `sections` and use the
 page's usual scroll margin. If a heading arrives before the panel is ready, set
 `data-section-pending` until the first reading settles. On a `SettingSection` or `FormSection`,
-pass `sectionPending`. Include earlier rows that can still shift the destination. For example,
-Traffic alerts waits for the webhook, schedule and preview lists above it, and Unknown hosts
-waits for its settings to replace the loading rows. The shell waits for a visible box, scrolls
+pass `sectionPending`. The shell waits for every part so marked that stands above the destination
+too, since it may grow as it lands: Health checks waits for the rollback terms above it
+(`SettingUnread` carries the mark while it reads). Drop the mark when the read has failed, or the
+link never arrives. Rows above that carry no mark of their own are included in the destination's:
+Traffic alerts waits for the webhook, schedule and preview lists. The shell waits for a visible box, scrolls
 it into view once and focuses its heading. The firewall link targets the status text.
 Pending navigation expires after 30 seconds and yields to a new address, scrolling, a press or
 keyboard input. Polling leaves the reader in place. Sign-in, board imports, validation, selections
@@ -378,6 +437,11 @@ so a recheck waits for its own response even when the rail has a recent reading.
 The choice changes no packages or permissions. Dashboard settings → Features keeps the personal
 workspace and the server defaults in separate drafts. A local administrator session alone can
 save server defaults and the file indexing choice with `PUT /dashboard/features`.
+The editor waits for a current reading, then checks the defaults again at Save. A changed
+profile or indexing choice is shown with the pending edits for another review. A personal
+workspace save rereads the account's sections and checks the account and session before
+reapplying its edits. A newer session reading can supersede this input without retaining
+the account response in the page cache.
 [Runtime boundaries](../architecture/runtime-boundaries.md) describes how that setting is read.
 
 Account → Workspace keeps the detailed editor. Six purpose shortcuts toggle groups of sections
@@ -479,7 +543,8 @@ Above the account card sits the update notice (`components/update/update-notice.
 there is something to say: a newer version, an update running, or one that finished and has not been
 dismissed. The rail imports only its slot (`update-notice-slot.tsx`), which reads the shell's one update
 poll and fetches the notice's code when `updateHasNews` says there is something to draw, so the notice
-and its progress load on demand. The deployment vocabulary still loads with the shell through the
+and its progress load on demand. When that code cannot be had, the slot says so in the notice's place,
+with *Try again*. The deployment vocabulary still loads with the shell through the
 command palette's inventory (`command-search/inventory.ts`).
 
 The notice uses [RailNotice](components/overlays-confirm.md#rail-notices). An available update shows

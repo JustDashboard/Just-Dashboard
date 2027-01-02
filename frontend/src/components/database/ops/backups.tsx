@@ -45,7 +45,7 @@ import {
 import { Panel, PanelHeader } from "@/components/panel"
 import { EmptyState, ErrorState } from "@/components/state"
 import { StatusDot, type DotTone } from "@/components/status-dot"
-import { FilterChip } from "@/components/chips"
+import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -140,7 +140,6 @@ export function Backups() {
   const { refresh: refreshConnections } = useDatabases()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [asking, setAsking] = useState<Asking | null>(null)
   const [busy, setBusy] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -167,6 +166,7 @@ export function Backups() {
     busy ? 2_000 : 30_000,
     [id],
   )
+  const { confirm, dialog } = useConfirm(backups)
   // What the server still remembers of this connection's transfers: the ones
   // that failed leave no file, and are only here.
   const prefix = transferPrefix(id)
@@ -690,7 +690,7 @@ function RecentTransfers({
           >
             <StatusDot tone={ENDED[job.status].tone} />
             {word}
-            <span className="numeric text-micro opacity-60">{clockMinute(job.startedAt)}</span>
+            <ChipCount>{clockMinute(job.startedAt)}</ChipCount>
             <span className="sr-only">, {ENDED[job.status].word}</span>
           </FilterChip>
         )

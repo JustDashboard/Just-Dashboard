@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useEffect, useMemo, useState } from "react"
 import {
   ChevronDown,
@@ -13,7 +13,6 @@ import {
 } from "@/components/icons"
 import { post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -527,10 +526,7 @@ function SeedOutput({
         size="sm"
         mono
       >
-        <TabsContent
-          value={key}
-          className={cn("relative mt-2 space-y-3 transition-opacity", problem && "opacity-60")}
-        >
+        <TabsContent value={key} className="relative mt-2 space-y-3">
           <TableFacts
             table={open}
             rows={Object.hasOwn(perTable, key) ? perTable[key] : rows}

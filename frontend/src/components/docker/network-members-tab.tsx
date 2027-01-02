@@ -2,7 +2,7 @@
 
 import { RX, TX } from "@/components/in-out"
 import { useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { pressInventoryRow } from "@/components/docker/shared"
 import { LockClosed, NetworkDevice, Slash, Warning } from "@/components/icons"

@@ -13,6 +13,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
 import { describeCron, isValidCron, nextCronRunsIn, zoneName } from "@/lib/cron"
 import { duration, plural, relativeTime } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
@@ -265,7 +266,7 @@ export function Schedules({
 }) {
   const { can } = useAuth()
   const canAdmin = can("system.admin")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(automation.schedules, automation.schedules.data)
   const now = useNow(60_000)
   const base = `/deploy/${projectId}/environments/${environmentId}`
   const { schedules } = automation
@@ -280,9 +281,11 @@ export function Schedules({
     list.some((schedule) => schedule.steps.some((step) => step.action === "backup")),
   )
 
+  const current = currentRow(schedules, (now) => now)
   const toggle = async (schedule: DeploymentSchedule) => {
     try {
-      await put(`${base}/schedules/${schedule.id}`, scheduleBody(schedule, !schedule.enabled))
+      const now = await current(schedule)
+      await put(`${base}/schedules/${schedule.id}`, scheduleBody(now, !schedule.enabled))
       automation.refresh()
       notify.success(schedule.enabled ? "Schedule paused" : "Schedule enabled")
     } catch (error) {
@@ -290,38 +293,40 @@ export function Schedules({
     }
   }
 
-  const remove = (schedule: DeploymentSchedule, fired?: number) => {
-    const upcoming = nextRunsOf(schedule, now)[0]
-    confirm({
-      title: `Remove ${schedule.name}`,
-      confirmLabel: "Remove schedule",
-      subject: {
-        mark: <ScheduleMark schedule={schedule} />,
-        name: schedule.name,
-        facts: (
-          <>
-            <FormFact label="Repeats">{describeCron(schedule.expression)}</FormFact>
-            <FormFact label="In">{schedule.timezone}</FormFact>
-          </>
-        ),
-      },
-      description: [
-        upcoming
-          ? `It would next have run ${untilLabel(upcoming.toISOString())}`
-          : "It stops for good",
-        fired
-          ? `; its ${plural(fired, "past run")} stay in the deployment history.`
-          : "; nothing it already ran is removed.",
-      ].join(""),
-      action: async () => {
-        await del(`${base}/schedules/${schedule.id}`)
-      },
-      onDone: () => {
-        setOpenId(undefined)
-        automation.refresh()
-      },
+  const remove = (row: DeploymentSchedule, fired?: number) =>
+    confirm((listed) => {
+      const schedule = asListed(listed, row)
+      const upcoming = nextRunsOf(schedule, now)[0]
+      return {
+        title: `Remove ${schedule.name}`,
+        confirmLabel: "Remove schedule",
+        subject: {
+          mark: <ScheduleMark schedule={schedule} />,
+          name: schedule.name,
+          facts: (
+            <>
+              <FormFact label="Repeats">{describeCron(schedule.expression)}</FormFact>
+              <FormFact label="In">{schedule.timezone}</FormFact>
+            </>
+          ),
+        },
+        description: [
+          upcoming
+            ? `It would next have run ${untilLabel(upcoming.toISOString())}`
+            : "It stops for good",
+          fired
+            ? `; its ${plural(fired, "past run")} stay in the deployment history.`
+            : "; nothing it already ran is removed.",
+        ].join(""),
+        action: async () => {
+          await del(`${base}/schedules/${schedule.id}`)
+        },
+        onDone: () => {
+          setOpenId(undefined)
+          automation.refresh()
+        },
+      }
     })
-  }
 
   const verbsFor = (schedule: DeploymentSchedule, fired?: number, inSheet = false): Verb[] => [
     ...(inSheet
@@ -346,7 +351,7 @@ export function Schedules({
       key: "edit",
       label: "Edit",
       icon: Pencil,
-      run: () => sheet.openEdit(schedule),
+      run: () => void editCurrent(current, schedule, sheet.openEdit),
     },
     {
       key: "remove",

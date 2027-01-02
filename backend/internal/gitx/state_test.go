@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,47 @@ func TestAPolledCheckoutIsOneStatus(t *testing.T) {
 	if st, err := s.Status(t.Context(), dir); err != nil || st.Stashes != 1 || !st.Clean {
 		t.Fatalf("with a stash: %+v, %v", st, err)
 	}
+}
+
+// The page can read ordinary push settings with the identity. Only Git can
+// choose between competing URL rewrites, including those outside the checkout.
+func TestCheckoutVersionsReuseThePageReads(t *testing.T) {
+	global := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(global, "config"))
+	dir, git := tempRepo(t)
+	s := New([]string{dir})
+	ran := countGit(t)
+	read := func(want ...string) *Status {
+		t.Helper()
+		if _, err := s.Summary(t.Context(), dir); err != nil {
+			t.Fatal(err)
+		}
+		ran() // Warm the commit and origin as a poll would.
+		st, err := s.Status(t.Context(), dir)
+		if err != nil || st.CheckoutVersion == "" || st.PushVersion == "" {
+			t.Fatalf("status: %+v, %v", st, err)
+		}
+		got := ran()
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("a checkout's page ran %v, want %v", got, want)
+		}
+		return st
+	}
+	read("config", "status")
+	git("remote", "add", "origin", "https://example.test/team/repo")
+	before := read("config", "status")
+	write(t, global, "config", "[url \"https://fork.test/\"]\n pushInsteadOf = https://example.test/\n")
+	after := read("config", "remote", "status")
+	if after.Repo.Remote != before.Repo.Remote || after.PushVersion == before.PushVersion || after.CheckoutVersion == before.CheckoutVersion {
+		t.Fatal("an account's push rewrite passed the check against the cached fetch address")
+	}
+	write(t, global, "config", "[url \"https://other.test/\"]\n pushInsteadOf = https://example.test/\n")
+	if read("config", "remote", "status").PushVersion == after.PushVersion {
+		t.Fatal("a replacement rewrite left the destination unchanged")
+	}
+	git("remote", "remove", "origin")
+	read("config", "status")
 }
 
 // Matching checkouts to a repository on GitHub needs their remotes and no

@@ -1006,6 +1006,7 @@ export default function TerminalPage() {
                         rect && visibleWindows.length > 1 ? (
                           <>
                             <button
+                              type="button"
                               className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left text-xs focus-ring-inset"
                               onClick={() => {
                                 showWindow(window.id)
@@ -1015,9 +1016,7 @@ export default function TerminalPage() {
                               aria-pressed={focused}
                             >
                               <ProgramMark
-                                process={
-                                  item ? windowProgram(item, activity[window.id]) : undefined
-                                }
+                                process={item && windowProgram(item, activity[window.id])}
                               />
                               <span className="min-w-0 flex-1 truncate">{label}</span>
                               <ActivityMark

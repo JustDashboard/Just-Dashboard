@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { errorMessage } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
@@ -267,7 +267,11 @@ export function ValidationView({ mongo, catalog, collection: info, confirm }: Wo
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="@container animate-rise p-3">
-        <div className="grid items-start gap-x-6 gap-y-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        {/* A change is made to the rule as it is, so none is while it is only remembered. */}
+        <div
+          inert={poll.loading}
+          className="grid items-start gap-x-6 gap-y-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]"
+        >
           <div className="min-w-0 space-y-2">
             <div className="flex min-h-7 flex-wrap items-center gap-2">
               <h3 className="text-body font-medium">Rule</h3>

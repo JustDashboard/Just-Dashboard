@@ -22,7 +22,7 @@ import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useCallback } from "react"
 import { agree } from "@/components/database/kit/figures"
 

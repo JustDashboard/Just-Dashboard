@@ -72,6 +72,14 @@ describe("SplitBar", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>).)*>Hash</)
   })
 
+  test("an entry keeps the words it shows as its name, and says what a press does after them", () => {
+    const parts = PARTS.map((part) => ({ ...part, pickLabel: `show only ${part.key} keys` }))
+    const html = draw({ parts, legend: "pick", onPick: () => {} })
+    const entries = html.match(/<button.*?<\/button>/g)
+    expect(entries.every((entry) => !entry.includes("aria-label="))).toBe(true)
+    expect(entries.some((entry) => entry.includes(">, show only hash keys</span>"))).toBe(true)
+  })
+
   test("a small bar is four pixels, and the gap can be left off", () => {
     const html = draw({ parts: PARTS, size: "sm", gap: false })
     expect(html).toContain("h-1")

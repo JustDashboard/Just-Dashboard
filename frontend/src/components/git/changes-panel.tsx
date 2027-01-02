@@ -18,12 +18,25 @@ import { relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { describeChange, gitLetter, gitStyle, gitTone, type GitSide } from "@/lib/git-status"
 import type { GitFileChange, GitResult, GitStash, GitStatus } from "@/lib/types"
-import type { usePoll } from "@/hooks/use-poll"
-import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { useReadSession } from "@/hooks/use-auth"
+import type { PollState } from "@/hooks/use-poll"
+import { useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
+import {
+  checkChanges,
+  checkoutHead,
+  commitTarget,
+  currentCheckout,
+  discardFiles,
+  discardTarget,
+  pushTarget,
+  stageTarget,
+  type Discard,
+} from "@/components/git/change-target"
 import { SourceCommit } from "@/components/git/glyphs"
 import { FileIcon } from "@/components/file-icon"
-import { FormNote } from "@/components/form"
+import { Disclosure, FormNote } from "@/components/form"
 import { GitExplain } from "@/components/git/help"
+import { applyStash } from "@/components/git/stash-place"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
@@ -66,13 +79,12 @@ export function ChangesPanel({
   canDestruct,
   commitNext,
   run,
-  confirm,
   onSelect,
   active,
   onChanged,
 }: {
   repoPath: string
-  status: ReturnType<typeof usePoll<GitStatus>>
+  status: PollState<GitStatus>
   stashes: GitStash[]
   busy?: string
   canControl: boolean
@@ -80,16 +92,21 @@ export function ChangesPanel({
   /** Committing is the next step here, so Commit is the page's one blue command. */
   commitNext: boolean
   run: GitRun
-  confirm: (req: ConfirmRequest) => void
   onSelect: (p: GitPreview) => void
   /** What the preview column is showing, so the row that opened it reads as chosen. */
   active?: string
   onChanged: () => void
 }) {
   const [message, setMessage] = useSessionState(`git.${repoPath}.commit.message`, "")
-  const [amend, setAmend] = useState(false)
+  const session = useReadSession()
+  const [amendAt, setAmendAt] = useState<string>()
+  const amend = amendAt !== undefined
+  const current = currentCheckout(repoPath, status)
+  const head = status.data && checkoutHead(status.data.repo)
+  const amendChanged = amend && amendAt !== head
   const [identityOpen, setIdentityOpen] = useState(false)
   const q = { path: repoPath }
+  const { discard, discardAll, dialog } = useDiscard(repoPath, status, onChanged)
 
   const showDiff = (file: GitFileChange, side: GitSide) => {
     onSelect(
@@ -101,12 +118,14 @@ export function ChangesPanel({
 
   // Fire-and-forget: `run` already reports failures, so the rejection is
   // swallowed here rather than left to surface as an unhandled one.
-  const stage = (files: string[]) =>
-    void run("Staged", () => post<GitResult>("/git/stage", { files }, { query: q })).catch(() => {})
-  const unstage = (files: string[]) =>
-    void run("Unstaged", () => post<GitResult>("/git/unstage", { files }, { query: q })).catch(
-      () => {},
-    )
+  const stage = (staged: boolean, file?: string) =>
+    void run(staged ? "Unstaged" : "Staged", async () => {
+      const query = await checkChanges(repoPath, status, session, (now) =>
+        stageTarget(now, staged, file),
+      )
+      const files = file === undefined ? [] : [file]
+      return post<GitResult>(staged ? "/git/unstage" : "/git/stage", { files }, { query })
+    }).catch(() => {})
 
   const commit = async (thenPush: boolean) => {
     const msg = message.trim()
@@ -115,88 +134,35 @@ export function ChangesPanel({
       return
     }
     try {
-      await run("Committed", () =>
-        post<GitResult>("/git/commit", { message: msg, amend }, { query: q }),
-      )
+      await run("Committed", async () => {
+        await checkChanges(repoPath, status, session, (now) => commitTarget(now, thenPush))
+        return post<GitResult>("/git/commit", { message: msg, amend }, { query: q })
+      })
       setMessage("")
-      setAmend(false)
-      if (thenPush) await run("Pushed", () => post<GitResult>("/git/push", undefined, { query: q }))
+      setAmendAt(undefined)
+      if (thenPush)
+        await run("Pushed", async () => {
+          const query = await checkChanges(repoPath, status, session, pushTarget)
+          return post<GitResult>("/git/push", undefined, { query })
+        })
     } catch {
       /* run already surfaced it */
     }
   }
 
-  const discard = (file: GitFileChange) => {
-    const untracked = file.label === "untracked"
-    confirm({
-      title: untracked
-        ? `Delete ${file.path.split("/").pop()}`
-        : `Discard changes to ${file.path.split("/").pop()}`,
-      confirmLabel: untracked ? "Delete" : "Discard",
-      subject: {
-        mark: (
-          <FileIcon
-            entry={{
-              name: file.path.split("/").pop() ?? file.path,
-              isDir: false,
-              isSymlink: false,
-            }}
-            className="size-6"
-          />
-        ),
-        name: file.path.split("/").pop() ?? file.path,
-        facts: <MonoValue value={file.path} />,
-      },
-      description: (
-        <p>
-          {untracked ? (
-            <>
-              <MonoValue value={file.path} /> has never been committed, so discarding it deletes it.
-              It is not recoverable.
-            </>
-          ) : (
-            <>
-              Restores <MonoValue value={file.path} /> to{" "}
-              {file.staged ? "the version you staged" : "the last committed version"}. The unstaged
-              edits are not recoverable.
-            </>
-          )}
-        </p>
-      ),
-      action: async (c) => {
-        await post("/git/discard", { file: file.path }, { confirm: c, query: q })
-        onChanged()
-      },
-    })
-  }
-
-  const discardAll = (clean: boolean) =>
-    confirm({
-      title: clean ? "Discard everything" : "Discard tracked changes",
-      confirmLabel: "Discard all",
-      description: (
-        <p>
-          <MonoValue value={repoPath} className="block" />
-          All staged and unstaged changes to tracked files
-          {status.data?.repo.branch ? (
-            <>
-              {" "}
-              on <MonoValue value={status.data.repo.branch} />
-            </>
-          ) : null}{" "}
-          are reset to the last commit.{" "}
-          {clean ? "Untracked files are deleted as well." : "Untracked files are left alone."} This
-          cannot be undone.
-        </p>
-      ),
-      action: async (c) => {
-        await post("/git/reset", { ref: "HEAD", hard: true, clean }, { confirm: c, query: q })
-        onChanged()
-      },
-    })
-
-  if (status.error) return <ErrorState error={status.error} className="m-3" />
-  if (status.loading && !status.data) return <LoadingRows className="p-3" rows={5} />
+  // A question that is open stays open, and the same one, while a round of the reading fails.
+  const unread = status.error ? (
+    <ErrorState error={status.error} className="m-3" />
+  ) : status.loading && !status.data ? (
+    <LoadingRows className="p-3" rows={5} />
+  ) : null
+  if (unread)
+    return (
+      <>
+        {unread}
+        {dialog}
+      </>
+    )
 
   const files = status.data?.files ?? []
   const staged = files.filter((f) => f.staged)
@@ -205,6 +171,8 @@ export function ChangesPanel({
   const identity = status.data?.identity
   const hasIdentity = Boolean(identity?.name && identity?.email)
   const canCommit =
+    current &&
+    !amendChanged &&
     (staged.length > 0 || (amend && !status.data?.repo.empty)) &&
     (message.trim().length > 0 || amend) &&
     conflicts === 0 &&
@@ -212,296 +180,437 @@ export function ChangesPanel({
     hasIdentity
 
   return (
-    <div
-      data-slot="changes-panel"
-      className="[container-type:size] flex min-h-0 flex-1 flex-col overflow-auto"
-    >
-      {/* A short pane scrolls as one. Pinning the form below the list can
-          leave only enough room for the sticky heading, hiding every file. */}
-      <div className="min-h-0 flex-1 overflow-auto [@container(max-height:24rem)]:contents">
-        {stashes.length > 0 && (
-          <Group label="Set aside" explain="stash" count={stashes.length}>
-            {stashes.map((s) => (
-              <StashRow
-                key={s.sha}
-                stash={s}
-                active={active === `stash:${s.sha}`}
-                onClick={() => onSelect({ kind: "stash", stash: s })}
-                actions={
-                  canControl && (
-                    <IconAction
-                      size="icon-xs"
-                      className={ROW_ACTION}
-                      label="Pop this stash"
-                      disabled={!!busy}
-                      onClick={() =>
-                        void run("Stash popped", () =>
-                          post<GitResult>(
-                            "/git/stash/apply",
-                            { index: s.index, pop: true },
-                            { query: q },
-                          ),
-                        ).catch(() => {})
-                      }
-                    >
-                      <RotateCounterClockwise className="size-3.5" />
-                    </IconAction>
-                  )
-                }
-              />
-            ))}
-          </Group>
-        )}
-
-        {files.length === 0 ? (
-          <div className="p-4">
-            <EmptyState
-              icon={Check}
-              title="Nothing to commit"
-              description="You have no uncommitted changes. Edit a file — here or in a terminal — and it will show up ready to stage."
-            />
-          </div>
-        ) : (
-          <>
-            {staged.length > 0 && (
-              <Group
-                label="Ready to commit"
-                explain="stage"
-                count={staged.length}
-                action={
-                  canControl && (
-                    <GroupAction
-                      disabled={!!busy}
-                      hint="Take every staged file back out of the next commit"
-                      onClick={() => unstage([])}
-                    >
-                      Unstage all
-                    </GroupAction>
-                  )
-                }
-              >
-                {staged.map((f) => (
-                  <FileRow
-                    key={"s" + f.path}
-                    file={f}
-                    side="staged"
-                    active={active === `staged:${f.path}`}
-                    onClick={() => showDiff(f, "staged")}
-                    actions={
-                      canControl && (
-                        <IconAction
-                          size="icon-xs"
-                          className={ROW_ACTION}
-                          label="Unstage"
-                          disabled={!!busy}
-                          onClick={() => unstage([f.path])}
-                        >
-                          <Minus className="size-3.5" />
-                        </IconAction>
-                      )
-                    }
-                  />
-                ))}
-              </Group>
-            )}
-
-            {unstaged.length > 0 && (
-              <Group
-                label="Changes"
-                explain="changes"
-                count={unstaged.length}
-                action={
-                  <>
-                    {canDestruct && (
-                      <VerbMenu
-                        trigger={
-                          <Button size="xs" variant="danger" disabled={!!busy}>
-                            Discard all
-                          </Button>
+    <>
+      <div
+        data-slot="changes-panel"
+        className="[container-type:size] flex min-h-0 flex-1 flex-col overflow-auto"
+      >
+        {/* A short pane scrolls as one. Pinning the form below the list can
+            leave only enough room for the sticky heading, hiding every file. */}
+        <div className="min-h-0 flex-1 overflow-auto [@container(max-height:24rem)]:contents">
+          {stashes.length > 0 && (
+            <Group label="Set aside" explain="stash" count={stashes.length}>
+              {stashes.map((s) => (
+                <StashRow
+                  key={s.sha}
+                  stash={s}
+                  active={active === `stash:${s.sha}`}
+                  onClick={() => onSelect({ kind: "stash", stash: s })}
+                  actions={
+                    canControl && (
+                      <IconAction
+                        size="icon-xs"
+                        className={ROW_ACTION}
+                        label="Pop this stash"
+                        disabled={!!busy || !current}
+                        onClick={() =>
+                          void run("Stash popped", () =>
+                            applyStash(repoPath, status, session, s, "pop"),
+                          ).catch(() => {})
                         }
-                        verbs={[
-                          {
-                            key: "tracked",
-                            icon: RotateCounterClockwise,
-                            label: "Discard tracked changes",
-                            run: () => discardAll(false),
-                          },
-                          {
-                            key: "everything",
-                            icon: Trash,
-                            label: "Discard everything",
-                            danger: true,
-                            run: () => discardAll(true),
-                          },
-                        ]}
-                      />
-                    )}
-                    {canControl && (
-                      <GroupAction
-                        disabled={!!busy}
-                        hint="Stage every change in the working tree"
-                        onClick={() => stage([])}
                       >
-                        Stage all
-                      </GroupAction>
-                    )}
-                  </>
-                }
-              >
-                {unstaged.map((f) => (
-                  <FileRow
-                    key={"u" + f.path}
-                    file={f}
-                    side="unstaged"
-                    active={active === `unstaged:${f.path}`}
-                    onClick={() => showDiff(f, "unstaged")}
-                    actions={
-                      f.label !== "conflicted" && (
-                        <>
-                          {canControl && (
-                            <IconAction
-                              size="icon-xs"
-                              className={ROW_ACTION}
-                              label="Stage"
-                              disabled={!!busy}
-                              onClick={() => stage([f.path])}
-                            >
-                              <Plus className="size-3.5" />
-                            </IconAction>
-                          )}
-                          {canDestruct && (
-                            <VerbMenu
-                              label={`Actions for ${f.path}`}
-                              verbs={[
-                                {
-                                  key: "discard",
-                                  icon: f.label === "untracked" ? Trash : RotateCounterClockwise,
-                                  label: f.label === "untracked" ? "Delete" : "Discard",
-                                  danger: true,
-                                  disabled: !!busy,
-                                  run: () => discard(f),
-                                },
-                              ]}
-                            />
-                          )}
-                        </>
-                      )
-                    }
-                  />
-                ))}
-              </Group>
-            )}
-          </>
-        )}
-      </div>
-
-      {canControl && (
-        <div className="shrink-0 space-y-2 p-3">
-          {conflicts > 0 && (
-            <FormNote tone="danger" role="status">
-              <Warning aria-hidden className="message-mark" />
-              {conflicts} conflicted file{conflicts === 1 ? "" : "s"}. Select each file to resolve
-              it.
-            </FormNote>
-          )}
-          <Textarea
-            aria-label={amend ? "Amended commit message" : "Commit message"}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                if (!busy && !e.repeat && canCommit) void commit(false)
-              }
-            }}
-            placeholder={
-              amend ? "New message — leave empty to keep the old one" : "Describe what you changed…"
-            }
-            rows={3}
-            className="max-h-32 resize-none"
-          />
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {/* A phone's column is wider than the narrow desk one, and still has
-                no room for a name beside both buttons. */}
-            <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:min-h-11 max-sm:basis-full @max-sm:min-h-11 @max-sm:basis-full">
-              <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
-                <Checkbox
-                  checked={amend}
-                  onCheckedChange={(v) => setAmend(Boolean(v))}
-                  aria-label="Amend the previous commit"
-                  className="size-3.5"
+                        <RotateCounterClockwise className="size-3.5" />
+                      </IconAction>
+                    )
+                  }
                 />
-                Amend
-              </label>
-              {/* Who the commit is recorded as. Missing is said plainly, with
-                the fix beside it, because git's own refusal arrives after
-                the message is written — the worst moment to learn it. */}
-              {hasIdentity ? (
-                <button
-                  type="button"
-                  onClick={() => setIdentityOpen(true)}
-                  className={IDENTITY}
-                  title={`${identity?.name} <${identity?.email}> — change who commits are recorded as`}
-                >
-                  <span className="truncate">as {identity?.name}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIdentityOpen(true)}
-                  className={cn(IDENTITY, "text-warning hover:text-warning")}
-                >
-                  <span className="truncate">git has no name and address here — set them</span>
-                </button>
-              )}
+              ))}
+            </Group>
+          )}
+
+          {files.length === 0 ? (
+            <div className="p-4">
+              <EmptyState
+                icon={Check}
+                title="Nothing to commit"
+                description="You have no uncommitted changes. Edit a file — here or in a terminal — and it will show up ready to stage."
+              />
             </div>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!!busy || !canCommit}
-                  onClick={() => void commit(true)}
+          ) : (
+            <>
+              {staged.length > 0 && (
+                <Group
+                  label="Ready to commit"
+                  explain="stage"
+                  count={staged.length}
+                  action={
+                    canControl && (
+                      <GroupAction
+                        disabled={!!busy || !current}
+                        hint="Take every staged file back out of the next commit"
+                        onClick={() => stage(true)}
+                      >
+                        Unstage all
+                      </GroupAction>
+                    )
+                  }
                 >
-                  <CloudUpload className="size-3.5" />
-                  Commit &amp; push
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                Commit the staged changes, then push them to the remote
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="sm"
-                  variant={commitNext ? "default" : "outline"}
-                  disabled={!!busy || !canCommit}
-                  pending={busy === "Committed"}
-                  onClick={() => void commit(false)}
+                  {staged.map((f) => (
+                    <FileRow
+                      key={"s" + f.path}
+                      file={f}
+                      side="staged"
+                      active={active === `staged:${f.path}`}
+                      onClick={() => showDiff(f, "staged")}
+                      actions={
+                        canControl && (
+                          <IconAction
+                            size="icon-xs"
+                            className={ROW_ACTION}
+                            label="Unstage"
+                            disabled={!!busy || !current}
+                            onClick={() => stage(true, f.path)}
+                          >
+                            <Minus className="size-3.5" />
+                          </IconAction>
+                        )
+                      }
+                    />
+                  ))}
+                </Group>
+              )}
+
+              {unstaged.length > 0 && (
+                <Group
+                  label="Changes"
+                  explain="changes"
+                  count={unstaged.length}
+                  action={
+                    <>
+                      {canDestruct && (
+                        <VerbMenu
+                          trigger={
+                            <Button size="xs" variant="danger" disabled={!!busy}>
+                              Discard all
+                            </Button>
+                          }
+                          verbs={[
+                            {
+                              key: "tracked",
+                              icon: RotateCounterClockwise,
+                              label: "Discard tracked changes",
+                              run: () => discardAll(false),
+                            },
+                            {
+                              key: "everything",
+                              icon: Trash,
+                              label: "Discard everything",
+                              danger: true,
+                              run: () => discardAll(true),
+                            },
+                          ]}
+                        />
+                      )}
+                      {canControl && (
+                        <GroupAction
+                          disabled={!!busy || !current}
+                          hint="Stage every change in the working tree"
+                          onClick={() => stage(false)}
+                        >
+                          Stage all
+                        </GroupAction>
+                      )}
+                    </>
+                  }
                 >
-                  <SourceCommit className="size-3.5" />
-                  Commit
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Commit the staged changes (Ctrl+Enter)</TooltipContent>
-            </Tooltip>
-          </div>
-          {staged.length === 0 && files.length > 0 && (
-            <p className="text-hint text-muted-foreground">
-              Stage at least one change above before committing.
-            </p>
+                  {unstaged.map((f) => (
+                    <FileRow
+                      key={"u" + f.path}
+                      file={f}
+                      side="unstaged"
+                      active={active === `unstaged:${f.path}`}
+                      onClick={() => showDiff(f, "unstaged")}
+                      actions={
+                        f.label !== "conflicted" && (
+                          <>
+                            {canControl && (
+                              <IconAction
+                                size="icon-xs"
+                                className={ROW_ACTION}
+                                label="Stage"
+                                disabled={!!busy || !current}
+                                onClick={() => stage(false, f.path)}
+                              >
+                                <Plus className="size-3.5" />
+                              </IconAction>
+                            )}
+                            {canDestruct && (
+                              <VerbMenu
+                                label={`Actions for ${f.path}`}
+                                verbs={[
+                                  {
+                                    key: "discard",
+                                    icon: f.label === "untracked" ? Trash : RotateCounterClockwise,
+                                    label: f.label === "untracked" ? "Delete" : "Discard",
+                                    danger: true,
+                                    disabled: !!busy,
+                                    run: () => discard(f),
+                                  },
+                                ]}
+                              />
+                            )}
+                          </>
+                        )
+                      }
+                    />
+                  ))}
+                </Group>
+              )}
+            </>
           )}
         </div>
+
+        {canControl && (
+          <div className="shrink-0 space-y-2 p-3">
+            {amendChanged && (
+              <FormNote tone="warning" role="status">
+                The previous commit changed. Clear Amend and review the new commit first.
+              </FormNote>
+            )}
+            {conflicts > 0 && (
+              <FormNote tone="danger" role="status">
+                <Warning aria-hidden className="message-mark" />
+                {conflicts} conflicted file{conflicts === 1 ? "" : "s"}. Select each file to resolve
+                it.
+              </FormNote>
+            )}
+            <Textarea
+              aria-label={amend ? "Amended commit message" : "Commit message"}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  if (!busy && !e.repeat && canCommit) void commit(false)
+                }
+              }}
+              placeholder={
+                amend
+                  ? "New message — leave empty to keep the old one"
+                  : "Describe what you changed…"
+              }
+              rows={3}
+              className="max-h-32 resize-none"
+            />
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+              {/* A phone's column is wider than the narrow desk one, and still has
+                  no room for a name beside both buttons. */}
+              <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:min-h-11 max-sm:basis-full @max-sm:min-h-11 @max-sm:basis-full">
+                <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
+                  <Checkbox
+                    checked={amend}
+                    disabled={!!busy || !current || (!amend && !status.data?.repo.head)}
+                    onCheckedChange={(v) => setAmendAt(v ? head : undefined)}
+                    aria-label="Amend the previous commit"
+                    className="size-3.5"
+                  />
+                  Amend
+                </label>
+                {/* Who the commit is recorded as. Missing is said plainly, with
+                  the fix beside it, because git's own refusal arrives after
+                  the message is written — the worst moment to learn it. */}
+                {hasIdentity ? (
+                  <button
+                    type="button"
+                    onClick={() => setIdentityOpen(true)}
+                    className={IDENTITY}
+                    title={`${identity?.name} <${identity?.email}> — change who commits are recorded as`}
+                  >
+                    <span className="truncate">as {identity?.name}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIdentityOpen(true)}
+                    className={cn(IDENTITY, "text-warning hover:text-warning")}
+                  >
+                    <span className="truncate">git has no name and address here — set them</span>
+                  </button>
+                )}
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!!busy || !canCommit}
+                    onClick={() => void commit(true)}
+                  >
+                    <CloudUpload className="size-3.5" />
+                    Commit &amp; push
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Commit the staged changes, then push them to the remote
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant={commitNext ? "default" : "outline"}
+                    disabled={!!busy || !canCommit}
+                    pending={busy === "Committed"}
+                    onClick={() => void commit(false)}
+                  >
+                    <SourceCommit className="size-3.5" />
+                    Commit
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Commit the staged changes (Ctrl+Enter)</TooltipContent>
+              </Tooltip>
+            </div>
+            {staged.length === 0 && files.length > 0 && (
+              <p className="text-hint text-muted-foreground">
+                Stage at least one change above before committing.
+              </p>
+            )}
+          </div>
+        )}
+        <IdentityDialog
+          open={identityOpen}
+          onOpenChange={setIdentityOpen}
+          repoPath={repoPath}
+          identity={identity}
+          onSaved={onChanged}
+        />
+      </div>
+      {dialog}
+    </>
+  )
+}
+
+/** Both kinds of discard follow the checkout while the question is open. */
+function useDiscard(repoPath: string, status: PollState<GitStatus>, onChanged: () => void) {
+  const session = useReadSession()
+  const { confirm, dialog } = useConfirm(status, status)
+  const review = (now: PollState<GitStatus>, what: Discard) => {
+    const target = (reading: GitStatus) => discardTarget(reading, what)
+    const comesTo = now.data?.repo.path === repoPath ? target(now.data) : undefined
+    return {
+      comesTo,
+      held: !comesTo || now.loading || !!now.error,
+      action: async (typed: string) => {
+        await checkChanges(repoPath, now, session, target)
+        const options = { confirm: typed, query: { path: repoPath } }
+        if (typeof what === "object") await post("/git/discard", what, options)
+        else
+          await post(
+            "/git/reset",
+            { ref: "HEAD", hard: true, clean: what === "everything" },
+            options,
+          )
+        onChanged()
+      },
+    }
+  }
+
+  const discard = (row: GitFileChange) =>
+    confirm((now): ConfirmRequest => {
+      const file = now.data?.files.find((one) => one.path === row.path) ?? row
+      const untracked = file.label === "untracked"
+      const name = file.path.split("/").pop() ?? file.path
+      const question = review(now, { file: file.path })
+      return {
+        ...question,
+        title: untracked ? `Delete ${name}` : `Discard changes to ${name}`,
+        confirmLabel: untracked ? "Delete" : "Discard",
+        subject: {
+          mark: <FileIcon entry={{ name, isDir: false, isSymlink: false }} className="size-6" />,
+          name,
+          facts: <MonoValue value={file.path} />,
+        },
+        description: !question.comesTo ? (
+          <p>These changes are no longer available to discard.</p>
+        ) : (
+          <div className="space-y-2">
+            <Checkout status={now.data} />
+            <p>
+              {untracked ? (
+                <>
+                  <MonoValue value={file.path} /> has never been committed, so discarding it deletes
+                  it. It is not recoverable.
+                </>
+              ) : (
+                <>
+                  Restores <MonoValue value={file.path} /> to{" "}
+                  {file.staged ? "the version you staged" : "the last committed version"}. The
+                  unstaged edits are not recoverable.
+                </>
+              )}
+            </p>
+          </div>
+        ),
+      }
+    })
+
+  const discardAll = (clean: boolean) =>
+    confirm((now) => {
+      const what = clean ? "everything" : "tracked"
+      const question = review(now, what)
+      return {
+        ...question,
+        title: clean ? "Discard everything" : "Discard tracked changes",
+        confirmLabel: "Discard all",
+        description: (
+          <div className="space-y-2">
+            <Checkout status={now.data?.repo.path === repoPath ? now.data : undefined} />
+            {!question.comesTo || !now.data ? (
+              <p>These changes are no longer available to discard.</p>
+            ) : (
+              <>
+                <p>
+                  All staged and unstaged changes to tracked files are reset to the last commit.{" "}
+                  {clean
+                    ? "Untracked files are deleted as well."
+                    : "Untracked files are left alone."}{" "}
+                  This cannot be undone.
+                </p>
+                <DiscardFiles files={discardFiles(now.data, what)} />
+              </>
+            )}
+          </div>
+        ),
+      }
+    })
+
+  return { discard, discardAll, dialog }
+}
+
+function DiscardFiles({ files }: { files: GitFileChange[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Disclosure quiet summary="Affected files" facts={files.length} onOpenChange={setOpen}>
+      {open && (
+        <ul className="space-y-2 text-hint wrap-anywhere">
+          {files.map((file) => (
+            <li key={file.path}>
+              <MonoValue value={file.path} className="block" />
+              {file.staged && file.unstaged
+                ? [describeChange(file, "staged"), describeChange(file, "unstaged")].join(" / ")
+                : describeChange(file)}
+            </li>
+          ))}
+        </ul>
       )}
-      <IdentityDialog
-        open={identityOpen}
-        onOpenChange={setIdentityOpen}
-        repoPath={repoPath}
-        identity={identity}
-        onSaved={onChanged}
-      />
-    </div>
+    </Disclosure>
+  )
+}
+
+export function Checkout({ status }: { status?: GitStatus }) {
+  const repo = status?.repo
+  if (!repo) return <p>The checkout is unavailable.</p>
+  return (
+    <p>
+      <MonoValue value={repo.path} className="block" />
+      <MonoValue value={repo.branch} />
+      {!repo.detached && repo.head && (
+        <>
+          {" "}
+          · <MonoValue value={repo.head} />
+        </>
+      )}
+    </p>
   )
 }
 

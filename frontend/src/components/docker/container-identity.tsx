@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Box } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { ContainerDetail } from "@/lib/types"
@@ -9,7 +9,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import {
   builtByProject,
   imageWords,
@@ -64,11 +64,14 @@ export function ContainerIdentity({
   menu?: React.ReactNode
 }) {
   const running = detail.state === "running"
-  const now = useNow(1000, running)
-  const up =
-    running || detail.state === "paused"
-      ? upWords(detail.startedAt, now)
-      : sinceWords(detail.state, detail.status)
+  const up = useClock(
+    (now) =>
+      running || detail.state === "paused"
+        ? upWords(detail.startedAt, now)
+        : sinceWords(detail.state, detail.status),
+    1000,
+    running,
+  )
   const stack = detail.composeStack
   const image = imageWords(detail.image)
   const ownImage = builtByProject(detail.image, stack, detail.composeService)

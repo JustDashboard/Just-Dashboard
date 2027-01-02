@@ -170,6 +170,7 @@ export function FilePreview({
         </p>
       ),
       confirmLabel: "Discard",
+      sendsNothing: true,
       action: async () => refresh(true),
     })
   }

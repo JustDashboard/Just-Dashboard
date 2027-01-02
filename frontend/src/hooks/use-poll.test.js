@@ -370,3 +370,113 @@ test("a changed cadence does not shorten a wait the server asked for", async () 
   expect(fetches.started).toBe(2)
   loop()
 })
+
+test("a read made once is asked again while it is owed an answer, and only then", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  const fetches = scriptedFetch()
+  fetches.next = { ...down, owed: true }
+  const loop = pollLoop(fetches.run, 0, page, { now: clock.now, random: () => 1 })
+  await settled()
+  // The first wait of a cadence of a second, whatever the caller does with its own.
+  loop.retime()
+  clock.advance(1999)
+  expect(fetches.started).toBe(1)
+  clock.advance(1)
+  expect(fetches.started).toBe(2)
+  await settled()
+  // Hidden it waits for the tab, like any other.
+  page.set("hidden")
+  clock.advance(60_000)
+  expect(fetches.started).toBe(2)
+  fetches.next = undefined
+  page.set("visible")
+  expect(fetches.started).toBe(3)
+  await settled()
+  expect(page.listeners.size).toBe(0)
+  clock.advance(60_000)
+  expect(fetches.started).toBe(3)
+  loop()
+})
+
+test("a read made once that failed with nothing on screen is left at that", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  for (const failure of [down, { ...missing, owed: true }]) {
+    const fetches = scriptedFetch()
+    fetches.next = failure
+    const loop = pollLoop(fetches.run, 0, page, { now: clock.now, random: () => 1 })
+    await settled()
+    clock.advance(60_000)
+    expect(fetches.started).toBe(1)
+    loop()
+  }
+})
+
+test("a slow read is asked again soon while it is owed an answer, whatever its cadence", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  const fetches = scriptedFetch()
+  fetches.next = { ...down, owed: true }
+  const every = 5 * 60_000
+  const loop = pollLoop(fetches.run, every, page, { now: clock.now, random: () => 0 })
+  await settled()
+  // From a second, doubling to the ceiling of every failed read.
+  for (const [nth, wait] of [1000, 2000, 4000, 8000, 15_000, 15_000].entries()) {
+    // A caller that says its cadence again does not put the whole of it in between.
+    loop.retime()
+    clock.advance(wait - 1)
+    expect(fetches.started).toBe(nth + 1)
+    clock.advance(1)
+    expect(fetches.started).toBe(nth + 2)
+    await settled()
+  }
+  // The limiter's own word goes before that, as always.
+  fetches.next = { ...limited, owed: true }
+  clock.advance(15_000)
+  await settled()
+  const asked = fetches.started
+  clock.advance(29_999)
+  expect(fetches.started).toBe(asked)
+  fetches.next = undefined
+  clock.advance(1)
+  expect(fetches.started).toBe(asked + 1)
+  await settled()
+  // Answered, it is back at its own pace.
+  clock.advance(every - 1)
+  expect(fetches.started).toBe(asked + 1)
+  clock.advance(1)
+  expect(fetches.started).toBe(asked + 2)
+  loop()
+})
+
+test("a quick read that is owed an answer and must keep its pace is not slowed down", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  const fetches = scriptedFetch()
+  fetches.next = { ...down, owed: true }
+  const steady = { now: clock.now, random: () => 1, steady: () => true }
+  const loop = pollLoop(fetches.run, 2000, page, steady)
+  for (const nth of [1, 2, 3, 4]) {
+    await settled()
+    expect(fetches.started).toBe(nth)
+    clock.advance(2000)
+  }
+  loop()
+})
+
+test("an owed read keeps a pace against a server that restarts", async () => {
+  const page = fakePage()
+  const clock = fakeClock()
+  const fetches = scriptedFetch()
+  fetches.next = { ...down, owed: true }
+  const loop = pollLoop(fetches.run, 0, page, {
+    now: clock.now,
+    random: () => 0,
+    steady: () => true,
+  })
+  await settled()
+  clock.advance(999)
+  expect(fetches.started).toBe(1)
+  loop()
+})

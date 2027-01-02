@@ -619,7 +619,7 @@ function LogsScreen() {
               <SourceRail
                 index={sources.data}
                 sources={listed}
-                loading={sources.loading}
+                loading={sources.loading && !sources.data}
                 error={sources.error}
                 selectedId={record ? null : (selected?.id ?? null)}
                 onSelect={(source) => {

@@ -30,6 +30,7 @@ Rows and cards you open or pick share one ground.
 | under the pointer | the fill steps up. Nothing moves, lifts or lights |
 | picked | a blue edge and a tick. Two marks, so it is never told by colour alone |
 | not available | the same fill, with no hover |
+| switched off (`off`) | the same fill and press. The name takes the second ink and the line under it the faint one; only the mark fades. Never an opacity on the row, which takes its words under 4.5:1 |
 | forced colours | the edge is drawn, and the picked one takes the system's selection colour |
 
 The edge is always there and transparent, so picking a card moves nothing. Inside a group the fill

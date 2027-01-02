@@ -249,9 +249,12 @@ export function settingGroup(key: string) {
  * The settings the reader has edited, as the values that would be sent: only
  * those whose staged value differs from what the kernel is running.
  */
-export function stagedChanges(settings: ProtectionSetting[], pending: Record<string, string>) {
+export function stagedChanges(
+  settings: ProtectionSetting[],
+  pending: Partial<Record<string, string>>,
+) {
   return Object.fromEntries(
-    Object.entries(pending).filter(([key, value]) =>
+    Object.entries(pending as Record<string, string>).filter(([key, value]) =>
       settings.some((s) => s.key === key && s.available && s.current !== value),
     ),
   )

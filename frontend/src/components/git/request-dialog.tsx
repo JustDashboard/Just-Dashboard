@@ -184,19 +184,20 @@ export function CreatePullDialog({
     },
     0,
     [open, repoPath, branch, revision, login, round],
-    { enabled: open },
+    { enabled: open, remember: false },
   )
   const plan = info.data
   const head = plan?.head
   const target = chosen ? plan?.targets.find((t) => t.name === chosen) : plan?.targets[0]
   // The full pair, including the recheck generation, scopes the result. Even
-  // A → B → A must wait for A's new answer before enabling the push.
+  // A → B → A must wait for A's new answer before enabling the push, so neither
+  // read is drawn from what the tab remembers.
   const compare = usePoll(
     (signal) =>
       get<GitComparison>("/git/compare", { ...query, base: target?.ref, head: head?.ref }, signal),
     0,
     [plan, target],
-    { enabled: !!(head && target && !plan?.problem) },
+    { enabled: !!(head && target && !plan?.problem), remember: false },
   )
   const result = compare.data
   const problem =

@@ -707,9 +707,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   The env hash the preview compares and a deploy's record keeps
   (`stackEnvHash`) is of the env compose reads: the recorded `--env-file` files in order where there
   are some, else the folder's `.env`, one file hashed as it is so earlier records still match.
-- **`cleanup.go` replaces one word covering five sweeps.** Each category reports what it holds, what
+- **`cleanup.go` previews each sweep.** Each category reports what it holds, what
   removing it reclaims (Docker's own figure, which counts a shared layer once) and what that costs.
-  Volumes are always listed and never recommended; selecting them still uses ordinary confirmation.
+  Volumes are always listed and never recommended. Selecting them uses ordinary confirmation.
+  The dashboard checks the selected categories against another preview before posting them.
+  The preview estimates disk usage and names up to four examples per category. Docker decides
+  membership when it prunes. `RunCleanup` removes stopped containers first and volumes last, so a
+  volume left unused by the first step can go in the last one.
 - **A volume's standing follows the daemon's own rule.** `ListVolumesWithUsers` joins every
   container's mounts, running or stopped, and each listed volume says what its driver options mount
   (`mountType`: nfs, cifs, bind — an `o` with `bind` or `rbind` — or custom) without carrying the
@@ -718,8 +722,18 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   it, and the page claims no prune for it. Docker's prune removes only local
   volumes without options that nothing references: a stopped container's volume is kept, and what a
   prune takes is what `docker compose down` or a container removed without `-v` left behind. The
-  Volumes page reads the list again before it names that set, and compares the prune's report with
-  it afterwards, because the reference count it would otherwise trust is cached.
+  Volumes page reads the list again before it names that set and before requesting a prune.
+  It compares the prune's report with the set afterwards, because the reference count it would
+  otherwise trust is cached.
+- **Deleting one volume.** The dashboard sends `DELETE /docker/volumes/{name}` with an
+  `expected` object containing the reviewed `name`, `createdAt`, `driver`, `scope`, `mountpoint`,
+  `mountType` and `dataPath` (empty strings for absent fields). No labels or driver options go back.
+  `dockerx.RemoveVolumeIfUnchanged` asks the Engine to inspect that name immediately before removal.
+  An inspect failure stops the request. A mismatch returns `409 volume_changed`, including with
+  `force=true`. Bodyless clients keep the existing name-only operation. Both use the same
+  destructive gate and `docker.volume.remove` audit entry. The Engine offers no atomic conditional
+  removal. A replacement with identical metadata or one made between inspect and remove can
+  escape this check.
 - **A volume's inspect and the list say where its files always are (`dataPath`).** The local
   driver mounts a volume only when its options name a `type` or a `device`; without either its
   files are the mountpoint's. With `o=bind` they are the absolute `device` folder, which Docker binds onto the
@@ -1219,8 +1233,14 @@ before its confirmation. `DELETE /files/delete` trashes and answers `{trashed, p
 recorded path through `ResolveEntry` again, remakes a vanished parent with `unmade`/`handDown`, and
 renames back with no-replace; a taken place is a 409 `already_exists` unless `conflict` is `keep`
 ("name (2).ext") or `replace` (the occupant goes to the Trash). Deleting one item
-(`DELETE /files/trash/item`) and emptying (`DELETE /files/trash`) are behind `s.destructive`. An id is
-checked against `^[0-9a-f]{32}$` before it reaches a path. Items older than `JD_FILES_TRASH_DAYS` (30;
+(`DELETE /files/trash/item`) and emptying (`DELETE /files/trash`) are behind `s.destructive`.
+The page sends `{expectedIds}` with every id from the confirmed listing. `Trash.EmptyMatching`
+compares the entire set of listed items across all pinned folders before removing anything. Holders
+without an item stay untouched because a put may be in progress. An addition, removal,
+replacement or duplicate returns 409 `trash_changed`. Only the holders in that reading are removed,
+so later arrivals stay. The handler forgets version histories only for ids removed, including after
+partial failure. Older clients can still empty without a body. An id is checked against
+`^[0-9a-f]{32}$` before it reaches a path. Items older than `JD_FILES_TRASH_DAYS` (30;
 0 keeps everything) are removed hourly by `expireFileTrash`, each removal an audit entry
 (`file.trash.expire`, actor `system`); the same sweep removes the leftovers of a trash that never
 finished. A move or copy answers 200 `{identity, replaced?}`: `identity` names what now has the

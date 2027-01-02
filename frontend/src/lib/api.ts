@@ -11,8 +11,19 @@
  *    phrase on the server and return the expected phrase in the error body.
  */
 
+import { answers, changing, type Receipt } from "@/lib/answers"
 import { retryAfterMs } from "@/lib/backoff"
+import type { EarlyRead } from "@/lib/early-reads"
+import { writes } from "@/lib/in-turn"
 import { networkPendingHeaders } from "@/lib/network/pending"
+import { answerFromMemory, isRecalling } from "@/lib/recall"
+import {
+  createFlights,
+  noteAllowance,
+  readerOf,
+  sameAsBefore,
+  type Reader,
+} from "@/lib/shared-reads"
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "/api/v1"
 
@@ -194,8 +205,12 @@ type RequestOptions = {
 }
 
 function buildUrl(path: string, query?: RequestOptions["query"]) {
-  const url = `${API_BASE}${path}`
-  if (!query) return url
+  return `${API_BASE}${addressOf(path, query)}`
+}
+
+/** A read's path with its query: what names it among the answers a tab keeps (`lib/answers.ts`). */
+export function addressOf(path: string, query?: RequestOptions["query"]) {
+  if (!query) return path
   const params = new URLSearchParams()
   // undefined and null mean "no opinion" and are dropped; "" is a value the
   // caller chose and is sent. Dropping it too meant a filter that means
@@ -209,10 +224,116 @@ function buildUrl(path: string, query?: RequestOptions["query"]) {
     }
   }
   const qs = params.toString()
-  return qs ? `${url}?${qs}` : url
+  return qs ? `${path}?${qs}` : path
 }
 
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** The reads of this tab on their way, for a second reader of the same address to join. */
+const flights = createFlights(async (path, query: Query | undefined, signal) => {
+  // Asked again with the name the server gave its last answer, one that has not changed is said
+  // to be so (304) and not sent once more. It is still asked, checked and read as ever.
+  const address = addressOf(path, query)
+  const last = answers.tagged(address)
+  const res = await sendResponse(path, { signal }, query, last?.tag)
+  return last && res.status === 304 ? last : arrivalOf(res, address)
+})
+
+// A document's 429 can land before its reader exists. Keep the deadline for that session's GET
+// even then, so mounting the page cannot turn a refusal into an immediate second request.
+type EarlyLimit = { until: number; short: boolean; error: ApiError }
+const earlyLimits = new Map<string, EarlyLimit>()
+answers.onDropped((_, session) => {
+  if (session) earlyLimits.clear()
+})
+
+/** Only the successful session probe that left with these reads may give them to the page. */
+export function adoptEarlyReads(reads: EarlyRead[]) {
+  const session = answers.session()
+  for (const [address, started] of reads)
+    flights.adopt(
+      address,
+      started.then(async ([res, at]) => {
+        session.throwIfAborted()
+        heed(res)
+        if (res.status === 429) {
+          // A broken error body does not cancel the wait the headers already gave us.
+          const header = res.headers.get("Retry-After")
+          const body = await res.text().catch(() => "")
+          session.throwIfAborted()
+          const error = errorFromResponse(res.status, body, address, header)
+          const wait = retryAfterMs(header, at)
+          if (wait)
+            earlyLimits.set(address, {
+              until: at + wait,
+              short: rateLimitWait(res) !== undefined,
+              error,
+            })
+          throw error
+        }
+        if (!res.ok) throw await responseError(res, address)
+        return { answer: await arrivalOf(res, address), at }
+      }),
+    )
+}
+
+export function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const read = (options.method ?? "GET").toUpperCase() === "GET" && options.body === undefined
+  // Asked what it answered last, not to ask: nothing is sent (`lib/recall.ts`).
+  if (isRecalling(options.signal))
+    return answerFromMemory<T>(read ? addressOf(path, options.query) : undefined)
+  // A poll's read is shared with whoever asks the same thing at the same time, and remembered.
+  const reader = read ? readerOf(options.signal) : undefined
+  if (reader) return pollRead<T>(path, options.query, options.signal!, reader)
+  return direct(path, options, options.query, () => request<T>(path, options))
+}
+
+/** A one-off GET goes to the server itself, but a refusal still retires a remembered answer. */
+function direct<T>(
+  path: string,
+  options: Pick<RequestInit, "signal" | "method">,
+  query: Query | undefined,
+  send: () => Promise<T>,
+): Promise<T> {
+  // The workspace editor reads its list from the session. A later recheck
+  // must be able to invalidate that list without retaining a session body.
+  if ((options.method ?? "GET").toUpperCase() !== "GET") return send()
+  if (path.startsWith("/auth/") && path !== "/auth/session") return send()
+  return flights.single(addressOf(path, query), options.signal, send)
+}
+
+async function pollRead<T>(
+  path: string,
+  query: Query | undefined,
+  signal: AbortSignal,
+  reader: Reader,
+): Promise<T> {
+  const address = addressOf(path, query)
+  // A page that has just opened takes an answer that has only just landed, which is how what was
+  // read as its link was pressed reaches it (`lib/read-ahead.ts`).
+  const landed = reader.since === undefined ? answers.fresh(address) : undefined
+  if (landed?.text !== undefined) {
+    reader.at = Math.min(reader.at ?? landed.at, landed.at)
+    return readBy<T>(reader, address, { text: landed.text })
+  }
+  const arrival = await flights.join(address, path, query, signal, reader)
+  return readBy<T>(reader, address, arrival)
+}
+
+function readBy<T>(reader: Reader, address: string, arrival: Arrival): T {
+  reader.size += arrival.text.length
+  if (reader.receipts) {
+    const receipt = arrival.receipt ?? answers.receipt(address, arrival.text)
+    if (receipt) reader.receipts.push(receipt)
+  }
+  return sameAsBefore(reader, address, arrival.text, () => {
+    // The first reader takes the copy parsed for validation. Each further reader gets its own.
+    if (arrival.parsed === undefined) return parse<T>(arrival)
+    const value = arrival.parsed
+    arrival.parsed = undefined
+    return value as T
+  })
+}
+
+async function request<T>(path: string, options: RequestOptions): Promise<T> {
   const headers: Record<string, string> = {}
   const method = options.method ?? "GET"
   if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(method.toUpperCase())) {
@@ -225,7 +346,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     headers["X-Confirm-Encoding"] = "uri"
   }
 
-  const res = await fetchResponse(
+  const res = await sendResponse(
     path,
     {
       method,
@@ -245,13 +366,9 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
  * Successful binary and streaming responses never pass through this reader.
  */
 export async function responseError(res: Response, path: string): Promise<ApiError> {
-  return errorFromResponse(
-    res.status,
-    await res.text(),
-    path,
-    res.statusText,
-    res.headers.get("Retry-After"),
-  )
+  if (res.status === 304)
+    return new ApiError(304, "bad_response", UNREADABLE_ANSWER, undefined, { retryable: true })
+  return errorFromResponse(res.status, await res.text(), path, res.headers.get("Retry-After"))
 }
 
 /**
@@ -262,19 +379,34 @@ export async function responseError(res: Response, path: string): Promise<ApiErr
 export const HUB_SESSION_REFUSED =
   "Sign in on this server itself to do this. A session opened through Just Hub cannot create or change credentials, links or this dashboard's own settings."
 
+/**
+ * What a refusal is called that came without the API's own error: whatever stands in front of the
+ * server wrote it, and its body is a page or a bare "Bad Gateway". That is nobody's sentence to
+ * this reader, so the body is never shown, in a notice, a toast or a dialog.
+ */
+export function unexplained(status: number): string {
+  const said = `(status ${status})`
+  // 520 to 527 are a CDN's own ways of saying the same.
+  if ([502, 503, 504].includes(status) || (status >= 520 && status <= 527))
+    return `The server did not answer ${said}.`
+  if (status === 413) return `That is larger than the server takes ${said}.`
+  return status >= 500
+    ? `The server failed without saying why ${said}.`
+    : `The server refused without saying why ${said}.`
+}
+
 /** XHR upload readers share the same error and recovery contract as fetch. */
 export function errorFromResponse(
   status: number,
   text: string,
   path: string,
-  statusText = "",
   retryAfter?: string | null,
 ): ApiError {
   let parsed: ApiErrorBody | undefined
   try {
     parsed = text ? JSON.parse(text) : undefined
   } catch {
-    // A proxy failure can be plain text; only recognized API codes trigger recovery.
+    // A proxy's own page or a line of text; only recognized API codes trigger recovery.
   }
   const body = parsed?.error
   // A 500 hides its cause on purpose ("internal error"), which leaves the
@@ -300,9 +432,7 @@ export function errorFromResponse(
   return new ApiError(
     status,
     body?.code ?? "unknown",
-    body?.code === "hub_session_not_allowed"
-      ? HUB_SESSION_REFUSED
-      : (message ?? (text.slice(0, 300) || statusText || `HTTP ${status}`)),
+    body?.code === "hub_session_not_allowed" ? HUB_SESSION_REFUSED : message || unexplained(status),
     body?.phrase,
     {
       resource: body?.resource,
@@ -331,16 +461,15 @@ function rateLimitWait(res: Response): number | undefined {
 
 /** Waits, or stops waiting when the request is aborted (the fetch that follows then rejects). */
 function pause(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (signal?.aborted) return Promise.resolve()
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener("abort", done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener("abort", done, { once: true })
   })
 }
 
@@ -348,12 +477,22 @@ function pause(ms: number, signal?: AbortSignal | null): Promise<void> {
  * Fetch an authenticated response without consuming a successful body. Exports
  * keep their original stream and abort signal, while refusals share JSON recovery.
  */
-export async function fetchResponse(
+export function fetchResponse(
   path: string,
   options: RequestInit = {},
   query?: Query,
 ): Promise<Response> {
+  return direct(path, options, query, () => sendResponse(path, options, query))
+}
+
+async function sendResponse(
+  path: string,
+  options: RequestInit,
+  query?: Query,
+  tag?: string,
+): Promise<Response> {
   const headers = new Headers(options.headers)
+  if (tag) headers.set("If-None-Match", tag)
   const method = options.method ?? "GET"
   const read = ["GET", "HEAD", "OPTIONS", "TRACE"].includes(method.toUpperCase())
   if (!read) {
@@ -363,23 +502,63 @@ export async function fetchResponse(
     }))
       headers.set(key, value)
   }
-  const send = () => fetch(buildUrl(path, query), { ...options, headers, credentials: "include" })
-  let res = await send()
+  const address = addressOf(path, query)
+  const limit = method.toUpperCase() === "GET" ? earlyLimits.get(address) : undefined
+  const remaining = limit ? limit.until - Date.now() : 0
+  if (limit && remaining > 0) {
+    if (!limit.short) {
+      const { error } = limit
+      throw new ApiError(error.status, error.code, error.message, error.confirmPhrase, {
+        ...error,
+        retryAfterMs: remaining,
+      })
+    }
+    const session = answers.session()
+    const signal = options.signal ? AbortSignal.any([options.signal, session]) : session
+    await pause(remaining, signal)
+    signal.throwIfAborted()
+  }
+  if (limit && earlyLimits.get(address) === limit) earlyLimits.delete(address)
+  const send = () => fetch(API_BASE + address, { ...options, headers, credentials: "include" })
+  // What is remembered goes both as a change leaves, so a page opened while it runs is not drawn
+  // as it was before, and as it ends, for what was read in between. One that failed counts too:
+  // the server may have done half of it.
+  if (!read && writes.superseded(path))
+    throw new ApiError(409, "reading_changed", "The data changed. Review it and try again.")
+  const ended = read ? undefined : changing(path, method)
+  let res: Response
+  try {
+    res = await send()
+  } finally {
+    ended?.()
+  }
   // A read the rate limit refused is asked again once, after the wait the server named
   // (about a second): a panel that is not polled would otherwise show "too many requests"
   // until the page is reloaded. A write is not sent again behind the person's back.
-  const wait = read ? rateLimitWait(res) : undefined
+  heed(res)
+  const wait = read && !limit ? rateLimitWait(res) : undefined
   if (wait !== undefined) {
     await res.text().catch(() => undefined)
     await pause(wait, options.signal)
     res = await send()
+    heed(res)
   }
+  if (res.status === 304) {
+    // If-None-Match uses weak comparison. Without our own candidate there is no body to read.
+    const named = res.headers.get("ETag")
+    if (tag && (named === null || named.replace(/^W\//, "") === tag.replace(/^W\//, ""))) return res
+  }
+  if (!res.ok) throw await responseError(res, path)
+  return res
+}
+
+/** What every answer says beside its body: the allowance left, and a network change under way. */
+function heed(res: Response) {
+  noteAllowance(res.headers.get("RateLimit-Remaining"))
   const networkChange = res.headers.get("X-JD-Network-Change")
   if (networkChange && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("jd:network-change", { detail: networkChange }))
   }
-  if (!res.ok) throw await responseError(res, path)
-  return res
 }
 
 /** What a page says when an answer arrived but could not be read. */
@@ -398,16 +577,41 @@ export const UNREADABLE_ANSWER =
  */
 export async function readResponse<T>(res: Response, path: string): Promise<T> {
   if (!res.ok) throw await responseError(res, path)
-  if (res.status === 204) return undefined as T
-  const text = await res.text()
+  return parse<T>(await arrivalOf(res))
+}
+
+/** A shared answer carries at most one parsed copy, never kept in the address cache. */
+type Arrival = {
+  text: string
+  receipt?: Receipt
+  tag?: string
+  status?: number
+  kind?: string | null
+  parsed?: unknown
+}
+
+async function arrivalOf(res: Response, address?: string): Promise<Arrival> {
+  const arrival: Arrival = {
+    text: res.status === 204 ? "" : await res.text(),
+    tag: res.headers.get("ETag") ?? undefined,
+    status: res.status,
+    kind: res.headers.get("Content-Type"),
+  }
+  // A shared read can land before its first reader. Validate it before it can replace a good
+  // body and ETag, even then. Unchanged text has already passed this check.
+  if (address && arrival.text && answers.recall(address)?.text !== arrival.text)
+    arrival.parsed = parse(arrival)
+  return arrival
+}
+
+function parse<T>({ text, status = 200, kind }: Arrival): T {
   if (!text) return undefined as T
   try {
     return JSON.parse(text) as T
   } catch (err) {
     // For the disclosure: what kind of thing arrived, never the thing itself.
-    const kind = res.headers.get("Content-Type") ?? "no content type"
-    throw new ApiError(res.status, "bad_response", UNREADABLE_ANSWER, undefined, {
-      raw: `${kind}, ${text.length} characters: ${errorMessage(err)}`,
+    throw new ApiError(status, "bad_response", UNREADABLE_ANSWER, undefined, {
+      raw: `${kind ?? "no content type"}, ${text.length} characters: ${errorMessage(err)}`,
       retryable: true,
     })
   }

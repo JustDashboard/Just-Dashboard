@@ -5,9 +5,10 @@ import { useNow } from "@/hooks/use-now"
 import { StopCircle, Wrench } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { duration } from "@/lib/format"
+import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { FormFact, FormFacts, FormNote, Statement } from "@/components/form"
 import { DIALOG_ACTION } from "@/components/discard-guard"
@@ -20,8 +21,16 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import type { Verb } from "@/components/verbs"
 import { EngineMark } from "@/components/database/kit"
+import { engineFor } from "@/components/database/engine"
 import { COMPACT_ROW, CompactList } from "@/components/database/ops/compact-list"
-import { readMaintenance, runMaintenance } from "@/components/database/ops/performance-api"
+import {
+  ChangedPerformanceTarget,
+  beforePerformanceWrite,
+  readIndexStats,
+  readMaintenance,
+  readTableStats,
+  runMaintenance,
+} from "@/components/database/ops/performance-api"
 import { useAsk, useReturnFocus } from "@/components/database/ops/performance-parts"
 import {
   byAction,
@@ -32,7 +41,12 @@ import {
   type MaintenanceTarget,
   type MaintenanceVerb,
 } from "@/components/database/ops/performance-storage"
-import type { DbMaintenanceResult } from "@/components/database/ops/performance-types"
+import type {
+  DbIndexStats,
+  DbMaintenanceResult,
+  DbTableStats,
+  SqliteFile,
+} from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { agree } from "@/components/database/kit/figures"
 import { Sweep } from "@/components/loading"
@@ -44,6 +58,33 @@ type Run = {
   result?: DbMaintenanceResult
   error?: string
 }
+
+type Source = DbTableStats | DbIndexStats | SqliteFile
+
+function listed(source: Source | undefined, { schema, table, index }: MaintenanceTarget) {
+  if (!table) return true
+  if (!source || !("supported" in source) || !source.supported) return false
+  const matches = (entry: { schema: string; table: string }) =>
+    entry.schema === (schema ?? "") && entry.table === table
+  return "tables" in source
+    ? !index && source.tables.some(matches)
+    : source.indexes.some((entry) => matches(entry) && entry.name === index)
+}
+
+function stillOffered(verb: MaintenanceVerb, available: MaintenanceVerb[]) {
+  return available.some(
+    (now) =>
+      now.key === verb.key &&
+      now.label === verb.label &&
+      now.action.description === verb.action.description &&
+      now.action.requires === verb.action.requires &&
+      now.action.blocking === verb.action.blocking &&
+      now.action.destructive === verb.action.destructive &&
+      now.action.readOnly === verb.action.readOnly,
+  )
+}
+
+const CHANGED = "The maintenance available for this target has changed. Check it again."
 
 /**
  * The engine's maintenance, for the views that offer it.
@@ -64,36 +105,86 @@ type Run = {
  * Whichever way a run ends — refused at the question, stopped, finished and
  * closed — the keyboard goes back to the menu or the button that started it.
  */
-export function useMaintenance(onDone?: () => void) {
-  const { id, engine, readOnly } = useDatabase()
+export function useMaintenance(source: PollState<Source>) {
+  const { id, conn, engine, powerTarget, readOnly } = useDatabase()
   const { can } = useAuth()
   // One memory for the question and the run after it: both give the keyboard
   // back to the control that started them.
   const focus = useReturnFocus()
   const { remember, restore } = focus
-  const { confirm, dialog } = useAsk(focus)
   const [run, setRun] = useState<Run | null>(null)
+  const [checking, setChecking] = useState(false)
   const controller = useRef<AbortController | null>(null)
   const list = usePoll((signal) => readMaintenance(id, signal), 0, [id], {
     enabled: engine.can("maintenance"),
   })
-  const actions = list.data?.actions
+  const actions = list.data?.supported && engine.can("maintenance") ? list.data.actions : undefined
+  const ready = Boolean(
+    powerTarget &&
+    list.data &&
+    !list.loading &&
+    !list.error &&
+    !source.loading &&
+    !source.error &&
+    source.data,
+  )
+  const onDone = source.refresh
+  const refreshActions = list.refresh
 
   // Leaving the page closes the request, which stops the command: a vacuum
   // nobody is watching is not left to run on.
   useEffect(() => () => controller.current?.abort(), [])
 
   const begin = useCallback(
-    (verb: MaintenanceVerb) => {
+    async (verb: MaintenanceVerb) => {
+      if (!ready || controller.current) throw new Error(CHANGED)
       const abort = new AbortController()
       controller.current = abort
+      setChecking(true)
+      try {
+        const current = await beforePerformanceWrite(
+          conn,
+          powerTarget,
+          "maintenance",
+          async (signal, server) => {
+            const live = engineFor(server)
+            if (!live.can("maintenance")) return false
+            const { table, index } = verb.request
+            if (table && !live.can(index ? "indexStats" : "tableStats")) return false
+            const [offered, targets] = await Promise.all([
+              readMaintenance(id, signal),
+              table ? (index ? readIndexStats : readTableStats)(id, signal) : undefined,
+            ])
+            return (
+              offered.supported &&
+              listed(targets, verb.request) &&
+              stillOffered(
+                verb,
+                maintenanceVerbs(offered.actions, verb.request, { can, readOnly: server.readOnly }),
+              )
+            )
+          },
+          abort.signal,
+        )
+        abort.signal.throwIfAborted()
+        if (!current) throw new ChangedPerformanceTarget(CHANGED)
+      } catch (error) {
+        controller.current = null
+        if (!abort.signal.aborted) {
+          refreshActions()
+          onDone()
+        }
+        throw error
+      } finally {
+        setChecking(false)
+      }
       setRun({ verb, since: Date.now(), state: "running" })
       runMaintenance(id, verb.request, abort.signal)
         .then((result) => {
           setRun((current) =>
             current?.verb === verb ? { ...current, state: "done", result } : current,
           )
-          onDone?.()
+          onDone()
         })
         .catch((error: unknown) => {
           setRun((current) =>
@@ -104,47 +195,70 @@ export function useMaintenance(onDone?: () => void) {
                 : { ...current, state: "failed", error: errorMessage(error) },
           )
           // A stopped vacuum has still done part of its work.
-          if (abort.signal.aborted) onDone?.()
+          if (abort.signal.aborted) onDone()
         })
     },
-    [id, onDone],
+    [can, conn, id, onDone, powerTarget, ready, refreshActions],
+  )
+
+  const { confirm, dialog } = useAsk(
+    { source, list, actions, can, readOnly, ready, powerTarget, begin },
+    focus,
   )
 
   const start = useCallback(
     (verb: MaintenanceVerb) => {
+      if (!ready || controller.current) return
       if (!confirmsFirst(verb.action)) {
         remember()
-        return begin(verb)
+        void begin(verb).catch((error: unknown) => {
+          notify.error("Could not start maintenance", error)
+          restore()
+        })
+        return
       }
       const on = targetWords(verb.request, engine.nouns.object)
-      confirm({
-        title: verb.label,
-        subject: {
-          mark: <EngineMark engine={engine} size="sm" />,
-          name: <span className="font-id">{on}</span>,
-          facts: (
+      confirm((now) => {
+        const available = maintenanceVerbs(now.actions ?? [], verb.request, now)
+        const reason = !now.ready
+          ? "Waiting for the server to confirm the maintenance available here."
+          : now.powerTarget !== powerTarget ||
+              !listed(now.source.data, verb.request) ||
+              !stillOffered(verb, available)
+            ? CHANGED
+            : undefined
+        return {
+          title: verb.label,
+          restsOn: [now.source, now.list],
+          held: Boolean(reason),
+          subject: {
+            mark: <EngineMark engine={engine} size="sm" />,
+            name: <span className="font-id">{on}</span>,
+            facts: (
+              <>
+                <FormFact label="Runs">{verb.action.label}</FormFact>
+                {verb.action.destructive && <FormFact label="Can lose">rows</FormFact>}
+              </>
+            ),
+          },
+          description: reason ?? (
             <>
-              <FormFact label="Runs">{verb.action.label}</FormFact>
-              {verb.action.destructive && <FormFact label="Can lose">rows</FormFact>}
+              <p>{verb.action.description}</p>
+              <p className="text-muted-foreground">
+                It runs until it finishes. Closing its window, or this page, stops it.
+              </p>
             </>
           ),
-        },
-        description: (
-          <>
-            <p>{verb.action.description}</p>
-            <p className="text-muted-foreground">
-              It runs until it finishes. Closing its window, or this page, stops it.
-            </p>
-          </>
-        ),
-        confirmLabel: verb.label,
-        action: async () => {
-          begin(verb)
-          return "reported"
-        },
+          confirmLabel: verb.label,
+          action: async () => {
+            if (reason) throw new Error(reason)
+            await now.begin(verb)
+            return "reported"
+          },
+        }
       })
     },
-    [begin, confirm, engine, remember],
+    [begin, confirm, engine, powerTarget, ready, remember, restore],
   )
 
   /** The verbs for one target, as a row's menu or a header's draws them. */
@@ -155,13 +269,15 @@ export function useMaintenance(onDone?: () => void) {
         label: verb.label,
         icon: Wrench,
         run: () => start(verb),
+        disabled: !ready || checking,
         danger: verb.action.destructive,
       })),
-    [actions, can, readOnly, start],
+    [actions, can, checking, readOnly, ready, start],
   )
 
   const close = () => {
     controller.current?.abort()
+    controller.current = null
     setRun(null)
     restore()
   }
@@ -170,17 +286,9 @@ export function useMaintenance(onDone?: () => void) {
     /** The read of the server's list, for a view that draws the actions and has to say when it could not. */
     list,
     actions,
+    disabled: !ready || checking,
     verbsFor,
     start,
-    /**
-     * Runs a verb at once, for a caller that has asked about it in its own
-     * words. `from` is the control the keyboard goes back to when the run's
-     * dialog closes.
-     */
-    run: (verb: MaintenanceVerb, from?: HTMLElement | null) => {
-      remember(from ?? null)
-      begin(verb)
-    },
     /** The verbs a target has, with the action behind each. */
     forTarget: (target: MaintenanceTarget) =>
       maintenanceVerbs(actions ?? [], target, { can, readOnly }),
@@ -198,17 +306,16 @@ export function useMaintenance(onDone?: () => void) {
 export type Maintenance = ReturnType<typeof useMaintenance>
 
 /**
- * The engine's list of actions could not be read, so no row carries its
- * menu: said where the menus would have been, with the way to ask again. A
- * view whose verbs are simply absent reads as an engine that has none.
+ * The action list has no timer. A failed refresh needs a way to ask again
+ * even when a previous list is still on screen with its actions disabled.
  */
 export function MaintenanceUnread({ maintenance }: { maintenance: Maintenance }) {
   const list = maintenance.list
-  if (list.data || !list.error) return null
+  if (!list.error) return null
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <FormNote tone="warning" className="min-w-0">
-        The maintenance this engine offers could not be read, so nothing here carries its menu:{" "}
+        The maintenance this engine offers could not be read.{" "}
         <span className="wrap-anywhere">{errorMessage(list.error)}</span>
       </FormNote>
       <Button size="xs" variant="outline" onClick={list.refresh}>
@@ -302,6 +409,7 @@ function MaintenanceRow({
         variant="outline"
         className="shrink-0"
         aria-label={`${verb.label}: ${on}`}
+        disabled={maintenance.disabled}
         onClick={() => maintenance.start(verb)}
       >
         Run

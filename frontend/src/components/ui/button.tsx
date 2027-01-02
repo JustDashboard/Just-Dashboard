@@ -111,6 +111,9 @@ function Button({
   size = "default",
   asChild = false,
   pending = false,
+  // The browser's own default is `submit`: inside a form, a press on any button sends the form
+  // with it, and Enter in a field presses the first of them. So one submits where it says so.
+  type = asChild ? undefined : "button",
   disabled,
   children,
   ...props
@@ -141,6 +144,7 @@ function Button({
 
   return (
     <Comp
+      type={type}
       data-slot="button"
       data-variant={variant}
       data-size={size}

@@ -1,8 +1,9 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { useMemoryState } from "@/lib/view-state"
-import Link from "next/link"
+import { useMemoryDraft, useMemoryState } from "@/lib/view-state"
+import { asListed, currentRow, editCurrent } from "@/lib/current-row"
+import Link from "@/components/link"
 import { INLINE_LINK } from "@/components/inline-link"
 import {
   Box,
@@ -385,13 +386,13 @@ export function CredentialsPage() {
   // The open form is kept in memory for the tab — memory, because the secret
   // is typed into it — so a look at the provider for the token does not
   // mean starting the credential again.
-  const [draft, setDraft] = useMemoryState<Draft | undefined>("deploy.credentials.draft", undefined)
+  const [draft, setDraft] = useMemoryDraft<Draft | undefined>("deploy.credentials.draft", undefined)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState("")
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState<DeploymentCredential>()
   const [probing, setProbing] = useState<number>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(credentials, credentials.data)
   // On a phone the kind goes under the name, which otherwise had the width the
   // kind and the verbs left it — none. Chosen once, so it is in the page once.
   const [column, width] = useColumnWidth("rem")
@@ -465,58 +466,58 @@ export function CredentialsPage() {
     }
   }
 
+  const current = currentRow(credentials, (now) => now)
   const edit = (credential: DeploymentCredential) =>
-    open({
-      id: credential.id,
-      kind: credential.kind,
-      name: credential.name,
-      target: credential.target,
-      username: credential.username ?? "",
-      secret: "",
-    })
+    void editCurrent(current, credential, ({ id, kind, name, target, username = "" }) =>
+      open({ id, kind, name, target, username, secret: "" }),
+    )
 
-  const remove = (credential: DeploymentCredential) => {
-    const projects = projectsUsing(credential)
-    confirm({
-      title: `Remove ${credential.name}`,
-      confirmLabel: "Remove credential",
-      subject: {
-        mark: <CredentialMark credential={credential} installation={installationOf(credential)} />,
-        name: credential.name,
-        facts: (
-          <>
-            {credential.target && (
-              <FormFact label="Host" mono>
-                {credential.target}
-              </FormFact>
-            )}
-            <FormFact label="Kind">{KIND_LABEL[credential.kind]}</FormFact>
-          </>
-        ),
-      },
-      // The server stays the authority: the verb is not withheld while a
-      // project reads through it, because its refusal names those projects and
-      // the confirm dialog's own failure toast carries that message.
-      description:
-        projects > 0 ? (
-          <p>
-            It signs in for {plural(projects, "project")}. The server refuses to remove it while
-            their sources point at it — move them to another credential first.
-          </p>
-        ) : reportsFor(credential) > 0 ? (
-          <p>
-            It writes commit statuses for {plural(reportsFor(credential), "project")}. They stop
-            until another token for {credential.target} is saved; how they deploy does not change.
-          </p>
-        ) : (
-          <p>Nothing deploys through it; removing it cannot change a running project.</p>
-        ),
-      action: async () => {
-        await del(`/deploy/credentials/${credential.id}`)
-      },
-      onDone: () => credentials.refresh(),
+  const remove = (row: DeploymentCredential) =>
+    confirm((listed) => {
+      const credential = asListed(listed, row)
+      const projects = projectsUsing(credential)
+      return {
+        title: `Remove ${credential.name}`,
+        confirmLabel: "Remove credential",
+        subject: {
+          mark: (
+            <CredentialMark credential={credential} installation={installationOf(credential)} />
+          ),
+          name: credential.name,
+          facts: (
+            <>
+              {credential.target && (
+                <FormFact label="Host" mono>
+                  {credential.target}
+                </FormFact>
+              )}
+              <FormFact label="Kind">{KIND_LABEL[credential.kind]}</FormFact>
+            </>
+          ),
+        },
+        // The server stays the authority: the verb is not withheld while a
+        // project reads through it, because its refusal names those projects and
+        // the confirm dialog's own failure toast carries that message.
+        description:
+          projects > 0 ? (
+            <p>
+              It signs in for {plural(projects, "project")}. The server refuses to remove it while
+              their sources point at it — move them to another credential first.
+            </p>
+          ) : reportsFor(credential) > 0 ? (
+            <p>
+              It writes commit statuses for {plural(reportsFor(credential), "project")}. They stop
+              until another token for {credential.target} is saved; how they deploy does not change.
+            </p>
+          ) : (
+            <p>Nothing deploys through it; removing it cannot change a running project.</p>
+          ),
+        action: async () => {
+          await del(`/deploy/credentials/${credential.id}`)
+        },
+        onDone: () => credentials.refresh(),
+      }
     })
-  }
 
   // Only an administrator reads the list, so every card is an administrator's.
   const verbsFor = (credential: DeploymentCredential): Verb[] => {
@@ -603,7 +604,7 @@ export function CredentialsPage() {
         title="Saved credentials"
         fallback={Key}
         oneLine
-        loading={credentials.loading}
+        loading={credentials.loading && !credentials.data}
         state={
           list?.length ? (
             <Status
@@ -611,11 +612,11 @@ export function CredentialsPage() {
               label={neverUsed > 0 ? `${neverUsed} never used` : "All used"}
             />
           ) : (
-            credentials.loading
+            credentials.loading && !credentials.data
           )
         }
         facts={
-          !credentials.loading ? (
+          !credentials.loading || credentials.data ? (
             <>
               {!admin ? (
                 <Fact>Read only</Fact>
@@ -706,7 +707,7 @@ export function CredentialsPage() {
           )}
         </div>
         {/* The number of cards above the App on a phone is unknown on first load. */}
-        <Hold until={!credentials.loading} />
+        <Hold until={!credentials.loading || credentials.data !== undefined} />
         <GitHubAppPanel
           admin={admin}
           status={githubApp}

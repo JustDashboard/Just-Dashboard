@@ -8,7 +8,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "@/lib/motion-library"
 import { ArrowMove, ArrowUp, Clipboard, Cross, Question } from "@/components/icons"
 import { bytes, plural, truncateMiddle } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -80,7 +80,7 @@ export type ListingProps = {
   caps: RowCaps
   clip: HeldClip | null
   setClip: Dispatch<SetStateAction<HeldClip | null>>
-  dimmed: Set<string>
+  cut: Set<string>
   dragging: Set<string>
   setDragging: (paths: Set<string>) => void
   up: string | null
@@ -119,7 +119,7 @@ export function FileManagerListing(props: ListingProps) {
   const { reducedMotion, path, listing, entries, byPath, selected, setSelected } = props
   const { clearSelection, activeEntry, setActive, view, tile, sortBy, canWrite, canDestruct } =
     props
-  const { caps, clip, setClip, dimmed, dragging, setDragging, navigate, actionsFor } = props
+  const { caps, clip, setClip, cut, dragging, setDragging, navigate, actionsFor } = props
   const { backgroundVerbs, entryHandlers, listingElement, marquee, dropZone, uploads } = props
   const { openFileInput, cutCopy, paste, bulkDelete } = props
   // A Copy toast must leave both Clear selection and Forget the clipboard reachable.
@@ -261,7 +261,7 @@ export function FileManagerListing(props: ListingProps) {
               </span>
             </div>
           )}
-          {(listing.loading || path === null) && <LoadingRows className="p-4" />}
+          {(listing.loading || path === null) && !listing.data && <LoadingRows className="p-4" />}
           {listing.error &&
             (props.explainError?.(listing.error, listing.refresh) ?? (
               <ErrorState error={listing.error} onRetry={listing.refresh} className="m-4" />
@@ -282,7 +282,7 @@ export function FileManagerListing(props: ListingProps) {
                   entries={entries}
                   selected={selected}
                   activePath={activeEntry?.path ?? null}
-                  dimmed={dimmed}
+                  cut={cut}
                   dragging={dragging}
                   caps={caps}
                   size={tile}
@@ -373,7 +373,7 @@ export function FileManagerListing(props: ListingProps) {
                       entry={entry}
                       selected={selected.has(entry.path)}
                       active={activeEntry?.path === entry.path}
-                      dimmed={dimmed.has(entry.path)}
+                      cut={cut.has(entry.path)}
                       dragging={dragging.has(entry.path)}
                       caps={caps}
                       handlers={entryHandlers}

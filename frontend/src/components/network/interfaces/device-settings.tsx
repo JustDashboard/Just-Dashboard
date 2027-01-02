@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { LockClosed } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { notify } from "@/lib/toast"
 import type { NetworkBridgeView, NetworkLink, NetworkMasterPreview } from "@/lib/types"
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
@@ -124,18 +125,20 @@ export function DeviceSettings({
             <BridgeForm link={link} links={links} ask={ask} onChanged={onChanged} />
           )}
           {view?.managed && view.vlanFiltering && (
-            <VlanForm
-              // A port moved to another bridge starts from that bridge's policy.
-              key={view.name}
-              device={link.name}
-              bridge={view}
-              canEdit={admin}
-              ask={ask}
-              onChanged={() => {
-                refreshBridge()
-                onChanged()
-              }}
-            />
+            <Answered by={bridge}>
+              <VlanForm
+                // A port moved to another bridge starts from that bridge's policy.
+                key={view.name}
+                device={link.name}
+                bridge={view}
+                canEdit={admin}
+                ask={ask}
+                onChanged={() => {
+                  refreshBridge()
+                  onChanged()
+                }}
+              />
+            </Answered>
           )}
           {link.managed && link.kind === "vxlan" && link.remote && !isMulticast(link.remote) && (
             <FloodForm link={link} canEdit={admin} ask={ask} onChanged={onChanged} />
@@ -178,7 +181,7 @@ function DeviceForm({
     try {
       await post(`/network/links/${encodeURIComponent(link.name)}/mtu`, { mtu: value })
       notify.success(`${link.name} MTU is ${value}`)
-      setDraft(undefined)
+      setDraft((now) => (now === draft ? undefined : now))
       onChanged()
       return true
     } catch (err) {
@@ -448,7 +451,7 @@ function VlanForm({
   const write = async () => {
     await put(`/network/links/${encodeURIComponent(device)}/vlans`, { vlans: policy.vlans })
     notify.success(`${device} carries ${describeVlans(target)}`)
-    setDraft(undefined)
+    setDraft((now) => (now === draft ? undefined : now))
     onChanged()
   }
   const save = async () => {
@@ -563,7 +566,7 @@ function FloodForm({
     notify.success(
       `${link.name} floods to ${parsed.remotes.length + 1} end${parsed.remotes.length ? "s" : ""}`,
     )
-    setDraft(undefined)
+    setDraft((now) => (now === draft ? undefined : now))
     onChanged()
   }
   const save = async () => {

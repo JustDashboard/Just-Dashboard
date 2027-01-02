@@ -123,3 +123,8 @@ export async function mockShowcase(page: Page) {
 export async function mockOverview(page: Page) {
   await serve(page, { included: true }, [overview, SHOWCASE, ROUTES])
 }
+
+/** The overview's host on the Sites page: its copies, its page for unknown hosts and its history answer too. */
+export async function mockSitesPage(page: Page) {
+  await serve(page, { included: true }, [sitesTools.sitesPage, overview, SHOWCASE, ROUTES])
+}

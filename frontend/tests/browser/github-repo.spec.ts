@@ -16,6 +16,7 @@ import { risen, stillFrame } from "./risen"
 import { watchGitPane } from "./git-layout"
 import { expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
+import { duringRefresh } from "./instant-fixture"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -2320,12 +2321,54 @@ test.describe("access", () => {
       .toMatchObject({ path: "/collaborators/lee-new" })
   })
 
+  test("Refresh retries a failed account lookup before allowing collaborator changes", async ({
+    page,
+  }) => {
+    await mockGitHubRepo(page)
+    const pending = Promise.withResolvers<void>()
+    let reads = 0
+    await page.route("**/api/v1/github/connections", async (route) => {
+      if (++reads === 1) return apiError(route, 500, "internal", "Could not read the accounts.")
+      await pending.promise
+      await route.fallback()
+    })
+    const failed = page.waitForResponse("**/api/v1/github/connections")
+    await page.goto(ACCESS)
+    expect((await failed).status()).toBe(500)
+    const people = page.locator("[data-slot=github-collaborators]")
+    const actions = people.getByRole("button", { name: "More actions for mira-dev" })
+    await expect(people.getByRole("listitem")).toHaveCount(2)
+    await expect(people.getByRole("combobox")).toHaveCount(0)
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Open on GitHub" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: /Remove/ })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+
+    try {
+      await page.keyboard.press("F5")
+      await expect.poll(() => reads).toBe(2)
+      await expect(people.getByRole("listitem")).toHaveCount(2)
+      await expect(people.getByRole("combobox")).toHaveCount(0)
+    } finally {
+      pending.resolve()
+    }
+    await expect(people.locator("[data-login=mira-dev]")).toContainText("you")
+    await expect(people.getByRole("combobox", { name: "Role of mira-dev" })).toBeVisible()
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Remove yourself" })).toBeVisible()
+  })
+
   test("your own row asks first before a role change takes your own access", async ({ page }) => {
     const mock = await mockGitHubRepo(page)
     await page.goto(ACCESS)
     const people = page.locator("[data-slot=github-collaborators]")
     await expect(people.locator("[data-login=mira-dev]")).toContainText("you")
     await expect(people.locator("[data-login=sam-k]")).not.toContainText("you")
+    await duringRefresh(page, "/github/connections", async () => {
+      await expect(people.locator("[data-login=mira-dev]")).toBeVisible()
+      await expect(people.getByRole("combobox")).toHaveCount(0)
+    })
     await people.getByRole("combobox", { name: "Role of mira-dev" }).click()
     await page.getByRole("option", { name: "Write" }).click()
     const dialog = page.getByRole("dialog", { name: "Make your own role Write" })

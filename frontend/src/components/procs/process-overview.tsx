@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Copy, Cpu, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { bytes, compactCount, duration, percent, plural, timestamp } from "@/lib/format"

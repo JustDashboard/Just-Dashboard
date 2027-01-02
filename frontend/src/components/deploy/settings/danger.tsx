@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Fragment, useState } from "react"
 import {
@@ -414,9 +414,9 @@ function RemoveStagingRow({
               },
               description: (
                 <p>
-                  Staging&apos;s containers, its route
-                  {volumes.length > 0 ? " and its volumes" : ""} are removed. Production keeps
-                  running as it is.
+                  Staging&apos;s containers
+                  {volumes.length > 0 ? ", its route and its volumes" : " and its route"} are
+                  removed. Production keeps running as it is.
                 </p>
               ),
               action: async () => {

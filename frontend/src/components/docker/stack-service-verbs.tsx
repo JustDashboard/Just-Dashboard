@@ -55,9 +55,6 @@ const SERVICE_ACTIONS = {
 
 type ServiceActionKey = keyof typeof SERVICE_ACTIONS
 
-/** Why a held verb is held, on its title: it waits rather than is missing. */
-const HELD = "Waits for the command that is running"
-
 /**
  * One service's verbs, for its row: Start, Restart and Stop inline as the
  * state allows, Recreate and Redeploy behind the row's menu, and the ways
@@ -72,7 +69,7 @@ const HELD = "Waits for the command that is running"
  */
 export function useServiceVerbs({
   control,
-  busy,
+  holdReason,
   run,
   confirm,
   productOf,
@@ -80,8 +77,8 @@ export function useServiceVerbs({
 }: {
   /** The stack has a reachable compose file and the reader administers the server. */
   control: boolean
-  /** A compose command is running. */
-  busy: boolean
+  /** Commands wait for a current job list and an idle stack. */
+  holdReason?: string
   run: RunCompose
   confirm: (request: ConfirmRequest) => void
   productOf: (service: string) => string | undefined
@@ -119,7 +116,7 @@ export function useServiceVerbs({
           },
         })
       }
-      const held = { disabled: busy, reason: busy ? HELD : undefined }
+      const held = { disabled: Boolean(holdReason), reason: holdReason }
       const verbs: Verb[] = []
       if (starts && !up && reading.state !== "restarting") {
         verbs.push({
@@ -185,15 +182,14 @@ export function useServiceVerbs({
       }
       return verbs
     },
-    [busy, changes, confirm, open, productOf, run, shell, starts],
+    [changes, confirm, holdReason, open, productOf, run, shell, starts],
   )
 
-  const onCreate =
-    starts && !busy
-      ? (reading: ServiceReading) =>
-          void run("up", { service: reading.service.name }).catch((err) =>
-            notify.error(`Create ${reading.service.name} failed`, err),
-          )
-      : undefined
+  const onCreate = starts
+    ? (reading: ServiceReading) =>
+        void run("up", { service: reading.service.name }).catch((err) =>
+          notify.error(`Create ${reading.service.name} failed`, err),
+        )
+    : undefined
   return { verbsFor, onCreate }
 }

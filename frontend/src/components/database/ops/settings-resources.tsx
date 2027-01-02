@@ -6,6 +6,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { DbResources, DbResourcesChange } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { LimitField, useContainerPeaks } from "@/components/deploy/settings/limit-field"
@@ -135,15 +136,14 @@ function ResourcesForm({
   const [applied, setApplied] = useState<{ over: DbResources; limits: Limits }>()
   const limits = applied?.over === data ? applied.limits : data.limits
   const saved = draftOfLimits(limits)
-  const [edits, setEdits] = useState<Partial<LimitsDraft>>({})
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const peaks = useContainerPeaks(summary?.container?.id)
 
-  const draft: LimitsDraft = { ...saved, ...edits }
-  const changes = limitChanges(saved, draft)
+  const { draft, next, set: type, discard, settle } = useEdits<LimitsDraft>(saved)
+  const changes = limitChanges(saved, next)
   const count = Object.keys(changes).length
-  const lifted = liftedLimits(saved, draft)
+  const lifted = liftedLimits(saved, next)
   const replaces = lifted.length > 0
   // What it uses now holds only a memory limit being changed: rounded to
   // whole MiB, the one it has may read a little under it.
@@ -156,11 +156,11 @@ function ResourcesForm({
   const wrong = Object.keys(problems).length > 0
   const invalid = wrong || held !== ""
   const set = (patch: Partial<LimitsDraft>) => {
-    setEdits((kept) => ({ ...kept, ...patch }))
+    type(patch)
     setRefusal(undefined)
   }
   const container = data.container ?? "its container"
-  const after = { memoryBytes: draft.memoryMb * MIB, cpus: draft.cpus }
+  const after = { memoryBytes: next.memoryMb * MIB, cpus: next.cpus }
   const without =
     lifted.length === 2
       ? "no limits"
@@ -174,7 +174,7 @@ function ResourcesForm({
     try {
       const done = await put<DbResourcesChange>(`/databases/${id}/resources`, changes)
       setApplied({ over: data, limits: done.limits })
-      setEdits({})
+      settle()
       if (done.warnings.length > 0) {
         notify.warning(`Docker took the limits of ${conn.name} with a caveat`, {
           description: done.warnings[0],
@@ -249,7 +249,7 @@ function ResourcesForm({
       canEdit
       applies="immediately"
       onDiscard={() => {
-        setEdits({})
+        discard()
         setRefusal(undefined)
       }}
       error={refusal && `It was not saved. ${refusal}`}

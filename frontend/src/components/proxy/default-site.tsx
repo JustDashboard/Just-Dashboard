@@ -116,7 +116,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
   const [draft, setDraft] = useState<DefaultChoice>()
   const [redirectDraft, setRedirectDraft] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh })
 
   const choice = draft ?? data?.choice ?? "close"
   const redirectTo = redirectDraft ?? data?.redirectTo ?? ""
@@ -146,8 +146,8 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       } else {
         notify.success("The catch-all is live")
       }
-      setDraft(undefined)
-      setRedirectDraft(undefined)
+      setDraft((now) => (now === draft ? undefined : now))
+      setRedirectDraft((now) => (now === redirectDraft ? undefined : now))
       return true
     } catch (err) {
       notify.error("Catch-all not applied", err)
@@ -165,7 +165,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
       dirty,
       changes: 1,
       saving: busy,
-      invalid: blocked || missingAddress,
+      invalid: blocked || loading || missingAddress,
       note: missingAddress ? "Enter a redirect destination to save" : undefined,
       applies: "immediately",
     },
@@ -200,7 +200,7 @@ export function DefaultSiteSection({ admin }: { admin: boolean }) {
   return (
     <SettingSection
       id="unknown-hosts"
-      sectionPending={loading}
+      sectionPending={loading && !data}
       title="Unknown hosts"
       status={settingStatus({ dirty })}
       actions={

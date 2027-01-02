@@ -175,7 +175,7 @@ export function SettingsPending({
       ),
     reviewed ? 120_000 : 0,
     [id, admin, target, reports.extensions?.revision ?? 0],
-    { enabled: asks && Boolean(target) },
+    { enabled: asks && Boolean(target), remember: false },
   )
   const parameters = settingsPageHref(href("settings"), { path: "parameters" })
   const stored: PendingWord[] = useMemo(

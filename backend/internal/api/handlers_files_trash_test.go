@@ -277,3 +277,33 @@ func TestASaveAnswersTheIdentityItReplacedAndTheOneItLeft(t *testing.T) {
 		t.Fatalf("new file: %d %s", w.Code, w.Body)
 	}
 }
+
+func TestFileTrashEmptyChecksTheReviewedIDs(t *testing.T) {
+	c, s := newClient(t)
+	root := fileFixture(t, s)
+	put := func(name string) string {
+		t.Helper()
+		item, err := s.modules.fileTrash.Put(filepath.Join(root, name), "tester")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item.ID
+	}
+	first := put("index.html")
+	second := put("etc/nginx/nginx.conf")
+	empty := func(body string, status int) {
+		t.Helper()
+		w := c.do(http.MethodDelete, "/api/v1/files/trash", body, nil)
+		if w.Code != status || status == http.StatusConflict && !strings.Contains(w.Body.String(), "trash_changed") {
+			t.Fatalf("empty with %s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	empty(`{"expectedIds":null}`, http.StatusBadRequest)
+	empty(`{"expectedIds":[]}`, http.StatusConflict)
+	empty(`{"expectedIds":["`+first+`"]}`, http.StatusConflict)
+	empty(`{"expectedIds":["`+first+`","`+strings.Repeat("f", 32)+`"]}`, http.StatusConflict)
+	empty(`{"expectedIds":["`+second+`","`+first+`"]}`, http.StatusOK)
+	if list, err := s.modules.fileTrash.List(); err != nil || len(list.Items) != 0 {
+		t.Fatalf("after empty: %+v, %v", list, err)
+	}
+}

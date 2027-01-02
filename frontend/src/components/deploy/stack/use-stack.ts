@@ -35,12 +35,19 @@ export function useTemplateStack(sourceTemplate: string | undefined): string | u
  * the fastest cadence any of them asks for, so the rail's entry and the page
  * cannot disagree about whether there is a stack.
  */
-export function useStackState(projectId: number, enabled: boolean, intervalMs = 0) {
+export function useStackState(
+  projectId: number,
+  enabled: boolean,
+  {
+    intervalMs = 0,
+    retainOnChange = false,
+  }: { intervalMs?: number; retainOnChange?: boolean } = {},
+) {
   return usePoll(
     (signal) => get<SmartStackState>(`/deploy/${projectId}/stack`, undefined, signal),
     intervalMs,
     [projectId],
-    { enabled, key: `/deploy/${projectId}/stack` },
+    { enabled, key: `/deploy/${projectId}/stack`, retainOnChange },
   )
 }
 

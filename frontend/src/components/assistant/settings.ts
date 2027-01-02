@@ -88,12 +88,14 @@ export function announceAssistantChange() {
  * palette and the page each ask, so the read is keyed: one request and one
  * answer for all of them (the Overview used to read it three times at once).
  */
-export function useAssistantSettings(enabled: boolean) {
+export function useAssistantSettings(enabled: boolean, scope: "shared" | "editor" = "shared") {
   const poll = usePoll<AssistantSettings>(
     (signal) => get<AssistantSettings>("/assistant", undefined, signal),
-    120_000,
-    [],
-    { enabled, key: "/assistant" },
+    scope === "editor" ? 0 : 120_000,
+    [enabled, scope],
+    scope === "editor"
+      ? { enabled, remember: false }
+      : { enabled, key: "/assistant", retainOnChange: true },
   )
   const { refresh } = poll
   useEffect(() => {

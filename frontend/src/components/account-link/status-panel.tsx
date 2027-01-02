@@ -6,7 +6,8 @@ import { commandWords, heartbeatStale, scopeName } from "@/lib/account-link"
 import { errorMessage } from "@/lib/api"
 import { calendarDate, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { AccountLinkScope, AccountLinkStatus, AppDomainUse } from "@/lib/types"
+import type { AccountLinkScope, AccountLinkStatus } from "@/lib/types"
+import type { AppDomainControls } from "@/hooks/use-app-domain"
 import { useNow } from "@/hooks/use-now"
 import {
   ACTIVITY_ROW as ROW,
@@ -225,23 +226,40 @@ export function LinkSync({ onSync }: { onSync: () => Promise<void> }) {
 export function LinkMenu({
   site,
   owner,
-  appDomain,
+  domain,
   onUnlink,
 }: {
   site: string
   owner: string
-  /** The address this server holds, and the deployment names under it. */
-  appDomain?: { hostname: string; usedBy: AppDomainUse[] }
+  domain: AppDomainControls
   onUnlink: () => Promise<void>
 }) {
-  const { confirm, dialog } = useConfirm()
-  const askUnlink = () =>
-    confirm({
+  const held = domain.status?.domain
+  const appDomain =
+    held && held.status !== "detached"
+      ? { hostname: held.hostname, usedBy: domain.status?.usedBy ?? [] }
+      : undefined
+  const { confirm, dialog } = useConfirm(undefined, { appDomain, domain })
+  const askUnlink = () => {
+    domain.refresh()
+    confirm(({ appDomain, domain }) => ({
       title: "Unlink this server",
       confirmLabel: "Unlink",
+      held: domain.checking || Boolean(domain.error),
+      comesTo: JSON.stringify(appDomain),
       description: (
         <>
           <p>This server stops sending snapshots to {site} and ignores every command from it.</p>
+          {domain.error ? (
+            <div className="space-y-2">
+              <p role="alert">Could not check which deployments use this server’s address.</p>
+              <Button size="sm" variant="outline" onClick={domain.refresh}>
+                Check again
+              </Button>
+            </div>
+          ) : domain.checking ? (
+            <p role="status">Checking which deployments use this server’s address…</p>
+          ) : null}
           {appDomain && appDomain.usedBy.length > 0 && (
             <div className="space-y-1.5">
               <p>
@@ -274,7 +292,8 @@ export function LinkMenu({
         notify.success(`Unlinked from ${site}`)
         return "reported"
       },
-    })
+    }))
+  }
 
   return (
     <>

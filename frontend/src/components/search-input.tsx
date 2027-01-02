@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { heldForSearch, isComposingKey } from "@/lib/keys"
+import { heldForSearch, isComposingKey, keepFormUnsent } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -40,6 +40,9 @@ const FIELD_DENSE = "h-7 sm:h-7 pointer-coarse:h-11"
  * Korean), nothing is applied: the pause waits for the composition to end,
  * and the Enter and Escape that choose and dismiss a candidate are the input
  * method's, not the box's.
+ *
+ * Inside a form, Enter here does not send it, unless the form is the search
+ * (`role="search"`).
  */
 export function SearchInput({
   dense,
@@ -218,6 +221,7 @@ function SearchBox({
         )}
         onKeyDown={(event) => {
           onKeyDown?.(event)
+          keepFormUnsent(event, event.currentTarget.form)
           if (event.key !== "Escape") return
           if (event.defaultPrevented && !heldForSearch(event.nativeEvent)) return
           // Escape while composing dismisses the input method's candidates.

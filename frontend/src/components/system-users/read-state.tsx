@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { LockClosed } from "@/components/icons"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState } from "@/components/state"

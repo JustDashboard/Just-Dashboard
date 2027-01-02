@@ -16,6 +16,7 @@ import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 import { colouredPills } from "./coloured-pills"
+import { fadedText } from "./faded"
 
 /**
  * MongoDB: documents behind a query bar, the aggregation builder with the
@@ -1962,6 +1963,8 @@ test.describe("aggregations", () => {
     await expect
       .poll(() => mongo.asked("POST /mongo/aggregate/preview").slice(sent).at(-1)?.body)
       .toMatchObject({ stage: 0, pipeline: '[{ "$group": { _id: "$status", n: { $sum: 1 } } }]' })
+    // The stage steps back in ink; the preview after it is faded only until its answer lands.
+    await expect.poll(() => fadedText(page)).toEqual([])
   })
 
   test("a stage that cannot be read is said on the stage, and stops only the previews after it", async ({

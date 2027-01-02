@@ -389,6 +389,9 @@ func (c *Client) DeploymentCanary(ctx context.Context, id int64, env int64, opts
 // DeploymentCanaryAbort is POST /deploy/{id}/environments/{env}/canary/abort: abort the canary
 // now; the live release keeps every request and the candidate is removed.
 //
+// Send the optional X-JD-Expected-Window-Id header with canary.id from the canary read to act only
+// on that trial. A replacement answers 409 canary_changed.
+//
 // A deploy key: allowed.
 func (c *Client) DeploymentCanaryAbort(ctx context.Context, id int64, env int64, opts ...RequestOption) (*CanaryWindow, error) {
 	var out CanaryWindow
@@ -400,6 +403,9 @@ func (c *Client) DeploymentCanaryAbort(ctx context.Context, id int64, env int64,
 
 // DeploymentCanaryPromote is POST /deploy/{id}/environments/{env}/canary/promote: promote the
 // canary now; the run holding the trial carries it out.
+//
+// Send the optional X-JD-Expected-Window-Id header with canary.id from the canary read to act only
+// on that trial. A replacement answers 409 canary_changed.
 //
 // A deploy key: allowed.
 func (c *Client) DeploymentCanaryPromote(ctx context.Context, id int64, env int64, opts ...RequestOption) (*CanaryWindow, error) {
@@ -1049,7 +1055,9 @@ func (c *Client) DeploymentInsights(ctx context.Context, id int64, params *Deplo
 // DeploymentInstantRollback is POST /deploy/{id}/environments/{env}/rollback-watch/rollback:
 // switch traffic back to the warm release at once, as a new run.
 //
-// Destructive, as a rollback from the release list is.
+// Destructive, as a rollback from the release list is. Send the optional X-JD-Expected-Window-Id
+// header with watch.id from the rollback-watch read to act only on that window. A replacement
+// answers 409 rollback_watch_changed.
 //
 // A deploy key: allowed. Destructive: it needs a role that may take destructive actions, and
 // spends their budget.
@@ -1063,6 +1071,9 @@ func (c *Client) DeploymentInstantRollback(ctx context.Context, id int64, env in
 
 // DeploymentKeepRelease is POST /deploy/{id}/environments/{env}/rollback-watch/keep: keep the new
 // release now and retire the warm one.
+//
+// Send the optional X-JD-Expected-Window-Id header with watch.id from the rollback-watch read to
+// act only on that window. A replacement answers 409 rollback_watch_changed.
 //
 // A deploy key: allowed.
 func (c *Client) DeploymentKeepRelease(ctx context.Context, id int64, env int64, opts ...RequestOption) (*RollbackWatch, error) {

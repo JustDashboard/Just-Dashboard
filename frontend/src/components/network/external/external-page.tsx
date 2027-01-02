@@ -75,7 +75,7 @@ export function ExternalChecksPage() {
     [admin],
     { enabled: admin },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm([checks, vantages])
   const [sheet, setSheet] = useState<Sheet>(null)
   const [draft, setDraft] = useState<CheckDraft>(() => draftFrom())
   const [enrollDraft, setEnrollDraft] = useState(newEnrollmentDraft)

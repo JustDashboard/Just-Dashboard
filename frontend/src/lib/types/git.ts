@@ -93,6 +93,10 @@ export type GitStatus = {
   identity: GitIdentity
   /** A merge, rebase, revert, cherry-pick or bisect a shell left half-finished. */
   operation?: string
+  /** Opaque precondition for a write made against this checkout and its file states. */
+  checkoutVersion?: string
+  /** The effective push destination, independent of the commit being sent. */
+  pushVersion?: string
 }
 
 export type GitChangedFile = {

@@ -91,7 +91,8 @@ export function TransportSecuritySection() {
     pooler.data?.enabled && pooler.data.exposure === "public" ? pooler.data.container : undefined
   const data = tlsRead.data
   const words = data ? tlsState(data) : undefined
-  const mayChange = admin && can("destructive") && data?.supported === true && !working
+  const mayChange =
+    admin && can("destructive") && data?.supported === true && !working && !tlsRead.loading
   const chooses = Boolean(data?.enabled && data.canOptional)
   const require = edit ?? Boolean(data?.require)
   const dirty = chooses && mayChange && require !== Boolean(data?.require)

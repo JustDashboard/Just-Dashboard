@@ -75,6 +75,7 @@ export type CertbotCert = {
   certPath?: string
   keyPath?: string
   serial?: string
+  fingerprint?: string
   /** A test certificate from a staging authority: browsers refuse it whatever its days. */
   staging?: boolean
   /** Why the lineage's certificate could not be read. */

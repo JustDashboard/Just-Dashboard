@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { clock, rate, relativeTime, timestamp } from "@/lib/format"

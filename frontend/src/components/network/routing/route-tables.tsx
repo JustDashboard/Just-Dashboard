@@ -117,7 +117,7 @@ export function RoutesTable({
   const [chosen, setChosen] = useState<number>()
   const chosenTable = tables.find((table) => table.id === chosen)
   const scope = chosenTable?.id
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
 
   const all = routeRows(tables)
   // A set, so a table of a few thousand routes is narrowed in one pass.
@@ -571,7 +571,7 @@ export function RulesTable({
     [routing, family, asked, answered],
   )
   const removable = can("system.admin") && can("destructive")
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const remove = (rule: NetworkRule) =>
     confirm({
       title: `Remove rule ${rule.priority}`,

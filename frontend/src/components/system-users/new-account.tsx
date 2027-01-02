@@ -84,7 +84,11 @@ export function NewAccount() {
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<{ username: string; password?: string } | null>(null)
 
-  const { data: templates, refresh: refreshTemplates } = usePoll(
+  const {
+    data: templates,
+    refresh: refreshTemplates,
+    fresh: freshTemplates,
+  } = usePoll(
     (signal) => get<AccountTemplate[]>("/system-accounts/templates", undefined, signal),
     0,
     [],
@@ -170,15 +174,15 @@ export function NewAccount() {
 
   const saveTemplate = async () => {
     const name = comment.trim() || username.trim()
-    if (!name || !templates) return
-    const own = templates.filter((t) => !t.builtin)
+    if (!name) return
     const id = name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
     try {
+      const own = (await freshTemplates()).filter((t) => !t.builtin && t.id !== id)
       await put("/system-accounts/templates", [
-        ...own.filter((t) => t.id !== id),
+        ...own,
         {
           id,
           name,

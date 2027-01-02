@@ -178,7 +178,8 @@ are read-only
 `peer-actions.tsx`, `archive.tsx`). A session opened through Just Hub is not offered what the server
 refuses it there (adding or editing a peer, a peer's configuration, restoring a tunnel) nor, on DNS,
 connecting an engine or changing its connection: `components/network/hub-session.ts` reads the
-account's own sessions once and finds the one in use. Twenty-six admin-only server diagnostics, each rendering one
+account's own sessions and finds the one in use. A known Hub restriction stays in effect through
+a refresh. A change of session clears that reading. Twenty-six admin-only server diagnostics, each rendering one
 shared structured result (verdict, checks, findings with owners, facts with their basis, tables with
 in-product row links, metrics and limits) with raw output behind a disclosure, a server-held quick
 result that saves without rerunning, trusted SSH fingerprints and saved Wake-on-LAN devices; an
@@ -315,6 +316,9 @@ earlier draft, immediately retires the preview. Save waits through the 400 ms de
 request for a valid response with no refused impacts. Warnings remain visible and allow saving.
 Failed checks have a retry. Turning forwarding on checks the draft again and leaves the save
 to the operator. **Decide again** needs a successful preview of the unchanged forward.
+Save, **Decide again** and Remove check the current entry against the one that opened
+the editor. A change to its settings or enabled state requires reopening it. Updated
+traffic counters and evidence leave the review intact.
 Readers can inspect entries without requesting administrator-only previews.
 On a touch screen the NAT counters have their own press area below **Share a network**
 when the header wraps. Drift puts comparisons before inspection history, with state filters, search and a

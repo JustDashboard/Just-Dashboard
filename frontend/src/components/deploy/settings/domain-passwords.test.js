@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { withPasswords, withTypedPassword, withoutPassword } from "./domain-passwords"
+import { withPasswords, withTypedPassword } from "./domain-passwords"
 
 const saved = { hostname: "a.example.test", https: true, ownership: "managed" }
 const guarded = { ...saved, protection: { username: "team", hash: "sealed" } }
@@ -22,10 +22,4 @@ test("a name with nothing typed is sent as it is, so its saved hash stands", () 
 
 test("a name that no longer asks for a password does not send one", () => {
   expect(withPasswords([saved], { "a.example.test": "long enough" })).toEqual([saved])
-})
-
-test("a draft written before the password moved out loses only the password", () => {
-  const old = { ...saved, protection: { username: "team", hash: "sealed", password: "typed" } }
-  expect(withoutPassword(old)).toEqual(guarded)
-  expect(withoutPassword(saved)).toBe(saved)
 })

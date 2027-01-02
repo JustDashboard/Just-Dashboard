@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import type { AccountLinkScope, AccountLinkStatus } from "@/lib/types"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 
 /**
@@ -20,23 +21,15 @@ import { usePoll } from "@/hooks/use-poll"
 const PENDING_POLL = 5000
 const STEADY_POLL = 15_000
 
+const read = (signal?: AbortSignal) => get<AccountLinkStatus>("/dashboard/link", undefined, signal)
+
 export function useAccountLink() {
-  const [state, setState] = useState<AccountLinkStatus["state"]>()
-  // The answer to the last mutation, until a read newer than it replaces it.
-  const [adopted, setAdopted] = useState<{ status: AccountLinkStatus; at: number }>()
-
-  const read = useCallback(async (signal?: AbortSignal) => {
-    const next = await get<AccountLinkStatus>("/dashboard/link", undefined, signal)
-    setState(next.state)
-    return next
-  }, [])
-
-  const poll = usePoll(read, state === "pending" ? PENDING_POLL : STEADY_POLL)
-
-  const adopt = useCallback((status: AccountLinkStatus) => {
-    setState(status.state)
-    setAdopted({ status, at: Date.now() })
-  }, [])
+  const [pending, setPending] = useState(false)
+  const poll = usePoll(read, pending ? PENDING_POLL : STEADY_POLL)
+  const [status, adopt] = useAdopted(poll)
+  // The pace is the one of the status on screen, which the last answer to land may not be.
+  const waits = status?.state === "pending"
+  if (waits !== pending) setPending(waits)
 
   /**
    * A refusal that says the page is out of date (another tab or the terminal got there first, or
@@ -57,7 +50,7 @@ export function useAccountLink() {
         throw err
       }
     },
-    [adopt, read],
+    [adopt],
   )
 
   const begin = useCallback(
@@ -72,7 +65,7 @@ export function useAccountLink() {
         await del("/dashboard/link/request")
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   const changeScope = useCallback(
@@ -98,10 +91,8 @@ export function useAccountLink() {
         await del("/dashboard/link")
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
-
-  const status = adopted && (poll.lastSuccess ?? 0) < adopted.at ? adopted.status : poll.data
 
   return useMemo(
     () => ({

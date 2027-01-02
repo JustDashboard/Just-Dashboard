@@ -102,6 +102,7 @@ export function StackComposeTab({
       title: "Discard your draft",
       description: <p>Return to the saved compose file and lose your unsaved changes.</p>,
       confirmLabel: "Discard",
+      sendsNothing: true,
       action: async () => {
         if (file.conflict) await file.refresh(true)
         else file.replaceDraft(null)
@@ -128,6 +129,7 @@ export function StackComposeTab({
             title: "Replace your draft",
             description: <p>Your unsaved edit is replaced by the file from {from}.</p>,
             confirmLabel: "Replace",
+            sendsNothing: true,
             action: async () => {
               put()
               return "reported"

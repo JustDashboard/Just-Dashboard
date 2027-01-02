@@ -14,3 +14,22 @@
  * fixed, not listed.
  */
 export const KNOWN: Record<string, Record<string, Record<string, number>>> = {}
+
+/**
+ * The routes the gate reads with something standing where their content should: the error screen,
+ * the page for an address nothing answers, a part whose read failed, each by its headline
+ * (`unread` in unread.ts), or a placeholder no answer ever replaces, by the part it stands in
+ * (`waiting`). With why it is left.
+ *
+ * Axe passes such a page without a word, and what it says of it is not said of the page: twelve
+ * routes were the error screen, and 28 more missed some of their answers, until 1 Jan 2027. So a
+ * route that ends on one fails the gate unless it is here. The way out is the answer the page asked
+ * for, from the fixture its own spec has, not a line in this list. One that is no longer drawn
+ * fails the gate too, so this list only shrinks as well.
+ */
+export const UNREAD: Record<string, { drawn: string[]; why: string }> = {
+  missing: {
+    drawn: ["Page not found"],
+    why: "the page for an address nothing answers is what this route is",
+  },
+}

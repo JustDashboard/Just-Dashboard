@@ -153,7 +153,7 @@ What answers a pointer or a press, what is chosen, a switch, and the wash a neut
 | `--row-hover` | `oklch(1 0 0 / 0.045)` | `bg-row-hover` |  |
 | `--accent` | `oklch(0.283 0.0091 285.81)` | `bg-accent` |  |
 | `--chosen` | `oklch(1 0 0 / 0.16)` | `bg-chosen` |  |
-| `--chosen-note` | `oklch(0.785 0.0115 286.1)` |  |  |
+| `--chosen-note` | `oklch(0.795 0.0115 286.1)` |  |  |
 | `--control-hover` | `oklch(0.3352 0.0104 285.82)` | `bg-control-hover` | #36363c |
 | `--control-active` | `oklch(0.2494 0.0075 285.84)` | `bg-control-active` | #212125 |
 | `--fill` | `oklch(1 0 0 / 0.1)` | `bg-fill` |  |
@@ -447,6 +447,8 @@ Three curves, four durations and four animations; `prefers-reduced-motion` and `
 | `--animate-breathe` | `jd-breathe 2.6s var(--ease-standard) infinite` | `animate-breathe` |  |
 | `--animate-rise` | `jd-rise var(--duration-base) var(--ease-arrive) backwards` | `animate-rise` |  |
 | `--animate-sweep` | `jd-sweep 1.4s var(--ease-standard) infinite` | `animate-sweep` |  |
+| `--animate-bone` | `jd-unseen 1ms linear var(--bone-grace, 0ms) backwards, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) var(--bone-grace, 0ms) infinite` | `animate-bone` |  |
+| `--animate-arriving` | `jd-untouched 1ms linear 600ms backwards` | `animate-arriving` |  |
 | `--animate-drill` | `jd-drill var(--duration-base) var(--ease-arrive) both` | `animate-drill` |  |
 
 ### Control sizes

@@ -130,6 +130,9 @@ not require a regeneration by itself.
   name; `x-destructive` marks the routes behind `s.destructive`, from its marker, and the notes say
   "Destructive" there too.
 - **Query parameters are listed by hand** in the table, read off each handler's `r.URL.Query()`.
+- **Optional headers** such as `X-JD-Expected-Window-Id` for watch and canary decisions are
+  documented in the operation notes. The generated clients accept them through Go's `WithHeader`
+  and TypeScript's `headers` request options, preserving the original operation signatures.
 - **Hand-shaped answers.** 33 operations answer a `map[string]any` the handler assembles; their
   `shape` is read off the handler and marked "Assembled by the handler" in the schema. The anonymous
   request structs the handlers used to decode were given named types in their own files

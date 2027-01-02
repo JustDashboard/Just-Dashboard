@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
@@ -73,16 +74,42 @@ func (s *Server) handleDeploymentRollbackPolicyPut(w http.ResponseWriter, r *htt
 	return nil
 }
 
+// The watch and canary routes predate decisions bound to a particular window.
+// Only absence means "whichever is open". A malformed condition must never
+// accidentally act on a different release.
+const expectedWindowHeader = "X-JD-Expected-Window-Id"
+
+func expectedWindowID(r *http.Request) (int64, error) {
+	values := r.Header.Values(expectedWindowHeader)
+	if len(values) == 0 {
+		return 0, nil
+	}
+	id, err := strconv.ParseInt(values[0], 10, 64)
+	if len(values) != 1 || err != nil || id <= 0 {
+		return 0, httpx.BadRequest("%s must name one positive window id", expectedWindowHeader)
+	}
+	return id, nil
+}
+
 // openWatchFor is the environment's window if it is one an operator may act
 // on now: open, watching, and not already being rolled back.
-func (s *Server) openWatchFor(ctx context.Context, projectID, environmentID int64) (*deploy.RollbackWatch, error) {
-	watch, err := s.modules.deployRuns.OpenRollbackWatch(ctx, environmentID)
+func (s *Server) openWatchFor(r *http.Request, projectID, environmentID int64) (*deploy.RollbackWatch, error) {
+	expected, err := expectedWindowID(r)
+	if err != nil {
+		return nil, err
+	}
+	watch, err := s.modules.deployRuns.OpenRollbackWatch(r.Context(), environmentID)
 	if errors.Is(err, deploy.ErrNoRollbackWatch) || (err == nil && watch.ProjectID != projectID) {
 		return nil, httpx.Err(http.StatusConflict, "no_warm_release",
 			"No release is kept warm for this environment, so there is nothing to switch back to instantly. Roll back from the release list instead.")
 	}
 	if err != nil {
 		return nil, httpx.Internal(err)
+	}
+	// Closing claims this row by id and the rollback run carries the same id.
+	if expected != 0 && watch.ID != expected {
+		return nil, httpx.Err(http.StatusConflict, "rollback_watch_changed",
+			"A different release is on watch. Review it before deciding.")
 	}
 	if watch.State != deploy.RollbackWatchWatching || watch.RollbackRunID != 0 {
 		return nil, httpx.Err(http.StatusConflict, "rollback_in_progress",
@@ -103,7 +130,7 @@ func (s *Server) handleDeploymentInstantRollback(w http.ResponseWriter, r *http.
 	if err != nil {
 		return mapDeployError(err)
 	}
-	watch, err := s.openWatchFor(r.Context(), projectID, environmentID)
+	watch, err := s.openWatchFor(r, projectID, environmentID)
 	if err != nil {
 		return err
 	}
@@ -131,7 +158,7 @@ func (s *Server) handleDeploymentKeepRelease(w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return err
 	}
-	watch, err := s.openWatchFor(r.Context(), projectID, environmentID)
+	watch, err := s.openWatchFor(r, projectID, environmentID)
 	if err != nil {
 		return err
 	}

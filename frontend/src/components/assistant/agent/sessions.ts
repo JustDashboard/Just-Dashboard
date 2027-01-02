@@ -1,7 +1,9 @@
 "use client"
 
 import { useCallback, useSyncExternalStore } from "react"
+import { answers } from "@/lib/answers"
 import { API_BASE, ApiError, errorMessage, fetchResponse, get } from "@/lib/api"
+import { holdTab } from "@/lib/routing/full-load"
 import type { AssistantMode } from "@/components/assistant/settings"
 import {
   EMPTY_AGENT,
@@ -28,6 +30,7 @@ import {
 import type { AgentChatSummary } from "@/components/assistant/agent/chats"
 import { imageSource, type PastedImage } from "@/components/assistant/agent/images"
 import { boundAbout } from "@/components/assistant/agent/about"
+import { agentsBegan } from "@/components/assistant/agent/begun"
 
 /**
  * The conversations going on in this tab, kept outside any page.
@@ -249,6 +252,7 @@ function blank(scope: AgentScope, mode?: AssistantMode, about?: AgentAbout): Age
 
 function install(session: AgentSession) {
   sessions.set(session.key, session)
+  agentsBegan(endAgentSessions)
   current.set(agentScopeKey(session.scope), session.key)
   snapshot = [...sessions.values()]
 }
@@ -336,10 +340,14 @@ async function stream(
   // Stopped, failed or carried on elsewhere: what waits goes back to the box, even
   // when the turn is left asking again for the calls it had not yet run.
   let broken = false
+  // What a turn changes, it changes on the server and past this tab's own requests, and it can be
+  // anything the person may change: whatever is remembered goes, in the other tabs as well.
+  const changedSomething = () => answers.changed(turnPath(scope))
   const apply = (event: AgentEvent) => {
     if (event.type === "error") broken = true
     if (event.type === "called" && event.ok && wrote(session.transcript, event.id)) {
       session.changes += 1
+      changedSomething()
     }
     if (event.type === "error" && event.error?.code === "taken_over") session.moved = true
     update(session, (t) => applyEvent(t, turn, event))
@@ -405,6 +413,9 @@ async function stream(
       update(session, (t) => endTurn(t, turn, "failed", errorMessage(err)))
     }
   } finally {
+    // Whichever way it ended: a call that failed halfway, or that was still running when the
+    // stream broke off, has said nothing of what it had done by then.
+    changedSomething()
     if (session.flight === controller) session.flight = null
     // Before anything is drawn of the end, so the next waiting question is under
     // way by the time a page reads the chat as quiet.
@@ -958,6 +969,18 @@ export function useAgentSession(scope: AgentScope) {
 /** Whether a conversation is answering in this tab right now. */
 export const agentBusy = (session: AgentSession) =>
   session.flight !== null || (!session.elsewhere && answering(session.transcript.turns.at(-1)))
+
+// The server ends an answer whose reader has gone, and what waits behind it is only here.
+holdTab(() =>
+  [...sessions.values()].some(
+    (session) =>
+      agentBusy(session) ||
+      session.queue.length > 0 ||
+      session.returned.length > 0 ||
+      session.held !== undefined ||
+      session.owed !== undefined,
+  ),
+)
 
 /** Whether it is answering anywhere: here, or in the tab it is followed from. */
 export const agentWorking = (session: AgentSession) =>

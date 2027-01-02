@@ -7,13 +7,14 @@ import { ApiError, del, errorMessage, post, put } from "@/lib/api"
 import { calendarDate } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import type { ConfirmRequest } from "@/components/confirm-dialog"
+import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceGrid, ProductCard } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormFacts, FormNote, FormSection, OptionRow } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
-import { Notice } from "@/components/state"
+import { LoadingRows } from "@/components/loading"
+import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -26,6 +27,7 @@ import { Select, SelectItem } from "@/components/ui/select"
 import { LoadingLine } from "@/components/assistant/loading-line"
 import {
   announceAssistantChange,
+  useAssistantSettings,
   type AssistantPreset,
   type AssistantProfile,
   type AssistantSettings,
@@ -84,7 +86,6 @@ export function AssistantSettingsSheet({
   preset,
   onClose,
   onSaved,
-  confirm,
 }: {
   open: boolean
   settings: AssistantSettings | undefined
@@ -92,8 +93,12 @@ export function AssistantSettingsSheet({
   preset?: string
   onClose: () => void
   onSaved: () => void
-  confirm: (request: ConfirmRequest) => void
 }) {
+  // Save lives in the footer, outside the form. Mount both only after this
+  // opening's own read succeeds. A write can then refresh the page's shared
+  // settings without remounting the form and losing the key being saved.
+  const read = useAssistantSettings(open, "editor")
+  const known = read.loading || read.error ? undefined : read.data
   return (
     <SidePanel
       open={open}
@@ -112,14 +117,18 @@ export function AssistantSettingsSheet({
         </>
       }
     >
-      {open && (
+      {open && read.error && (
+        <ErrorState what="who answers now" error={read.error} onRetry={read.refresh} />
+      )}
+      {open && !known && !read.error && <LoadingRows rows={4} label="Reading assistant settings" />}
+      {open && known && (
         <SettingsForm
           key={preset ?? "form"}
-          settings={settings}
+          settings={known}
           initial={preset}
           onClose={onClose}
           onSaved={onSaved}
-          confirm={confirm}
+          read={read}
         />
       )}
     </SidePanel>
@@ -127,22 +136,23 @@ export function AssistantSettingsSheet({
 }
 
 function SettingsForm({
+  read,
   settings,
   initial,
   onClose,
   onSaved,
-  confirm,
 }: {
-  settings: AssistantSettings | undefined
+  read: ReturnType<typeof useAssistantSettings>
+  settings: AssistantSettings
   initial?: string
   onClose: () => void
   onSaved: () => void
-  confirm: (request: ConfirmRequest) => void
 }) {
-  const presets = settings?.presets?.length ? settings.presets : [FALLBACK_PRESET]
-  const [presetId, setPresetId] = useState(initial ?? settings?.preset ?? presets[0].id)
+  const presets = settings.presets?.length ? settings.presets : [FALLBACK_PRESET]
+  const [presetId, setPresetId] = useState(initial ?? settings.preset ?? presets[0].id)
   const preset = presets.find((entry) => entry.id === presetId) ?? presets[0]
-  const profile = settings?.profiles?.find((entry) => entry.preset === preset.id)
+  const profile = settings.profiles?.find((entry) => entry.preset === preset.id)
+  const { confirm, dialog } = useConfirm(read, profile)
   const [draft, setDraft] = useState<AssistantSetup>(() => draftOf(preset, profile, settings))
   const [shown, setShown] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -155,7 +165,7 @@ function SettingsForm({
   }
   const claude = preset.provider === "anthropic"
   // The one saved stays offered, whatever its server lists today.
-  const listed = claude ? (settings?.models ?? []) : (models ?? [])
+  const listed = claude ? settings.models : (models ?? [])
   const offered =
     !claude && listed.length > 0 && draft.model && !listed.some((m) => m.id === draft.model)
       ? [{ id: draft.model, label: draft.model }, ...listed]
@@ -241,7 +251,7 @@ function SettingsForm({
   }
 
   const remove = () =>
-    confirm({
+    confirm((profile) => ({
       title: `Remove ${preset.label}`,
       confirmLabel: "Remove",
       subject: {
@@ -263,7 +273,7 @@ function SettingsForm({
         onSaved()
         onClose()
       },
-    })
+    }))
 
   return (
     <form
@@ -458,6 +468,7 @@ function SettingsForm({
           Save and use
         </Button>
       </SidePanelFooter>
+      {dialog}
     </form>
   )
 }

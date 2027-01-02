@@ -27,6 +27,8 @@ async function refusedSite(page: Page) {
   await expect(toast).toHaveAttribute("data-mounted", "true")
   await expect(toast.locator("[data-description]")).toContainText(path)
   await expect(toast).toBeInViewport({ ratio: 1 })
+  // A toast takes no press for its first moment (`--animate-arriving`).
+  await expect(toast).not.toHaveCSS("pointer-events", "none")
   return toast
 }
 
@@ -114,6 +116,39 @@ for (const [width, height, touch] of [
     })
   })
 }
+
+test("a toast that is swiped away goes on the way it was sent", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const toast = await refusedSite(page)
+  // Halfway through the fifth of a second in which it leaves: where it is drawn then.
+  const leaving = toast.evaluate(
+    (el) =>
+      new Promise<{ left: number; opacity: number }>((done) => {
+        new MutationObserver((_, watch) => {
+          if (el.dataset.swipeOut !== "true") return
+          watch.disconnect()
+          const out = el.getAnimations().find((one) => one instanceof CSSAnimation)!
+          out.pause()
+          out.currentTime = 100
+          done({
+            left: el.getBoundingClientRect().left,
+            opacity: Number(getComputedStyle(el).opacity),
+          })
+        }).observe(el, { attributeFilter: ["data-swipe-out"] })
+      }),
+  )
+  const box = (await toast.boundingBox())!
+  const [x, y] = [box.x + 20, box.y + box.height - 6]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y, { steps: 3 })
+  await page.mouse.move(x + 120, y, { steps: 3 })
+  await page.mouse.up()
+  const { left, opacity } = await leaving
+  expect(left).toBeGreaterThan(box.x + 180)
+  expect(opacity).toBeLessThan(0.9)
+  await expect(toast).toHaveCount(0)
+})
 
 test.describe("a long refusal above Save", () => {
   test.use({

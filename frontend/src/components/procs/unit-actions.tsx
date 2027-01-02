@@ -289,8 +289,8 @@ export function useUnitVerbs({
               description: (
                 <p>
                   <b>{unit.name}</b> is linked to /dev/null, so nothing can start it — not by hand,
-                  not another unit, not a boot — until it is unmasked.
-                  {active ? " It keeps running until it is stopped." : ""}
+                  not another unit, not a boot — until it is unmasked. If it is running, it keeps
+                  running until it is stopped.
                 </p>
               ),
               action: (phrase) => act(unit, "mask", "Masking", phrase),

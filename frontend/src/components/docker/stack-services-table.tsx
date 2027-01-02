@@ -62,8 +62,8 @@ export type ServiceRowsProps = {
   /** Compose can create a service the file declares; undefined where the reader may not. */
   onCreate?: (reading: ServiceReading) => void
   onOpen: (reading: ServiceReading) => void
-  /** A compose command is running, so Create waits for it. */
-  busy: boolean
+  /** Why Create has to wait, when it does. */
+  holdReason?: string
   /** Wide enough for the table; narrower, each service is drawn down its row. */
   wide: boolean
 }
@@ -294,7 +294,7 @@ function ServiceTableRow({
   heaviest,
   arrived,
   pending,
-  busy,
+  holdReason,
   verbsFor,
   onCreate,
   onOpen,
@@ -326,7 +326,12 @@ function ServiceTableRow({
         <Ports reading={reading} />
       </TableCell>
       <TableCell className="py-2 pr-5">
-        <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
+        <RowVerbs
+          reading={reading}
+          verbsFor={verbsFor}
+          onCreate={onCreate}
+          holdReason={holdReason}
+        />
       </TableCell>
     </TableRow>
   )
@@ -342,7 +347,7 @@ function ServiceNarrowRow({
   reading,
   arrived,
   pending,
-  busy,
+  holdReason,
   verbsFor,
   onCreate,
   onOpen,
@@ -376,7 +381,12 @@ function ServiceNarrowRow({
         <ServiceName reading={reading} onOpen={onOpen} />
       </div>
       <div className="col-start-3 row-start-1 @max-3xs/services:col-start-2 @max-3xs/services:compact-toolbar">
-        <RowVerbs reading={reading} verbsFor={verbsFor} onCreate={onCreate} busy={busy} />
+        <RowVerbs
+          reading={reading}
+          verbsFor={verbsFor}
+          onCreate={onCreate}
+          holdReason={holdReason}
+        />
       </div>
       {/* At large type the mark and verbs share the top line. The name
           and readings then have the whole row, including on a narrow phone. */}
@@ -601,22 +611,23 @@ function RowVerbs({
   reading,
   verbsFor,
   onCreate,
-  busy,
+  holdReason,
 }: {
   reading: ServiceReading
   verbsFor: ServiceRowsProps["verbsFor"]
   onCreate?: ServiceRowsProps["onCreate"]
-  busy: boolean
+  holdReason?: string
 }) {
   if (reading.bucket === "missing") {
     return onCreate ? (
       <Button
         size="xs"
         variant="outline"
-        disabled={busy}
-        title={busy ? "Waits for the command that is running" : undefined}
+        disabled={Boolean(holdReason)}
+        title={holdReason}
+        aria-description={holdReason}
         onClick={() => onCreate(reading)}
-        className="ml-auto flex"
+        className="ml-auto flex disabled:pointer-events-auto"
       >
         <Play className="size-3" />
         Create

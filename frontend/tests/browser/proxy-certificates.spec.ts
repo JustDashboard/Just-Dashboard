@@ -13,6 +13,7 @@ import {
 } from "./fixtures/proxy/certs"
 import { healthyOperations, mockProject } from "./deploy-fixture"
 import { risen } from "./risen"
+import { duringRefresh, leaveAndChange, nextRound, open, slowly } from "./instant-fixture"
 import type { DeploymentDomainRoute } from "../../src/lib/types"
 
 /**
@@ -75,6 +76,174 @@ async function holdJobStreams(page: Page) {
     },
   }
 }
+
+test("a certificate delete follows the affected sites and never adds force without review", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const cert = { ...certs[0], usedBy: [] as string[] }
+  await page.route("**/api/v1/certificates/", (route) => json(route, [cert]))
+  const deleted = await capture(page, "**/api/v1/certificates/delete", () =>
+    certbotJob({ kind: "certbot.delete", status: "succeeded" }),
+  )
+  await page.goto("/proxy/certificates")
+  await rowVerb(page, cert.name, /^Delete$/)
+  const dialog = page.getByRole("dialog", { name: `Delete ${cert.name}` })
+  await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeEnabled()
+  const force = dialog.getByRole("button", { name: "Delete anyway" })
+  for (const site of ["first.example.com", "second.example.com"]) {
+    cert.usedBy = [site]
+    await nextRound(page)
+    await slowly(dialog).toContainText(site)
+    await expect(force).toBeDisabled()
+    expect(deleted).toEqual([])
+    await dialog.getByRole("button", { name: "I have read it" }).click()
+    await expect(force).toBeEnabled()
+  }
+  await force.click()
+  await expect
+    .poll(() => deleted)
+    .toEqual([
+      {
+        names: [cert.name],
+        force: true,
+        expect: [
+          {
+            path: cert.path,
+            fingerprint: cert.fingerprint,
+            usedBy: cert.usedBy,
+            usedByStreams: [],
+          },
+        ],
+      },
+    ])
+})
+
+test("a failed check or a replaced imported certificate cannot be deleted", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const cert = { ...certs[1], fingerprint: "old" }
+  let failed = false
+  await page.route("**/api/v1/certificates/", (route) =>
+    failed
+      ? route.fulfill({
+          status: 503,
+          json: { error: { code: "unavailable", message: "Cannot check certificates." } },
+        })
+      : json(route, [cert]),
+  )
+  const deleted: string[] = []
+  await page.route("**/api/v1/certificates/imported/**", (route) => {
+    deleted.push(route.request().url())
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto("/proxy/certificates")
+  await rowVerb(page, cert.name, /^Delete$/)
+  const dialog = page.getByRole("dialog", { name: `Delete ${cert.name}` })
+  const remove = dialog.getByRole("button", { name: "Delete", exact: true })
+  failed = true
+  await remove.click()
+  await expect(page.getByText("Cannot check certificates.")).toBeVisible()
+  expect(deleted).toEqual([])
+  failed = false
+  cert.fingerprint = "replacement"
+  await remove.click()
+  await expect(dialog).toContainText("changed or is no longer listed")
+  await expect(remove).toBeDisabled()
+  expect(deleted).toEqual([])
+})
+
+test("remembered certificates cannot be cleaned up or revoked while inventory is delayed", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const revoked = await capture(page, "**/api/v1/certificates/revoke", () => certbotJob())
+  await page.goto("/proxy/certificates")
+  await expect(page.getByRole("button", { name: "Delete unused" })).toBeEnabled()
+  const release = await leaveAndChange(page, "/certificates/", (rows) => {
+    rows[0].fingerprint = "renewed"
+    rows[1].fingerprint = "replacement"
+  })
+  await open(page, "/proxy/certificates")
+  await slowly(page.getByRole("button", { name: "Delete unused" })).toBeDisabled()
+  await rowVerb(page, certs[0].name, "Revoke and delete")
+  const question = page.getByRole("dialog", { name: `Revoke ${certs[0].name}` })
+  const revoke = question.getByRole("button", { name: "Revoke and delete" })
+  await expect(revoke).toBeDisabled()
+  release()
+  await slowly(question).toContainText("changed or is no longer listed")
+  await expect(revoke).toBeDisabled()
+  expect(revoked).toEqual([])
+})
+
+test("revocation follows reviewed sites and streams and checks the leaf again at the press", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const cert = { ...certs[0], usedByStreams: ["mail"] }
+  await page.route("**/api/v1/certificates/", (route) => json(route, [cert]))
+  const revoked = await capture(page, "**/api/v1/certificates/revoke", () =>
+    certbotJob({ kind: "certbot.revoke", status: "succeeded" }),
+  )
+  await page.goto("/proxy/certificates")
+  await rowVerb(page, cert.name, "Revoke and delete")
+  const question = page.getByRole("dialog", { name: `Revoke ${cert.name}` })
+  const revoke = question.getByRole("button", { name: "Revoke and delete" })
+  await expect(question).toContainText(cert.fingerprint)
+  await expect(question).toContainText("mail")
+  cert.usedByStreams = ["chat"]
+  await nextRound(page)
+  await slowly(question).toContainText("chat")
+  await expect(revoke).toBeDisabled()
+  await question.getByRole("button", { name: "I have read it" }).click()
+  cert.fingerprint = "replacement"
+  await revoke.click()
+  await slowly(question).toContainText("changed or is no longer listed")
+  await expect(revoke).toBeDisabled()
+  expect(revoked).toEqual([])
+  await question.getByRole("button", { name: "Cancel" }).click()
+  await rowVerb(page, cert.name, "Revoke and delete")
+  await expect(question).toContainText("replacement")
+  await revoke.click()
+  await expect
+    .poll(() => revoked)
+    .toEqual([
+      {
+        name: cert.name,
+        expect: {
+          path: cert.path,
+          fingerprint: "replacement",
+          usedBy: cert.usedBy,
+          usedByStreams: ["chat"],
+        },
+      },
+    ])
+})
+
+test("cleanup stops the entire batch if an import is replaced before the next poll", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const imported = { ...certs[1] }
+  const lineage = { ...certs[0], usedBy: [] }
+  await page.route("**/api/v1/certificates/", (route) => json(route, [lineage, imported]))
+  const deletes = await capture(page, "**/api/v1/certificates/delete", () => certbotJob())
+  const imports = await capture(page, "**/api/v1/certificates/imported/**", () => ({}))
+  await page.goto("/proxy/certificates")
+  await page.getByRole("button", { name: "Delete unused" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete unused certificates" })
+  for (const cert of [lineage, imported]) {
+    await dialog.getByRole("listitem").filter({ hasText: cert.name }).getByRole("checkbox").click()
+  }
+  await dialog.getByRole("button", { name: "Review 2 certificates" }).click()
+  const question = page.getByRole("dialog", { name: "Delete 2 unused certificates" })
+  await expect(question).toContainText(imported.fingerprint)
+  imported.fingerprint = "replacement"
+  await question.getByRole("button", { name: "Delete 2 certificates" }).click()
+  await slowly(question).toContainText("The unused certificates changed")
+  await expect(question.getByRole("button", { name: "Delete 2 certificates" })).toBeDisabled()
+  expect(imports).toEqual([])
+  expect(deletes).toEqual([])
+})
 
 test("a test run is certbot's dry run, and the real issuance follows it with the same names", async ({
   page,
@@ -203,6 +372,22 @@ test("the certificate picker stays named when the new name field disappears", as
   await picker.click()
   await page.getByRole("option", { name: "A new certificate" }).click()
   await expect(name).toHaveValue("new-site")
+})
+
+test("a certbot run in another tab keeps its lock while jobs refresh", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const run = certbotJob({
+    kind: "certbot.renew",
+    title: "Renewing app.example.com",
+    target: "app.example.com",
+  })
+  await page.route("**/api/v1/jobs/", (route) => json(route, [run]))
+  await page.goto("/proxy/certificates?tab=renewal")
+  await expect(page.getByText("certbot is busy")).toBeVisible()
+  await duringRefresh(page, "/jobs/", async () => {
+    await expect(page.getByRole("button", { name: "Renew all due" })).toBeDisabled()
+    await expect(page.getByText("certbot is busy")).toBeVisible()
+  })
 })
 
 test("certbot's verbs wait while a certbot run is on screen, and come back when it ends", async ({
@@ -345,6 +530,7 @@ async function mockStagingLineage(page: Page, overrides: Record<string, unknown>
             name: "test.example.com",
             domains: ["test.example.com", "www.test.example.com"],
             certPath: "/etc/letsencrypt/live/test.example.com/fullchain.pem",
+            fingerprint: "CC:03",
             daysLeft: 80,
             staging: true,
           }),

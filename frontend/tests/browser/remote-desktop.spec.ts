@@ -9,6 +9,7 @@ import {
   ENGINE,
   PEERS,
   instruction,
+  mockSession,
   mockRemoteDesktop,
   overview,
   OFFICE,
@@ -16,8 +17,11 @@ import {
   PAIRED,
   streamView,
 } from "./remote-desktop-fixture"
+import { forgetCode } from "./missing-code"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
+import { colouredPills } from "./coloured-pills"
+import { expectNamedByItsWords } from "./named-by-words"
 import { navigationButton } from "./navigation-button"
 
 /** The computers' rows, in the list under the picture. */
@@ -1179,6 +1183,146 @@ test("a session stays connected while another page is up, and only Disconnect en
   await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
 })
 
+test("a session outlives a dock whose code cannot be had, and the reader has a way back", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  const code = await forgetCode(page, "held-sessions-dock")
+  let opened = 0
+  let closed = 0
+  await page.routeWebSocket(
+    /\/api\/v1\/remote-desktop\/computers\/[0-9a-f]+\/session/,
+    (socket) => {
+      opened += 1
+      socket.onClose(() => (closed += 1))
+      socket.send(instruction("", "6b1e3b54-6f2c-4d55-a0a2-5c7cf1c4b8d9"))
+      socket.send(
+        instruction("size", "0", "1280", "720") +
+          instruction("rect", "0", "0", "0", "1280", "720") +
+          instruction("sync", "1"),
+      )
+    },
+  )
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const screen = page.getByRole("application", { name: "The screen of office-pc" })
+  await expect(screen).toBeVisible()
+  await expect.poll(code.asked).toBeGreaterThan(0)
+  await expect(screen).toBeVisible()
+
+  const computers = page
+    .getByRole("navigation", { name: "Computers" })
+    .getByRole("link", { name: "Computers" })
+  await computers.click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  // The page and the rail stand, and a plain line stands where the dock would.
+  await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible()
+  const corner = page.getByRole("complementary", { name: "Remote sessions" })
+  await expect(corner).toContainText("A remote session is still connected")
+  await corner.getByRole("link", { name: "Open office-pc" }).click()
+  await expect(screen).toBeVisible()
+  await expect(corner).toHaveCount(0)
+
+  await computers.click()
+  await code.givenUp()
+  const before = code.asked()
+  await corner.getByRole("button", { name: "Try again" }).click()
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await code.givenUp()
+  await expect(corner).toContainText("could not be loaded")
+
+  // The file is there again: the same press brings the dock itself.
+  code.back()
+  await corner.getByRole("button", { name: "Try again" }).click()
+  await expect(corner.getByRole("button", { name: "Disconnect office-pc" })).toBeVisible()
+  await expect(corner).not.toContainText("could not be loaded")
+  expect(opened).toBe(1)
+  expect(closed).toBe(0)
+})
+
+test("a computer opened while the session's code cannot be had leaves the page standing", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  const code = await forgetCode(page, "This computer is not in Remote Desktop")
+  const session = await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const said = page.getByRole("alert").filter({ hasText: "The remote session could not be loaded" })
+  await expect(said).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Remote Desktop")
+
+  await code.givenUp()
+  const before = code.asked()
+  await said.getByRole("button", { name: "Try again" }).click()
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await code.givenUp()
+  await expect(said).toBeVisible()
+
+  // Left, it is over: no panel calls it connected, the rail leads to the
+  // computers again, and it does not connect by itself once the code is back.
+  await said.getByRole("link", { name: "Back to the computers" }).click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect(page.getByRole("link", { name: "Remote Desktop", exact: true })).toHaveAttribute(
+    "href",
+    "/remote-desktop",
+  )
+  await code.givenUp()
+  code.back()
+  const rows = page.getByRole("link", { name: "Connect to office-pc" })
+  await page.getByRole("link", { name: "Add a computer" }).first().click()
+  await expect(page).toHaveURL(/\/remote-desktop\/new$/)
+  // Fixed wait for a non-event: the code is here by now, and nothing connects.
+  await page.waitForTimeout(600)
+  await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
+  expect(session.opened).toBe(0)
+
+  await page.goBack()
+  await rows.first().click()
+  await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+  expect(session.opened).toBe(1)
+})
+
+test("a session whose Guacamole cannot be loaded says so, and Try again connects it", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page)
+  // What only Guacamole's own file says: the session's page is drawn without it.
+  const code = await forgetCode(page, "audio/L8")
+  const session = await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const pane = page.locator("[data-slot=remote-screen-pane]")
+  await expect(pane).toContainText("The remote session could not be loaded")
+  await expect(pane).toContainText("Nothing was sent to office-pc")
+  await expect(pane).toContainText("not connected")
+  await expect(page.getByText(/connecting/i)).toHaveCount(0)
+
+  await code.givenUp()
+  const before = code.asked()
+  await pane.getByRole("button", { name: "Try again" }).click()
+  await expect.poll(code.asked).toBeGreaterThan(before)
+  await code.givenUp()
+  await expect(pane).toContainText("The remote session could not be loaded")
+
+  // It was never connected, so it is over when its page is left.
+  await pane.getByRole("link", { name: "Back to the computers" }).last().click()
+  await expect(page).toHaveURL(/\/remote-desktop$/)
+  await expect(page.getByRole("link", { name: "Remote Desktop", exact: true })).toHaveAttribute(
+    "href",
+    "/remote-desktop",
+  )
+  await expect(page.getByRole("complementary", { name: "Remote sessions" })).toHaveCount(0)
+
+  await page.getByRole("link", { name: "Connect to office-pc" }).first().click()
+  await expect(pane).toContainText("The remote session could not be loaded")
+  await code.givenUp()
+  expect(session.opened).toBe(0)
+  code.back()
+  await pane.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("application", { name: "The screen of office-pc" })).toBeVisible()
+  await expect(pane).not.toContainText("could not be loaded")
+  expect(session.opened).toBe(1)
+})
+
 test("a stream keeps playing while another page is up, with only the computer's own pointer", async ({
   page,
 }) => {
@@ -1254,6 +1398,7 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(panel).toContainText("Paired with Sunshine")
   await expect(panel).toContainText("Moonlight on this server reaches Sunshine")
   const quality = panel.getByRole("radiogroup", { name: "Stream quality" })
+  await expectNamedByItsWords(quality.getByRole("radio"))
   await quality.getByRole("radio", { name: "Smooth" }).press("End")
   await expect(quality.getByRole("radio", { name: "Max" })).toBeChecked()
   await expect(quality.locator('[role="radio"][tabindex="0"]')).toHaveCount(1)
@@ -1264,6 +1409,29 @@ test("the session's column switches how the screen is drawn, and the computers c
   await expect(computers).toBeHidden()
   await page.getByRole("button", { name: "Show the computers" }).click()
   await expect(computers).toBeVisible()
+})
+
+test("the session's column states the round trip as a dot and a figure", async ({ page }) => {
+  await mockRemoteDesktop(page)
+  await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const state = page.getByRole("complementary", { name: "Session" }).locator("[data-slot=status]")
+  await expect(state).toHaveText("43 ms")
+  await expect(state.locator("[data-slot=status-dot]")).toHaveCount(1)
+  expect(await colouredPills(page)).toEqual([])
+})
+
+test("each choice in the session's column is named by what it shows", async ({ page }) => {
+  await mockRemoteDesktop(page)
+  await mockSession(page)
+  await page.goto(`/remote-desktop/${OFFICE}`)
+  const panel = page.getByRole("complementary", { name: "Session" })
+  const density = panel.getByRole("radiogroup", { name: "Picture density" })
+  await expect(density.getByRole("radio")).toHaveCount(2)
+  await expectNamedByItsWords(density.getByRole("radio"))
+  await expectNamedByItsWords(
+    panel.getByRole("radiogroup", { name: "How the screen is drawn" }).getByRole("radio"),
+  )
 })
 
 test("a browser on the tailnet is sent the stream over WebRTC, at up to Max", async ({ page }) => {
@@ -1277,7 +1445,9 @@ test("a browser on the tailnet is sent the stream over WebRTC, at up to Max", as
   await page.goto(`/remote-desktop/${MAC}?mode=stream`)
   await expect(page.locator('iframe[data-slot="remote-stream"]')).toBeVisible()
   const panel = page.getByRole("complementary", { name: "Session" })
-  await expect(panel.getByText("WebRTC", { exact: true })).toBeVisible()
+  // What carries the picture is a fact of the route, and no more coloured than its codec.
+  await expect(panel.getByText("H.264 · WebRTC", { exact: true })).toBeVisible()
+  await expect(panel.locator(".bg-wash-success")).toHaveCount(0)
   const settings = async () =>
     page.evaluate(() => JSON.parse(localStorage.getItem("mlSettings") ?? "{}"))
   await expect.poll(async () => (await settings()).dataTransport).toBe("auto")

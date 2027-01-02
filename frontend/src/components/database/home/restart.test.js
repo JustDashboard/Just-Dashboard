@@ -1,5 +1,13 @@
-import { describe, expect, test } from "bun:test"
-import { matchesRestart, powerRequest } from "./restart"
+import { afterEach, describe, expect, test } from "bun:test"
+import { answers } from "@/lib/answers"
+import { writes } from "@/lib/in-turn"
+import { matchesRestart, powerRequest, requestRestart } from "./restart"
+
+const real = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = real
+  answers.forget()
+})
 
 describe("the server confirmed for a restart", () => {
   const row = {
@@ -17,6 +25,54 @@ describe("the server confirmed for a restart", () => {
     power: { via: "docker", restart: true },
     container: { id: "first", name: "shop-db" },
   }
+
+  test("an edit already under way finishes before the restart checks placement", async () => {
+    const sent = []
+    const finish = writes.leaves("/databases/1")
+    let updated = false
+    globalThis.fetch = async (_, { method }) => {
+      sent.push(method)
+      return Response.json(updated ? { ...summary, host: "another" } : summary)
+    }
+    const restart = requestRestart(summary)
+    try {
+      await Bun.sleep(0)
+      expect(sent).toEqual([])
+    } finally {
+      updated = true
+      finish()
+      await expect(restart).rejects.toThrow("server has changed")
+    }
+    expect(sent).toEqual(["GET"])
+  })
+
+  test("a change of account during the placement check prevents the restart", async () => {
+    const sent = []
+    globalThis.fetch = async (_, { method }) => {
+      sent.push(method)
+      if (method === "GET") answers.forget()
+      return Response.json(summary)
+    }
+    await expect(requestRestart(summary)).rejects.toThrow()
+    expect(sent).toEqual(["GET"])
+  })
+
+  test("the write names the reviewed container after the fresh check", async () => {
+    const sent = []
+    globalThis.fetch = async (url, { method, body }) => {
+      sent.push([url, method, body && JSON.parse(body)])
+      return Response.json(summary)
+    }
+    await requestRestart(summary)
+    expect(sent).toEqual([
+      ["/api/v1/databases/1", "GET", undefined],
+      [
+        "/api/v1/databases/1/power",
+        "POST",
+        { action: "restart", expectedTarget: { containerId: "first" } },
+      ],
+    ])
+  })
 
   test("a fresh reading may repeat the target but cannot substitute another container", () => {
     expect(matchesRestart(summary, { ...summary, latencyMs: 42 })).toBe(true)

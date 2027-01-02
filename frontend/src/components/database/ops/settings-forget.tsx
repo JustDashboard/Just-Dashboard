@@ -1,10 +1,9 @@
 "use client"
 
 import { useCallback, useSyncExternalStore } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { ApiError, del, get } from "@/lib/api"
-import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DbTopology } from "@/lib/types"
 import { INLINE_LINK } from "@/components/inline-link"
@@ -16,7 +15,7 @@ import { EngineMark } from "@/components/database/kit"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import { DATABASES_HREF } from "@/components/database/shell/routes"
-import { agree } from "@/components/database/kit/figures"
+import { BoundEnvironments } from "@/components/database/home/power-subject"
 
 /** A deployment that holds the connection through a managed database network. */
 export type LinkedDeployment = { name: string; href: string }
@@ -132,6 +131,22 @@ export async function refusingLinked<T>(
 }
 
 /**
+ * The server puts the found server a connection came from on its ignore list only when this was the
+ * last connection to it, and never for a file: the dialog promises it only where it will happen.
+ */
+function Ignored() {
+  const { id, conn } = useDatabase()
+  const { connections } = useDatabases()
+  const ignores =
+    Boolean(conn.origin) &&
+    !conn.origin.startsWith("file:") &&
+    !connections.some((other) => other.id !== id && other.origin === conn.origin)
+  return ignores
+    ? ", and the server it was found as is put on the ignore list so discovery does not connect it again."
+    : "."
+}
+
+/**
  * Forgetting this connection: the dashboard drops its saved address and
  * password, and the database is not touched. Asked first, with the database
  * named, and — where the server refuses because a deployment is linked to it
@@ -142,18 +157,10 @@ export async function refusingLinked<T>(
  */
 export function useForgetConnection(confirm: (request: ConfirmRequest) => void) {
   const { id, conn, engine, summary } = useDatabase()
-  const { connections, refresh } = useDatabases()
+  const { refresh } = useDatabases()
   const router = useRouter()
 
   return useCallback(() => {
-    // The server puts the found server a connection came from on its ignore
-    // list only when this was the last connection to it, and never for a
-    // file: the dialog promises it only where it will happen.
-    const ignores =
-      Boolean(conn.origin) &&
-      !conn.origin.startsWith("file:") &&
-      !connections.some((other) => other.id !== id && other.origin === conn.origin)
-    const consumers = summary?.consumers ?? 0
     const linked = createLinked()
     confirm({
       title: `Forget ${conn.name}`,
@@ -182,16 +189,9 @@ export function useForgetConnection(confirm: (request: ConfirmRequest) => void) 
           <p>
             Removes the saved connection, its stored password and its saved queries from the
             dashboard. The database itself and its data are not touched
-            {ignores
-              ? ", and the server it was found as is put on the ignore list so discovery does not connect it again."
-              : "."}
+            <Ignored />
           </p>
-          {consumers > 0 && (
-            <p>
-              {plural(consumers, "deployment environment")} {agree(consumers, "is", "are")} bound to
-              it.
-            </p>
-          )}
+          <BoundEnvironments>bound to it.</BoundEnvironments>
         </>
       ),
       action: async () => {
@@ -202,5 +202,5 @@ export function useForgetConnection(confirm: (request: ConfirmRequest) => void) 
         return "reported"
       },
     })
-  }, [confirm, id, conn, engine, summary, connections, refresh, router])
+  }, [confirm, id, conn, engine, summary, refresh, router])
 }

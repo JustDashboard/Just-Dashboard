@@ -6,6 +6,7 @@ import { Connection, Globe, Heart, Plus, Terminal, Trash } from "@/components/ic
 import { cn } from "@/lib/utils"
 import type { DeploymentConfiguration } from "@/lib/types"
 import { useIsPhone } from "@/hooks/use-mobile"
+import { useRowKeys } from "@/hooks/use-row-keys"
 import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
 import { DimActions, IconAction } from "@/components/icon-action"
@@ -24,6 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 
 import { Segments } from "@/components/segments"
+import { draftChanges } from "@/components/deploy/settings/use-configuration"
 
 export type Check = DeploymentConfiguration["checks"][number]
 type CheckKind = "http" | "tcp" | "docker_health" | "command"
@@ -73,14 +75,33 @@ function defaultsFor(kind: CheckKind): Config {
   }
 }
 
-function newCheck(phase: Phase): Check {
+/** A fresh check, named so it is not one of the names already `taken`: the server keeps one of each. */
+export function newCheck(phase: Phase, taken: string[]): Check {
+  const first = phase === "readiness" ? "Readiness check" : "Smoke check"
+  let name = first
+  for (let n = 2; taken.includes(name); n++) name = `${first} ${n}`
   return {
-    name: phase === "readiness" ? "Readiness check" : "Smoke check",
+    name,
     kind: "http",
     phase,
     required: true,
     config: defaultsFor("http") as Record<string, unknown>,
   }
+}
+
+/**
+ * What is wrong with each check before the server is asked, or nothing. Somebody else may have added
+ * one under the name of one that is not saved yet, or a check may have been given the name of
+ * another: the one that is as it was `saved` is not the one to change, and there is one such for each
+ * that was. The server compares the names as they are written.
+ */
+export function checkProblems(checks: Check[], saved: Check[]) {
+  const names = checks.map((check) => check.name)
+  const stand = saved.map((one) => checks.findIndex((check) => draftChanges(check, one) === 0))
+  return names.map((name, index) => {
+    const twice = name && names.indexOf(name) !== names.lastIndexOf(name)
+    return twice && !stand.includes(index) ? "Another check has this name." : undefined
+  })
 }
 
 /**
@@ -219,12 +240,14 @@ export function HealthChecks({
   port?: number
 }) {
   const phone = useIsPhone()
-  // The check whose form is open, by its place in the list.
-  const [open, setOpen] = useState<number>()
+  const { keys, next } = useRowKeys(checks)
+  // The check whose form is open. Ctrl+S saves with the form open, and sorts the list under it.
+  const [opened, setOpened] = useState<number>()
+  const open = opened === undefined || !keys.includes(opened) ? undefined : keys.indexOf(opened)
   const update = (index: number, patch: Partial<Check>) =>
     onChange(checks.map((check, i) => (i === index ? { ...check, ...patch } : check)))
   const remove = (index: number) => {
-    setOpen(undefined)
+    setOpened(undefined)
     onChange(checks.filter((_, i) => i !== index))
   }
   const editing = open !== undefined ? checks[open] : undefined
@@ -254,10 +277,10 @@ export function HealthChecks({
                   )
                   return (
                     <ChoiceRow
-                      key={index}
+                      key={keys[index]}
                       className="animate-rise"
                       verb={`${disabled ? "Open" : "Edit"} ${name}`}
-                      onSelect={() => setOpen(index)}
+                      onSelect={() => setOpened(keys[index])}
                       leading={
                         <ProductLogo
                           size="sm"
@@ -270,7 +293,13 @@ export function HealthChecks({
                       // refused check is the height of every other.
                       description={
                         error ? (
-                          <span role="alert" className="text-destructive">
+                          <span
+                            role="alert"
+                            // For the save bar, which takes the reader here.
+                            data-fault={name}
+                            tabIndex={-1}
+                            className="rounded-sm text-destructive focus-ring-inset max-sm:block max-sm:whitespace-normal"
+                          >
                             {error}
                           </span>
                         ) : (
@@ -321,8 +350,9 @@ export function HealthChecks({
           size="sm"
           variant="outline"
           onClick={() => {
-            onChange([...checks, newCheck("readiness")])
-            setOpen(checks.length)
+            const taken = checks.map((check) => check.name.trim())
+            onChange([...checks, newCheck("readiness", taken)])
+            setOpened(next)
           }}
         >
           <Plus className="size-3.5" />
@@ -331,7 +361,7 @@ export function HealthChecks({
       )}
       <SidePanel
         open={editing !== undefined}
-        onOpenChange={(next) => !next && setOpen(undefined)}
+        onOpenChange={(next) => !next && setOpened(undefined)}
         title={editing ? editing.name || `Health check ${(open ?? 0) + 1}` : "Health check"}
         description="What this check probes, when it runs and how long it keeps trying."
         size="sm"
@@ -355,7 +385,7 @@ export function HealthChecks({
                 Save this draft on the Runtime page
               </FormNote>
             )}
-            <Button type="button" onClick={() => setOpen(undefined)}>
+            <Button type="button" onClick={() => setOpened(undefined)}>
               Done
             </Button>
           </>

@@ -259,13 +259,13 @@ func (s *Server) handleGitOperationStart(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleGitOperationContinue(w http.ResponseWriter, r *http.Request) error {
 	return s.gitAction(w, r, "operation.continue", func(path string) (*gitx.Result, error) {
-		return s.modules.git.ContinueOperation(r.Context(), path)
+		return s.modules.git.ContinueOperation(r.Context(), path, r.URL.Query()["expectedCheckout"]...)
 	})
 }
 
 func (s *Server) handleGitOperationAbort(w http.ResponseWriter, r *http.Request) error {
 	return s.gitAction(w, r, "operation.abort", func(path string) (*gitx.Result, error) {
-		return s.modules.git.AbortOperation(r.Context(), path)
+		return s.modules.git.AbortOperation(r.Context(), path, r.URL.Query()["expectedCheckout"]...)
 	})
 }
 
@@ -292,7 +292,7 @@ func (s *Server) handleGitStagePartial(w http.ResponseWriter, r *http.Request) e
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
-	return s.gitAction(w, r, "stage.partial", func(path string) (*gitx.Result, error) {
+	return s.gitCheckedAction(w, r, "stage.partial", func(path string) (*gitx.Result, error) {
 		return s.modules.git.StagePartial(r.Context(), path, req)
 	})
 }

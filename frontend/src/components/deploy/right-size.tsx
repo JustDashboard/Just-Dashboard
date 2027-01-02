@@ -1,10 +1,9 @@
 "use client"
 
 import { useCallback, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { get, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentEnvironmentConfiguration } from "@/lib/types"
@@ -439,7 +438,6 @@ export function FleetRightSize() {
                     <Button
                       size="xs"
                       variant="outline"
-                      className={cn(applying === sizing.environmentId && "opacity-70")}
                       disabled={applying !== undefined}
                       aria-label={`Apply suggested limits to ${sizing.projectName} ${sizing.environmentName}`}
                       onClick={() => apply(sizing)}

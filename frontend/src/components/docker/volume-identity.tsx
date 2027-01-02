@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { Database } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { VolumeDetail } from "@/lib/types"

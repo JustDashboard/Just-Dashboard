@@ -194,6 +194,37 @@ test("claiming: the rules light as they are met, the preview uses the site's zon
   await expect(address.getByRole("button", { name: /^Renew the certificate/ })).toBeVisible()
 })
 
+test("a claim keeps the handle until the server answers and through a refusal", async ({
+  page,
+}) => {
+  const { world } = await mock(page, linked, readyToClaim())
+  world.refusal = { status: 409, code: "handle_taken", message: "taken" }
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await page.route("**/api/v1/dashboard/link/domain", async (route) => {
+    if (route.request().method() === "PUT") await held
+    await route.fallback()
+  })
+
+  await page.goto("/dashboard/link")
+  const address = section(page)
+  const field = address.getByRole("textbox", { name: "Handle" })
+  const claim = address.getByRole("button", { name: "Claim", exact: true })
+  await field.fill("acme")
+  try {
+    await claim.click()
+    await expect(claim).toHaveAttribute("aria-busy", "true")
+    await expect(claim).toBeDisabled()
+    await expect(field).toHaveValue("acme")
+  } finally {
+    release()
+  }
+  await expect(address.getByRole("alert")).toContainText("Another server holds that handle")
+  await expect(field).toHaveValue("acme")
+  await expect(claim).toBeEnabled()
+  expect(world.calls).toHaveLength(1)
+})
+
 const refusals: [string, number, string, string | RegExp][] = [
   ["handle_taken", 409, "taken", "Another server holds that handle. Choose another."],
   ["handle_reserved", 409, "reserved", /reserved, or just-dashboard.com already uses the name/],
@@ -419,6 +450,69 @@ test("unlinking a server whose address is in use names the names that stop resol
   expect(calls).toEqual([])
   await dialog.getByRole("button", { name: "Unlink", exact: true }).click()
   await expect.poll(() => calls).toEqual(["DELETE /dashboard/link"])
+})
+
+test("Unlink checks current usage and follows new assignments in another tab", async ({ page }) => {
+  const { calls, world } = await mock(page, linked, held("active"))
+  await page.goto("/dashboard/link")
+  await expect(section(page).getByText(/^Valid until /)).toBeVisible()
+
+  const wait = Promise.withResolvers<void>()
+  let reading = false
+  await page.route("**/api/v1/dashboard/link/domain", async (route) => {
+    reading = true
+    await wait.promise
+    await route.fallback()
+  })
+  world.state = held("active", { usedBy: [shopUse] })
+  await page.getByRole("button", { name: "More actions for just-dashboard.com" }).click()
+  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Unlink this server" })
+  const unlink = dialog.getByRole("button", { name: "Unlink", exact: true })
+  try {
+    await expect(unlink).toBeDisabled()
+    await expect.poll(() => reading).toBe(true)
+    expect(calls).toEqual([])
+  } finally {
+    wait.resolve()
+  }
+  const names = dialog.getByRole("list", { name: "Names that stop resolving" })
+  await expect(names).toContainText(shopUse.hostname)
+  await dialog.getByRole("button", { name: "I have read it" }).click()
+  await expect(unlink).toBeEnabled()
+  world.state = held("active", { usedBy: [shopUse, blogUse] })
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel("jd.answers")
+    channel.postMessage({ changed: "/deploy/7/domains" })
+    channel.close()
+  })
+  await expect(names).toContainText(blogUse.hostname)
+  await expect(unlink).toBeDisabled()
+  await dialog.getByRole("button", { name: "I have read it" }).click()
+  await unlink.click()
+  await expect.poll(() => calls).toEqual(["DELETE /dashboard/link"])
+})
+
+test("Unlink keeps the server linked if checking its address fails and offers a retry", async ({
+  page,
+}) => {
+  const { calls } = await mock(page, linked, held("active", { usedBy: [blogUse] }))
+  await page.goto("/dashboard/link")
+  await expect(section(page).getByText(/^Valid until /)).toBeVisible()
+  await page.route(
+    "**/api/v1/dashboard/link/domain",
+    (route) =>
+      route.fulfill({ status: 500, json: { error: { code: "failed", message: "Failed" } } }),
+    { times: 1 },
+  )
+  await page.getByRole("button", { name: "More actions for just-dashboard.com" }).click()
+  await page.getByRole("menuitem", { name: "Unlink", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Unlink this server" })
+  const unlink = dialog.getByRole("button", { name: "Unlink", exact: true })
+  await expect(unlink).toBeDisabled()
+  await dialog.getByRole("button", { name: "Check again" }).click()
+  await expect(unlink).toBeEnabled()
+  expect(calls).toEqual([])
 })
 
 test("unlinking with an address nobody uses says nothing extra", async ({ page }) => {

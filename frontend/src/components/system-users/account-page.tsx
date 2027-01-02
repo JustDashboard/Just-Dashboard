@@ -2,7 +2,7 @@
 
 import { TextLink } from "@/components/inline-link"
 import { PageViewsWaiting } from "@/components/page-views"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { createContext, useContext, useState } from "react"
 import { FolderOpen, LockClosed, LockOpen, Logout, Terminal, Trash } from "@/components/icons"
@@ -45,6 +45,12 @@ type AccountContextValue = {
   query?: { allowSystem: true }
   readOnly: boolean
   refresh: () => void
+  /** The account as the host has it now, for a change that writes a whole list of it. */
+  fresh: () => Promise<SystemUserDetail>
+  /** When the account was last asked for and answered (`PollState.asked`). */
+  asked?: number
+  /** The host has said something of it since the page opened: a form may be filled from it. */
+  answered: boolean
 }
 
 const AccountContext = createContext<AccountContextValue | null>(null)
@@ -146,7 +152,8 @@ function AccountMain({
   // is looked at.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
   if (tab === "settings" && !settingsOpened) setSettingsOpened(true)
-  const { data: user, error, refresh } = account
+  const { data: user, error, refresh, fresh, asked } = account
+  const answered = !account.loading
   const { data: disk } = usePoll(
     (signal) => get<{ bytes: number }>(`${path}/disk`, undefined, signal),
     0,
@@ -281,7 +288,9 @@ function AccountMain({
   ]
 
   return (
-    <AccountContext.Provider value={{ user, path, query, readOnly, refresh }}>
+    <AccountContext.Provider
+      value={{ user, path, query, readOnly, refresh, fresh, asked, answered }}
+    >
       <AccountFrame
         refresh={refresh}
         title={name}
@@ -378,7 +387,12 @@ function AccountMain({
           </TabsContent>
 
           <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-            {settingsOpened && <AccountSettings onReveal={() => setTab("settings")} />}
+            {settingsOpened &&
+              (answered ? (
+                <AccountSettings onReveal={() => setTab("settings")} />
+              ) : (
+                <LoadingRows />
+              ))}
           </TabsContent>
 
           <TabsContent value="history">{tab === "history" && <HistoryPanel />}</TabsContent>

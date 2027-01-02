@@ -347,19 +347,7 @@ export async function mockLogins(
     "/auth/session": options.session ?? admin,
     "/system/host": host,
     "/system/metrics": snapshot,
-    "/exposure": exposure,
-    "/firewall/": firewall,
-    "/fail2ban/": jails,
-    "/fail2ban/offenders": offenders,
-    "/connections": connections,
-    "/ssh-sessions": sessions,
-    "/logins": logins,
-    "/logins/failed": failedLogins,
-    "/logins/attackers": attackers,
-    "/logins/history": loginHistory,
-    "/security/blocks": blocks,
-    "/ssh/config": sshd,
-    "/security/boundary": boundary,
+    ...securityReads,
     "/updates/self": { current: "0.8.7", latest: "0.8.7" },
     ...options.overrides,
   }
@@ -610,3 +598,20 @@ export const blocks = {
 
 /** Nothing in either engine: every attacker is offered Block. */
 export const noBlocks = { ...blocks, entries: [], distinct: 0 }
+
+/** What Server security's pages read, by path: for a fixture that walks them among others. */
+export const securityReads = {
+  "/exposure": exposure,
+  "/firewall/": firewall,
+  "/fail2ban/": jails,
+  "/fail2ban/offenders": offenders,
+  "/connections": connections,
+  "/ssh-sessions": sessions,
+  "/logins": logins,
+  "/logins/failed": failedLogins,
+  "/logins/attackers": attackers,
+  "/logins/history": loginHistory,
+  "/security/blocks": blocks,
+  "/ssh/config": sshd,
+  "/security/boundary": boundary,
+}

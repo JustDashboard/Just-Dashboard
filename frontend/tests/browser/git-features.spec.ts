@@ -75,6 +75,7 @@ async function fixture(
   let patchVersion = 0
   let forge = {
     configured: mode === "gitlab" || mode === "gitea",
+    revision: "connection-one",
     kind: mode === "gitea" ? "gitea" : "gitlab",
     url: "https://git.example.com",
     project: "acme/app",
@@ -625,7 +626,14 @@ async function fixture(
     if (path === "/git/patch/check" && req.method() === "POST")
       response = { version: "checked-patch", summary: "1 file changed", files: ["a.txt"] }
     if (path === "/git/forge/account" && req.method() === "POST") {
-      forge = { ...forge, ...body, configured: true }
+      forge = {
+        ...forge,
+        kind: String(body.kind),
+        url: String(body.url),
+        project: String(body.project),
+        configured: true,
+        revision: "connection-two",
+      }
       response = forge
     }
     if (path === "/git/forge/requests" && req.method() === "POST") response = pull
@@ -950,6 +958,28 @@ test("submodules update and confirm deinitialization", async ({ page }) => {
     .toEqual({ action: "deinit", path: "vendor/lib" })
 })
 
+for (const [how, send] of [
+  ["its button", (page: Page) => page.getByRole("button", { name: "Add submodule" }).click()],
+  [
+    "Enter in a field",
+    (page: Page) => page.getByRole("textbox", { name: "Submodule URL" }).press("Enter"),
+  ],
+] as const)
+  test(`a submodule is added once by ${how}`, async ({ page }) => {
+    const seen = await fixture(page)
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await openAction(page, "Submodules")
+    await page
+      .getByRole("textbox", { name: "Submodule URL" })
+      .fill("https://example.com/library.git")
+    await page.getByRole("textbox", { name: "Submodule directory" }).fill("vendor/new")
+    await send(page)
+    const added = () => seen.filter((r) => r.path === "/git/submodule").map((r) => r.body)
+    await expect
+      .poll(added)
+      .toEqual([{ action: "add", path: "vendor/new", url: "https://example.com/library.git" }])
+  })
+
 test("LFS tracking uses the typed pattern", async ({ page }) => {
   const seen = await fixture(page)
   await page.goto("/git?repo=%2Fsrv%2Fapp")
@@ -1018,7 +1048,207 @@ for (const kind of ["gitlab", "gitea"] as const) {
       .poll(() => seen.find((r) => r.path === "/git/forge/requests/7/action")?.body)
       .toEqual({ action: "comment", method: "merge", body: "Provider review", sha })
   })
+
+  test(`${kind} requires a new approval when a remembered request gets another commit`, async ({
+    page,
+  }) => {
+    // The cache keeps the Date.now function it sees when the page loads.
+    const now = Date.now()
+    await page.clock.setFixedTime(now)
+    const seen = await fixture(page, false, kind)
+    await page.goto("/git?repo=%2Fsrv%2Fapp")
+    await openAction(page, "GitLab and Gitea")
+    const open = page.getByRole("button", { name: /Review this change/ })
+    await open.click()
+    await expect(page.getByRole("button", { name: "a.txt", exact: true })).toHaveCount(2)
+    await page.getByRole("button", { name: "Back to requests" }).click()
+    await page.clock.setFixedTime(now + 10_000)
+    const path = "/git/forge/requests/7"
+    const detail = await heldResponse(
+      page,
+      path,
+      {
+        number: 7,
+        title: "Revised change",
+        state: "open",
+        head: "feature",
+        base: "main",
+        sha: previous,
+        url: "https://git.example.com/acme/app/7",
+        body: "Another commit",
+        draft: false,
+      },
+      200,
+      "GET",
+    )
+    await open.click()
+    await expect.poll(detail.calls).toBe(1)
+    const preview = page.locator("[data-slot=git-preview]")
+    await expect(preview.getByText(sha.slice(0, 7), { exact: true })).toBeVisible()
+    const draft = page.getByRole("textbox", { name: "Provider comment" })
+    await draft.fill("Keep these words")
+    const publish = page.getByRole("button", { name: "Publish review", exact: true })
+    await expect(publish).toBeDisabled()
+    const choice = page.getByRole("combobox", { name: "Provider request action" })
+    const approve = async () => {
+      await choice.click()
+      await page.getByRole("option", { name: "Approve", exact: true }).click()
+    }
+    await approve()
+    await expect(publish).toBeDisabled()
+    const files = await heldResponse(
+      page,
+      path + "/files",
+      {
+        files: [{ path: "b.txt", diff: "+new", omitted: false }],
+        hasMore: false,
+      },
+      200,
+      "GET",
+    )
+    try {
+      detail.release()
+      await expect.poll(files.calls).toBe(1)
+      await expect(choice).toContainText("Choose an action")
+      await expect(page.getByText(/Review commit bbbbbbb/)).toBeVisible()
+      await expect(draft).toHaveValue("Keep these words")
+      await expect(publish).toBeDisabled()
+      await approve()
+      await expect(publish).toBeDisabled()
+    } finally {
+      detail.release()
+      files.release()
+    }
+    await expect(page.getByRole("button", { name: "b.txt" })).toBeVisible()
+    await publish.click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText(previous)
+    await dialog.getByRole("button", { name: "Publish review" }).click()
+    const sent = () => seen.find((r) => r.path === path + "/action")
+    await expect
+      .poll(() => sent()?.body)
+      .toEqual({
+        action: "approve",
+        method: "merge",
+        sha: previous,
+        body: kind === "gitlab" ? "" : "Keep these words",
+      })
+    expect(sent()?.query.get("expectedAccount")).toBe("connection-one")
+  })
 }
+
+test("a previous provider cannot fill setup while the account is being read", async ({ page }) => {
+  const seen = await fixture(page, false, "gitlab")
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await openAction(page, "GitLab and Gitea")
+  const change = page.getByRole("button", { name: "Change account" })
+  await expect(change).toBeVisible()
+  await page
+    .locator("[data-slot=git-preview]")
+    .getByRole("button", { name: "Close", exact: true })
+    .click()
+  const replacement = {
+    configured: true,
+    revision: "connection-two",
+    kind: "gitea",
+    login: "bea",
+    url: "https://another.example.com/git",
+    project: "other/app",
+    defaultBranch: "stable",
+  }
+  const next = await heldResponse(page, "/git/forge/", replacement, 200, "GET")
+  try {
+    await openAction(page, "GitLab and Gitea")
+    await expect.poll(next.calls).toBe(1)
+    await expect(change).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0)
+  } finally {
+    next.release()
+  }
+  await change.click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("combobox", { name: "Git provider" })).toContainText("Gitea")
+  await expect(dialog.getByLabel("Provider server URL")).toHaveValue(replacement.url)
+  await expect(dialog.getByLabel("Provider project")).toHaveValue(replacement.project)
+  await dialog.getByLabel("Provider access token").fill("never-forward")
+  const changed = await heldResponse(
+    page,
+    "/git/forge/",
+    { ...replacement, revision: "connection-three", login: "cal" },
+    200,
+    "GET",
+  )
+  changed.release()
+  await dialog.getByRole("button", { name: "Connect account", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText("Signed in as cal", { exact: true })).toBeVisible()
+  expect(seen.some((r) => r.path === "/git/forge/account")).toBe(false)
+})
+
+test("disconnect checks the reviewed connection again and leaves a replacement alone", async ({
+  page,
+}) => {
+  const seen = await fixture(page, false, "gitea")
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await openAction(page, "GitLab and Gitea")
+  const disconnect = page.getByRole("button", { name: "Disconnect", exact: true })
+  await disconnect.click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("https://git.example.com")
+  const replacement = await heldResponse(
+    page,
+    "/git/forge/",
+    {
+      configured: true,
+      revision: "new-token",
+      kind: "gitea",
+      login: "ada",
+      url: "https://git.example.com",
+      project: "acme/app",
+      defaultBranch: "main",
+    },
+    200,
+    "GET",
+  )
+  const submit = dialog.getByRole("button", { name: "Disconnect", exact: true })
+  try {
+    await submit.click()
+    await expect.poll(replacement.calls).toBe(1)
+    await expect(submit).toBeDisabled()
+  } finally {
+    replacement.release()
+  }
+  await expect.poll(replacement.calls).toBeGreaterThanOrEqual(2)
+  const sent = () => seen.filter((r) => r.path === "/git/forge/disconnect")
+  expect(sent()).toHaveLength(0)
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await disconnect.click()
+  await submit.click()
+  await expect.poll(() => sent().map((r) => r.query.get("expectedAccount"))).toEqual(["new-token"])
+})
+
+test("an account that could not be read is not offered as one to connect", async ({ page }) => {
+  await fixture(page, false, "gitea")
+  let down = true
+  await page.route(
+    ({ pathname }) => pathname === "/api/v1/git/forge/",
+    (route) =>
+      down
+        ? route.fulfill({
+            status: 500,
+            json: { error: { code: "internal", message: "No answer." } },
+          })
+        : route.fallback(),
+  )
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  await openAction(page, "GitLab and Gitea")
+  const unread = page.getByRole("alert").filter({ hasText: "this repository's account" })
+  await expect(unread).toBeVisible()
+  await expect(page.getByRole("button", { name: "Connect account", exact: true })).toHaveCount(0)
+  down = false
+  await unread.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("button", { name: "Change account", exact: true })).toBeVisible()
+})
 
 test("provider setup submits the token once and reads the connected account", async ({ page }) => {
   const seen = await fixture(page)
@@ -1046,6 +1276,9 @@ test("provider setup submits the token once and reads the connected account", as
       token: "test-token",
     })
   await expect(dialog).not.toBeVisible()
+  expect(seen.find((r) => r.path === "/git/forge/account")?.query.get("expectedAccount")).toBe(
+    "connection-one",
+  )
   await expect(page.getByText("Signed in as ada", { exact: true })).toBeVisible()
 })
 

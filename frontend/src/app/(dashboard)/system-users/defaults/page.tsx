@@ -14,13 +14,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { platformProduct } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
-import {
-  boxToDays,
-  countChanged,
-  daysToBox,
-  validDays,
-  validWhole,
-} from "@/components/system-users/fields"
+import { boxToDays, daysToBox, validDays, validWhole } from "@/components/system-users/fields"
 import { Unit } from "@/components/system-users/form-parts"
 import { ShellGlyph } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
@@ -28,8 +22,10 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useHost } from "@/hooks/use-metrics"
-import { usePoll } from "@/hooks/use-poll"
+import { useEdits } from "@/hooks/use-edits"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { get, put } from "@/lib/api"
+import { typed } from "@/lib/edits"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { AccountDefaults, AccountTemplate } from "@/lib/types"
@@ -71,11 +67,13 @@ export default function AccountDefaultsPage() {
 
 function Defaults() {
   const host = useHost()
-  const { data, error, loading, refresh } = usePoll(
+  const read = usePoll(
     (signal) => get<AccountDefaults>("/system-accounts/defaults", undefined, signal),
     0,
     [],
+    { remember: false },
   )
+  const { data, error, loading, refresh } = read
   const waiting = !data && loading
   return (
     <Page rise className="@container/defaults">
@@ -135,12 +133,7 @@ function Defaults() {
         <div className="settings-column space-y-6 pb-(--form-foot) @max-3xs/defaults:[&_[data-slot=explain]]:mx-0">
           {error && !data && <ReadFailed error={error} onRetry={refresh} />}
           {(data || waiting) && (
-            <DefaultsForm
-              key={data ? JSON.stringify(data) : "waiting"}
-              defaults={data ?? WAITING}
-              waiting={!data}
-              onSaved={refresh}
-            />
+            <DefaultsForm defaults={data ?? WAITING} waiting={!data} read={read} />
           )}
           <Templates />
         </div>
@@ -159,42 +152,33 @@ function FileFact({ path }: { path: string }) {
   )
 }
 
+const boxesOf = (defaults: AccountDefaults) => ({
+  shell: defaults.shell,
+  maxDays: daysToBox(defaults.passwordMaxDays),
+  minDays: daysToBox(defaults.passwordMinDays),
+  warnDays: daysToBox(defaults.passwordWarnDays),
+  inactive: daysToBox(defaults.inactiveDays),
+  minLength: String(defaults.quality.minLength),
+  minClasses: String(defaults.quality.minClasses),
+})
+
 function DefaultsForm({
   defaults,
   waiting,
-  onSaved,
+  read: { asked, fresh, refresh },
 }: {
   defaults: AccountDefaults
   /** The host has not answered yet: the form is drawn, and nothing in it can be changed. */
   waiting: boolean
-  onSaved: () => void
+  read: PollState<AccountDefaults>
 }) {
-  const initial = {
-    shell: defaults.shell,
-    maxDays: daysToBox(defaults.passwordMaxDays),
-    minDays: daysToBox(defaults.passwordMinDays),
-    warnDays: daysToBox(defaults.passwordWarnDays),
-    inactive: daysToBox(defaults.inactiveDays),
-    minLength: String(defaults.quality.minLength),
-    minClasses: String(defaults.quality.minClasses),
-  }
-  const [draft, setDraft] = useState(initial)
+  const { edits, draft, changes, set, discard, settle } = useEdits(boxesOf(defaults), asked)
   const [busy, setBusy] = useState(false)
-  const set = (patch: Partial<typeof initial>) => setDraft((now) => ({ ...now, ...patch }))
   const shells = Array.from(new Set([...defaults.shells, defaults.shell].filter(Boolean)))
   const quality = defaults.quality.available
 
-  const accounts = countChanged([
-    [draft.shell, initial.shell],
-    [draft.inactive, initial.inactive],
-  ])
-  const passwords = countChanged([
-    [draft.maxDays, initial.maxDays],
-    [draft.minDays, initial.minDays],
-    [draft.warnDays, initial.warnDays],
-    [draft.minLength, initial.minLength],
-    [draft.minClasses, initial.minClasses],
-  ])
+  const accounts = [edits.shell, edits.inactive].filter(Boolean).length
+  const passwords = changes - accounts
   const errors = {
     inactive: validDays(draft.inactive) ? undefined : "A whole number of days, or empty.",
     maxDays: validDays(draft.maxDays, 1) ? undefined : "A whole number of days from 1, or empty.",
@@ -208,18 +192,22 @@ function DefaultsForm({
   const save = async () => {
     setBusy(true)
     try {
+      // They are written together, so those nobody typed in go as they are now.
+      const now = await fresh()
+      const wanted = { ...boxesOf(now), ...typed(edits) }
       await put("/system-accounts/defaults", {
-        ...(draft.shell ? { shell: draft.shell } : {}),
-        passwordMaxDays: boxToDays(draft.maxDays),
-        passwordMinDays: Math.max(boxToDays(draft.minDays), 0),
-        passwordWarnDays: Math.max(boxToDays(draft.warnDays), 0),
-        inactiveDays: boxToDays(draft.inactive),
-        ...(quality
-          ? { minLength: Number(draft.minLength), minClasses: Number(draft.minClasses) }
+        ...(wanted.shell ? { shell: wanted.shell } : {}),
+        passwordMaxDays: boxToDays(wanted.maxDays),
+        passwordMinDays: Math.max(boxToDays(wanted.minDays), 0),
+        passwordWarnDays: Math.max(boxToDays(wanted.warnDays), 0),
+        inactiveDays: boxToDays(wanted.inactive),
+        ...(now.quality.available
+          ? { minLength: Number(wanted.minLength), minClasses: Number(wanted.minClasses) }
           : {}),
       })
+      settle()
       notify.success("Defaults saved")
-      onSaved()
+      refresh()
       return true
     } catch (err) {
       notify.error("The defaults were not saved", err)
@@ -233,12 +221,12 @@ function DefaultsForm({
     <SettingForm
       name="Account defaults"
       onSave={save}
-      dirty={accounts + passwords > 0}
-      changes={accounts + passwords}
+      dirty={changes > 0}
+      changes={changes}
       saving={busy}
       invalid={invalid}
       canEdit={!waiting}
-      onDiscard={() => setDraft(initial)}
+      onDiscard={discard}
       applies="immediately"
     >
       <SettingSection
@@ -423,12 +411,12 @@ function DefaultsForm({
  * not listed: there is nothing to do to them.
  */
 function Templates() {
-  const { confirm, dialog } = useConfirm()
-  const { data, refresh } = usePoll(
+  const { data, refresh, fresh } = usePoll(
     (signal) => get<AccountTemplate[]>("/system-accounts/templates", undefined, signal),
     0,
     [],
   )
+  const { confirm, dialog } = useConfirm({ refresh })
   const own = (data ?? []).filter((t) => !t.builtin)
   if (own.length === 0) return null
   const remove = (template: AccountTemplate) =>
@@ -439,7 +427,7 @@ function Templates() {
       action: async () => {
         await put(
           "/system-accounts/templates",
-          own.filter((t) => t.id !== template.id),
+          (await fresh()).filter((t) => !t.builtin && t.id !== template.id),
         )
         refresh()
       },

@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
@@ -291,9 +291,7 @@ export function SavedRuns({ watched }: { watched: React.ReactNode }) {
       <RetentionDialog
         open={retention}
         onOpenChange={setRetention}
-        policy={policy.data}
-        error={policy.error}
-        onRetry={policy.refresh}
+        read={policy}
         onChanged={() => {
           policy.refresh()
           poll.refresh()

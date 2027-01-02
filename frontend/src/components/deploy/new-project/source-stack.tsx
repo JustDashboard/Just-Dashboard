@@ -6,7 +6,7 @@ import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { passwordChecks } from "@/lib/password"
 import { usePoll } from "@/hooks/use-poll"
-import { useMemoryState, useSessionState } from "@/lib/view-state"
+import { useMemoryDraft, useSessionState } from "@/lib/view-state"
 import type {
   BlueprintDetail,
   BlueprintInput,
@@ -32,8 +32,8 @@ import { discoveredEnvironmentRows } from "@/components/deploy/deployment-defaul
 import { deploymentName } from "@/components/deploy/vocabulary"
 import {
   inspectAndPrepare,
+  useEnvironmentDraft,
   type ConfigureFlow,
-  type EnvironmentDraft,
 } from "@/components/deploy/new-project/draft"
 import {
   addressSentence,
@@ -93,11 +93,8 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
     false,
   )
   // The password for every app is a secret: memory only, never the tab's storage.
-  const [login, setLogin] = useMemoryState(`deploy.new.stack.login.${templateId}`, "")
-  const [, setEnvironment] = useMemoryState<EnvironmentDraft | null>(
-    "deploy.new.configure.environment",
-    null,
-  )
+  const [login, setLogin] = useMemoryDraft(`deploy.new.stack.login.${templateId}`, "")
+  const [, setEnvironment] = useEnvironmentDraft()
   const [busy, setBusy] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [failure, setFailure] = useState<Error>()

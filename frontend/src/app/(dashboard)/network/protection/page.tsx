@@ -16,6 +16,8 @@ import {
   Warning,
 } from "@/components/icons"
 import { get } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
+import { left, typed } from "@/lib/edits"
 import { bytes, calendarDate, compactCount, plural } from "@/lib/format"
 import type {
   ProtectionBlocklist,
@@ -127,6 +129,8 @@ export default function NetworkProtectionPage() {
     { enabled: admin },
   )
   const [editor, setEditor] = useState<Editor>()
+  const currentList = currentRow(protection, (now) => now.blocklists)
+  const currentLimit = currentRow(protection, (now) => now.limits)
   const [draft, setDraft] = useState<KernelDraft>({ pending: {} })
   const [shape, setShape] = useViewState<Shape>("network.protection.shape", FIRST_VISIT)
 
@@ -179,7 +183,9 @@ export default function NetworkProtectionPage() {
   const limits = view?.limits ?? []
   const exceptions = view?.exceptions ?? []
   const holdingYou = lists.filter((l) => l.containsYou)
-  const staged = view ? Object.keys(stagedChanges(view.settings, draft.pending)).length : 0
+  const staged = view
+    ? Object.keys(stagedChanges(view.settings, typed(left(draft.pending)))).length
+    : 0
   const mayExcept = admin && can("destructive")
 
   const newList = () => setEditor({ kind: "list" })
@@ -351,7 +357,12 @@ export default function NetworkProtectionPage() {
                       <BlocklistList
                         lists={lists}
                         presets={view.presets}
-                        onOpen={(list) => setEditor({ kind: "list", list })}
+                        current={currentList}
+                        onOpen={(list) =>
+                          void editCurrent(currentList, list, (now) =>
+                            setEditor({ kind: "list", list: now }),
+                          )
+                        }
                         onChanged={protection.refresh}
                       />
                     )}
@@ -402,7 +413,12 @@ export default function NetworkProtectionPage() {
                     <LimitList
                       limits={limits}
                       pressure={pressure.data}
-                      onOpen={(limit) => setEditor({ kind: "limit", limit })}
+                      current={currentLimit}
+                      onOpen={(limit) =>
+                        void editCurrent(currentLimit, limit, (now) =>
+                          setEditor({ kind: "limit", limit: now }),
+                        )
+                      }
                       onChanged={protection.refresh}
                     />
                   )}
@@ -459,7 +475,15 @@ export default function NetworkProtectionPage() {
                     <SectionSkeleton rows={shape.trusted} />
                   </Panel>
                 ) : (
-                  <TrustedList view={view} onChanged={protection.refresh} />
+                  <TrustedList
+                    view={view}
+                    current={currentRow(
+                      protection,
+                      (now) => now.trusted,
+                      (entry) => entry.address,
+                    )}
+                    onChanged={protection.refresh}
+                  />
                 )}
               </section>
             </TabsContent>

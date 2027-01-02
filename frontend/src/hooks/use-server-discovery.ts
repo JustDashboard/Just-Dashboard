@@ -21,19 +21,26 @@ export function useServerDiscovery(mode: "status" | "preview" | "review" | "migr
   const preview = can("read") && can("service.control") && mode !== "status"
   const migration = preview && mode === "migration"
   const review = preview && (mode === "review" || migration)
+  // A review is checked again by drawing it anew, and what it says is what somebody goes by
+  // when they turn a service off: each time, the server itself is asked.
+  const remember = !migration
   const proxy = useProxyStatusRead(0, can("read"), migration ? "fresh" : "shared")
   const containers = usePoll((signal) => list<Container>("/docker/containers/", signal), 0, [], {
     enabled: preview,
+    remember,
   })
   const stacks = usePoll((signal) => list<ComposeStack>("/docker/stacks/", signal), 0, [], {
     enabled: review,
+    remember,
   })
-  const databases = usePoll(readInventory, 0, [], { enabled: review })
+  const databases = usePoll(readInventory, 0, [], { enabled: review, remember })
   const listeners = usePoll((signal) => list<Listener>("/ports", signal), 0, [], {
     enabled: review,
+    remember,
   })
   const sites = usePoll((signal) => list<VHost>("/proxy/vhosts", signal), 0, [], {
     enabled: migration,
+    remember,
   })
   const status = proxy.data?.value
   const sources = [

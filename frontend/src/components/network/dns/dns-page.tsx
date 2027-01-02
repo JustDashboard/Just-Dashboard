@@ -277,12 +277,7 @@ export function DNSPage() {
           <TabsContent value="settings" forceMount hidden={view !== "settings"} className={panel}>
             {opened.includes("settings") &&
               (unread ?? (
-                <SettingsView
-                  view={data}
-                  hosts={hosts}
-                  onChanged={dns.refresh}
-                  onReveal={() => show("settings")}
-                />
+                <SettingsView dns={dns} hosts={hosts} onReveal={() => show("settings")} />
               ))}
           </TabsContent>
 

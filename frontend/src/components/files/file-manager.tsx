@@ -15,6 +15,7 @@ import { useMarquee } from "@/components/files/use-marquee"
 import { entryPress, rangePaths } from "@/components/files/selection"
 import { FolderOpen, Information, Location } from "@/components/icons"
 import { notify } from "@/lib/toast"
+import { reapply } from "@/lib/current-row"
 import { get, put } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { BREAKPOINTS, useShortTouch } from "@/lib/breakpoints"
@@ -30,13 +31,12 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Page } from "@/components/page"
 import { FileEditorSheet } from "@/components/files/file-editor"
+import { defaultFolderColour, folderColourOf } from "@/components/file-icon"
 import {
-  defaultFolderColour,
-  folderColourOf,
   FolderColourProvider,
   validFolderColour,
   type FolderColour,
-} from "@/components/file-icon"
+} from "@/components/folder-colours"
 import { useEntryHandlers } from "@/components/files/entry-handlers"
 import { FilesSidebar } from "@/components/files/files-sidebar"
 import type { TileSize } from "@/components/files/grid-view"
@@ -294,11 +294,45 @@ export function FileManager({ scope }: { scope?: FileManagerScope }) {
   return scope ? <ScopedManager scope={scope} /> : <FilesManager />
 }
 
+/** Notes, as Back or Forward sets off, whether the keyboard was on the listing or on nothing. */
+function useFocusAfterBack(
+  listing: React.RefObject<HTMLElement | null>,
+  wanted: React.RefObject<boolean>,
+) {
+  useEffect(() => {
+    // A stable listener survives the synchronous traversal render. It uses
+    // only the persistent listing region, never an outgoing render's rows.
+    const note = () => {
+      wanted.current =
+        document.activeElement === document.body ||
+        !!listing.current?.contains(document.activeElement)
+    }
+    // A folder the tab remembers is drawn at the first render that sees the new
+    // address, and that can come before popstate. The entry changes ahead of both.
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation
+    if (!navigation) {
+      window.addEventListener("popstate", note, true)
+      return () => window.removeEventListener("popstate", note, true)
+    }
+    const onEntry = (event: Event) => {
+      if ((event as Event & { navigationType?: string }).navigationType === "traverse") note()
+    }
+    navigation.addEventListener("currententrychange", onEntry)
+    return () => navigation.removeEventListener("currententrychange", onEntry)
+  }, [listing, wanted])
+}
+
 /** Saving the starred places, and starring or unstarring one. */
 function useBookmarks(places: PollState<FilePlaces>, bookmarks: FileBookmark[]) {
+  // The whole list is sent, so what was added and taken away is done to the list as it is now.
   const saveBookmarks = async (next: FileBookmark[]) => {
     try {
-      await put("/files/bookmarks", { bookmarks: next })
+      const now = (await places.fresh()).bookmarks
+      const byPath = new Map([...now, ...bookmarks, ...next].map((b) => [b.path, b]))
+      const paths = [bookmarks, next, now].map((list) => list.map((b) => b.path))
+      await put("/files/bookmarks", {
+        bookmarks: reapply(paths[0], paths[1], paths[2]).map((path) => byPath.get(path)),
+      })
       places.refresh()
     } catch (err) {
       notify.error("Could not save your places", err)
@@ -496,7 +530,7 @@ function ManagerBody({
     navigation.leave,
   )
   const refreshListing = listing.refresh
-  useServerContextFeed(path, showHidden, listing.data)
+  useServerContextFeed(path, showHidden, listing.loading ? undefined : listing.data)
   const firstHidden = useRef(true)
   useEffect(() => {
     if (firstHidden.current) {
@@ -570,17 +604,7 @@ function ManagerBody({
     })
   }, [path, listing.data, activeEntry, selected, view, setVisits])
 
-  useEffect(() => {
-    // A stable listener survives the synchronous traversal render. It uses
-    // only the persistent listing region, never an outgoing render's rows.
-    const onPop = () => {
-      focusAfterNavigation.current =
-        document.activeElement === document.body ||
-        !!listingElement.current?.contains(document.activeElement)
-    }
-    window.addEventListener("popstate", onPop)
-    return () => window.removeEventListener("popstate", onPop)
-  }, [])
+  useFocusAfterBack(listingElement, focusAfterNavigation)
 
   useEffect(() => {
     // Remember interaction state while it belongs to this folder, before a
@@ -635,7 +659,7 @@ function ManagerBody({
     () => entries.filter((e) => !e.isDir && !guard.leaves(e)),
     [entries, guard],
   )
-  const dimmed = useMemo(() => new Set(clip?.mode === "cut" ? clip.paths : []), [clip])
+  const cut = useMemo(() => new Set(clip?.mode === "cut" ? clip.paths : []), [clip])
   const bookmarks = useMemo(() => places.data?.bookmarks ?? [], [places.data])
   const starred = path !== null && bookmarks.some((b) => b.path === path)
   const { colours, defaultColour, setColour, setDefaultColour } = useFolderColours(places)
@@ -1133,7 +1157,7 @@ function ManagerBody({
               caps={caps}
               clip={clip}
               setClip={setClip}
-              dimmed={dimmed}
+              cut={cut}
               dragging={dragging}
               setDragging={setDragging}
               up={up}

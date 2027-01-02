@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { TOOL_FOOT } from "./detail-frame"
+import { changedElsewhere, duringRefresh, INTERNAL, json } from "./instant-fixture"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 import {
@@ -346,6 +347,108 @@ test("the Overview reads top down: the services, the readings, the ways in, then
   await page.getByRole("button", { name: "1 service failing" }).click()
   await expect(table.locator("tr[data-workspace-item]")).toHaveCount(1)
   await expect(table).toBeInViewport({ ratio: 0.99 })
+})
+
+test("Create stays visible while Docker checks running jobs and after a failed check", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+  const create = page
+    .locator("tr[data-workspace-item='search']")
+    .getByRole("button", { name: "Create", exact: true })
+  await expect(create).toBeEnabled()
+  const api = page.locator("tr[data-workspace-item='api']")
+  const restart = api.getByRole("button", { name: "Restart", exact: true })
+  const deploy = page
+    .locator("[data-slot='host-identity']")
+    .getByRole("button", { name: "Deploy", exact: true })
+  const jobs = "**/api/v1/jobs/"
+  await page.route(jobs, (route) => json(route, INTERNAL, 503))
+  await duringRefresh(page, "/jobs/", async () => {
+    await expect(create).toBeVisible()
+    await expect(create).toBeDisabled()
+    await expect(create).toHaveAttribute("title", "Waiting for Docker to confirm running jobs.")
+    await expect(restart).toHaveAccessibleDescription("Waiting for Docker to confirm running jobs.")
+  })
+  await expect(create).toHaveAttribute("title", "Docker could not confirm running jobs.")
+  await expect(create).toHaveAccessibleDescription("Docker could not confirm running jobs.")
+  await expect(create).toBeDisabled()
+  const message = "Docker could not confirm running jobs."
+  const notice = page.getByRole("status").filter({ hasText: message })
+  await expect(notice).toBeVisible()
+  await expect(deploy).toBeDisabled()
+  await expect(deploy).toHaveAccessibleDescription(message)
+  await expect(restart).toBeDisabled()
+  await expect(restart).toHaveAccessibleDescription("Docker could not confirm running jobs.")
+  await restart.hover()
+  await expect(page.getByRole("tooltip")).toHaveText(
+    "Restart. Docker could not confirm running jobs.",
+  )
+  await api.getByRole("button", { name: "More actions for api" }).click()
+  const recreate = page.getByRole("menuitem", { name: "Recreate" })
+  await expect(recreate).toBeDisabled()
+  await expect(recreate).toHaveAttribute(
+    "aria-description",
+    "Docker could not confirm running jobs.",
+  )
+  await page.keyboard.press("Escape")
+  await page.unroute(jobs)
+  await changedElsewhere(page, "/docker/networks/prune")
+  await expect(create).toBeEnabled()
+  await expect(restart).toBeEnabled()
+  await expect(deploy).toBeEnabled()
+  await expect(notice).toBeHidden()
+  expect(mocks.runs).toEqual([])
+})
+
+test("a held service action keeps the phone on the stack and explains the wait", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/stacks/shop")
+  const restart = page
+    .locator("li[data-workspace-item='api']")
+    .getByRole("button", { name: "Restart", exact: true })
+  await expect(restart).toBeEnabled()
+  await risen(page)
+  const top = () => restart.evaluate((button) => button.getBoundingClientRect().top)
+  const before = await top()
+  await duringRefresh(page, "/jobs/", async () => {
+    await expect(restart).toBeDisabled()
+    await expect(restart).toHaveCSS("pointer-events", "auto")
+    const notice = page.getByRole("status", { name: "Waiting for Docker to confirm running jobs." })
+    await expect(notice.getByText("Checking jobs…")).toBeInViewport()
+    expect(await top()).toBeCloseTo(before, 0)
+    await restart.click({ force: true })
+    await expect(page).toHaveURL(/\/docker\/stacks\/shop$/)
+  })
+  await expect(restart).toBeEnabled()
+  expect(mocks.runs).toEqual([])
+})
+
+test("a service confirmation waits for the current jobs before sending its command", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await page.goto("/docker/stacks/shop")
+  const api = page.locator("tr[data-workspace-item='api']")
+  await api.hover()
+  await api.getByRole("button", { name: "Restart", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  const restart = dialog.getByRole("button", { name: "Restart", exact: true })
+  await expect(restart).toBeEnabled()
+  await duringRefresh(page, "/jobs/", async () => {
+    await expect(restart).toBeDisabled()
+    await expect(dialog).toContainText("Waiting for Docker to confirm running jobs.")
+    expect(mocks.runs).toEqual([])
+  })
+  await expect(restart).toBeEnabled()
+  await restart.click()
+  await expect.poll(() => mocks.runs).toEqual(["restart:api"])
 })
 
 test("a service's compose verbs run for that service", async ({ page }) => {

@@ -6,7 +6,7 @@
 // run here on a failing and a passing fixture.
 
 import { describe, expect, test } from "bun:test"
-import { Linter } from "eslint"
+import { ESLint, Linter } from "eslint"
 import tsParser from "@typescript-eslint/parser"
 import designSystem, { classes } from "../eslint-rules/design-system.mjs"
 import retiredApis, { RETIRED_IDS } from "../eslint-rules/retired-apis.mjs"
@@ -63,6 +63,45 @@ const TOKENS = [
     "ink-opacity",
     jsx(`<p className="text-foreground/85">a</p>`),
     jsx(`<p className="text-faint">a</p>`),
+  ],
+  [
+    "word-fade",
+    jsx(`<li className="flex opacity-70"><p>{point.name}</p></li>`),
+    jsx(`<li className="flex"><p className="text-muted-foreground">{point.name}</p></li>`),
+  ],
+  // The marks may fade: an icon, a logo, and a box that holds nothing else.
+  [
+    "word-fade",
+    jsx(`<div className={cn("flex", off && "opacity-50")}><ProductLogo id={id} />{title}</div>`),
+    jsx(`<div className={cn("flex", off && "opacity-50")}><ProductLogo id={id} />{leading}</div>`),
+  ],
+  // So may what draws its words from its props, once they are not in it.
+  [
+    "word-fade",
+    jsx(`<WeekStrip schedule={at} className={cn(off && "opacity-50")} />`),
+    jsx(`<ProductGlyph id={id} className={cn(off && "opacity-50")} />`),
+  ],
+  // At a width is still at rest. In the control's own state is not.
+  [
+    "word-fade",
+    jsx(`<button className="sm:opacity-60">Apply</button>`),
+    jsx(`<button className="disabled:opacity-50 hover:opacity-80 opacity-100">Apply</button>`),
+  ],
+  // A fade that ends by itself is named for it.
+  [
+    "word-fade",
+    jsx(`<div className={cn(problem && "opacity-60")}>{rows}</div>`),
+    jsx(`<div className={cn(plan.pending && "opacity-60")}>{rows}</div>`),
+  ],
+  [
+    "word-fade",
+    `const face = (state) => cn("border", state === "off" && "opacity-35")`,
+    `const face = (state) => cn("border", state === "dim" && "opacity-35")`,
+  ],
+  [
+    "word-fade",
+    jsx(`<ul className={open ? "opacity-60" : ""}>{all.map((one) => <li>{one.name}</li>)}</ul>`),
+    jsx(`<ul className={open ? "opacity-60" : ""}>{all.map((one) => <li aria-hidden />)}</ul>`),
   ],
   [
     "colour-var",
@@ -565,4 +604,40 @@ describe("a field of several controls", () => {
     const nested = jsx(`<Field label="Pair" group><Field label="A"><Input /></Field></Field>`)
     expect(reported(nested)).not.toContain("field-group")
   })
+})
+
+/*
+ * What a page may not reach for, as `bun run lint` asks it: these are settings of ESLint's own
+ * rules in eslint.config.mjs, so the file itself is what is read.
+ */
+describe("the modules a page takes from the dashboard", () => {
+  const eslint = new ESLint({ cwd: `${import.meta.dir}/..` })
+  const refused = async (code, filePath = "src/components/example.tsx") => {
+    const [{ messages }] = await eslint.lintText(code, { filePath })
+    for (const m of messages) if (m.fatal) throw new Error(m.message)
+    return messages
+      .filter((m) => m.ruleId === "no-restricted-imports" || m.ruleId === "no-restricted-syntax")
+      .map((m) => m.message)
+      .join("\n")
+  }
+
+  test("a link is the dashboard's own, which asks for nothing while it is in view", async () => {
+    const page = (from) =>
+      `import Link from "${from}"\n${jsx(`<Link href="/docker">Docker</Link>`)}`
+    expect(await refused(page("next/link"))).toContain("components/link.tsx")
+    expect(await refused(page("@/components/link"))).toBe("")
+    expect(await refused(page("next/link"), "src/components/link.tsx")).toBe("")
+  }, 30_000)
+
+  test("motion comes through the module that knows about Pause animations", async () => {
+    const page = (from) => `import { motion } from "${from}"\n${jsx(`<motion.div layout />`)}`
+    expect(await refused(page("motion/react"))).toContain("lib/motion-library.ts")
+    expect(await refused(page("@/lib/motion-library"))).toBe("")
+  }, 30_000)
+
+  test("a line that names its page tells the pane so", async () => {
+    expect(await refused(jsx(`<div data-identity="">shop</div>`))).toContain("NAMES_PAGE")
+    const spread = `import { NAMES_PAGE } from "@/components/names-page"\n${jsx(`<div {...NAMES_PAGE}>shop</div>`)}`
+    expect(await refused(spread)).toBe("")
+  }, 30_000)
 })

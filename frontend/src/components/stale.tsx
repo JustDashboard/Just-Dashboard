@@ -82,17 +82,18 @@ export function agoFrom(then: number, now: number): string {
 }
 
 /**
- * A moment ago, kept true while it is on screen. Its own component so that its
- * clock starts when the banner appears, not when the page did.
+ * When what is shown was read, for words that are announced: how long ago, kept
+ * true while it is on screen. Its own component so that its clock starts when
+ * the banner appears, not when the page did.
  */
-function Ago({ then }: { then: number }) {
+export function ReadAgo({ at }: { at: number }) {
   const now = useNow(15_000)
-  const timestamp = fullTime(then)
+  const timestamp = fullTime(at)
   return (
-    <time dateTime={new Date(then).toISOString()} title={timestamp}>
+    <time dateTime={new Date(at).toISOString()} title={timestamp}>
       {/* The alert needs to announce a failed read only once, even as its age advances. */}
       <span className="sr-only">{timestamp}</span>
-      <span aria-hidden>{agoFrom(then, Math.max(now, then))}</span>
+      <span aria-hidden>{agoFrom(at, Math.max(now, at))}</span>
     </time>
   )
 }
@@ -138,7 +139,7 @@ export function StaleNotice({
     >
       {lastSuccess && (
         <p>
-          Last successful read: <Ago then={lastSuccess} />
+          Last successful read: <ReadAgo at={lastSuccess} />
         </p>
       )}
       <p className="wrap-anywhere">{asSentence(errorMessage(error))}</p>

@@ -1450,7 +1450,11 @@ only renderer/executor/validation authority for their feature.
   `deploy.rollback_policy.update`; `POST …/rollback-watch/rollback` is the instant rollback by hand
   (destructive, ordinary confirmation, `409 no_warm_release` without a watching window, audited
   `deploy.release.instant_rollback`); `POST …/rollback-watch/keep` (service control) ends the window now
-  and removes the warm container, audited `deploy.release.keep`. The read, the instant rollback and
+  and removes the warm container, audited `deploy.release.keep`. Both POSTs accept the optional
+  `X-JD-Expected-Window-Id` header with the `watch.id` from the read. A malformed or repeated value
+  returns 400 and a replacement window returns `409 rollback_watch_changed`. The close claims that
+  watch by id and an instant rollback run carries the same id through execution. Omitting the header
+  keeps the original behavior of acting on the open window. The read, the instant rollback and
   keep are a deploy key's too (`jd status`, `jd rollback --instant`, `jd keep`); the terms stay a
   session's. The live proof is
   `TestLiveMetricGatedRollbackSwitchesBackToTheWarmRelease` ([CONTRIBUTING](../../../CONTRIBUTING.md)).
@@ -2769,8 +2773,9 @@ only renderer/executor/validation authority for their feature.
   SaveEnvironmentSource` writes a new `deploy_sources` revision and clones build/runtime forward unchanged —
   exactly as a configuration save clones the source row the other way. The source kind cannot change; build
   and runtime were built for the kind that is already live. Response is the refreshed
-  `EnvironmentConfiguration` plus the saved `source` and the freshly resolved `identity`, since the
-  configuration response alone carries no source field. Nothing else needed to change for this to work:
+  `EnvironmentConfiguration`, its `source` as it was stored (`nginx` is `docker.io/library/nginx:latest`) and
+  not as it was sent, so that the form which stands on the answer finds its next read saying the same, with
+  the freshly resolved `identity`. Nothing else needed to change for this to work:
   `PendingState` already compares the live release's frozen source digest against the desired one, so a new
   source revision alone is what makes it report a `source` pending change, and the Git watcher already keys
   its cursor on the desired source's own config digest, so a changed URL/ref/subdirectory resets that cursor

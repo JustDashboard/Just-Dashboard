@@ -123,7 +123,16 @@ as a tool (on for a new key, off for one made before the generated tools), shown
 Code's, Cursor's and VS Code's configuration, what a key reaches edited without a new secret, and
 revoking; `tests/browser/database-mcp-server.spec.ts`). The MCP and metrics dialogs keep the key's
 scope and endpoint with its one-time `CredentialValue`. `useDiscardGuard` asks before abandoning
-the key and keeps manual copying available. Engine-specific inventory and Home readings,
+the key and keeps manual copying available.
+
+Metrics export requests the current retention each time it opens. `fleet/metrics-retention.ts`
+checks it again when a window is selected and on confirmation. A shorter window or a replacement
+for an invalid setting (zero days, when the recorder skips pruning) needs confirmation. A changed
+window needs a new review. A failed read or a choice that is no longer offered cannot authorize
+the PUT. The GET and PUT are separate, so a change between them can still race the write
+(`tests/browser/database-metrics-export.spec.ts`).
+
+Each database has engine-specific inventory and Home readings,
 data/query/schema tools (Schema also writes, edits and drops functions, procedures and triggers on
 the engines that have them, with the exact statement shown and the destructive capability the Query
 tab asks for the same CREATE), generators, performance, logs, access, backups and settings.
@@ -273,6 +282,8 @@ closes a pending restart question. The menu, Settings, guided setup and fleet al
 `home/restart.ts` to read the summary again at restart confirmation. Start, stop and restart
 send the original full container ID or service name as `expectedTarget`, including on a fleet
 card. The power handler compares the identity with its own placement.
+The restart check waits for pending edits to that connection, and a session change cancels it.
+Returning to Settings waits for fresh parameter and extension readings before offering their actions.
 An extension change requires both a new catalogue and a new parameter list before restart.
 A failed read offers **Try again**. A change to what the dialog is reviewing closes it.
 If the summary or a parameter disappears, Settings keeps the edits, the navigation guard and
@@ -282,6 +293,9 @@ dialog also retains the choice while preventing changes to another server. While
 PostgreSQL server is down, the preload wizard keeps its last step and any restart error on
 screen. A new catalogue and parameter list must arrive before the next command is available.
 A different target closes that wizard.
+If you type a parameter back to its starting value, the field keeps that text until you
+leave it. Save counts and sends only the other edits. Once focus leaves the field, it shows
+the latest server value, including any change another administrator made while you typed.
 
 General shows the saved endpoint or SQLite file as a copyable fact, the account, whether the
 server answers and the database it opens. Editing the host, port, account, password, database
@@ -385,7 +399,18 @@ its rows and how it is read, and its housekeeping and maintenance. A session
 (`ops/performance-session.tsx`) reads the session list at the list's cadence, has its statement,
 its timing and who it waits on or holds up. When available, *Cancel statement* and *Terminate
 session* are in the session's `⋯` menu. Each confirmation names the session. An ended session stays
-as last seen with its stop actions removed. The address is one path segment with no percent sign
+as last seen with its stop actions removed. During a refresh the last answer may still be visible,
+but a stop waits for a current reading. Before sending a stop, `beforePerformanceWrite` checks the
+saved connection, engine capabilities and active session again. Cancellation also checks the
+statement, including the lock list when stopping a blocker. A conflicting lock owner or
+statement, or a ClickHouse query whose elapsed time went backwards, needs a new review.
+The engine receives the session identifier,
+so the final read and the stop are separate operations. Maintenance rechecks the table or index,
+connection protection and the actions the server still offers. A run in progress keeps its Stop
+control through the refresh. The maintenance list has no interval, so a failed refresh offers
+**Try again** even when an older list remains visible.
+
+The address is one path segment with no percent sign
 (`ops/performance-address.ts`, unit-tested): what would be escaped is written with `~`, and a dot
 inside a name is escaped so the dot left is the one between schema and name. A statement's key is
 the engine's id with the row's `variant` after a `~` where the engine gives one

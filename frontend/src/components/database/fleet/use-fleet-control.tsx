@@ -17,6 +17,7 @@ import {
 } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import { copyPending, copyText } from "@/lib/clipboard"
+import { asListed } from "@/lib/current-row"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DbAccessChange, DbFleetEntry, DbKernelProblem, Job } from "@/lib/types"
@@ -169,8 +170,9 @@ export function useFleetControl({
       return
     }
     const where = whereWord(entry)
-    confirm(
-      {
+    confirm((entries) => {
+      const { consumers } = asListed(entries, entry)
+      return {
         title: `${POWER[action].label} ${entry.name}`,
         subject: subjectOf(entry),
         description: (
@@ -180,11 +182,10 @@ export function useFleetControl({
                 ? `Stops ${where.text}. Every open session is dropped and the database answers nothing until it is started again.`
                 : `Restarts ${where.text}. Every open session is dropped and the database is away while it comes back.`}
             </p>
-            {entry.consumers > 0 && (
+            {consumers > 0 && (
               <p>
-                {plural(entry.consumers, "deployment environment")}{" "}
-                {entry.consumers === 1 ? "is" : "are"} bound to it and will lose{" "}
-                {entry.consumers === 1 ? "its" : "their"} database for as long.
+                {plural(consumers, "deployment environment")} {consumers === 1 ? "is" : "are"} bound
+                to it and will lose {consumers === 1 ? "its" : "their"} database for as long.
               </p>
             )}
           </>
@@ -196,9 +197,8 @@ export function useFleetControl({
           void runPower(entry, action)
           return "reported"
         },
-      },
-      menuOf(entry),
-    )
+      }
+    }, menuOf(entry))
   }
 
   /** Take a dump now and watch the job to its end, so a failure is said. */
@@ -313,16 +313,22 @@ export function useFleetControl({
     // The server puts the found server a connection came from on the ignore
     // list only when this was the last connection to it, and never for a
     // file: the dialog promises it only where it will happen.
-    const ignores =
+    const ignoredWith = (entries: readonly DbFleetEntry[]) =>
       Boolean(entry.origin) &&
       !entry.origin.startsWith("file:") &&
-      !data.entries.some((other) => other.id !== entry.id && other.origin === entry.origin)
+      !entries.some((other) => other.id !== entry.id && other.origin === entry.origin)
     const refusal = createRefusal()
     confirm(
-      {
+      (entries) => ({
         title: `Forget ${entry.name}`,
         subject: subjectOf(entry),
-        description: <ForgetBody entry={entry} ignores={ignores} refusal={refusal} />,
+        description: (
+          <ForgetBody
+            entry={asListed(entries, entry)}
+            ignores={ignoredWith(entries)}
+            refusal={refusal}
+          />
+        ),
         confirmLabel: "Forget",
         action: async () => {
           refusal.say(undefined)
@@ -351,7 +357,7 @@ export function useFleetControl({
           onForgotten?.()
           return "reported"
         },
-      },
+      }),
       menuOf(entry),
     )
   }

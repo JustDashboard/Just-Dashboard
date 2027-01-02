@@ -420,6 +420,14 @@ selected step. Configuration holds the settings and their inspect document.
 `?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
+Docker overview cleanup and Images Reclaim use `cleanup-scope.ts` to derive the reviewed rows
+and submitted keys together. Choosing unused images also reaches untagged images. A refusal or
+an unavailable selection holds the action. Changed warnings, counts or example names require
+another acknowledgement. A new byte estimate alone does not. `sendCleanup` checks the preview
+again before posting. The overview never selects volumes automatically and warns when removing
+stopped containers first can leave more volumes eligible. See `docker-overview.spec.ts` and
+`docker-images.spec.ts`.
+
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
 with the same frame as a container and no list of other volumes. When no backup covers it,
 **Back up…** opens New backup on the data folder. For a bind volume `backUpFolder` in `volumes.ts`
@@ -442,8 +450,15 @@ Volumes gives the name and owner a line each below the mark and menu. Status, ba
 coverage and size then stack, with long names wrapping.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
-in the wide table the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
-volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
+in the wide table the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`).
+Both deletion dialogs follow the latest reading (`volumeDeletion` in `volumes.ts`). They leave out
+volumes that disappeared, acquired a mount or whose mounts or identity could not be read, and
+hold Delete when none remain. If a name now identifies a replacement, the reader must acknowledge
+the change. `volume-deletion.ts` checks the page's list or detail again before the first deletion,
+inspects later choices and retries individually and sends the reviewed identity with each DELETE.
+The backend checks it against the Engine immediately before removal. Reclaim reads the full
+list again before requesting a prune and stops on a changed set or unread mounts.
+A volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
 `volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
 and the reading under State say "not backed up here" (a tmpfs "nothing to back up").
 The narrow list shortens these to "kept elsewhere" and "in memory". The list's
@@ -1297,6 +1312,14 @@ requires the exact account name. A shared account number keeps the home and runn
 
 Under **Root access**, press a route's title to read the whole warning or the allowed commands
 and sudoers path. The popover is read-only. **Leave group** and **Remove** stay separate.
+Changing the password requirement and saving commands both write the entire managed sudo
+rule. Each press reads the account and sudo rules again, bypassing remembered answers.
+If the login, UID, managed rule IDs, level or command list changed, the operator must review
+the new rule before trying again. An old command draft cannot replace the new list. A failed
+API request stops the write. The client can only compare what the server reports. A host
+read reported as an empty rule set looks like no grant, and the host can still change
+between these reads and the separate write.
+
 In the **Groups** editor, Escape clears a filled filter and keeps the unsaved memberships.
 Escape on the empty filter closes the editor.
 
@@ -1651,7 +1674,11 @@ that does something.
   chosen images pulls what a registry gave, one at a time over its own pull socket and with no
   confirmation, and removes what nothing uses, named first and paced through the destructive budget
   (`deleteImage` in `image-actions.tsx`, shared with the row's Remove); it says what each verb
-  skips. The pure parts — a reference split as a registry reads it, one registry answer per image,
+  skips. Bulk Pull waits for the current tags. `useImageRemoval` waits for both the images and
+  containers to answer. Either list can exclude an image while the other is still loading.
+  A missing image or one taken into use stays out of that confirmation even if it becomes
+  available again.
+  The pure parts — a reference split as a registry reads it, one registry answer per image,
   the list's filters and order, the bulk plan, Reclaim's kinds and total, a pull's stream folded by
   layer, a history line read as its instruction (under the shell the SHELL steps before it set),
   and an image's address — are in `images.ts` (unit-tested).
@@ -1717,13 +1744,26 @@ that does something.
   then running, stopped and never deployed, each by name. Chosen stacks are deployed, restarted or
   stopped together from a bar at the foot, three at a time through the destructive budget (a
   refusal is waited out); the dashboard's own stack and the read-only ones cannot be chosen, and
-  there is no bulk Stop & remove, which takes each stack's name typed. The joins, buckets, owners,
+  there is no bulk Stop & remove, which takes each stack's name typed. A write leaves the kind
+  filter, selection and open dialog in place while the list refreshes. Compose commands wait for
+  both the stack list and running jobs. On the list and the stack page, the first fact in the
+  header explains a slow or failed check after half a second, even on a return to a remembered
+  list. The commands themselves wait immediately. The header says this more briefly on a
+  phone. A check never moves the rows below it. The buttons and menus carry the full reason.
+  Selections and confirmations identify the Compose project
+  by its name, working directory and ordered configuration files. A replacement project cannot
+  inherit a typed name. Bulk confirmations recheck the original targets, and after a partial
+  failure the bar keeps the failed stacks selected. The joins, buckets, owners,
   sort and bulk plan are pure (`stack-readings.ts`, unit-tested).
 - On a stack's own page the daily actions for a service sit inline, with the rest behind one
-  overflow menu. The stack itself keeps Deploy and its menu on the identity line. The Overview
+  overflow menu. A confirmation for a stack or service waits for the current jobs, checks that
+  the same project still owns the name and stays disabled while another command runs.
+  The stack itself keeps Deploy and its menu on the identity line. The Overview
   shows a table from 48rem of content width after navigation, adding a ports column at 64rem.
   Published ports are always in Ports. A declared service without a container reads **Not created**
-  with *Compose only* underneath and **Create** when permitted.
+  with *Compose only* underneath and **Create** when permitted. The button stays visible
+  but disabled while a command runs or Docker checks for jobs. Its description explains
+  when the check fails, and a successful idle reading enables it again.
   Below 48rem each service's readings sit below its name. `stack-detail.spec.ts` checks the
   list at 820px and the table at 1280, 1366, 1440 and 1680px window widths. The deploy preview
   has a framed table of services and deployment history sits beside the selected record.
@@ -1759,7 +1799,8 @@ that does something.
   scroll on a phone on a line of their own with the count beside them; each row carries the
   compose verbs for its service (`stack-service-verbs.tsx`: Start, Restart and Stop inline, Recreate
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
-  with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
+  with a reason while a command runs or the current jobs cannot be confirmed). Then *Resources*,
+  two reading lines: the stack's processor
   against the server's cores and its memory as a share of the server, each naming the heaviest
   service, left out while nothing runs and back when something starts. Meters show measured shares
   of the host. Memory can be read while CPU still waits for its

@@ -2,11 +2,12 @@
 
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, errorMessage, get } from "@/lib/api"
+import { openWhenRead } from "@/lib/opening"
 import {
   DNS_SERVICE_BASE,
   dnsChangeName,
@@ -14,6 +15,7 @@ import {
   readDNSChange,
   readDNSList,
   readDNSView,
+  type DNSConnection,
   type DNSServiceChange,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
@@ -138,10 +140,11 @@ function Engine({ account, id }: { account: number; id: string }) {
     [id],
   )
   const attempts = useDNSAttempts(account)
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(view)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(false)
+  // The connection as the server had it when its form was opened, which fills the form.
+  const [editing, setEditing] = useState<DNSConnection>()
   // The review the server returned when a change was staged, shown before
   // the retained copy has been read back.
   const [staged, setStaged] = useState<DNSServiceChange>()
@@ -224,7 +227,11 @@ function Engine({ account, id }: { account: number; id: string }) {
                 label: "Update connection",
                 icon: Pencil,
                 disabled: !fresh || busy,
-                run: () => setEditing(true),
+                run: () =>
+                  openWhenRead(
+                    () => view.fresh("editor"),
+                    (now) => setEditing(now.connection),
+                  ),
               },
             ]),
         ...(connection.ownership === "connected" && destructive
@@ -404,13 +411,14 @@ function Engine({ account, id }: { account: number; id: string }) {
             </Views>
           )}
         </div>
-        {editing && connection && (
+        {editing && (
           <DNSServiceConnectionForm
-            key={connection.id}
-            connection={connection}
-            onCancel={() => setEditing(false)}
+            key={editing.id}
+            connection={editing}
+            generation={connection?.generation}
+            onCancel={() => setEditing(undefined)}
             onConnected={() => {
-              setEditing(false)
+              setEditing(undefined)
               refresh()
             }}
           />

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useId, useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useConfirm } from "@/components/confirm-dialog"
 import { sectionHref } from "@/components/database/engine"
@@ -55,6 +55,7 @@ import {
 } from "@/components/icons"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { cn } from "@/lib/utils"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import {
   ScheduleBuilder,
   scheduleExpression,
@@ -122,7 +123,6 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
   const { refresh: refreshConnections } = useDatabases()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [frame, width] = useColumnWidth<HTMLDivElement>("rem")
   const [asking, setAsking] = useState<Asking | null>(null)
   const [began, setBegan] = useState<string[]>([])
@@ -140,6 +140,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
     busy ? 2_000 : 30_000,
     [id],
   )
+  const { confirm, dialog } = useConfirm(pitr)
   const data = pitr.data
   const container = data?.container ?? ""
   const prefix = pitrJobPrefix(container)
@@ -183,6 +184,11 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
   const mayAdmin = can("system.admin")
   const maySetup = mayAdmin && can("destructive")
   const archive = data?.archive
+  const currentArchive = currentRow(
+    pitr,
+    (answer) => (answer.archive ? [answer.archive] : []),
+    (row) => row.container,
+  )
   const health = data ? archiveHealth(data) : undefined
   const recoverable = Boolean(data?.window.from)
 
@@ -327,7 +333,10 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
                       key: "schedule",
                       label: "Change schedule and retention",
                       icon: Pencil,
-                      run: () => setAsking({ kind: "schedule", archive }),
+                      run: () =>
+                        void editCurrent(currentArchive, archive, (now) =>
+                          setAsking({ kind: "schedule", archive: now }),
+                        ),
                     },
                   ]
                 : []),

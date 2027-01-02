@@ -1,12 +1,14 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { get } from "@/lib/api"
 import { githubRepoApi } from "@/lib/github"
+import { recall } from "@/lib/recall"
+import { nextStep, readerSignal } from "@/lib/shared-reads"
 import type { GitHubAbility, GitHubLabel, GitHubRepositoryDetail } from "@/lib/github-types"
 import { cn } from "@/lib/utils"
 import { labelColour, reasonFor, type RepoTab } from "@/components/github/repo/model"
@@ -20,6 +22,8 @@ import { labelColour, reasonFor, type RepoTab } from "@/components/github/repo/m
 export type RepoContextValue = {
   connection: number
   repo: GitHubRepositoryDetail
+  /** When it was asked for (`PollState.asked`). */
+  asked?: number
   /** The repository's API path with `suffix` appended. */
   path: (suffix?: string) => string
   /** Reads the repository again: after a change, its abilities and settings may differ. */
@@ -210,6 +214,9 @@ export function LabelTag({ label }: { label: GitHubLabel }) {
  * live list on the dashboard keeps its last reading rather than giving way to
  * a red box (`components/stale.tsx`). A list read afresh for a new filter,
  * or one with no rows yet, still fails as `error`.
+ *
+ * A list opened again draws the first page it was answered the last time, with
+ * `loading` true until it has been read again, as every poll does (`usePoll`).
  */
 export function usePages<T, P extends { hasMore: boolean }>(
   path: string | null,
@@ -314,10 +321,36 @@ export function usePages<T, P extends { hasMore: boolean }>(
   useEffect(() => {
     if (path === null) return
     const controller = new AbortController()
+    // Shared and remembered like a poll's read, and one asked for again is never
+    // answered by a request from before it was.
+    readerSignal(controller.signal, { size: 0, since: ask.n > 0 ? nextStep() : undefined })
     void read(1, true, bypass, controller.signal)
     return () => controller.abort()
   }, [read, path, ask, bypass])
 
+  const remembered = useMemo(
+    () => {
+      if (path === null) return undefined
+      const last = recall((signal) => get<P>(path, { ...query, page: 1 }, signal), []).data
+      return last && { last, items: pick(last) }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the path and the query, by value
+    [key],
+  )
+  // Until this list has answered: what it said the last time it was open.
+  const waiting = !(state.key === key && (state.page > 0 || state.error)) && remembered
+  if (waiting)
+    return {
+      items: waiting.items,
+      page: 1,
+      hasMore: waiting.last.hasMore,
+      loading: true,
+      error: undefined,
+      stale: undefined,
+      last: waiting.last,
+      more: () => {},
+      reload: () => setAsk((held) => ({ n: held.n + 1, key })),
+    }
   const current = state.key === key
   return {
     items: current ? state.items : [],

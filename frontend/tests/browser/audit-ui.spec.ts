@@ -485,10 +485,12 @@ test.describe("on a phone", () => {
     await mockAudit(page)
     await page.setViewportSize({ width: 320, height: 770 })
     await page.goto("/audit")
-    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     const under = strip(page).locator("xpath=following-sibling::div[1]")
     const last = under.locator("dd").last()
+    // Not before the counts are there: Chromium does not ask a container query in rem again for
+    // what is put into the container after the letters grew, so the counts kept their one line.
     await expect(last).toBeVisible()
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" })
     // Every part takes its line here: none is left out, cut or behind a scroll.
     await expect(last).toBeInViewport({ ratio: 0.95 })
     expect(await under.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)

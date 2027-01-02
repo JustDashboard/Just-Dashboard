@@ -21,9 +21,9 @@ export function scrapeConfig(origin: string, endpoint: string, key = "<metrics k
   ].join("\n")
 }
 
-/** Choosing a shorter window deletes the history that falls outside it. */
+/** Zero means the recorder cannot read the saved window and has stopped pruning altogether. */
 export function shortens(report: Pick<DbMetricsExport, "retentionDays">, days: number) {
-  return days < report.retentionDays
+  return report.retentionDays === 0 || days < report.retentionDays
 }
 
 /** What the history weighs now, said once, in the words the retention rests on. */

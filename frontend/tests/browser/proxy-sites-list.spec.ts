@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { availability, json, mockProxy, mockShowcase, user, vhosts } from "./proxy-fixtures"
 import { pendingNone } from "./fixtures/proxy/sites"
 import { siteSpec } from "./fixtures/proxy/siteform"
+import { changeRead, nextRound, slowly } from "./instant-fixture"
 import { expectTextFits } from "./text-fit"
 import { expectPressBox } from "./press-box"
 import { expectPhoneScreen } from "./phone-screen"
@@ -1489,6 +1490,76 @@ test("a Docker Caddy route its project left behind can be removed, and a live on
   await expect(page.getByText("lampino.example.com removed")).toBeVisible()
   await expect(page.getByText(/completed/)).toHaveCount(0)
   await expect(card(page, orphan.name)).toHaveCount(0)
+})
+
+test("removing a broken link asks again when its file has come back", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await serveSites(page, layouts)
+  const removed: string[] = []
+  await page.route("**/api/v1/proxy/vhosts/ghost/link", (route) => {
+    removed.push(route.request().method())
+    return json(route, { name: "ghost", enabled: false, ...notRunning })
+  })
+  await page.goto("/proxy/sites")
+  await (await openMenu(page, "ghost")).getByRole("menuitem", { name: "Remove link" }).click()
+  const question = page.getByRole("dialog", { name: "Remove sites-enabled/ghost" })
+  const press = question.getByRole("button", { name: "Remove and reload" })
+  await expect(question).toContainText("which is missing")
+  await slowly(press).toBeEnabled()
+
+  ;(
+    await changeRead(page, "/proxy/vhosts", (sites) => {
+      const ghost = sites.find(({ name }: { name: string }) => name === "ghost")
+      delete ghost.broken
+      Object.assign(ghost, { enabled: true, path: "/srv/app/site.conf" })
+    })
+  )()
+  await nextRound(page)
+  // Taking a site down is another question, and is not under the press that was meant for the first.
+  await slowly(question).toContainText("nginx stops reading")
+  await expect(question).not.toContainText("which is missing")
+  await expect(question.getByRole("status")).toContainText("This is not what was asked at first")
+  await expect(press).toBeDisabled()
+  expect(removed).toEqual([])
+  await question.getByRole("button", { name: "I have read it" }).click()
+  await press.click()
+  await expect.poll(() => removed).toEqual(["DELETE"])
+})
+
+test("Remove all takes the routes that are still left over, and counts only those", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const sites = [
+    liveRoute,
+    leftoverRoute(450, "jellyfin.example.com"),
+    leftoverRoute(451, "wiki.example.com"),
+  ]
+  await serveSites(page, sites)
+  const removed: string[] = []
+  await page.route("**/api/v1/proxy/vhosts/*/deployment-route", (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").at(-2) ?? ""
+    removed.push(name)
+    return json(route, { name, certificates: [] })
+  })
+  await page.goto("/proxy/sites")
+  await page.getByRole("button", { name: "Review leftover routes" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Remove all" }).click()
+  const question = page.getByRole("dialog", { name: /^Remove/ })
+  await expect(question).toContainText("jellyfin.example.com, wiki.example.com")
+  // One of them belongs to a deployment again, and another is left over that nobody asked about.
+  ;(
+    await changeRead(page, "/proxy/vhosts", (now) => {
+      now[1].owner = liveRoute.owner
+      now.push(leftoverRoute(452, "later.example.com"))
+    })
+  )()
+  await nextRound(page)
+  await slowly(question).not.toContainText("jellyfin.example.com")
+  await expect(question).toContainText("wiki.example.com")
+  await expect(question).not.toContainText("later.example.com")
+  await question.getByRole("button", { name: /^Remove/ }).click()
+  await expect.poll(() => removed).toEqual(["just-dashboard-env-451.conf"])
 })
 
 test("a broken site link remains removable from its inventory", async ({ page }) => {

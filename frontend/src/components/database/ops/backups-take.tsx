@@ -10,7 +10,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { Field, FormFact, FormNote } from "@/components/form"
 import { SearchInput } from "@/components/search-input"
-import { ChipStrip, FilterChip } from "@/components/chips"
+import { CHIP_HELD, ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -360,7 +360,7 @@ export function TakeDump({
                     key={one.name}
                     selected={on}
                     disabled={every}
-                    className={cn("font-id", every && "opacity-60")}
+                    className={cn("font-id", every && CHIP_HELD)}
                     onClick={() =>
                       setNumbered((held) =>
                         on ? held.filter((n) => n !== number) : [...held, number],
@@ -368,9 +368,7 @@ export function TakeDump({
                     }
                   >
                     db {one.name}
-                    <span className="numeric text-micro opacity-60">
-                      {(one.size ?? 0).toLocaleString()}
-                    </span>
+                    <ChipCount>{(one.size ?? 0).toLocaleString()}</ChipCount>
                     {number === own && <span className="sr-only">, this connection</span>}
                   </FilterChip>
                 )

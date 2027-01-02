@@ -6,7 +6,7 @@ import { errorMessage, UNREADABLE_ANSWER } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { useMemoryState } from "@/lib/view-state"
+import { useMemoryDraft, useMemoryState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { CodeEditor } from "@/components/code-editor"
@@ -69,7 +69,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
   // A document can contain secrets. Like a string, keep only recent edits in tab memory.
   // The key's own reading already knows the database when the connection omitted it.
   const key = `${meta.db}:${bytesId(name)}`
-  const [texts, setTexts] = useMemoryState<TextDraft[]>(
+  const [texts, setTexts] = useMemoryDraft<TextDraft[]>(
     `databases.${target.id}.redis.jsonDrafts`,
     [],
   )
@@ -104,7 +104,7 @@ export function JsonEditor({ redis, name, meta, epoch, onChanged, confirm }: Key
     },
     0,
     [target.id, target.db, key, meta.type, path, epoch, revision],
-    { enabled: !writing || saving === path },
+    { enabled: !writing || saving === path, remember: false },
   )
   const [draft, setDraft] = useState<TreeDraft | null>(null)
   const [open, setOpen] = useState(false)

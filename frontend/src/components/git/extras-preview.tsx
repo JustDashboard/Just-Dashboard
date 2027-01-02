@@ -62,7 +62,7 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
       />
       <div className="min-h-0 flex-1 overflow-auto">
         {rows.error && <ErrorState error={rows.error} className="m-3" />}
-        {rows.loading && <LoadingRows className="p-3" rows={3} />}
+        {rows.loading && !rows.data && <LoadingRows className="p-3" rows={3} />}
         {rows.data?.length === 0 && <EmptyNote dense>No submodules.</EmptyNote>}
         <ul className="divide-y divide-hairline">
           {rows.data?.map((r) => {
@@ -203,6 +203,7 @@ export function SubmodulePreview({ ctx, onClose }: { ctx: PreviewContext; onClos
               />
             </Field>
             <Button
+              type="submit"
               size="sm"
               variant="outline"
               disabled={!!ctx.busy || !url.trim() || !path.trim()}
@@ -250,7 +251,7 @@ export function LFSPreview({ ctx, onClose }: { ctx: PreviewContext; onClose: () 
       />
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
         {data.error && <ErrorState error={data.error} />}
-        {data.loading && <LoadingRows rows={3} />}
+        {data.loading && !data.data && <LoadingRows rows={3} />}
         {data.data && !data.data.available && (
           <p className="text-hint text-muted-foreground">
             Git LFS is not installed in this runtime. Install git-lfs to manage large files here.

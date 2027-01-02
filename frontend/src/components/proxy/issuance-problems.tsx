@@ -2,7 +2,7 @@
 
 import { INLINE_LINK } from "@/components/inline-link"
 import { useEffect, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { get } from "@/lib/api"
 import type { IssuanceDiagnosis, IssuanceProblem, Job } from "@/lib/types"
 

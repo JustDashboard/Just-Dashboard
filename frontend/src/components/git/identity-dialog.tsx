@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { errorMessage, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { GitIdentity } from "@/lib/types"
@@ -41,6 +41,7 @@ function IdentityDialogBody({
   identity,
   onSaved,
 }: IdentityDialogProps) {
+  const form = useId()
   const [name, setName] = useState(identity?.name ?? "")
   const [email, setEmail] = useState(identity?.email ?? "")
   const [busy, setBusy] = useState(false)
@@ -78,13 +79,15 @@ function IdentityDialogBody({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy || !valid} pending={busy}>
+          <Button type="submit" form={form} disabled={busy || !valid} pending={busy}>
             Save
           </Button>
         </>
       }
     >
       <form
+        id={form}
+        noValidate
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()

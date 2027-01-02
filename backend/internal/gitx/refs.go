@@ -111,10 +111,29 @@ func splitStashSubject(subject string) (branch, message string) {
 	return branch, message
 }
 
+// A numbered stash can move while a list or confirmation is open. Verify
+// the entry is still in the reflog and give show/apply the immutable object.
+// Drop is the one Git command that needs the reflog position itself.
+func (s *Service) checkedStash(ctx context.Context, path string, index int, expected []string) (ref, object string, err error) {
+	ref, err = stashRef(index)
+	if err != nil || len(expected) == 0 {
+		return ref, ref, err
+	}
+	if len(expected) != 1 || !objectIDPattern.MatchString(expected[0]) {
+		return "", "", ErrStashChanged
+	}
+	out, err := s.run(ctx, path, "rev-parse", "--verify", "refs/"+ref)
+	object = strings.TrimSpace(out)
+	if err != nil || object != expected[0] {
+		return "", "", ErrStashChanged
+	}
+	return ref, object, nil
+}
+
 // StashDiff is what one stash holds, as a diff against the commit it was
 // taken on.
-func (s *Service) StashDiff(ctx context.Context, path string, index int) (string, error) {
-	ref, err := stashRef(index)
+func (s *Service) StashDiff(ctx context.Context, path string, index int, expected ...string) (string, error) {
+	_, ref, err := s.checkedStash(ctx, path, index, expected)
 	if err != nil {
 		return "", err
 	}

@@ -9,6 +9,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { useDebounced } from "@/hooks/use-debounced"
+import { typingNow, useWhenLeft } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { Segments } from "@/components/segments"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
@@ -40,6 +41,9 @@ import {
   type ParameterDraft,
   type ParameterEdit,
   type ParameterEdits,
+  isPutBack,
+  typedIn,
+  unsavedParameters,
 } from "@/components/database/ops/settings-parameters-edit"
 import {
   boolWords,
@@ -120,7 +124,7 @@ function useParameterList(id: number, keyvalue: boolean, admin: boolean, down: b
     },
     120_000,
     [id, keyvalue, admin, target, down],
-    { enabled: !down && Boolean(target) && afterReload === revision },
+    { enabled: !down && Boolean(target) && afterReload === revision, remember: false },
   )
   const { data } = list
   return {
@@ -255,7 +259,8 @@ export function ParametersSection() {
   const mayEdit = writable && !review.held
   const edits: ParameterEdits = mayEdit && draft ? draft.edits : {}
   const done = lastSave && lastSave.target === target && admin ? lastSave.done : []
-  const count = draft ? Object.keys(draft.edits).length : 0
+  const unsaved = unsavedParameters(draft)
+  const count = unsaved ? Object.keys(unsaved.edits).length : 0
   const dirty = count > 0
   const { changes } = review
   const invalid = changes.some((change) => change.problem)
@@ -299,12 +304,14 @@ export function ParametersSection() {
     })
   }
 
+  useWhenLeft(unsaved !== draft, () => setDraft(unsavedParameters))
+
   /** The bar's Save: one request a row, in the list's order; a refused one keeps its draft. */
   const save = async () => {
     if (!data || !target || current.current !== target || !changes.length || invalid) return false
     setSaving(true)
     const report: Done[] = []
-    const left = { ...edits }
+    const left = { ...unsaved?.edits }
     const refused: Record<string, string> = {}
     const taken: Record<string, string> = {}
     for (const change of changes) {
@@ -526,10 +533,6 @@ export function ParametersSection() {
                   setSearch(event.target.value)
                   setAll(false)
                 }}
-                // The page's form is around it: Enter here filters, it does not save.
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") event.preventDefault()
-                }}
               />
               {(changed > 0 || pending.length > 0 || only !== "") && (
                 <ChipStrip role="group" aria-label={`Which ${noun}s are listed`}>
@@ -714,14 +717,17 @@ function ParameterRow({
   const field = useId()
   const shown = shownValue(parameter, edit, held)
   const resetting = Boolean(edit && "reset" in edit)
-  const unsaved = edit !== undefined && (resetting || shown !== (held ?? startValue(parameter)))
+  const unsaved =
+    edit !== undefined &&
+    !isPutBack(edit) &&
+    (resetting || shown !== (held ?? startValue(parameter)))
   const problem =
     unsaved && edit && !("reset" in edit)
       ? (refusal ?? parameterProblem(parameter, edit.value))
       : refusal
   const facts = valueFacts(parameter, shown)
   const range = rangeWords(parameter)
-  const set = (value: string) => onEdit({ value })
+  const set = (value: string) => onEdit(typedIn(parameter, edit, value, held, typingNow()))
 
   return (
     <li

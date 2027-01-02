@@ -31,7 +31,8 @@ import { useConfigTest } from "@/components/proxy/test-result"
 export default function ProxyLayout({ children }: { children: React.ReactNode }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const status = useProxyStatusRead(60_000)
+  // The forms beneath this layout must stay mounted until a save has answered.
+  const status = useProxyStatusRead(60_000, true, "layout")
   const vhosts = usePoll(
     (signal) => reading(get<VHost[]>("/proxy/vhosts", undefined, signal)),
     30_000,

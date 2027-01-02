@@ -12,7 +12,7 @@ import { FloatingBar } from "@/components/floating-bar"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ViewTabs } from "@/components/tabs"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { CHIP_HELD, ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -882,7 +882,7 @@ function GrantRows({
                         selected={is}
                         disabled={owned}
                         aria-label={`${privilege} on ${aria}`}
-                        className={cn(chip, was && !is && "line-through", owned && "opacity-60")}
+                        className={cn(chip, was && !is && "line-through", owned && CHIP_HELD)}
                         style={
                           was !== is
                             ? { color: `var(--git-${is ? "added" : "deleted"})` }

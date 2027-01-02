@@ -59,6 +59,7 @@ export function HSTSFields({
         </>
       ),
       confirmLabel: "Turn on preload",
+      sendsNothing: true,
       action: async () => onChange(withPreload(value)),
     })
 

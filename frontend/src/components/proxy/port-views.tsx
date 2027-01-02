@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { TextLink } from "@/components/inline-link"
 import { Inspect, NetworkDevice } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"

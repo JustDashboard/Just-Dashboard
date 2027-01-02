@@ -56,7 +56,7 @@ export type StackOverviewProps = {
   onCreate?: (reading: ServiceReading) => void
   /** The compose verb in flight, and the service it is for. */
   pending?: { service?: string; label: string }
-  busy: boolean
+  holdReason?: string
   /** The table's state filter, which the identity line's verdict and a Workspace command set. */
   state: ServiceChip | ""
   setState: (next: ServiceChip | "") => void
@@ -119,7 +119,7 @@ function Created({
   verbsFor,
   onCreate,
   pending,
-  busy,
+  holdReason,
   state,
   setState,
   onEvents,
@@ -174,7 +174,7 @@ function Created({
         state={state}
         setState={setState}
         pending={pending}
-        busy={busy}
+        holdReason={holdReason}
         verbsFor={verbsFor}
         onCreate={onCreate}
         onOpen={onOpen}

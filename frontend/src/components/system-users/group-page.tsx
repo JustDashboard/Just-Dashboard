@@ -1,7 +1,7 @@
 "use client"
 
 import { PageViewsWaiting } from "@/components/page-views"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter } from "next/navigation"
 import { useState } from "react"
 import { Trash, Users } from "@/components/icons"
@@ -17,7 +17,7 @@ import { RowList } from "@/components/row-list"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ChoiceList } from "@/components/choice-row"
-import { EmptyNote, EmptyState, Notice } from "@/components/state"
+import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { accountHref } from "@/components/system-users/access"
@@ -39,8 +39,9 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { del, get, patch } from "@/lib/api"
+import { currentRow, reapply, type CurrentRow } from "@/lib/current-row"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { SystemGroup, SystemUser } from "@/lib/types"
@@ -80,6 +81,11 @@ export function GroupPage() {
       <GroupMain
         name={name}
         group={group}
+        current={currentRow(
+          groups,
+          (all) => all,
+          (one) => one.name,
+        )}
         loading={groups.loading}
         error={groups.error}
         refresh={groups.refresh}
@@ -118,6 +124,7 @@ function GroupFrame({
 function GroupMain({
   name,
   group,
+  current,
   loading,
   error,
   refresh,
@@ -126,6 +133,7 @@ function GroupMain({
 }: {
   name: string
   group?: SystemGroup
+  current: CurrentRow<SystemGroup>
   loading: boolean
   error?: Error
   refresh: () => void
@@ -176,16 +184,19 @@ function GroupMain({
       </GroupFrame>
     )
   }
-  return <GroupViews group={group} refresh={refresh} tab={tab} setTab={setTab} />
+  return <GroupViews group={group} current={current} refresh={refresh} tab={tab} setTab={setTab} />
 }
 
 function GroupViews({
   group,
+  current,
   refresh,
   tab,
   setTab,
 }: {
   group: SystemGroup
+  /** The group as the host has it now: its members are written as one list. */
+  current: CurrentRow<SystemGroup>
   refresh: () => void
   tab: Tab
   setTab: (tab: string) => void
@@ -195,7 +206,7 @@ function GroupViews({
   // What the form holds apart from the host: nothing, until something is
   // changed. The host's own answer shows through an untouched field, so a
   // refresh that brings somebody else's change is not read as an edit here.
-  const [membersDraft, setMembersDraft] = useState<string[] | null>(null)
+  const [chosen, setChosen] = useState<{ before: string[]; members: string[] } | null>(null)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [gidDraft, setGidDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -204,13 +215,15 @@ function GroupViews({
   const [allowed, setAllowed] = useState(false)
   const query = allowed ? { allowSystem: true } : undefined
   const editable = !group.protected && (!group.system || allowed)
-  const { data: users } = usePoll(
+  const accounts = usePoll(
     (signal) => get<SystemUser[]>("/system-users/", undefined, signal),
     0,
     [],
   )
+  const users = accounts.data
 
-  const members = membersDraft ?? group.members
+  // Whoever somebody else put in or took out meanwhile is shown so, and is no edit made here.
+  const members = chosen ? reapply(chosen.before, chosen.members, group.members) : group.members
   const name = nameDraft ?? group.name
   const gid = gidDraft ?? String(group.gid)
   const path = `/system-accounts/groups/${encodeURIComponent(group.name)}`
@@ -227,7 +240,7 @@ function GroupViews({
   const people = groupPeople(group)
 
   const discard = () => {
-    setMembersDraft(null)
+    setChosen(null)
     setNameDraft(null)
     setGidDraft(null)
   }
@@ -235,10 +248,13 @@ function GroupViews({
   const save = async () => {
     setBusy(true)
     try {
+      // What was changed here, on the members it has now: untouched, they are left as they are.
+      const { members: now } = await current(group)
+      const wanted = chosen ? reapply(chosen.before, chosen.members, now) : now
       await patch(
         path,
         {
-          members,
+          members: wanted,
           ...(renumbered ? { gid: Number(gid) } : {}),
           ...(renamed ? { newName: name } : {}),
         },
@@ -248,7 +264,16 @@ function GroupViews({
       refresh()
       // A renamed group lives at another address; the form there starts clean.
       if (renamed) router.replace(groupHref(name, tab))
-      else discard()
+      else {
+        // What was changed while it was saved stays, as a change to what the switches said then.
+        setChosen((later) => {
+          if (later === chosen) return null
+          if (!later || !chosen) return later
+          return { ...later, before: reapply(chosen.before, chosen.members, later.before) }
+        })
+        setNameDraft((later) => (later === nameDraft ? null : later))
+        setGidDraft((later) => (later === gidDraft ? null : later))
+      }
       return true
     } catch (err) {
       notify.error("The group was not changed", err)
@@ -354,9 +379,9 @@ function GroupViews({
             <div className="settings-column animate-rise pb-(--form-foot)">
               <MembersForm
                 group={group}
-                users={users}
+                accounts={accounts}
                 members={members}
-                onChange={setMembersDraft}
+                onChange={(next) => setChosen({ before: group.members, members: next })}
                 changed={toggled}
               />
             </div>
@@ -374,6 +399,8 @@ function GroupViews({
               }}
               className="settings-column animate-rise pb-(--form-foot)"
             >
+              {/* What Enter in a field presses: Save stands in the page's bar. */}
+              <button type="submit" hidden />
               <FormSections>
                 <SettingSection
                   title="Name and number"
@@ -599,17 +626,18 @@ function GroupOverview({
  */
 function MembersForm({
   group,
-  users,
+  accounts,
   members,
   onChange,
   changed,
 }: {
   group: SystemGroup
-  users?: SystemUser[]
+  accounts: Pick<PollState<SystemUser[]>, "data" | "error" | "refresh">
   members: string[]
   onChange: (members: string[]) => void
   changed: number
 }) {
+  const users = accounts.data
   const [search, setSearch] = useState("")
   const known = new Map((users ?? []).map((user) => [user.username, user]))
   // The people of this host, and whoever is in the group already that the
@@ -650,7 +678,16 @@ function MembersForm({
             containerClassName="sm:w-64"
           />
         )}
-        {!users && <LoadingRows rows={4} />}
+        {!users &&
+          (accounts.error ? (
+            <ErrorState
+              what="this host's accounts"
+              error={accounts.error}
+              onRetry={accounts.refresh}
+            />
+          ) : (
+            <LoadingRows rows={4} />
+          ))}
         {users && (
           <OptionList data-slot="group-members">
             {group.primary.map((username) => (

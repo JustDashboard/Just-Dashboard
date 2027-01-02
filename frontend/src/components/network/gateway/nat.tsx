@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { bytes, compactCount } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayNAT, NetworkLink } from "@/lib/types"
@@ -37,6 +38,7 @@ import {
 import { STATE_COLUMN } from "@/components/network/gateway/forwards"
 import { ImpactList, useGatewayPreview } from "@/components/network/gateway/impacts"
 import {
+  checkGatewayEntry,
   natMode,
   natRequest,
   natWord,
@@ -61,6 +63,7 @@ export function NATList({
   entries,
   flows,
   writable = true,
+  current,
   onOpen,
   onChanged,
 }: {
@@ -68,10 +71,12 @@ export function NATList({
   /** Each enabled entry's flow as modelled, from the gateway's read. */
   flows?: EntryFlow[]
   writable?: boolean
+  /** The entry as the server has it now: a switch saves the whole of it. */
+  current: CurrentRow<GatewayNAT>
   onOpen: (entry: GatewayNAT) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const { can } = useAuth()
   const { ref, wide } = useNetworkColumns("md")
   const [busy, setBusy] = useState<number>()
@@ -89,7 +94,7 @@ export function NATList({
           </p>
         ),
         action: async () => {
-          await put(`/network/gateway/nat/${n.id}`, natRequest(n, false))
+          await put(`/network/gateway/nat/${n.id}`, natRequest(await current(n), false))
           notify.success(`${n.name} is off`)
           onChanged()
         },
@@ -97,7 +102,8 @@ export function NATList({
       return
     }
     setBusy(n.id)
-    put(`/network/gateway/nat/${n.id}`, natRequest(n, true))
+    current(n)
+      .then((now) => put(`/network/gateway/nat/${n.id}`, natRequest(now, true)))
       .then(() => {
         notify.success(`${n.name} is on`)
         onChanged()
@@ -240,12 +246,14 @@ const MODES: { value: NATMode; title: string; hint: string }[] = [
  */
 export function NATSheet({
   entry,
+  current,
   links,
   writable,
   onOpenChange,
   onSaved,
 }: {
   entry?: GatewayNAT
+  current: CurrentRow<GatewayNAT>
   links: NetworkLink[]
   writable: boolean
   onOpenChange: (open: boolean) => void
@@ -288,8 +296,10 @@ export function NATSheet({
     setBusy(true)
     review.setSaveError(undefined)
     try {
-      if (entry) await put(`/network/gateway/nat/${entry.id}`, body)
-      else await post("/network/gateway/nat", body)
+      if (entry) {
+        checkGatewayEntry(entry, await current(entry), natRequest)
+        await put(`/network/gateway/nat/${entry.id}`, body)
+      } else await post("/network/gateway/nat", body)
       notify.success(entry ? "NAT entry saved" : "NAT entry made", {
         description: "It is made again at every boot.",
       })
@@ -313,6 +323,7 @@ export function NATSheet({
         </p>
       ),
       action: async () => {
+        checkGatewayEntry(entry, await current(entry), natRequest)
         await del(`/network/gateway/nat/${entry.id}`)
         notify.success("NAT entry removed")
         onOpenChange(false)

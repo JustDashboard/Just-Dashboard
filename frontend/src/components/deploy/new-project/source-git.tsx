@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Select, SelectItem } from "@/components/ui/select"
-import Link from "next/link"
+import Link from "@/components/link"
 import { deploymentName } from "@/components/deploy/vocabulary"
 import { useSourceInspection } from "./use-source-inspection"
 import {

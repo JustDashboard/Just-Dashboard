@@ -54,6 +54,11 @@ const eslintConfig = defineConfig([
           message:
             "An endless animation is written in CSS (see jd-beam, jd-shimmer and animate-sweep in globals.css), not with motion's repeat: Infinity, which runs a frame loop for as long as the page is open.",
         },
+        {
+          selector: "JSXAttribute[name.name='data-identity']",
+          message:
+            "Spread NAMES_PAGE (components/names-page.ts) on the line that names a page: it also tells the pane, which is what the phone's title goes by.",
+        },
       ],
       "design-system/latency-words": "error",
       "design-system/primitives": "error",
@@ -64,6 +69,11 @@ const eslintConfig = defineConfig([
         "error",
         {
           paths: [
+            {
+              name: "next/link",
+              message:
+                "Link comes from components/link.tsx, which does not ask the server twice for every link in view.",
+            },
             {
               name: "@/components/ui/dialog",
               message:
@@ -88,9 +98,8 @@ const eslintConfig = defineConfig([
             },
             {
               name: "motion/react",
-              importNames: ["useReducedMotion"],
               message:
-                "useReducedMotion comes from components/shell/motion-pause.ts: it follows Pause animations and the system's setting while the component is on screen, where motion's reads once at mount.",
+                "The motion library comes from lib/motion-library.ts, which tells it about Pause animations; useReducedMotion comes from components/shell/motion-pause.ts, which follows the answer while the component is on screen.",
             },
           ],
         },
@@ -108,6 +117,8 @@ const eslintConfig = defineConfig([
     files: ["src/**/*.tsx"],
     rules: {
       ...jsxA11y.flatConfigs.recommended.rules,
+      // A <button> that does not say what it is sends the form around it.
+      "react/button-has-type": "error",
       // The product's own controls are controls: a <label> that wraps a
       // Checkbox or a Switch and its words is labelled, as one that wraps an
       // <input> is.
@@ -175,6 +186,8 @@ const eslintConfig = defineConfig([
   {
     // The components that legitimately assemble what everything else composes.
     files: [
+      "src/components/link.tsx",
+      "src/lib/motion-library.ts",
       "src/components/modal.tsx",
       "src/components/side-panel.tsx",
       "src/components/icons.tsx",

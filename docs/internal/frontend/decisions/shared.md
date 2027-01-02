@@ -82,10 +82,6 @@ requires a separate review and the [shared retirement steps](../contributing-a-c
 | `AvatarBadge` | `ui/avatar.tsx` | Place a badge on a single avatar. |
 | `AvatarGroup` | `ui/avatar.tsx` | Arrange overlapping avatars as a group. |
 | `AvatarGroupCount` | `ui/avatar.tsx` | Size the remaining count with the group. |
-| `ChartTooltip` | `ui/chart.tsx` | Expose the chart library's tooltip root. |
-| `ChartTooltipContent` | `ui/chart.tsx` | Read the series configuration to format labels, values and indicators. |
-| `ChartLegend` | `ui/chart.tsx` | Expose the library's legend placement and payload. |
-| `ChartLegendContent` | `ui/chart.tsx` | Draw configured series labels and marks from that payload. |
 | `ContextMenuGroup` | `ui/context-menu.tsx` | Group related context actions. |
 | `ContextMenuPortal` | `ui/context-menu.tsx` | Choose a portal container for context content. |
 | `ContextMenuRadioGroup` | `ui/context-menu.tsx` | Own the selected value for mutually exclusive choices. |

@@ -91,7 +91,7 @@ export function useContainerScales(rows: ContainerRow[], limit: number, streamin
       // container sitting at a quarter of its ceiling draws a short line,
       // which is the useful picture: an axis fitted to the series makes every
       // container look equally close to being killed, and pushes the limit
-      // line off the top of the chart where recharts silently discards it.
+      // line off the top of the chart, where it is not drawn.
       // The ticks are the limit's quarters, so the top one names the limit.
       memory:
         limit > 0

@@ -42,6 +42,8 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
     (signal) => get<AccountRemoval>(`${path}/removal`, undefined, signal),
     0,
     [path],
+    // What would be lost is decided on, so it is what the server says now.
+    { remember: false },
   )
   const { data: people } = usePoll(
     (signal) => get<SystemUser[]>("/system-users/", undefined, signal),

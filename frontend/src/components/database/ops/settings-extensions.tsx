@@ -208,7 +208,7 @@ function Extensions() {
     },
     0,
     [id, review.target],
-    { enabled: !down && Boolean(review.target) },
+    { enabled: !down && Boolean(review.target), remember: false },
   )
 
   const data = list.data

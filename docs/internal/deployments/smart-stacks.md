@@ -375,6 +375,8 @@ The frontend is `components/deploy/new-project/source-stack.tsx` (the tab) and
   summary and all five results. If any check is unmet, the summary and results stay in view, including
   when a smaller preset is ready but cannot fetch new titles. Failed checks, errors, attempt counts
   and next steps precede apps and login. **Repair** runs setup again without reinstalling the apps.
+  A write refreshes the shared stack reading. The page keeps the current action and its fields
+  mounted through that refresh so a refusal appears where the operator can correct it.
   - Next steps come in this order: a blocking action, then the apps the template gained
     ("New in the stack: FlareSolverr", `stack-upgrade.tsx`: names them, confirms, posts
     `POST …/stack/upgrade` and links the run; with `saved`, **Deploy again**, or the run under way),

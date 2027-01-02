@@ -5,6 +5,7 @@ import { errorMessage, put } from "@/lib/api"
 import { calendarDate, timestamp } from "@/lib/format"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { TextLink } from "@/components/inline-link"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -44,22 +45,27 @@ const LABEL_WORDS = { name: "Name", environment: "Environment", notes: "Notes" }
  */
 export function ConnectionForm() {
   const { id, conn, engine, summary, status, href } = useDatabase()
-  const { connections, refresh } = useDatabases()
+  const { connections, asked, refresh } = useDatabases()
   const { can } = useAuth()
   const admin = can("system.admin")
   const field = useId()
-  const saved = draftOf(conn)
-  const [edits, setEdits] = useState<Partial<ConnectionDraft>>({})
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
 
-  const draft: ConnectionDraft = { ...saved, ...edits }
-  const changes = connectionChanges(saved, draft)
+  const {
+    saved,
+    draft,
+    next,
+    set: type,
+    discard,
+    settle,
+  } = useEdits<ConnectionDraft>(draftOf(conn), asked)
+  const changes = connectionChanges(saved, next)
   const count = Object.keys(changes).length
   const labelsEdited = LABELS.some((key) => key in changes)
   const protectionEdited = "readOnly" in changes
   const set = (patch: Partial<ConnectionDraft>) => {
-    setEdits((held) => ({ ...held, ...patch }))
+    type(patch)
     setRefusal(undefined)
   }
 
@@ -85,7 +91,7 @@ export function ConnectionForm() {
     setRefusal(undefined)
     try {
       await put<DbConnection>(`/databases/${id}`, changes)
-      setEdits({})
+      settle()
       refresh()
       status.refresh()
       return true
@@ -175,7 +181,7 @@ export function ConnectionForm() {
       canEdit={admin}
       applies="immediately"
       onDiscard={() => {
-        setEdits({})
+        discard()
         setRefusal(undefined)
       }}
       error={refusal && `It was not saved. ${refusal}`}

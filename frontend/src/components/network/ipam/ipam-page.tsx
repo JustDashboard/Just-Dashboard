@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useState } from "react"
 import { Fact } from "@/components/fact-line"
 import { Hash, Plus, RefreshClockwise } from "@/components/icons"
@@ -60,7 +60,7 @@ export function AddressPlanningPage() {
     [admin],
     { enabled: admin },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(view)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [poolDraft, setPoolDraft] = useState(newPoolDraft)
   const [reserveDraft, setReserveDraft] = useState<ReserveDraft>(() => newReserveDraft())

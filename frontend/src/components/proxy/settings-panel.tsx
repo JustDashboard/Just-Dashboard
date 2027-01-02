@@ -6,6 +6,7 @@ import { ApiError, errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { plural } from "@/lib/format"
 import type { ProxySetting, ProxySettingEdit, ProxySettings, ProxyValidation } from "@/lib/types"
+import { Answered } from "@/components/answered"
 import { usePoll } from "@/hooks/use-poll"
 import { Field, OptionList, OptionRow } from "@/components/form"
 import { Well } from "@/components/panel"
@@ -104,15 +105,17 @@ export function ConfigSettingsView({
         ) : null}
         {report && (
           <>
-            <SettingsForm
-              report={report}
-              root={root}
-              reading={readingFrom === answer}
-              stale={Boolean(settings.error)}
-              onReadAgain={readAgain}
-              onOpen={onOpen}
-              onSaved={onChanged}
-            />
+            <Answered by={settings} boxed>
+              <SettingsForm
+                report={report}
+                root={root}
+                reading={readingFrom === answer}
+                stale={Boolean(settings.error)}
+                onReadAgain={readAgain}
+                onOpen={onOpen}
+                onSaved={onChanged}
+              />
+            </Answered>
             {/* What nginx answers a Host it has no site for: an engine
                 setting, so it is here and saved by the same bar, not a
                 panel with its own Apply in the middle of the Sites list. */}

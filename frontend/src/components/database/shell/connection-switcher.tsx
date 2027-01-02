@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { usePathname, useRouter } from "next/navigation"
 import { Check, ChevronDown, Layers, Plus } from "@/components/icons"
 import { get } from "@/lib/api"

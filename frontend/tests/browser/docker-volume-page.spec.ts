@@ -274,10 +274,7 @@ test("a volume whose containers could not be listed says so, and nothing about a
   await expect(page.getByText(/Reclaim deletes it/)).toHaveCount(0)
 
   await line.getByRole("button", { name: "More actions for nextcloud_db" }).click()
-  await page.getByRole("menuitem", { name: "Remove" }).click()
-  const dialog = page.getByRole("dialog", { name: "Delete volume" })
-  await expect(dialog).toContainText("Which containers mount it could not be read.")
-  await expect(dialog.getByText(/^Nothing mounts it/)).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Remove — mounts not read" })).toBeDisabled()
 })
 
 test("Back up… hands the volume's directory to a new backup", async ({ page }) => {
@@ -565,7 +562,7 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   // The phone row keeps the last result. Its job opens the full schedule.
   const job = JOBS.find((entry) => entry.id === 3)!
   await page.route("**/api/v1/backups/3", (route) => route.fulfill({ json: job }))
-  await page.route("**/api/v1/backups/3/runs", (route) =>
+  await page.route("**/api/v1/backups/3/runs?log=false", (route) =>
     route.fulfill({ json: { runs: [job.lastRun], running: false } }),
   )
   await page.route("**/api/v1/backups/resources", (route) =>

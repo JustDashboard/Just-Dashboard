@@ -67,7 +67,7 @@ export function useSpecEditor({
     (signal) => get<ContainerSpec>(`/docker/containers/${detail.id}/spec`, undefined, signal),
     0,
     [detail.id],
-    { enabled },
+    { enabled, remember: false },
   )
   const [owner] = useState(() => drafts.generation())
   const [draft, setDraft] = useState(() =>
@@ -107,6 +107,7 @@ export function useSpecEditor({
       title: "Discard changes?",
       description: `Restore the current specification of ${detail.name}.`,
       confirmLabel: "Discard",
+      sendsNothing: true,
       action: async () => {
         edit(saved)
         setReviewed(undefined)

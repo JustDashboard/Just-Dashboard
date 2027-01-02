@@ -19,7 +19,7 @@ import { post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type { ComposeStack } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import type { ConfirmFn } from "@/components/docker/shared"
+import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { paced, type BulkProgress, type ContainerVerb } from "@/components/docker/container-actions"
 import { useRunningCompose } from "@/components/docker/use-compose-jobs"
 import { COMPOSE_ACTIONS } from "@/components/docker/stack-state"
@@ -78,7 +78,7 @@ const ALREADY = new Error("it is still running the last command")
  */
 export function useStackControl(onChanged?: () => void) {
   const { can } = useAuth()
-  const { jobs } = useRunningCompose(can("system.admin"))
+  const { jobs, waiting } = useRunningCompose(can("system.admin"))
   const held = useMemo(
     () =>
       new Set(
@@ -181,6 +181,7 @@ export function useStackControl(onChanged?: () => void) {
   )
 
   return {
+    waiting,
     pending: {
       ...Object.fromEntries([...held].map((name) => [name, "Running Compose"])),
       ...pending,
@@ -225,9 +226,12 @@ export function useStackRowVerbs({
   own: boolean
   /** A service of the stack is failing: Deploy recreates what crashed. */
   failing?: boolean
-  /** What the stack is doing from here, while a command runs on it. */
+  /** The command in progress or the read the next command must wait for. */
   busy?: string
-  confirm: ConfirmFn
+  confirm: (
+    command: "restart" | "stop" | "update" | "down",
+    request: (act: StackAct) => ConfirmRequest,
+  ) => void
   act: StackAct
 }): ContainerVerb[] {
   const { can } = useAuth()
@@ -238,7 +242,7 @@ export function useStackRowVerbs({
     const target = { name, label }
     const page = `/docker/stacks/${encodeURIComponent(name)}`
     const admin = can("system.admin") && stack.managed && !own
-    const held = busy !== undefined
+    const held = { disabled: busy !== undefined, reason: busy }
     const control = admin && can("service.control")
     const destructive = admin && can("destructive")
     const quiet = (run: Promise<void>) => void run.catch(() => undefined)
@@ -263,7 +267,7 @@ export function useStackRowVerbs({
     if (control && (stack.state !== "running" || failing)) {
       verbs.push({
         key: "up",
-        disabled: held,
+        ...held,
         label: COMPOSE_ACTIONS.up.label,
         progressive: "Deploying",
         icon: Play,
@@ -277,33 +281,33 @@ export function useStackRowVerbs({
     if (destructive && stack.running > 0) {
       verbs.push({
         key: "restart",
-        disabled: held,
+        ...held,
         label: COMPOSE_ACTIONS.restart.label,
         progressive: "Restarting",
         icon: RotateClockwise,
         inline: true,
         run: () =>
-          confirm({
+          confirm("restart", (act) => ({
             title: `Restart ${label}`,
             confirmLabel: "Restart",
             description: described("restart"),
             action: (phrase) => act(target, "restart", "Restarting", phrase),
-          }),
+          })),
       })
       verbs.push({
         key: "stop",
-        disabled: held,
+        ...held,
         label: COMPOSE_ACTIONS.stop.label,
         progressive: "Stopping",
         icon: StopCircle,
         inline: true,
         run: () =>
-          confirm({
+          confirm("stop", (act) => ({
             title: `Stop ${label}`,
             confirmLabel: "Stop",
             description: described("stop"),
             action: (phrase) => act(target, "stop", "Stopping", phrase),
-          }),
+          })),
       })
     }
 
@@ -340,33 +344,33 @@ export function useStackRowVerbs({
     if (destructive && stack.deployed) {
       verbs.push({
         key: "update",
-        disabled: held,
+        ...held,
         label: COMPOSE_ACTIONS.update.label,
         progressive: "Updating",
         icon: ArrowCircleUp,
         run: () =>
-          confirm({
+          confirm("update", (act) => ({
             title: `Pull and redeploy ${label}`,
             confirmLabel: "Pull & redeploy",
             description: described("update"),
             action: (phrase) => act(target, "update", "Updating", phrase),
-          }),
+          })),
       })
       verbs.push({
         key: "down",
-        disabled: held,
+        ...held,
         label: COMPOSE_ACTIONS.down.label,
         progressive: "Removing",
         icon: Trash,
         danger: true,
         run: () =>
-          confirm({
+          confirm("down", (act) => ({
             title: `Stop and remove ${label}`,
             confirmLabel: "Stop & remove",
             phrase: name,
             description: described("down"),
             action: (phrase) => act(target, "down", "Removing", phrase),
-          }),
+          })),
       })
     }
     return verbs

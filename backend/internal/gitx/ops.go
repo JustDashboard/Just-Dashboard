@@ -256,7 +256,14 @@ func (s *Service) hasUpstream(ctx context.Context, path string) bool {
 // has none — which is what git itself assumes.
 func (s *Service) remoteFor(ctx context.Context, path, branch string) string {
 	out, err := s.run(ctx, path, "config", "--get", "branch."+branch+".remote")
-	if remote := strings.TrimSpace(out); err == nil && remote != "" && ValidateRef(remote) == nil {
+	if err != nil {
+		return "origin"
+	}
+	return publicationRemote(out)
+}
+
+func publicationRemote(configured string) string {
+	if remote := strings.TrimSpace(configured); ValidateRef(remote) == nil {
 		return remote
 	}
 	return "origin"
@@ -412,22 +419,32 @@ func (s *Service) StashPop(ctx context.Context, path string) (*Result, error) {
 
 // StashApply brings one stash back into the working tree; pop also drops it
 // from the list once it has applied cleanly.
-func (s *Service) StashApply(ctx context.Context, path string, index int, pop bool) (*Result, error) {
-	ref, err := stashRef(index)
+func (s *Service) StashApply(ctx context.Context, path string, index int, pop bool, expected ...string) (*Result, error) {
+	_, object, err := s.checkedStash(ctx, path, index, expected)
 	if err != nil {
 		return nil, err
 	}
-	verb := "apply"
-	if pop {
-		verb = "pop"
+	if pop && len(expected) == 0 {
+		return s.op(ctx, path, time.Minute, "stash", "pop", object)
 	}
-	return s.op(ctx, path, time.Minute, "stash", verb, ref)
+	res, err := s.op(ctx, path, time.Minute, "stash", "apply", object)
+	if err != nil || !pop {
+		return res, err
+	}
+	// Applying can take long enough for a terminal to change the reflog.
+	// Never drop another entry, or suggest applying the same work twice.
+	drop, err := s.StashDrop(ctx, path, index, expected...)
+	if err != nil {
+		return nil, fmt.Errorf("%w: the work was applied but the stash could not be dropped", ErrStashChanged)
+	}
+	res.Command += " && " + drop.Command
+	res.Output += "\n" + drop.Output
+	return res, nil
 }
 
-// StashDrop discards one stash. The work in it exists nowhere else, which is
-// why the route above it demands a typed confirmation.
-func (s *Service) StashDrop(ctx context.Context, path string, index int) (*Result, error) {
-	ref, err := stashRef(index)
+// StashDrop discards one stash after ordinary destructive confirmation.
+func (s *Service) StashDrop(ctx context.Context, path string, index int, expected ...string) (*Result, error) {
+	ref, _, err := s.checkedStash(ctx, path, index, expected)
 	if err != nil {
 		return nil, err
 	}

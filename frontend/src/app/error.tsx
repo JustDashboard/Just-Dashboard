@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { RenderFailure } from "@/components/standalone-state"
+import { answers } from "@/lib/answers"
 
 /**
  * The floor under `(dashboard)/error.tsx`, which cannot catch its own layout,
@@ -17,6 +18,8 @@ export default function RootError({
 }) {
   useEffect(() => {
     console.error("page render failed", error)
+    // Nothing that may have thrown is drawn again from memory.
+    answers.forget({ announce: false })
   }, [error])
 
   return <RenderFailure error={error} reset={reset} />

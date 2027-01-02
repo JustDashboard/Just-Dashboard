@@ -53,6 +53,9 @@ A control center for every database on the server, even the ones nothing has con
   15 minutes for the target to reach the position recorded at cutover. If the wait times out,
   replication stays in place and you can try again.
 - Alerts when a database goes down, fills its disk, runs low on connections, lags or misses a backup. **Recent alerts** shows delivery failures and their errors.
+- In **⋯ → Metrics export**, choose how long to keep database activity. The dashboard checks the
+  current window before saving. It asks before deleting older readings, including when a new
+  window resumes pruning. If the window changes during confirmation, review the new terms first.
 - The Databases page shows which databases have backup schedules and alerts. A card with a manual dump and no schedule shows both the dump age and **no schedule**. You can schedule nightly backups or turn on alerts for the remaining databases.
 
 ## Working in the data
@@ -72,6 +75,7 @@ A control center for every database on the server, even the ones nothing has con
 - In **Schema**, use **Allow NULL** to permit missing values in a column. Open a row’s **⋯** menu to drop an index, key or policy. Review both tables and their columns before dropping a foreign key.
 - On a phone the **Diagram** opens on a readable table. Tap its relationship to inspect both ends, then **Locate** to move to either table. **Fit** shows the whole diagram.
 - In **Performance**, the current sessions count and the last chart sample can differ. On a narrow screen, open a Redis client, command or database to read the remaining details.
+- Before stopping a session or cancelling its statement, **Performance** checks the server and session again. If the target changed, open it again to review the current details. You can still stop a maintenance run while its table refreshes.
 - **Generate** can write code or preview seed data. Related tables get their seed rows in dependency order, parents first.
 
 <table>

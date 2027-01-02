@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -23,17 +25,29 @@ import (
 )
 
 type Service struct {
-	store  *store.Store
-	sealer *auth.Sealer
-	http   *http.Client
+	store           *store.Store
+	sealer          *auth.Sealer
+	http            *http.Client
+	expectedAccount []string
 }
 
 func New(st *store.Store, sealer *auth.Sealer) *Service {
 	return &Service{store: st, sealer: sealer, http: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
+var ErrAccountChanged = errors.New("the provider account changed. Review the current connection and try again")
+
+// ForAccount binds this request alone to the connection the caller saw. Older
+// clients omit the revision. An empty or repeated value must not opt out.
+func (s *Service) ForAccount(revision ...string) *Service {
+	view := *s
+	view.expectedAccount = revision
+	return &view
+}
+
 type Config struct {
 	Configured    bool   `json:"configured"`
+	Revision      string `json:"revision,omitempty"`
 	Kind          string `json:"kind"`
 	URL           string `json:"url"`
 	Project       string `json:"project"`
@@ -63,35 +77,85 @@ func key(path string) (string, error) {
 	h := sha256.Sum256([]byte(fmt.Sprintf("%d\x00%s", owner.Uid, path)))
 	return "git.forge." + hex.EncodeToString(h[:]), nil
 }
-func (s *Service) load(ctx context.Context, path string) (*credential, error) {
+
+// The ciphertext changes even when someone replaces only the token. Including
+// the settings key also identifies an empty slot by checkout and Linux owner.
+func accountRevision(k, sealed string) string {
+	h := sha256.Sum256([]byte(k + "\x00" + sealed))
+	return hex.EncodeToString(h[:])
+}
+
+type accountRecord struct {
+	key, sealed string
+}
+
+func (s *Service) account(ctx context.Context, path string) (accountRecord, error) {
 	k, err := key(path)
 	if err != nil {
-		return nil, err
+		return accountRecord{}, err
 	}
-	sealed, ok, err := s.store.Setting(ctx, k)
+	sealed, _, err := s.store.Setting(ctx, k)
+	if err != nil {
+		return accountRecord{}, err
+	}
+	if expected := s.expectedAccount; len(expected) != 0 && (len(expected) != 1 || expected[0] != accountRevision(k, sealed)) {
+		return accountRecord{}, ErrAccountChanged
+	}
+	return accountRecord{k, sealed}, nil
+}
+
+// Never hold a SQLite writer while the provider checks the token. Compare
+// and replace in one statement once it has answered, including first setup.
+func (s *Service) replace(ctx context.Context, path string, before accountRecord, sealed string) error {
+	k, err := key(path)
+	if err != nil {
+		return err
+	}
+	if k != before.key {
+		return ErrAccountChanged
+	}
+	if len(s.expectedAccount) == 0 {
+		return s.store.SetSetting(ctx, k, sealed)
+	}
+	var result sql.Result
+	if before.sealed == "" {
+		result, err = s.store.DB.ExecContext(ctx, `INSERT INTO settings(key, value) VALUES(?, ?)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE settings.value = ''`, k, sealed)
+	} else {
+		result, err = s.store.DB.ExecContext(ctx, `UPDATE settings SET value = ? WHERE key = ? AND value = ?`, sealed, k, before.sealed)
+	}
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n != 1 {
+		return ErrAccountChanged
+	}
+	return err
+}
+
+func (s *Service) load(ctx context.Context, path string) (*credential, error) {
+	record, err := s.account(ctx, path)
 	if err != nil {
 		return nil, err
-	}
-	if !ok || sealed == "" {
-		return nil, nil
-	}
-	plain, err := s.sealer.Open(sealed)
-	if err != nil {
-		return nil, fmt.Errorf("could not unlock the provider account")
 	}
 	var c credential
-	if err := json.Unmarshal([]byte(plain), &c); err != nil {
-		return nil, err
+	if record.sealed != "" {
+		plain, err := s.sealer.Open(record.sealed)
+		if err != nil {
+			return nil, fmt.Errorf("could not unlock the provider account")
+		}
+		if err := json.Unmarshal([]byte(plain), &c); err != nil {
+			return nil, err
+		}
 	}
+	c.Revision = accountRevision(record.key, record.sealed)
 	return &c, nil
 }
 func (s *Service) Status(ctx context.Context, path string) (*Config, error) {
 	c, err := s.load(ctx, path)
 	if err != nil {
 		return nil, err
-	}
-	if c == nil {
-		return &Config{}, nil
 	}
 	return &c.Config, nil
 }
@@ -130,6 +194,11 @@ func (s *Service) Configure(ctx context.Context, path string, req Setup) (*Confi
 	if err := validateSetup(&req); err != nil {
 		return nil, err
 	}
+	// Refuse a stale form before sending its token to the submitted server.
+	before, err := s.account(ctx, path)
+	if err != nil {
+		return nil, err
+	}
 	c := &credential{Config: Config{Configured: true, Kind: req.Kind, URL: req.URL, Project: req.Project}, Token: req.Token}
 	var user struct {
 		Login    string `json:"login"`
@@ -160,21 +229,18 @@ func (s *Service) Configure(ctx context.Context, path string, req Setup) (*Confi
 	if err != nil {
 		return nil, err
 	}
-	k, err := key(path)
-	if err != nil {
+	if err := s.replace(ctx, path, before, sealed); err != nil {
 		return nil, err
 	}
-	if err := s.store.SetSetting(ctx, k, sealed); err != nil {
-		return nil, err
-	}
+	c.Revision = accountRevision(before.key, sealed)
 	return &c.Config, nil
 }
 func (s *Service) Disconnect(ctx context.Context, path string) error {
-	k, err := key(path)
+	before, err := s.account(ctx, path)
 	if err != nil {
 		return err
 	}
-	return s.store.SetSetting(ctx, k, "")
+	return s.replace(ctx, path, before, "")
 }
 func (c *credential) repo() string {
 	if c.Kind == "gitlab" {
@@ -194,7 +260,7 @@ func (s *Service) connected(ctx context.Context, path string) (*credential, erro
 	if err != nil {
 		return nil, err
 	}
-	if c == nil {
+	if !c.Configured {
 		return nil, fmt.Errorf("connect a provider account for this repository first")
 	}
 	return c, nil

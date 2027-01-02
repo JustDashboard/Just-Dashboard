@@ -9,7 +9,11 @@ thing under the pointer.
 
 ## What waits in whose place
 
-Every wait is the skeleton of what is coming, at the size it will have.
+Every wait is the skeleton of what is coming, at the size it will have. It takes that place at once
+and is seen after a fifth of a second (`GRACE_MS`, `lib/waiting-since.ts`): most answers land sooner,
+and a skeleton drawn for that long is a grey flash. The fifth is the page's, not each skeleton's, so
+one that gives way to another does not start it again. A page opened again has no wait: it draws its
+last answer ([Remembered answers](data-flow.md#remembered-answers)).
 
 | What is coming | It waits as |
 | --- | --- |
@@ -21,6 +25,7 @@ Every wait is the skeleton of what is coming, at the size it will have.
 | A reading line | `NoReading`, at `readingLineHeight` |
 | A list whose length is not known | as many ghosts as it drew last time (`useViewState`), its empty note in one row's box (the Docker overview's lists) |
 | A search box, a view strip, a toolbar | their own bones (`SearchInputSkeleton`) or the control itself, disabled |
+| A form | `SkeletonOf`, over the form itself filled from the defaults: laid out, unseen and out of reach. `SettingUnread` is that for a settings section |
 | A panel whose shape is not known | `LoadingPanel`, `LoadingRows`; in a line of words, `Bone` |
 | A whole page | `PageState skeleton`, given the page's final shape |
 
@@ -34,11 +39,11 @@ A `Spinner` is only for inside a control or beside its own words. Work of unknow
 2. **Everything below the fold waits its turn.** When an upper block's height depends on its read,
    `Hold` keeps what follows off the page until that read answers, then lets go once and for good.
    It also lets go after `HOLD_AT_MOST_MS`: a hanging read must not hide the rest of the page.
-   The rule in `globals.css` that hides the page's later blocks names its subject as one of the
-   page's own blocks (`… ~ :is([data-slot="page"] > *)`): written `… ~ *`, every element restyled
-   anywhere ran its `:has()` over the subtree of every sibling before it, a quarter of a second a
-   frame on a run page with three thousand lines of build log. A rule with `:has()` stays off
-   elements that hold long lists for the same reason.
+   The marker marks the block it stands in (`data-holds`, `lib/mark.ts`) and the rule in
+   `globals.css` hides the page's blocks after that one. It does not ask with `:has()`, which had a
+   whole block restyled for every row or figure added to it, and it names its subject as one of the
+   page's own blocks (`… ~ :is([data-slot="page"] > *)`): written `… ~ *`, every line of a build log
+   looked back over its siblings, a quarter of a second a frame on a run page with three thousand.
 3. **Arrival is one motion.** A block that lands rises once (`animate-rise`, `Page rise`); a row
    that is new since the page opened rises (`useArrivals`); a figure counts up once. A refresh, a
    save and a re-render are not arrivals and move nothing.

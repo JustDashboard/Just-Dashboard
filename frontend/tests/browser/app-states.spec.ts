@@ -477,21 +477,29 @@ test.describe("a saved domain's password", () => {
     expect(await stored()).not.toContain(secret)
   })
 
-  test("a draft from before the move is scrubbed on arrival", async ({ page }) => {
+  test("a draft an older version left is dropped on arrival, and the one typed since is kept", async ({
+    page,
+  }) => {
     const mock = await mockProject(page)
     mock.configuration().domains[0].protection = { username: "team", hash: "fixture-sealed" }
     await page.goto("/deploy/7/settings/domains")
     const signIn = page.getByRole("button", { name: /^Password · .* on api\.example\.test$/ })
     await signIn.click()
     await page.locator("#domain-user-0").fill("team-two")
-    const stored = await page.evaluate(() =>
-      Object.entries(sessionStorage).find(([name]) => name.includes("settings.domains")),
-    )
-    expect(stored).toBeTruthy()
-    const [name, value] = stored!
-    const draft = JSON.parse(value)
-    draft[0].protection.password = "left-over-private-value"
-    await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [name, JSON.stringify(draft)])
+    // Older versions named drafts after what was saved. Seed those keys directly:
+    // the current draft includes an environment ID and uses a different suffix.
+    const left = await page.evaluate(() => {
+      const domains = [{ protection: { username: "team", password: "left-over-private-value" } }]
+      for (const scope of ["", ".staging", ".production.12"]) {
+        const key = `deploy.7.settings.domains${scope}@1f00`
+        sessionStorage.setItem(
+          `jd.session.state.entry.${encodeURIComponent(key)}`,
+          JSON.stringify(domains),
+        )
+      }
+      return JSON.stringify({ ...sessionStorage })
+    })
+    expect(left).toContain("left-over-private-value")
     await page.reload()
     await signIn.click()
     await expect(page.locator("#domain-user-0")).toHaveValue("team-two")

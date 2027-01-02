@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, type CSSProperties } from "react"
+import type { CSSProperties } from "react"
 import {
   Archive,
   BookOpen,
@@ -30,6 +30,7 @@ import {
   Wrench,
   type Icon,
 } from "@/components/icons"
+import { useFolderColours, validFolderColour, type FolderColour } from "@/components/folder-colours"
 import { cn } from "@/lib/utils"
 import type { FileEntry } from "@/lib/types"
 
@@ -73,66 +74,6 @@ import type { FileEntry } from "@/lib/types"
 
 // ---- Folder labels ---------------------------------------------------------
 
-export const FOLDER_COLOURS = [
-  "blue",
-  "teal",
-  "green",
-  "yellow",
-  "orange",
-  "red",
-  "pink",
-  "purple",
-  "graphite",
-] as const
-export type FolderColour = (typeof FOLDER_COLOURS)[number]
-
-export const FOLDER_COLOUR_NAMES: Record<FolderColour, string> = {
-  blue: "Blue",
-  teal: "Teal",
-  green: "Green",
-  yellow: "Yellow",
-  orange: "Orange",
-  red: "Red",
-  pink: "Pink",
-  purple: "Purple",
-  graphite: "Graphite",
-}
-
-/**
- * The labels the operator gave folders on this server, by path, and the
- * default colour chosen for all of them.
- *
- * A context rather than a prop because a folder is drawn in seven places —
- * the rows, the tiles, the inspector, the strip, the sidebar, the finder, the
- * viewer — and a label that reached only the ones someone remembered to
- * thread it through is a folder that is red in the listing and blue beside it.
- */
-const FolderColours = createContext<{
-  colours: Record<string, string>
-  defaultColour?: FolderColour
-}>({
-  colours: {},
-})
-
-export function FolderColourProvider({
-  colours,
-  defaultColour,
-  children,
-}: {
-  colours: Record<string, string>
-  defaultColour?: string
-  children: React.ReactNode
-}) {
-  return (
-    <FolderColours value={{ colours, defaultColour: validFolderColour(defaultColour) }}>
-      {children}
-    </FolderColours>
-  )
-}
-
-export const validFolderColour = (value: string | undefined): FolderColour | undefined =>
-  (FOLDER_COLOURS as readonly string[]).includes(value ?? "") ? (value as FolderColour) : undefined
-
 /** An unlabelled folder uses the global choice, then its kind, then blue. */
 export function defaultFolderColour(
   name: string,
@@ -154,7 +95,7 @@ export function folderColourOf(
 }
 
 export function useFolderColour(path: string | undefined, name: string): FolderColour {
-  const { colours, defaultColour } = useContext(FolderColours)
+  const { colours, defaultColour } = useFolderColours()
   return folderColourOf(colours, path, name, defaultColour)
 }
 

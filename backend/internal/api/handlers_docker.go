@@ -991,14 +991,33 @@ func (s *Server) handleVolumeInspect(w http.ResponseWriter, r *http.Request) err
 
 func (s *Server) handleVolumeRemove(w http.ResponseWriter, r *http.Request) error {
 	name := httpx.URLParam(r, "name")
+	httpx.SetAudit(r, "docker.volume.remove", name, nil)
 	force, err := httpx.QueryBool(r, "force")
 	if err != nil {
 		return err
 	}
-	if err := s.modules.docker.RemoveVolume(r.Context(), name, force); err != nil {
+	// Older clients send no body. A supplied identity must match as a whole,
+	// including the empty mount type of a plain local volume.
+	var req *struct {
+		Expected dockerx.VolumeIdentity `json:"expected"`
+	}
+	if err := httpx.DecodeOptionalJSON(r, &req); err != nil {
+		return err
+	}
+	var expected *dockerx.VolumeIdentity
+	if req != nil {
+		expected = &req.Expected
+		if expected.Name != name || expected.CreatedAt == "" || expected.Driver == "" {
+			return httpx.BadRequest("the expected volume must include its name, creation time and driver")
+		}
+	}
+	if err := s.modules.docker.RemoveVolumeIfUnchanged(r.Context(), name, force, expected); err != nil {
+		if errors.Is(err, dockerx.ErrVolumeChanged) {
+			return httpx.Err(http.StatusConflict, "volume_changed",
+				"The volume changed. Review it again before deleting it.")
+		}
 		return s.dockerErr(err)
 	}
-	httpx.SetAudit(r, "docker.volume.remove", name, nil)
 	httpx.NoContent(w)
 	return nil
 }

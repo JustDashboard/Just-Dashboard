@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { hold } from "./database-fixture"
 import { mockFleet, refusal, type FleetMock } from "./database-fleet-fixture"
+import { nextRound } from "./instant-fixture"
 
 /**
  * Metrics export, opened from the control center: where the recorded database
@@ -82,7 +83,10 @@ async function mockExport(page: Page, options: ExportMock = {}) {
       },
     })
   })
-  return { ...server, puts, keys }
+  const setDays = (retentionDays: number) => {
+    current = { ...current, retentionDays }
+  }
+  return { ...server, puts, keys, setDays }
 }
 
 /** The menu at the end of the control center's identity line, where the dialog is a word. */
@@ -207,6 +211,88 @@ test.describe("metrics export", () => {
       "true",
     )
     expect(server.puts).toEqual([{ retentionDays: 90 }, { retentionDays: 14 }])
+  })
+
+  test("reopening waits for the current window before offering a remembered increase", async ({
+    page,
+  }) => {
+    const server = await mockExport(page)
+    const dialog = await open(page)
+    const choose = retention(dialog)
+    await expect(choose.getByRole("radio", { name: "7 days" })).toBeChecked()
+    await dialog.getByRole("button", { name: "Done" }).click()
+    await expect(dialog).toHaveCount(0)
+    server.setDays(90)
+    const gate = hold()
+    await page.route(
+      "**/api/v1/databases/metrics-export",
+      async (route) => {
+        await gate.until
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    await press(page)
+    await expect(dialog.getByRole("status", { name: "Loading metrics export" })).toBeVisible()
+    await expect(choose).toHaveCount(0)
+    gate.release()
+    await expect(choose.getByRole("radio", { name: "90 days" })).toBeChecked()
+    await choose.getByRole("radio", { name: "30 days" }).click()
+    const question = page.getByRole("dialog", { name: "Keep 30 days of history" })
+    await expect(question).toContainText("currently kept for 90 days")
+    expect(server.puts).toEqual([])
+    await question.getByRole("button", { name: "Cancel" }).click()
+    await expect(choose.getByRole("radio", { name: "90 days" })).toBeChecked()
+  })
+
+  test("a change seen on selection, confirmation or a poll needs review before deletion", async ({
+    page,
+  }) => {
+    const server = await mockExport(page)
+    const dialog = await open(page)
+    const choose = retention(dialog)
+    // The increase from seven looks harmless until the check at the press.
+    server.setDays(30)
+    await choose.getByRole("radio", { name: "14 days" }).click()
+    const question = page.getByRole("dialog", { name: "Keep 14 days of history" })
+    const remove = question.getByRole("button", { name: "Delete older than 14 days" })
+    const review = question.getByRole("button", { name: "I have read it" })
+    await expect(question).toContainText("currently kept for 30 days")
+    server.setDays(90)
+    await remove.click()
+    await expect(question).toContainText("currently kept for 90 days")
+    await expect(remove).toBeDisabled()
+    expect(server.puts).toEqual([])
+    await review.click()
+    await expect(remove).toBeEnabled()
+
+    server.setDays(30)
+    await nextRound(page)
+    await expect(question).toContainText("currently kept for 30 days")
+    await expect(remove).toBeDisabled()
+    expect(server.puts).toEqual([])
+    await review.click()
+    await remove.click()
+    await expect(choose.getByRole("radio", { name: "14 days" })).toBeChecked()
+    expect(server.puts).toEqual([{ retentionDays: 14 }])
+  })
+
+  test("a refused report cannot leave deletion enabled in an open question", async ({ page }) => {
+    const server = await mockExport(page, { first: report({ retentionDays: 90 }) })
+    const dialog = await open(page)
+    await retention(dialog).getByRole("radio", { name: "14 days" }).click()
+    const question = page.getByRole("dialog", { name: "Keep 14 days of history" })
+    const remove = question.getByRole("button", { name: "Delete older than 14 days" })
+    await expect(remove).toBeEnabled()
+    await page.route("**/api/v1/databases/metrics-export", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 404, json: { error: { code: "missing", message: "Gone" } } })
+        : route.fallback(),
+    )
+    await nextRound(page)
+    await expect(remove).toBeDisabled()
+    await expect(question).toContainText("Waiting for the server")
+    expect(server.puts).toEqual([])
   })
 
   test("says there is nothing to measure before the recorder has saved a reading", async ({

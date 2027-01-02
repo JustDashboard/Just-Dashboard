@@ -8,6 +8,7 @@ import {
   rootSummary,
   signInSummary,
   splitKeyOptions,
+  sudoScope,
   writeRestrictions,
 } from "./access"
 
@@ -53,6 +54,30 @@ describe("signInSummary", () => {
     )
     expect(summary.tone).toBe("danger")
   })
+})
+
+test("a sudo edit belongs to one account and the exact managed grant it saw", () => {
+  const account = user({})
+  const limited = {
+    rules: [
+      { id: "original", managed: true },
+      { id: "group", managed: false },
+    ],
+    managed: { level: "password", commands: ["/usr/bin/true"] },
+  }
+  const key = sudoScope(account, limited)
+  expect(sudoScope({ ...account, uid: 1001 }, limited)).not.toBe(key)
+  expect(sudoScope({ ...account, username: "other" }, limited)).not.toBe(key)
+  expect(sudoScope(account, { ...limited, rules: [limited.rules[0]] })).toBe(key)
+  expect(sudoScope(account, { ...limited, rules: [{ id: "other", managed: true }] })).not.toBe(key)
+  for (const managed of [
+    { level: "none", commands: [] },
+    { level: "password", commands: [] },
+    { level: "password", commands: ["/usr/bin/false"] },
+    { ...limited.managed, level: "nopassword" },
+  ]) {
+    expect(sudoScope(account, { ...limited, managed })).not.toBe(key)
+  }
 })
 
 describe("rootSummary", () => {

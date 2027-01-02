@@ -15,7 +15,7 @@ import { ProductGlyph } from "@/components/product-logo"
 import { useSecurity } from "@/components/security/security-context"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { ChipStrip, FilterChip } from "@/components/chips"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -306,7 +306,7 @@ function Generator({
                   >
                     {s.label}
                     {s.address && (
-                      <span className="font-id font-normal opacity-60">{s.address}</span>
+                      <ChipCount className="font-id text-hint font-normal">{s.address}</ChipCount>
                     )}
                   </FilterChip>
                 ))}
@@ -351,7 +351,7 @@ function Generator({
               <FilterChip key={t.address} selected onClick={() => toggle(t.address, t.alias)}>
                 <span className="font-id">{t.address}</span>
                 <span className="sr-only">, remove</span>
-                <span aria-hidden className="opacity-60">
+                <span aria-hidden className="text-(--chosen-note)">
                   ×
                 </span>
               </FilterChip>

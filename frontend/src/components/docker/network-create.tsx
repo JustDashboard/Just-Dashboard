@@ -64,7 +64,7 @@ export function NewNetworkDialog({
     (signal) => get("/docker/networks/drivers", undefined, signal),
     0,
     [open, advanced],
-    { enabled: open && advanced && admin },
+    { enabled: open && advanced && admin, remember: false },
   )
   const catalogue = isDriverCatalogue(drivers.data) ? drivers.data : undefined
   const driver = driverReading(catalogue, draft.driver, draft.options)
@@ -278,7 +278,7 @@ export function NewNetworkDialog({
                 )}
                 <DriverReading
                   reading={driver}
-                  loading={drivers.loading}
+                  loading={drivers.loading && !drivers.data}
                   unread={Boolean(drivers.error) || (drivers.data !== undefined && !catalogue)}
                   onRetry={drivers.refresh}
                 />

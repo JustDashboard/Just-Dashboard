@@ -212,7 +212,14 @@ export function PromoteDialog({
             Cancel
           </Button>
           {step === "choose" ? (
-            <Button disabled={!chosen} onClick={() => setStep("review")}>
+            <Button
+              disabled={!chosen}
+              onClick={() => {
+                // The live default may change when the release list catches up.
+                setSelected(chosen)
+                setStep("review")
+              }}
+            >
               Continue
             </Button>
           ) : (

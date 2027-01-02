@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { post } from "@/lib/api"
 import { timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"

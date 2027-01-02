@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ApiError, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
@@ -62,6 +62,7 @@ export function DeployVersionDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const form = useId()
   const router = useRouter()
   const project = useProject()
   const { deployment } = project.detail
@@ -148,7 +149,7 @@ export function DeployVersionDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={() => void deploy()} pending={busy} disabled={busy} className="max-w-64">
+          <Button type="submit" form={form} pending={busy} disabled={busy} className="max-w-64">
             <span className="truncate">
               {trimmed ? `Deploy ${exact ? trimmed.slice(0, 7) : trimmed}` : "Deploy"}
             </span>
@@ -157,6 +158,7 @@ export function DeployVersionDialog({
       }
     >
       <form
+        id={form}
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault()

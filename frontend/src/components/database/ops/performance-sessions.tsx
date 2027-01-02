@@ -28,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { EngineMark } from "@/components/database/kit"
+import { engineFor } from "@/components/database/engine"
 import type { KnownClient } from "@/components/database/clients"
 import { useKnownClients } from "@/components/database/use-known-clients"
 import {
@@ -41,11 +42,17 @@ import {
   longestRunning,
   matchesSession,
   orderSessions,
+  sameRunningQuery,
   statusOf,
   stopsFor,
 } from "@/components/database/ops/performance-activity"
 import { sessionHref } from "@/components/database/ops/performance-address"
-import { endSession, readChQueries } from "@/components/database/ops/performance-api"
+import {
+  ChangedPerformanceTarget,
+  beforePerformanceWrite,
+  endSession,
+  readChQueries,
+} from "@/components/database/ops/performance-api"
 import {
   FILTER_HEAD,
   FIT_COLUMN,
@@ -128,7 +135,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
   // Carry the selected state for the link back.
   const openSession = (pid: string) => router.push(sessionHref(id, pid, { state }))
 
-  const stopping = useStops(activity.refresh)
+  const stopping = useStops(activity)
   const stops = stopping.can
 
   const known = useKnownClients()
@@ -501,12 +508,13 @@ function SessionRows({
  * which there ends the query and not a session.
  */
 function RunningQueries() {
-  const { id, conn, engine } = useDatabase()
+  const { id, conn, engine, powerTarget } = useDatabase()
   const { can } = useAuth()
-  const { confirm, dialog } = useAsk()
   const queries = usePoll((signal) => readChQueries(id, signal), 3000, [id])
   const [frame, width] = useColumnWidth<HTMLDivElement>()
-  const mayStop = can("destructive") && engine.can("kill")
+  const ready = Boolean(powerTarget && queries.data && !queries.loading && !queries.error)
+  const mayStop = ready && can("destructive") && engine.can("kill")
+  const { confirm, dialog } = useAsk({ queries, ready, mayStop, powerTarget })
   const progress = (query: ChQuery) =>
     query.cancelled ? (
       <Tag tone="warning">stopping</Tag>
@@ -541,31 +549,61 @@ function RunningQueries() {
     )
 
   const stop = (query: ChQuery) =>
-    confirm({
-      title: "Stop query",
-      subject: {
-        mark: <EngineMark engine={engine} size="sm" />,
-        name: <span className="font-id">{query.id}</span>,
-        facts: (
+    confirm((now) => {
+      const changed = "This query is no longer available to stop. Check the running queries again."
+      const reason = !now.ready
+        ? "Waiting for the server to confirm the running query."
+        : now.powerTarget !== powerTarget ||
+            !now.mayStop ||
+            !sameRunningQuery(query, now.queries.data?.queries ?? [])
+          ? changed
+          : undefined
+      return {
+        title: "Stop query",
+        restsOn: now.queries,
+        held: Boolean(reason),
+        subject: {
+          mark: <EngineMark engine={engine} size="sm" />,
+          name: <span className="font-id">{query.id}</span>,
+          facts: (
+            <>
+              <FormFact label="As">{query.user}</FormFact>
+              <FormFact label="On">{conn.name}</FormFact>
+            </>
+          ),
+        },
+        description: reason ?? (
           <>
-            <FormFact label="As">{query.user}</FormFact>
-            <FormFact label="On">{conn.name}</FormFact>
+            <p>The server stops this query. What it had read is discarded.</p>
+            <Well className="max-h-32 overflow-auto text-hint whitespace-pre-wrap">
+              {query.query}
+            </Well>
           </>
         ),
-      },
-      description: (
-        <>
-          <p>The server stops this query. What it had read is discarded.</p>
-          <Well className="max-h-32 overflow-auto text-hint whitespace-pre-wrap">
-            {query.query}
-          </Well>
-        </>
-      ),
-      confirmLabel: "Stop query",
-      action: async () => {
-        await endSession(id, query.id)
-      },
-      onDone: queries.refresh,
+        confirmLabel: "Stop query",
+        action: async () => {
+          if (reason) throw new Error(reason)
+          const current = await beforePerformanceWrite(
+            conn,
+            powerTarget,
+            "activity",
+            async (signal, server) => {
+              const live = engineFor(server)
+              return (
+                live.can("clickhouseViews") &&
+                live.can("kill") &&
+                sameRunningQuery(query, (await readChQueries(id, signal)).queries)
+              )
+            },
+          )
+          if (!current) {
+            queries.refresh()
+            throw new ChangedPerformanceTarget(changed)
+          }
+          await endSession(id, query.id)
+        },
+        onDone: queries.refresh,
+      }
     })
 
   return (

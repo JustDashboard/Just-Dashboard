@@ -119,6 +119,20 @@ space as the project card, including when a phone is rotated (`deploy-touch.spec
 Overview and Deployments use the same project card. Its [press and live edge](../components/card-row.md#fleet-cards)
 are shared with Databases. Project actions, traffic and build progress stay in `deploy/fleet-card.tsx`.
 
+`ProjectProvider` waits for a fresh environment list and matching detail when entering staging.
+In promotion, **Continue** keeps the release the user saw even when another becomes available.
+An unavailable or removed staging environment offers a retry or an explicit choice of production.
+The environment id scopes settings drafts and domain passwords, including when a staging
+environment is removed and recreated within the same tab (`deploy-staging.spec.ts`).
+After a dashboard update, project links defer a full reload while a hosted maintenance
+or error page draft remains in the project (`page-cost.spec.ts`).
+
+The watch and canary panels disable decisions while showing a remembered reading or after a failed
+read. An open confirmation follows the current releases and requires a new acknowledgement if they
+change. On every decision `release-decision.ts` rereads the window, checks the run and both releases,
+then sends its id in `X-JD-Expected-Window-Id` so a replacement cannot receive the decision
+(`deploy-rollback-watch.spec.ts`, `deploy-canary.spec.ts`).
+
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for
 production or — through the header's environment switch — staging, with Add staging, Promote,
@@ -234,6 +248,16 @@ The choices scroll within the field when space is tight. A saved version outside
 list stays visible beside the field's validation message. The stage of each build
 variable, the severity threshold for scanning and the database policy for previews
 also use scrollable `Segments`.
+
+The plan checks its revision. Migration rehearsal, image scanning, rollback terms and each
+preview database policy are saved separately and replace the whole policy without a revision.
+Their forms wait for their own reads. Immediately before each replacement, `settings/fresh-policy.ts`
+asks the server again and compares the terms with the draft's saved values, including the exact
+seconds behind a rounded time field. A changed policy, a missing link, a failed read or a newer
+answer that overtakes the check leaves the edit for review and refreshes the form. The rollback
+form also refuses incomplete terms. A completed check compares only the policy, ignoring live
+watch and scan results. The GET and PUT are separate requests, so this check cannot detect a
+change made between them (`deploy-settings-saves.spec.ts`).
 
 Build settings offer Railpack beside the recipes, a Dockerfile and a static site, with its one-line
 description, its provider (Railpack's detection unless one is chosen) and its configuration file,

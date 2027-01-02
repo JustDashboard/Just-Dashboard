@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { motion } from "motion/react"
+import { motion } from "@/lib/motion-library"
 import { useReducedMotion } from "@/components/shell/motion-pause"
 import { get } from "@/lib/api"
 import { grouped, plural, relativeTime, timestamp } from "@/lib/format"
@@ -537,6 +537,7 @@ const GraphRow = memo(function GraphRow({
   const [delay] = useState(arrive)
   const button = (
     <button
+      type="button"
       onClick={(event) => {
         event.currentTarget.focus({ preventScroll: true })
         onOpen(commit)

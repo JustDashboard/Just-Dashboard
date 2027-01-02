@@ -1,8 +1,9 @@
 "use client"
 
-import { useId, useLayoutEffect, useReducer, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "react"
 import { Router } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
+import { afterSave } from "@/lib/edits"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { DbConnection } from "@/lib/types"
@@ -181,6 +182,10 @@ function AddressForm({ reset }: { reset: () => void }) {
   const locked = saving || changed
   const [refusal, setRefusal] = useState<string>()
   const reading = useRef<Promise<string | undefined>>(undefined)
+  const wholeNow = useRef(whole)
+  useEffect(() => {
+    wholeNow.current = whole
+  })
   const revision = useRef(0)
   useLayoutEffect(() => {
     // Neither a late string nor a successful dial may authorize a write to a new address.
@@ -293,13 +298,15 @@ function AddressForm({ reset }: { reset: () => void }) {
       setRow(updated)
       setStored(string)
       setBase(string)
-      setEdits({})
-      setWhole("")
+      // What was typed while the string was dialled and written is not in it, and stays.
+      setEdits((now) => afterSave(now, edits, {}))
+      const rewritten = wholeNow.current !== whole
+      if (!rewritten) setWhole("")
       setUnread(undefined)
       setUnfielded(false)
       setTested(undefined)
       saved.forget()
-      setShape(!file && readDsn(string).shape === "path" ? "whole" : "fields")
+      setShape(rewritten || (!file && readDsn(string).shape === "path") ? "whole" : "fields")
       refresh()
       status.refresh()
       return true

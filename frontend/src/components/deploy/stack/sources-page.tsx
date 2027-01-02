@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Rss, Trash } from "@/components/icons"
 import { ApiError, del, get } from "@/lib/api"
@@ -331,7 +331,7 @@ function CurrentSources({
     [base],
     { enabled, key: `${base}/stack/sources` },
   )
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(sources)
   const list = sources.data?.sources ?? []
   const remove = (source: SmartStackSource) =>
     confirm({

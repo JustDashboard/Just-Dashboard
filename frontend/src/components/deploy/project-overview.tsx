@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { RotateCounterClockwise, Sparkles } from "@/components/icons"
 import { get } from "@/lib/api"
 import {

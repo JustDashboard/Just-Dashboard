@@ -9,7 +9,8 @@ import { EMPTY_FILTER, filterEquals } from "@/lib/log/filter"
 import { lensFor, type LensReading } from "@/lib/log/lenses"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
-import type { Job, LoginSession, NetworkConfirmationView, SSHDConfig } from "@/lib/types"
+import type { LoginSession, NetworkConfirmationView, SSHDConfig } from "@/lib/types"
+import { useJobs } from "@/hooks/use-jobs"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useDetailTab } from "@/components/detail-page"
@@ -91,16 +92,16 @@ export function SSHPanel() {
     [],
     { enabled: admin },
   )
-  // Who is signed in is asked once sshd is there to sign in through, and the
-  // Overview's tables wait for its first answer: a session landing after
-  // they were drawn put a table beside the ways in, which narrowed them, and
-  // pushed Authorized keys down under the reader. Settings and the Log need
-  // no sessions and do not wait for them.
+  // Who is signed in is asked beside the settings, unless there turns out to
+  // be no sshd to sign in through, and the Overview's tables wait for its
+  // first answer: a session landing after they were drawn put a table beside
+  // the ways in, which narrowed them, and pushed Authorized keys down under
+  // the reader. Settings and the Log need no sessions and do not wait for them.
   const sessions = usePoll<LoginSession[]>(
     (signal) => get("/ssh-sessions", undefined, signal),
     30_000,
     [],
-    { enabled: admin && data?.available === true },
+    { enabled: admin && data?.available !== false },
   )
   const [sessionsRead, setSessionsRead] = useState(false)
   if (!sessionsRead && (sessions.data !== undefined || sessions.error !== undefined))
@@ -236,9 +237,7 @@ function SSHBody({
   )
   const recoverable = recovery.data?.available === true
   const console_ = useJobConsole()
-  const jobs = usePoll<Job[]>((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  })
+  const jobs = useJobs()
   const authLog = useHostLog(AUTH_LOG)
   const readings = useLensReadings(authLog.data?.id ?? "", AUTH_LENS, {
     forcedLens: "auth",

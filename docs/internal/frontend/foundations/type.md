@@ -36,7 +36,7 @@ It is never cut.
 | No weight under 400. 700 is the page name's alone. | convention |
 | No label in capitals and no spacing between letters typed by hand. | lint `caps-hand` |
 | A field is 16px under a finger (`max-sm:text-base pointer-coarse:text-base`, the only use of `text-base`). iOS zooms into a smaller one. | spec `touch-targets.spec.ts`, lint `type-step` |
-| No opacity on text. | lint `ink-opacity` |
+| No opacity on text, nor on the box it stands in. | lint `ink-opacity`, `word-fade` |
 | Every button is in the interface face. | spec `design-system.spec.ts` (*every button … is set in the sans*) |
 
 **Weight.** 400 is reading text. 500 is a thing's name: a row's title, a label, a button. 600 is a head

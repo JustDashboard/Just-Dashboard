@@ -29,7 +29,11 @@ import {
   readChParts,
   readSqliteFile,
 } from "@/components/database/ops/performance-api"
-import { MaintenanceList, useMaintenance } from "@/components/database/ops/performance-maintenance"
+import {
+  MaintenanceList,
+  MaintenanceUnread,
+  useMaintenance,
+} from "@/components/database/ops/performance-maintenance"
 import { FIT_COLUMN, NoFigure, StatementLine } from "@/components/database/ops/performance-parts"
 import {
   Fig,
@@ -409,7 +413,7 @@ function holds(objects: Record<string, number>): string {
 export function FileView() {
   const { id, engine } = useDatabase()
   const file = usePoll((signal) => readSqliteFile(id, signal), 60_000, [id])
-  const maintenance = useMaintenance(file.refresh)
+  const maintenance = useMaintenance(file)
   const verbs = maintenance.forTarget({})
   return (
     <div className="grid items-start gap-8 lg:grid-cols-2 [&>*]:min-w-0">
@@ -512,7 +516,9 @@ export function FileView() {
             skeleton={<LoadingPanel plain rows={4} />}
           >
             {() =>
-              verbs.length === 0 ? (
+              maintenance.list.error ? (
+                <MaintenanceUnread maintenance={maintenance} />
+              ) : verbs.length === 0 ? (
                 <EmptyNote>
                   Nothing can be run on this file from here: this role may not, or the connection is
                   protected and the engine lists no check that changes nothing.

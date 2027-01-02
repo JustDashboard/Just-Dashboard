@@ -1,8 +1,10 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { Check } from "@/components/icons"
+import { usePicture, type RestsOn } from "@/lib/remembered"
 import { notify } from "@/lib/toast"
+import { AskAgain } from "@/components/ask-again"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 
@@ -58,7 +60,36 @@ export type ConfirmRequest = {
     report: (reading: Partial<OperationReading>) => void,
   ) => Promise<void | "reported">
   onDone?: () => void
+  /**
+   * The polls the reader decided this on. A page opened again is drawn with what it said the last
+   * time, and nothing is carried out on that until the server has answered: for these reads, or,
+   * where none are named, for every read of the page. So name them where the page has others: one
+   * of those that cannot be read would otherwise hold up what has nothing to do with it.
+   * `useConfirm(restsOn)` says it once for a component.
+   */
+  restsOn?: RestsOn
+  /**
+   * What the question comes to, in a word, where what is read may make another question of it while
+   * it is open: a link that points at nothing, or at a file that is served. Somebody about to press
+   * has read the old one, so the button then waits until they say that they have read the new one.
+   */
+  comesTo?: string
+  /** Nothing is left to confirm by now. The description says why, and the button waits for good. */
+  held?: boolean
+  /**
+   * Nothing on the server changes ("Discard your changes", "Leave without saving?"), so there is
+   * nothing to wait for.
+   */
+  sendsNothing?: true
 }
+
+/**
+ * A question, or how it is put. One whose words state what was read ("Two sites use it", "every
+ * 300 seconds") is given as a function of that reading and is put anew whenever it is drawn: it may
+ * have been opened on what the page remembered, and its button opens on what the server says now.
+ */
+export type Question<N = unknown> = ConfirmRequest | ((now: N) => ConfirmRequest)
+export type Confirm<N = unknown> = (question: Question<N>) => void
 
 /**
  * The confirmation dialog, in its two forms: a plain "are you sure" for the
@@ -78,8 +109,11 @@ export function ConfirmDialog({
   request,
   onOpenChange,
   role = "dialog",
+  question,
 }: {
   request: ConfirmRequest | null
+  /** Tells one question from the next where the title of one that is open may change. */
+  question?: number
   onOpenChange: (open: boolean) => void
   role?: "dialog" | "alertdialog"
 }) {
@@ -88,7 +122,7 @@ export function ConfirmDialog({
   // was typed into the previous one — which would defeat the whole point.
   return (
     <ConfirmBody
-      key={request.phrase ?? request.title}
+      key={question ?? request.phrase ?? request.title}
       request={request}
       role={role}
       onOpenChange={onOpenChange}
@@ -97,7 +131,7 @@ export function ConfirmDialog({
 }
 
 function ConfirmBody({
-  request,
+  request: put,
   onOpenChange,
   role,
 }: {
@@ -106,15 +140,25 @@ function ConfirmBody({
   role: "dialog" | "alertdialog"
 }) {
   const [typed, setTyped] = useState("")
-  const [busy, setBusy] = useState(false)
+  // What was answered stays as it was while it is carried out: its own doing changes the reading.
+  const [answered, setAnswered] = useState<ConfirmRequest>()
+  const busy = answered !== undefined
+  const request = answered ?? put
   const [startedAt, setStartedAt] = useState(0)
   const [progress, setProgress] = useState<OperationReading>({ label: "" })
   const cancel = useRef<HTMLButtonElement>(null)
   const matches = !request.phrase || typed === request.phrase
+  // Not on what the page remembered from the last time it was open: whether
+  // the thing is still there, and still the reader's to remove, is on its way.
+  const { settled, unanswered } = usePicture(request.sendsNothing ? "nothing" : request.restsOn)
+  // What it came to when it was read last.
+  const [read, setRead] = useState(request.comesTo)
+  const turned = !busy && request.comesTo !== read
+  const ready = matches && settled && !turned && !request.held
 
   const run = async () => {
-    if (!matches || busy) return
-    setBusy(true)
+    if (!ready || busy) return
+    setAnswered(request)
     setStartedAt(Date.now())
     setProgress({ label: request.workingLabel ?? `${request.title}…` })
     try {
@@ -127,7 +171,7 @@ function ConfirmBody({
     } catch (err) {
       confirmFailed(request.title, err)
     } finally {
-      setBusy(false)
+      setAnswered(undefined)
     }
   }
 
@@ -165,7 +209,7 @@ function ConfirmBody({
           <Button
             variant={request.tone === "command" ? "default" : "destructive"}
             onClick={run}
-            disabled={!matches || busy}
+            disabled={!ready || busy}
             pending={busy}
           >
             {request.confirmLabel ?? request.title}
@@ -177,6 +221,27 @@ function ConfirmBody({
         {request.subject && <DialogSubject {...request.subject} />}
 
         <ModalDescription>{request.description}</ModalDescription>
+
+        {unanswered && !busy && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p role="status" className="min-w-0 flex-1 basis-60 text-hint text-warning">
+              The server has not answered since this page was opened. You can confirm once it does.
+            </p>
+            <AskAgain size="sm" />
+          </div>
+        )}
+
+        {turned && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p role="status" className="min-w-0 flex-1 basis-60 text-hint text-warning">
+              This is not what was asked at first: it changed on the server. Read it again before
+              you confirm.
+            </p>
+            <Button size="sm" variant="outline" onClick={() => setRead(request.comesTo)}>
+              I have read it
+            </Button>
+          </div>
+        )}
 
         {request.phrase && (
           // A field like every other in the product (§7), where it had been the
@@ -226,9 +291,27 @@ export function confirmFailed(title: string, err: unknown) {
   return notify.error(`${title} failed`, err)
 }
 
-/** Drives a single ConfirmDialog from anywhere in a page. */
-export function useConfirm() {
-  const [request, setRequest] = useState<ConfirmRequest | null>(null)
-  const dialog = <ConfirmDialog request={request} onOpenChange={(o) => !o && setRequest(null)} />
-  return { confirm: setRequest, dialog }
+/**
+ * Drives a single ConfirmDialog from anywhere in a page. `restsOn` is what its confirmations are
+ * decided on, unless one says so itself (`ConfirmRequest.restsOn`).
+ * A part of a page that is handed its list's `refresh` names the list with it:
+ * `useConfirm({ refresh: onChanged })`. `now` is the reading as it is drawn at present, for the
+ * questions whose words come from it: `confirm((now) => ({ … }))`.
+ */
+export function useConfirm<N = undefined>(restsOn?: RestsOn, now?: N) {
+  const [asked, setAsked] = useState<{ question: Question<N>; nth: number } | null>(null)
+  const confirm = useCallback<Confirm<N>>(
+    (question) => setAsked((last) => ({ question, nth: (last?.nth ?? 0) + 1 })),
+    [],
+  )
+  const put = (question: Question<N>) =>
+    typeof question === "function" ? question(now as N) : question
+  const dialog = (
+    <ConfirmDialog
+      question={asked?.nth}
+      request={asked && { restsOn, ...put(asked.question) }}
+      onOpenChange={(o) => !o && setAsked(null)}
+    />
+  )
+  return { confirm, dialog }
 }

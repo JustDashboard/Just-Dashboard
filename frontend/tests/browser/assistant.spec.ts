@@ -16,6 +16,7 @@ import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 import { navigationButton } from "./navigation-button"
+import { holdRead, INTERNAL } from "./instant-fixture"
 
 /**
  * The dashboard's assistant: a deployment's own page, the way a change waits or runs
@@ -1079,6 +1080,87 @@ test("the assistant's page sets up who answers, once, for everywhere", async ({ 
   await expect(sheet).toBeHidden()
   expect(saved[0].url).toBe("/api/v1/assistant/providers/openai")
   expect(saved[0]).toMatchObject({ key: "sk-example", model: "claude-sonnet-5-5", activate: true })
+})
+
+test("a saved provider waits for the editor's own settings before it can be saved", async ({
+  page,
+}) => {
+  await mockAssistant(page, [])
+  await page.goto("/assistant?view=settings")
+  const edit = page.getByRole("button", { name: "Anthropic: edit" })
+  const sheet = page.getByRole("dialog", { name: "Assistant settings" })
+  const save = sheet.getByRole("button", { name: "Save and use" })
+  await edit.click()
+  await expect(sheet.getByRole("radio", { name: "Opus 5.5" })).toBeChecked()
+  await sheet.getByRole("button", { name: "Cancel" }).click()
+  await expect(sheet).toBeHidden()
+
+  const fail = await holdRead(page, "/assistant", INTERNAL, 500)
+  const requested = page.waitForRequest("**/api/v1/assistant")
+  try {
+    await edit.click()
+    await requested
+    await expect(sheet).toBeVisible()
+    // The footer button lives outside the form, so check both.
+    await expect(save).toHaveCount(0)
+    await expect(sheet.locator("#assistant-settings")).toHaveCount(0)
+  } finally {
+    fail()
+  }
+  const retry = sheet.getByRole("button", { name: "Try again" })
+  await expect(retry).toBeVisible()
+  await expect(save).toHaveCount(0)
+
+  const sonnet = { model: "claude-sonnet-5-5", modelLabel: "Claude Sonnet 5.5" }
+  const updated = { ...claude, ...sonnet, profiles: [{ ...claude.profiles[0], ...sonnet }] }
+  await page.route("**/api/v1/assistant", (route) => json(route, updated))
+  const writes: unknown[] = []
+  await page.route("**/api/v1/assistant/providers/anthropic", (route) => {
+    writes.push(route.request().postDataJSON())
+    return json(route, updated)
+  })
+  await retry.click()
+  await expect(sheet.getByRole("radio", { name: "Sonnet 5.5" })).toBeChecked()
+  await save.click()
+  await expect(sheet).toBeHidden()
+  expect(writes).toEqual([expect.objectContaining({ model: sonnet.model, activate: true })])
+})
+
+test("the provider keeps its fields until a save answers and shows a refusal in place", async ({
+  page,
+}) => {
+  await mockAssistant(page, [])
+  const pending = Promise.withResolvers<void>()
+  const writes: unknown[] = []
+  await page.route("**/api/v1/assistant/providers/openai", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback()
+    writes.push(route.request().postDataJSON())
+    await pending.promise
+    await route.fulfill({
+      status: 422,
+      json: { error: { code: "refused", message: "The provider declined this model." } },
+    })
+  })
+  await page.goto("/assistant?view=settings")
+  await page.getByRole("button", { name: "OpenAI: set up" }).click()
+  const sheet = page.getByRole("dialog", { name: "Assistant settings" })
+  const key = sheet.getByLabel("API key", { exact: true })
+  await key.fill("sample-key")
+  await sheet.getByRole("combobox", { name: "Model" }).click()
+  await page.getByRole("option", { name: "Claude Sonnet 5.5" }).click()
+  const save = sheet.getByRole("button", { name: "Save and use" })
+  try {
+    await save.click()
+    await expect.poll(() => writes.length).toBe(1)
+    await expect(sheet.locator("#assistant-settings")).toHaveAttribute("aria-busy", "true")
+    await expect(key).toHaveValue("sample-key")
+  } finally {
+    pending.resolve()
+  }
+  await expect(sheet.getByText("The provider declined this model.")).toBeVisible()
+  await expect(key).toHaveValue("sample-key")
+  await expect(save).toBeEnabled()
+  expect(writes).toHaveLength(1)
 })
 
 test("what a conversation starts on is chosen for the install", async ({ page }) => {

@@ -1,19 +1,22 @@
 "use client"
 
 import { useNow } from "@/hooks/use-now"
-import { get, post } from "@/lib/api"
 import { percent, relativeTime } from "@/lib/format"
 import { latencyHead, latencyTerm } from "@/lib/latency-words"
 import { latency } from "@/lib/requests"
-import { notify } from "@/lib/toast"
-import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import type { DeploymentCanary, DeploymentCanaryResponse, RollbackReading } from "@/lib/types"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/confirm-dialog"
 import { clock } from "@/components/deploy/rollback-watch-model"
+import { useReleaseWindow } from "@/components/deploy/use-release-window"
+import {
+  awaitingDecision,
+  decideRelease,
+  decisionTarget,
+} from "@/components/deploy/release-decision"
 import {
   canaryEndLabel,
   canaryOpen,
@@ -47,61 +50,67 @@ export function RunCanary({
   active: boolean
 }) {
   const base = `/deploy/${projectId}/environments/${environmentId}/canary`
-  const read = usePoll(
-    (signal) => get<DeploymentCanaryResponse>(base, undefined, signal),
-    active ? 2000 : 30000,
-    [base, active],
-  )
+  const read = useReleaseWindow<DeploymentCanaryResponse>(base, active ? 2000 : 30000)
   const canary = read.data?.canary
   const now = useNow(1000, active)
   if (!canary || canary.runId !== runId) return null
-  return <CanaryPanel canary={canary} base={base} now={now} onChange={read.refresh} />
+  return (
+    <CanaryPanel
+      canary={canary}
+      base={base}
+      now={now}
+      ready={active && read.ready}
+      onChange={read.refresh}
+    />
+  )
 }
 
 function CanaryPanel({
   canary,
   base,
   now,
+  ready,
   onChange,
 }: {
   canary: DeploymentCanary
   base: string
   now: number
+  ready: boolean
   onChange: () => void
 }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
-  const open = canaryOpen(canary) && !canary.decision
+  const session = useReadSession()
+  const { confirm, dialog } = useConfirm({ refresh: onChange }, { base, canary, ready })
+  const open = awaitingDecision(canary)
   const remaining = canaryRemaining(canary, now)
 
   const decide = (verb: "promote" | "abort") =>
-    confirm({
+    confirm(({ base, canary, ready }) => ({
       title: verb === "promote" ? `Promote release #${canary.releaseNumber}` : "Abort the canary",
-      description:
-        verb === "promote" ? (
-          <>
-            Release #{canary.releaseNumber} takes every request now, and release #
-            {canary.liveReleaseNumber} is kept warm as after any cutover.
-          </>
-        ) : (
-          <>
-            Release #{canary.releaseNumber} is removed and release #{canary.liveReleaseNumber} keeps
-            every request. Nothing about the live release changes.
-          </>
-        ),
+      comesTo: decisionTarget(canary),
+      held: !ready || !awaitingDecision(canary),
+      description: !ready ? (
+        "Waiting for the server to confirm the current trial."
+      ) : !awaitingDecision(canary) ? (
+        "This trial no longer accepts a decision."
+      ) : verb === "promote" ? (
+        <>
+          Release #{canary.releaseNumber} takes every request now, and release #
+          {canary.liveReleaseNumber} is kept warm as after any cutover.
+        </>
+      ) : (
+        <>
+          Release #{canary.releaseNumber} is removed and release #{canary.liveReleaseNumber} keeps
+          every request. Nothing about the live release changes.
+        </>
+      ),
       confirmLabel: verb === "promote" ? "Promote" : "Abort",
       tone: verb === "promote" ? "command" : undefined,
       workingLabel: verb === "promote" ? "Promoting…" : "Aborting…",
       action: async () => {
-        try {
-          await post(`${base}/${verb}`)
-        } catch (error) {
-          notify.error(verb === "promote" ? "Could not promote" : "Could not abort", error)
-          throw error
-        }
-        onChange()
+        await decideRelease(base, canary, verb, session).finally(onChange)
       },
-    })
+    }))
 
   return (
     <Panel framed aria-label="Canary trial">
@@ -111,10 +120,15 @@ function CanaryPanel({
           open ? (
             can("service.control") && (
               <>
-                <Button variant="outline" size="sm" onClick={() => decide("abort")}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!ready}
+                  onClick={() => decide("abort")}
+                >
                   Abort
                 </Button>
-                <Button size="sm" onClick={() => decide("promote")}>
+                <Button size="sm" disabled={!ready} onClick={() => decide("promote")}>
                   Promote now
                 </Button>
               </>

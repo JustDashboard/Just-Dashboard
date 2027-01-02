@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ArrowDown, ArrowUp, Plus, Trash } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -52,6 +52,12 @@ type EdgeDraft = {
   crowdSec: boolean
 }
 
+const edgeDraftOf = (runtime: DeploymentEnvironmentConfiguration["runtime"]): EdgeDraft => ({
+  rateLimit: runtime.rateLimit,
+  edgeRules: runtime.edgeRules ?? [],
+  crowdSec: Boolean(runtime.crowdSec),
+})
+
 type PathKind = "none" | "prefix" | "pattern"
 
 /** The 24 hours the readout counts over, with which proxy wrote them. */
@@ -82,14 +88,12 @@ export function EdgeRulesForm({
   const { can } = useAuth()
   const canAdmin = can("system.admin")
   const project = useProject()
-  const saved: EdgeDraft = {
-    rateLimit: configuration.runtime.rateLimit,
-    edgeRules: configuration.runtime.edgeRules ?? [],
-    crowdSec: Boolean(configuration.runtime.crowdSec),
-  }
-  const draft = useSettingDraft(`deploy.${project.projectId}.settings.edge-rules`, saved)
+  const draft = useSettingDraft(
+    `deploy.${project.projectId}.settings.edge-rules`,
+    edgeDraftOf(configuration.runtime),
+    configuration,
+  )
   const value = draft.value
-  const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<{ rule: number; message: string }>()
   const [limitRefusal, setLimitRefusal] = useState<string>()
   const reading = usePoll<RequestReading>(
@@ -113,17 +117,19 @@ export function EdgeRulesForm({
 
   const onSave = async () => {
     if (problems.some(Boolean) || limitProblem) return false
-    setSaving(true)
     setRefusal(undefined)
     setLimitRefusal(undefined)
     try {
-      await save({
-        runtime: (latest) => ({
-          ...latest.runtime,
-          rateLimit: value.rateLimit,
-          edgeRules: value.edgeRules.length ? value.edgeRules.map(savedEdgeRule) : undefined,
-          crowdSec: value.crowdSec || undefined,
-        }),
+      await draft.send(async () => {
+        const now = await save({
+          runtime: (latest) => ({
+            ...latest.runtime,
+            rateLimit: value.rateLimit,
+            edgeRules: value.edgeRules.length ? value.edgeRules.map(savedEdgeRule) : undefined,
+            crowdSec: value.crowdSec || undefined,
+          }),
+        })
+        return edgeDraftOf(now.runtime)
       })
       return true
     } catch (error) {
@@ -138,8 +144,6 @@ export function EdgeRulesForm({
         notify.error("Could not save the edge rules", error)
       }
       return false
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -161,7 +165,7 @@ export function EdgeRulesForm({
       onSave={onSave}
       dirty={draft.dirty}
       changes={draft.changes}
-      saving={saving}
+      saving={draft.saving}
       invalid={problems.some(Boolean) || Boolean(limitProblem)}
       canEdit={canAdmin}
       onDiscard={() => {
@@ -204,7 +208,7 @@ export function EdgeRulesForm({
             onCheckedChange={(on) =>
               draft.set({
                 ...value,
-                rateLimit: on ? (saved.rateLimit ?? DEFAULT_LIMIT) : undefined,
+                rateLimit: on ? (draft.saved.rateLimit ?? DEFAULT_LIMIT) : undefined,
               })
             }
             disabled={!canAdmin}

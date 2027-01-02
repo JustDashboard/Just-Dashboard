@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { errorMessage } from "@/lib/api"
 import type { VHost } from "@/lib/types"
 import { Modal } from "@/components/modal"
@@ -31,6 +31,7 @@ export function SiteRenameDialog(props: RenameProps) {
 }
 
 function SiteRenameBody({ vhost, onOpenChange, beforeRename, onRename }: RenameProps) {
+  const form = useId()
   const confd = vhost?.layout === "conf.d"
   const [name, setName] = useState(vhost ? current(vhost) : "")
   const [busy, setBusy] = useState(false)
@@ -69,13 +70,19 @@ function SiteRenameBody({ vhost, onOpenChange, beforeRename, onRename }: RenameP
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || !value || invalid || unchanged} pending={busy}>
+          <Button
+            type="submit"
+            form={form}
+            disabled={busy || !value || invalid || unchanged}
+            pending={busy}
+          >
             Rename and reload
           </Button>
         </>
       }
     >
       <form
+        id={form}
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()

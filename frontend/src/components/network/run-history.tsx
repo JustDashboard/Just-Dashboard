@@ -2,7 +2,7 @@
 
 import { Panel, PanelBody } from "@/components/panel"
 import { StaleNotice } from "@/components/stale"
-import Link from "next/link"
+import Link from "@/components/link"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import {

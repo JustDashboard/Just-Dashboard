@@ -10,6 +10,14 @@ What is live says so, what arrived rises once, and a poll never claims to be a s
 | **Polled** | `usePoll` on an interval, shared between blocks that read the same thing (`sharedPoll`) | its value, and how long ago it was read where that matters (`Ago`) |
 | **Read once** | a fetch when the page opens or a verb is pressed | its value; a Refresh command (F5, Ctrl/⌘+R) reads it again |
 
+**A page opened again** starts from its last readings, whichever of the three they are, while it asks
+for new ones ([Remembered answers](data-flow.md#remembered-answers)). They are drawn as what they are,
+a reading with its own time: `Ago` counts from when it was read, nothing says Live before the socket
+has spoken, and once it has lasted three seconds the shell says "Waiting for the server" (ten for a
+reading under a minute old). When the request got no answer it says "Not updating" at once: that is not
+the server confirming the old reading.
+An outage the server names (`docker_unavailable`) takes the old reading's place as an error.
+
 The rule the three exist for: **only a block fed by an open socket says Live.** A poll every five
 seconds is not live, and a dot that breathes over it is a claim the page cannot keep. While a
 socket is down, its figures are the last frame and the head says so.
@@ -43,7 +51,7 @@ level. Nothing else moves ([`../foundations/motion.md`](../foundations/motion.md
 | --- | --- |
 | The read after a good one failed | keeps the last reading and says *Not updating* beside it (`Stale`); a page says `StaleNotice` with its age and one Refresh |
 | The first read failed | `ErrorState` in the block's place, with Try again |
-| The thing is not there | `MissingThing`: an absence, not a failure |
+| The thing is not there | `MissingThing` replaces its last reading. Loss of access also clears that reading. |
 | The socket dropped | it reconnects with backoff; the head says the figures are the last frame |
 
 A failed poll backs off and keeps asking. It does not clear the block and does not raise a toast
@@ -53,6 +61,13 @@ every interval.
 
 A block reads only what it draws. A read for something below the fold can wait until it is near
 (`useNearViewport`), a hidden tab stops polling, and two blocks that need one thing share one read.
+
+A read waits for another only when it cannot be asked without it (a project's environment needs the
+project). One that merely might not apply ("is there an sshd at all") is asked beside the other and
+found empty: every step in a chain is another round trip with a skeleton on screen. What a much used
+page asks for first is listed in `lib/read-ahead-pages.ts`. A link can ask for inexpensive local
+reads. Audited reads are never listed. Costly reads and connection probes such as the Map inventory
+and a database's live summary wait for an actual visit, even when a link is hovered or focused.
 
 ## Accessibility
 
@@ -64,8 +79,12 @@ state.
 ## Held by
 
 `design-system.spec.ts` (*reduced motion is honoured globally*, *a wire pulses …*), the unit tests
-`poll-share.test.js` and `use-poll.test.js`, and the page specs that fail a second read and
-expect the first reading to stay. Whether a block may say Live is review.
+`poll-share.test.js`, `use-poll.test.js`, `answers.test.js`, `recall.test.js`, `shared-reads.test.js`,
+`answers-wiring.test.js`, `current-row.test.js`, `poll-fresh.test.js`, `read-ahead.test.js`,
+`early-reads.test.js` and `session-reads.test.js`,
+`instant-pages.spec.ts` (a page opened again, what is not drawn from memory, each listed page's reads),
+`instant-writes.spec.ts` (what is sent from a page that stands on what it remembers), and the page
+specs that fail a second read and expect the first reading to stay. Whether a block may say Live is review.
 
 ## Related
 

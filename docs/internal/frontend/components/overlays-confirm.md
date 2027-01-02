@@ -8,7 +8,7 @@ and what floats at the foot of the window: the save bar and the docks.
 (`components/side-panel.tsx`); `ConfirmDialog`, `useConfirm` (`components/confirm-dialog.tsx`);
 `PromptDialog`, `usePrompt` (`components/prompt-dialog.tsx`); `ImageLightbox`
 (`components/image-lightbox.tsx`); `FloatingBar`, `SaveKey`, `useFloatingBarHost`
-(`components/floating-bar.tsx`); `Dock`, `useStackOccupant`, `useBottomStack`, `stackOffsets`
+(`components/floating-bar.tsx`); `Dock` (`components/dock-panel.tsx`), `useStackOccupant`, `useBottomStack`, `stackOffsets`
 (`components/dock.tsx`), `RowPopover` (`components/row-popover.tsx`), `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`,
 `holdTraversal`, `CONFIRMED_TRAVERSAL` (`hooks/use-phone-overlay.ts`);
 `usePhonePaneBack` (`hooks/use-phone-pane-back.ts`),
@@ -273,7 +273,12 @@ server re-decides either way; this is a guard against a slip, not the enforcemen
 
 - **Request.** `title` (the verb and the kind: "Remove volume"), `description` (what will happen,
   in plain words), `subject` (`DialogSubject`'s props), `phrase`, `confirmLabel`, `workingLabel`,
-  `action(confirm, report)`, `onDone`.
+  `action(confirm, report)`, `onDone`. `useConfirm(restsOn, now)` names the reads the question is built
+  from and what they say; a request given as a function of it is worded anew when they answer
+  ([`../patterns/data-flow.md`](../patterns/data-flow.md#remembered-answers), point 5). `comesTo` is the
+  word for what such a question comes to: when it changes, the button waits for *I have read it*.
+  `held` shuts it for good, where nothing is left to confirm
+  ([`../patterns/confirmations.md`](../patterns/confirmations.md), rule 12).
 - **States.** At rest; typing the phrase (a tick at the field's end when it matches, the button
   live); running (`progress` in the footer, the dialog held open); failed (a toast titled "*title*
   failed" with the reason under it, the dialog still open). The reason is the error's own message,
@@ -440,7 +445,9 @@ fade is over.
   header, so the body's scroller needs the same clearance. Give a new frame that scrolls
   its own body under a floating bar the attribute. To let the last row actually scroll past
   a dock or wrapped bar, a scrolling `Page` also grows its bottom padding to clear the whole
-  stack by 0.5rem. Fixed workspaces retain their height and handle clearance inside their panes.
+  stack by 0.5rem, and by the height of the shell's standing notice while there is one
+  (`--standing-notice`, [Data and reads](../patterns/data-flow.md#remembered-answers)). Fixed
+  workspaces retain their height and handle clearance inside their panes.
 - **`stackOffsets`** is the arithmetic and `watchOccupant` the measuring, both unit-tested in
   `components/dock.test.js`.
 

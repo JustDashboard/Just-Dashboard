@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import Link from "@/components/link"
 import { plural } from "@/lib/format"
 import { Eye, EyeOff } from "@/components/icons"
 import { DETAIL_SCROLL } from "@/components/detail-frame"

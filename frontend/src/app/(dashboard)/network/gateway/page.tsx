@@ -5,9 +5,10 @@ import { StaleNotice } from "@/components/stale"
 import { Fact, FactLine } from "@/components/fact-line"
 
 import { useAuth } from "@/hooks/use-auth"
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowLeftRight, Plus, RefreshClockwise, Wrench } from "@/components/icons"
 import { get } from "@/lib/api"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import { bytes, calendarDate, compactCount, plural, relativeTime } from "@/lib/format"
 import type {
   CounterTotal,
@@ -87,11 +88,16 @@ export default function NetworkGatewayPage() {
   const links = usePoll<NetworkLink[]>((signal) => get("/network/links", undefined, signal), 30_000)
   const [sheet, setSheet] = useState<Sheet>()
   const [shape, setShape] = useViewState<Shape>("network.gateway.shape", FIRST_VISIT)
-  const openForward = useCallback(
-    (forward?: GatewayForward) => setSheet({ kind: "forward", forward }),
-    [],
-  )
-  const openNAT = useCallback((entry?: GatewayNAT) => setSheet({ kind: "nat", entry }), [])
+  const currentForward = currentRow(gateway, (now) => now.forwards)
+  const currentNAT = currentRow(gateway, (now) => now.nat)
+  const openForward = (forward?: GatewayForward) => {
+    if (!forward) return setSheet({ kind: "forward" })
+    void editCurrent(currentForward, forward, (now) => setSheet({ kind: "forward", forward: now }))
+  }
+  const openNAT = (entry?: GatewayNAT) => {
+    if (!entry) return setSheet({ kind: "nat" })
+    void editCurrent(currentNAT, entry, (now) => setSheet({ kind: "nat", entry: now }))
+  }
   const admission = useAdmissionRepair(gateway.data, gateway.refresh)
 
   const view = gateway.data
@@ -259,6 +265,7 @@ export default function NetworkGatewayPage() {
                   forwards={view.forwards}
                   flows={view.flows}
                   writable={writable}
+                  current={currentForward}
                   onOpen={openForward}
                   onChanged={gateway.refresh}
                 />
@@ -303,6 +310,7 @@ export default function NetworkGatewayPage() {
                   entries={view.nat}
                   flows={view.flows}
                   writable={writable}
+                  current={currentNAT}
                   onOpen={openNAT}
                   onChanged={gateway.refresh}
                 />
@@ -320,6 +328,7 @@ export default function NetworkGatewayPage() {
         <ForwardSheet
           key={sheet.forward?.id ?? "new"}
           forward={sheet.forward}
+          current={currentForward}
           links={devices}
           writable={writable}
           onOpenChange={(open) => !open && setSheet(undefined)}
@@ -330,6 +339,7 @@ export default function NetworkGatewayPage() {
         <NATSheet
           key={sheet.entry?.id ?? "new"}
           entry={sheet.entry}
+          current={currentNAT}
           links={devices}
           writable={writable}
           onOpenChange={(open) => !open && setSheet(undefined)}

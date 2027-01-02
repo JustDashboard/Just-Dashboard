@@ -108,8 +108,11 @@ func (s *Server) handleDeploymentSourceUpdate(w http.ResponseWriter, r *http.Req
 		"deploymentId": projectID, "environmentId": environmentID,
 		"revision": configuration.Revision, "kind": source.Kind,
 	})
+	// As it was stored and not as it was sent: saving cleans it ("nginx" is
+	// "docker.io/library/nginx:latest"), and a form that takes the answer for
+	// what is saved finds its next read saying something else.
 	httpx.JSON(w, http.StatusOK, deploymentSourceUpdateResult{
-		EnvironmentConfiguration: configuration, Source: source, Identity: detection.Source, Proposal: proposal,
+		EnvironmentConfiguration: configuration, Source: *configuration.Source, Identity: detection.Source, Proposal: proposal,
 	})
 	return nil
 }

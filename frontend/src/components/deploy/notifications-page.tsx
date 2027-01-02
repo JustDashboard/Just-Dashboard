@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useMemoryState } from "@/lib/view-state"
+import { useMemoryDraft } from "@/lib/view-state"
+import { currentRow, editCurrent } from "@/lib/current-row"
 import {
   Bell,
   ClockRewind,
@@ -517,7 +518,7 @@ export function NotificationsPage() {
   const logs = useDeliveryLogs(channels.data)
   // The open form is kept in memory for the tab — memory, because webhook
   // URLs and bot tokens are typed into it — until it is saved or closed.
-  const [draft, setDraft] = useMemoryState<Draft | undefined>(
+  const [draft, setDraft] = useMemoryDraft<Draft | undefined>(
     "deploy.notifications.draft",
     undefined,
   )
@@ -535,13 +536,14 @@ export function NotificationsPage() {
   // A pause or resume in flight: the card says so until the list agrees.
   const [switching, setSwitching] = useState<{ id: number; enabled: boolean }>()
   const [historyId, setHistoryId] = useState<number>()
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(channels)
   // On a phone the last delivery goes under the name, which otherwise had the
   // width the outcome and the verbs left it. Chosen once, so it is drawn once.
   const [column, width] = useColumnWidth("rem")
   const wide = width >= 38
 
   const list = channels.data ?? []
+  const unread = channels.loading && !channels.data
   // The open sheet's log, held here so a test or a pause sent from the sheet
   // re-reads it with the list: the sheet's header and its rows then agree.
   const deliveries = usePoll(
@@ -739,7 +741,12 @@ export function NotificationsPage() {
         key: "edit",
         label: "Edit channel",
         icon: Pencil,
-        run: () => edit(channel),
+        run: () =>
+          void editCurrent(
+            currentRow(channels, (now) => now),
+            channel,
+            edit,
+          ),
       })
       verbs.push({
         key: "toggle",
@@ -796,7 +803,7 @@ export function NotificationsPage() {
       <div
         className={cn(
           "grid min-w-0 items-start gap-6 @5xl:gap-8",
-          (channels.loading || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+          (unread || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
         )}
       >
         <Panel>
@@ -853,7 +860,7 @@ export function NotificationsPage() {
             )}
           </PanelBody>
         </Panel>
-        {(channels.loading || list.length > 0) && <RecentMessages channels={list} logs={logs} />}
+        {(unread || list.length > 0) && <RecentMessages channels={list} logs={logs} />}
       </div>
 
       <SidePanel
@@ -1004,6 +1011,7 @@ function ChannelIdentity({
   onAdd?: () => void
 }) {
   const list = channels.data ?? []
+  const unread = channels.loading && !channels.data
   const failing = list.filter((channel) => channelRank(channel) === 0).length
   const retrying = list.filter((channel) => channelRank(channel) === 1).length
   const state =
@@ -1019,11 +1027,11 @@ function ChannelIdentity({
       label="About notifications"
       title="Notifications"
       fallback={Bell}
-      loading={channels.loading}
+      loading={unread}
       oneLine
-      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : channels.loading}
+      state={list.length > 0 ? <Status tone={state.tone} label={state.label} /> : unread}
       facts={
-        !channels.loading ? (
+        !unread ? (
           <>
             {channels.error && !channels.data && (
               <Fact className="text-warning">Channels unavailable</Fact>
@@ -2218,7 +2226,7 @@ function MailFields({
           >
             {/* Dimmed once, border and all, as the username beside it is: the
                 controls inside drop their own disabled dimming. */}
-            <InputGroup className={cn(plain && "opacity-50 [&_:disabled]:opacity-100")}>
+            <InputGroup className="has-disabled:opacity-50 [&_:disabled]:opacity-100">
               <InputGroupInput
                 id="notification-smtp-password"
                 type={shown ? "text" : "password"}

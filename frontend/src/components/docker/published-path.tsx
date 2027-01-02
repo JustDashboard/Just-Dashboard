@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams } from "next/navigation"
 import { RefreshClockwise, Route } from "@/components/icons"
 import { usePoll } from "@/hooks/use-poll"
@@ -200,7 +200,7 @@ function PortTrace({ id, binding }: { id: string; binding: PublishedBinding }) {
         <IdentityHeader
           label={`About port ${port}`}
           slot="published-path-identity"
-          loading={loading}
+          loading={loading && !data}
           oneLine
           mark={data?.image ? imageProduct(data.image) : undefined}
           fallback={Route}

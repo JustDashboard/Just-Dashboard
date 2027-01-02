@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { holdTab } from "@/lib/routing/full-load"
 
 /**
  * What a page remembers about itself, kept in the browser.
@@ -46,7 +47,8 @@ type Listener = () => void
 type Store = {
   read: (key: string) => unknown
   write: (key: string, value: unknown) => void
-  forget: (prefix: string) => void
+  /** Everything under a prefix, but for the one key to keep. */
+  forget: (prefix: string, keep?: string) => void
   subscribe: (listener: Listener) => () => void
 }
 
@@ -143,11 +145,11 @@ export function createStore(area: () => Storage | null, storageKey: string): Sto
       persist(key, value)
       notify()
     },
-    forget: (prefix) => {
+    forget: (prefix, keep) => {
       const current = load()
       let dropped = false
       for (const key of Object.keys(current)) {
-        if (!key.startsWith(prefix)) continue
+        if (!key.startsWith(prefix) || key === keep) continue
         delete current[key]
         persist(key, undefined)
         dropped = true
@@ -279,12 +281,40 @@ export function useMemoryState<T>(key: string, fallback: T, arrival?: T | null):
   return useStored(memory, key, fallback, arrival)
 }
 
+/** What is typed into memory alone: under each key, whether the value there is. */
+const typedIn = new Map<string, () => boolean>()
+
+/** Whether memory alone holds something somebody typed. A reload would be the end of it. */
+export const holdsTyped = () => [...typedIn.values()].some((typed) => typed())
+holdTab(holdsTyped)
+
+/**
+ * `useMemoryState` for what somebody types: the tab is not loaded anew by itself while it is there
+ * (`lib/routing/full-load.ts`). It is there while the value is another than `fallback`; `typed` is
+ * for one that is filled in before anybody has typed. So a form that is saved or given up puts its
+ * values back, or forgets them.
+ */
+export function useMemoryDraft<T>(
+  key: string,
+  fallback: T,
+  arrival?: T | null,
+  typed: (value: T) => boolean = (value) => JSON.stringify(value) !== JSON.stringify(fallback),
+): [T, Setter<T>] {
+  useEffect(() => {
+    typedIn.set(key, () => {
+      const value = memory.read(key)
+      return value !== undefined && value !== null && typed(value as T)
+    })
+  })
+  return useMemoryState(key, fallback, arrival)
+}
+
 /**
  * Drops every remembered session value under a key prefix — a dialog's fields
- * once it is saved or cancelled by hand.
+ * once it is saved or cancelled by hand. `keep` is the one key under it that stays.
  */
-export function forgetSessionState(prefix: string) {
-  session.forget(prefix)
+export function forgetSessionState(prefix: string, keep?: string) {
+  session.forget(prefix, keep)
 }
 
 /** The memory-only twin of `forgetSessionState`. */
@@ -293,11 +323,29 @@ export function forgetMemoryState(prefix: string) {
 }
 
 /**
+ * The two working stores by themselves, for what is still on its way once its page was left: the
+ * answer to a save finds no hook there to write through.
+ */
+export const workingState: Record<
+  "session" | "memory",
+  Pick<Store, "read" | "write" | "forget">
+> = { session, memory }
+
+let cleared = 0
+
+/**
+ * How often the working stores were emptied. An answer that comes after the next time is nobody's
+ * here any more, and is not to be written into them.
+ */
+export const workingSession = () => cleared
+
+/**
  * Everything in progress, gone: called on sign-out, so the next account to
  * sign in on this browser does not open on the last one's half-typed forms
  * and filters. The furniture stays — it belongs to the screen, not the account.
  */
 export function forgetWorkingState() {
+  cleared++
   session.forget("")
   memory.forget("")
   if (typeof window !== "undefined") window.dispatchEvent(new Event(WORKING_STATE_CLEARED))

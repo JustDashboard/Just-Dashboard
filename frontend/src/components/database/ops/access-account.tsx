@@ -4,9 +4,11 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Key, Trash } from "@/components/icons"
 import { ApiError, errorMessage, put } from "@/lib/api"
+import { typed } from "@/lib/edits"
 import { calendarDate, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { SaveBarProvider } from "@/components/settings/save-bar"
@@ -42,12 +44,7 @@ import {
 import { ChangePassword } from "@/components/database/ops/access-password"
 import { AccountMark, AccountTitle } from "@/components/database/ops/access-parts"
 import { AccountSessions } from "@/components/database/ops/access-sessions"
-import type {
-  DbPrivileges,
-  DbRoleAlterRequest,
-  DbRoleDetail,
-  DbRoles,
-} from "@/components/database/ops/access-types"
+import type { DbPrivileges, DbRoleDetail, DbRoles } from "@/components/database/ops/access-types"
 import { accessHref, accountHref } from "@/components/database/ops/account-address"
 import {
   AccountFacts,
@@ -84,7 +81,6 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
   const { id, conn, engine, readOnly, status } = useDatabase()
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   // Every dialog here is opened by state: this hands the keyboard back to
   // the control that opened one.
   useFocusTrail()
@@ -153,6 +149,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
   const editable = data?.editable ?? []
   const sessions = engine.can("sessions") && !engine.can("clickhouseViews")
   const connections = listed?.connections ?? data?.connections ?? 0
+  const { confirm, dialog } = useConfirm(undefined, connections)
 
   const refreshRoles = roles.refresh
   const refreshDetail = detail.refresh
@@ -182,8 +179,8 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
             icon: Trash,
             danger: true,
             run: () =>
-              confirm(
-                dropAccountRequest(id, data, () => {
+              confirm((connections) =>
+                dropAccountRequest(id, { ...data, connections }, () => {
                   refreshRoles()
                   router.replace(accessHref(id, show))
                 }),
@@ -346,6 +343,7 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
               <AccountSettings
                 key={key}
                 detail={data}
+                asked={detail.asked}
                 own={own}
                 mayEdit={mayEdit}
                 shown={tab === "settings"}
@@ -400,8 +398,18 @@ const SIGN_IN: AttributeField[] = ["login", "locked"]
  * the dashboard out, drawn and held, with the reason. A reader who may not
  * change an account is shown the same facts as words, not as controls.
  */
+/** What the form holds of an account, in the words a change of it is sent in. */
+const attributesOf = (detail: DbRoleDetail) => ({
+  ...(Object.fromEntries(
+    ATTRIBUTES.map(({ field }) => [field, attributeValue(detail, field)]),
+  ) as Record<AttributeField, boolean>),
+  connectionLimit: detail.connectionLimit > 0 ? detail.connectionLimit : -1,
+  validUntil: (detail.validUntil ?? "").slice(0, 10) || "infinity",
+})
+
 function AccountSettings({
   detail: data,
+  asked,
   own,
   mayEdit,
   shown,
@@ -409,6 +417,8 @@ function AccountSettings({
   onSaved,
 }: {
   detail: DbRoleDetail
+  /** When it was asked for (`PollState.asked`). */
+  asked?: number
   own: boolean
   mayEdit: boolean
   /** The view is on screen: its edits are on the save bar only then. */
@@ -418,11 +428,10 @@ function AccountSettings({
 }) {
   const { id } = useDatabase()
   const field = useId()
-  const [edits, setEdits] = useState<DbRoleAlterRequest>({})
+  const { edits, draft, changes: count, set, discard, settle } = useEdits(attributesOf(data), asked)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const editable = data.editable
-  const count = Object.keys(edits).length
   useEffect(() => {
     onPending(count)
   }, [count, onPending])
@@ -436,32 +445,17 @@ function AccountSettings({
   const signIn = switches.filter((one) => SIGN_IN.includes(one.field))
   const powers = switches.filter((one) => !SIGN_IN.includes(one.field))
   const limits = editable.includes("connectionLimit") || editable.includes("validUntil")
-  const set = (key: AttributeField, value: boolean) => {
-    setRefusal(undefined)
-    setEdits((held) => {
-      const next = { ...held }
-      if (value === attributeValue(data, key)) delete next[key]
-      else next[key] = value
-      return next
-    })
-  }
-  const limit =
-    edits.connectionLimit !== undefined
-      ? String(edits.connectionLimit)
-      : data.connectionLimit > 0
-        ? String(data.connectionLimit)
-        : ""
 
   const save = async () => {
     setSaving(true)
     setRefusal(undefined)
     try {
       await put(`/databases/${id}/server/roles/${encodeURIComponent(data.name)}`, {
-        ...edits,
+        ...typed(edits),
         ...(data.host !== undefined ? { host: data.host } : {}),
       })
+      settle()
       notify.success(`Saved ${accountKey(data)}`)
-      setEdits({})
       onSaved()
       return true
     } catch (err) {
@@ -475,8 +469,7 @@ function AccountSettings({
   const switchRows = (list: typeof switches) => (
     <OptionList>
       {list.map((one) => {
-        const now = attributeValue(data, one.field)
-        const value = (edits[one.field] as boolean | undefined) ?? now
+        const value = draft[one.field]
         const held = lockoutReason(one.field, !value, own)
         return (
           <OptionRow
@@ -486,7 +479,10 @@ function AccountSettings({
             checked={value}
             disabled={Boolean(held)}
             tone={one.field === "superuser" && value ? "warning" : "default"}
-            onCheckedChange={(next) => set(one.field, next)}
+            onCheckedChange={(next) => {
+              setRefusal(undefined)
+              set({ [one.field]: next })
+            }}
           />
         )
       })}
@@ -527,7 +523,7 @@ function AccountSettings({
             applies="immediately"
             onSave={save}
             onDiscard={() => {
-              setEdits({})
+              discard()
               setRefusal(undefined)
             }}
             error={refusal && <>Nothing was changed. {refusal}</>}
@@ -554,21 +550,16 @@ function AccountSettings({
                           >
                             <Input
                               id={`${field}-limit`}
-                              value={limit === "-1" ? "" : limit}
+                              value={
+                                draft.connectionLimit === -1 ? "" : String(draft.connectionLimit)
+                              }
                               placeholder="No limit"
                               inputMode="numeric"
                               autoComplete="off"
                               className="font-id"
                               onChange={(event) => {
-                                const typed = event.target.value.replace(/[^0-9]/g, "")
-                                const saved = data.connectionLimit > 0 ? data.connectionLimit : -1
-                                const next = typed === "" ? -1 : Number(typed)
-                                setEdits((held) => {
-                                  const rest = { ...held }
-                                  if (next === saved) delete rest.connectionLimit
-                                  else rest.connectionLimit = next
-                                  return rest
-                                })
+                                const digits = event.target.value.replace(/[^0-9]/g, "")
+                                set({ connectionLimit: digits === "" ? -1 : Number(digits) })
                               }}
                             />
                           </Field>
@@ -583,17 +574,10 @@ function AccountSettings({
                               id={`${field}-until`}
                               type="date"
                               className="font-id"
-                              value={edits.validUntil ?? (data.validUntil ?? "").slice(0, 10)}
-                              onChange={(event) => {
-                                const next = event.target.value
-                                const saved = (data.validUntil ?? "").slice(0, 10)
-                                setEdits((held) => {
-                                  const rest = { ...held }
-                                  if (next === saved) delete rest.validUntil
-                                  else rest.validUntil = next || "infinity"
-                                  return rest
-                                })
-                              }}
+                              value={draft.validUntil === "infinity" ? "" : draft.validUntil}
+                              onChange={(event) =>
+                                set({ validUntil: event.target.value || "infinity" })
+                              }
                             />
                           </Field>
                         )}

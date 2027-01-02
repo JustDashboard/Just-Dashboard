@@ -3,7 +3,7 @@
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { ChartActivity } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -277,7 +277,6 @@ function AppMain({
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { confirm, dialog } = useConfirm()
   const [scaling, setScaling] = useState(false)
   const [logWorker, setLogWorker] = useState(worker)
   const lead = pm2Lead(app)
@@ -311,6 +310,9 @@ function AppMain({
     [pids.join(",")],
     { enabled: pids.length > 0 },
   )
+  // On PM2's own list, which the workers are rows of. The table only adds their figures, and says
+  // nothing where a worker could not be read.
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const rows = useMemo(
     () => (table.data ?? []).filter((row) => row === null || pids.includes(row.pid)),
     [table.data, pids],

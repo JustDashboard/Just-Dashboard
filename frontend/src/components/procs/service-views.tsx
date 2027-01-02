@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import {
   Check,
   Copy,
@@ -14,6 +14,7 @@ import {
   Servers,
 } from "@/components/icons"
 import { get, post, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
 import { copyText } from "@/lib/clipboard"
 import { bytes, percent, plural } from "@/lib/format"
 import { journalSource } from "@/lib/log/sources"
@@ -893,6 +894,7 @@ function VerbRow({ verb, pending }: { verb: Verb; pending?: string }) {
 export function ServiceControl({
   unit,
   properties: p,
+  read,
   confirm,
   act,
   pending,
@@ -901,6 +903,8 @@ export function ServiceControl({
 }: {
   unit: SystemdUnit
   properties: Record<string, string>
+  /** The read both are from, which the limits are filled from. */
+  read: Pick<PollState<unknown>, "loading">
   confirm: ConfirmFn
   act: Act
   pending?: string
@@ -951,7 +955,9 @@ export function ServiceControl({
         </Section>
       </div>
       <UnitSignals unit={unit} confirm={confirm} pending={pending} onChanged={onChanged} />
-      <UnitLimits unit={unit} properties={p} onChanged={onChanged} />
+      <Answered by={read} boxed>
+        <UnitLimits unit={unit} properties={p} onChanged={onChanged} />
+      </Answered>
     </div>
   )
 }

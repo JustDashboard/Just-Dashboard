@@ -1,8 +1,11 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { answers } from "@/lib/answers"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { nextStep } from "@/lib/shared-reads"
 import type { AppDomainStatus } from "@/lib/types"
+import { useAdopted } from "@/hooks/use-adopted"
 import { usePoll } from "@/hooks/use-poll"
 
 /**
@@ -26,25 +29,45 @@ function settling(status: AppDomainStatus) {
   return claiming || status.certificate?.state === "issuing"
 }
 
-export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
+const address = "/dashboard/link/domain"
+const read = (signal?: AbortSignal) => get<AppDomainStatus>(address, undefined, signal)
+
+export function useAppDomain({
+  enabled = true,
+  editor = false,
+}: { enabled?: boolean; editor?: boolean } = {}) {
   const [settle, setSettle] = useState(false)
-  const [adopted, setAdopted] = useState<{ status: AppDomainStatus; at: number }>()
-
-  const read = useCallback(async (signal?: AbortSignal) => {
-    const next = await get<AppDomainStatus>("/dashboard/link/domain", undefined, signal)
-    setSettle(settling(next))
-    return next
-  }, [])
-
+  // Deployments share a reading. Connect edits it, so it opens on a fresh answer and
+  // keeps its own poll. Dropping the shared answer as a claim leaves would unmount
+  // the form that must keep the typed handle and show any refusal.
   const poll = usePoll(read, settle ? SETTLING_POLL : STEADY_POLL, [], {
     enabled,
-    key: "/dashboard/link/domain",
+    key: editor ? undefined : address,
+    remember: !editor,
   })
 
-  const adopt = useCallback((status: AppDomainStatus) => {
-    setSettle(settling(status))
-    setAdopted({ status, at: Date.now() })
-  }, [])
+  const [status, adopt] = useAdopted(poll)
+  // Connect must still hear when a deployment starts using this address. An
+  // answer already in flight at that point cannot settle the Unlink question.
+  const [check, setCheck] = useState(0)
+  const { refresh: ask } = poll
+  const refresh = useCallback(() => {
+    if (editor) setCheck(nextStep())
+    ask()
+  }, [editor, ask])
+  useEffect(() => {
+    if (!editor || !enabled) return
+    const unsubscribe = answers.onDropped((reached, _, reason) => {
+      if (reason === "change" && reached(address)) refresh()
+    })
+    return () => {
+      unsubscribe()
+    }
+  }, [editor, enabled, refresh])
+  const checking = editor && (poll.loading || (poll.asked ?? 0) < check)
+  // The pace is the one of the status on screen, which the last answer to land may not be.
+  const settles = status !== undefined && settling(status)
+  if (settles !== settle) setSettle(settles)
 
   /** A refusal that says the page is out of date is followed by a read, so both are true together. */
   const guarded = useCallback(
@@ -62,7 +85,7 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
         throw err
       }
     },
-    [adopt, read],
+    [adopt],
   )
 
   const claim = useCallback(
@@ -77,7 +100,7 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
         await del("/dashboard/link/domain")
         adopt(await read())
       }),
-    [adopt, guarded, read],
+    [adopt, guarded],
   )
 
   const issue = useCallback(
@@ -95,7 +118,6 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
   )
 
   const missing = poll.error instanceof ApiError && poll.error.status === 404
-  const status = adopted && (poll.lastSuccess ?? 0) < adopted.at ? adopted.status : poll.data
 
   return useMemo(
     () => ({
@@ -103,13 +125,25 @@ export function useAppDomain({ enabled = true }: { enabled?: boolean } = {}) {
       missing,
       error: missing ? undefined : poll.error,
       loading: poll.loading,
-      refresh: poll.refresh,
+      refresh,
+      checking,
       claim,
       release,
       issue,
       setAutoAssign,
     }),
-    [missing, status, poll.error, poll.loading, poll.refresh, claim, release, issue, setAutoAssign],
+    [
+      missing,
+      status,
+      poll.error,
+      poll.loading,
+      refresh,
+      checking,
+      claim,
+      release,
+      issue,
+      setAutoAssign,
+    ],
   )
 }
 

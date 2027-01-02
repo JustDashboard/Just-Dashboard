@@ -19,7 +19,7 @@ import { duration, plural } from "@/lib/format"
 import { Tile } from "@/components/tile"
 import { cn } from "@/lib/utils"
 import { usePoll, type PollState } from "@/hooks/use-poll"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { LogoGlyph } from "@/components/logo"
@@ -114,7 +114,6 @@ export default function NetworkDriftPage() {
 
 function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport }) {
   const { can } = useAuth()
-  const now = useNow(1000)
   const [selection, setSelection] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] })
   const [review, setReview] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -138,10 +137,14 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
   const canRepair = can("system.admin") && can("destructive")
   const request = selectedDriftRepairRequest(data, selected)
   const nextAt = read.lastSuccess === undefined ? undefined : read.lastSuccess + POLL
+  const checked = new Date(data.checkedAt).getTime()
+  const due = useClock((now) => nextAt !== undefined && now >= nextAt)
+  const age = useClock((now) =>
+    now - checked < 5_000 ? "just now" : `${duration((now - checked) / 1000)} ago`,
+  )
   const inspecting =
     (asked !== undefined && asked.lastSuccess === read.lastSuccess && asked.error === read.error) ||
-    (!readFailed && nextAt !== undefined && now >= nextAt)
-  const checked = new Date(data.checkedAt).getTime()
+    (!readFailed && due)
 
   const inspect = () => {
     setAsked({ lastSuccess: read.lastSuccess, error: read.error })
@@ -212,7 +215,7 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
             <Fact className="numeric">
               inspected{" "}
               <time dateTime={data.checkedAt} title={new Date(data.checkedAt).toLocaleString()}>
-                {now - checked < 5_000 ? "just now" : `${duration((now - checked) / 1000)} ago`}
+                {age}
               </time>
             </Fact>
             <Fact className="numeric">{plural(rows.length, "comparison")}</Fact>

@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
 import {
+  checkGatewayEntry,
   forwardRequest,
   forwardTitle,
   gatewayReview,
   hostPort,
+  natRequest,
   ownerOf,
   sourcesWord,
   splitList,
@@ -72,6 +74,22 @@ const forward = (fields) => ({
   bytes: 0,
   createdAt: "",
   ...fields,
+})
+
+test("the entry that was reviewed can gain traffic and evidence but cannot change targets", () => {
+  const opened = forward({})
+  const refreshed = forward({ packets: 70, check: { current: true } })
+  expect(() => checkGatewayEntry(opened, refreshed, forwardRequest)).not.toThrow()
+  for (const change of [
+    { id: 2 },
+    { target: "10.0.4.7" },
+    { enabled: false },
+    { sources: ["::1"] },
+  ])
+    expect(() => checkGatewayEntry(opened, forward(change), forwardRequest)).toThrow("Reopen")
+  const nat = { id: 2, name: "LAN", source: "10.0.4.0/24", enabled: true, interface: "eth0" }
+  expect(() => checkGatewayEntry(nat, { ...nat, destinations: [] }, natRequest)).not.toThrow()
+  expect(() => checkGatewayEntry(nat, { ...nat, interface: "eth1" }, natRequest)).toThrow("Reopen")
 })
 
 test("a forward is named by its public port and its target", () => {

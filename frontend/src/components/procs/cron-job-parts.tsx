@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Clock, Copy, RefreshClockwise } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
 import { describeCron, nextCronRun, supportsCronTimeZone } from "@/lib/cron"
@@ -10,7 +10,7 @@ import { cronLineName, cronProgram, cronRunsBetween, LANE_CAP } from "@/lib/sche
 import type { CronJob } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ShellWords } from "@/components/code"
-import { useNow } from "@/hooks/use-now"
+import { useClock } from "@/hooks/use-now"
 import { IconAction } from "@/components/icon-action"
 import { ServiceLogs, type ServiceLogSource } from "@/components/logs/service-logs"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -59,8 +59,7 @@ export function CronJobOverview({
   skipped?: boolean
   instead?: string
 }) {
-  const now = useNow(1000)
-  const minute = Math.floor(now / 60_000) * 60_000
+  const minute = useClock((now) => Math.floor(now / 60_000) * 60_000)
   const reboot = job.schedule.trim().toLowerCase() === "@reboot"
   const quiet = job.disabled || skipped
   // CRON_TZ may change between lines of the same crontab.
@@ -178,12 +177,7 @@ export function CronJobOverview({
               unreadableZone ? "This browser cannot read its time zone." : "Not in the next week."
             }
             week={
-              <WeekStrip
-                schedule={job.schedule}
-                timeZone={clock}
-                color={color}
-                className={cn(quiet && "opacity-50")}
-              />
+              <WeekStrip schedule={job.schedule} timeZone={clock} color={color} quiet={quiet} />
             }
           />
         </Section>

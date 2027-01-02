@@ -3,10 +3,12 @@ package forgex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
@@ -162,5 +164,99 @@ func TestProviderRejectsRedirectsAndInsecureSetup(t *testing.T) {
 	_, _, err := s.raw(context.Background(), &credential{Config: Config{Kind: "gitea", URL: source.URL}, Token: "private-test-token"}, "GET", "/user", nil)
 	if err == nil || leaked {
 		t.Fatal("provider followed an authenticated redirect")
+	}
+}
+
+func TestAccountRevisionHoldsSetupDisconnectAndReviewsToTheSavedToken(t *testing.T) {
+	ctx := t.Context()
+	var calls atomic.Int32
+	s, path := fixture(t, "gitlab", func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if strings.HasSuffix(r.URL.Path, "/user") {
+			fmt.Fprint(w, `{"username":"ada"}`)
+			return
+		}
+		fmt.Fprint(w, `{"default_branch":"stable"}`)
+	})
+	first, err := s.Status(ctx, path)
+	if err != nil || first.Revision == "" || first.Login != "ada" || first.DefaultBranch != "stable" {
+		t.Fatal(first, err)
+	}
+	reviewed := s.ForAccount(first.Revision)
+	for _, invalid := range [][]string{{""}, {first.Revision, first.Revision}} {
+		if err := s.ForAccount(invalid...).Disconnect(ctx, path); !errors.Is(err, ErrAccountChanged) {
+			t.Fatalf("malformed account revision: %v", err)
+		}
+	}
+	req := Setup{Kind: first.Kind, URL: first.URL, Project: first.Project, Token: "replacement"}
+	next, err := reviewed.Configure(ctx, path, req)
+	if err != nil || next.Revision == "" || next.Revision == first.Revision {
+		t.Fatal(next, err)
+	}
+	before := calls.Load()
+	if _, err := reviewed.Configure(ctx, path, req); !errors.Is(err, ErrAccountChanged) {
+		t.Fatalf("stale setup: %v", err)
+	}
+	if err := reviewed.Disconnect(ctx, path); !errors.Is(err, ErrAccountChanged) {
+		t.Fatalf("stale disconnect: %v", err)
+	}
+	if err := reviewed.Act(ctx, path, 7, Action{Action: "approve", SHA: testSHA}); !errors.Is(err, ErrAccountChanged) {
+		t.Fatalf("stale approval: %v", err)
+	}
+	if calls.Load() != before {
+		t.Fatal("sent a request to the provider after the account changed")
+	}
+	got, err := s.Status(ctx, path)
+	if err != nil || *got != *next {
+		t.Fatal("stale action changed the replacement", got, err)
+	}
+	if err := s.ForAccount(next.Revision).Disconnect(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	empty, err := s.Status(ctx, path)
+	if err != nil || empty.Configured || empty.Revision == "" || empty.Revision == next.Revision {
+		t.Fatal(empty, err)
+	}
+	if _, err := s.ForAccount(empty.Revision).Configure(ctx, t.TempDir(), req); !errors.Is(err, ErrAccountChanged) {
+		t.Fatalf("accepted another checkout's empty slot: %v", err)
+	}
+	if _, err := s.ForAccount(empty.Revision).Configure(ctx, path, req); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentSetupPreservesTheAccountSavedDuringVerification(t *testing.T) {
+	ctx := t.Context()
+	s, path := fixture(t, "gitea", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"login":"ada","default_branch":"main"}`)
+	})
+	original, err := s.Status(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, checkout := range []string{path, t.TempDir()} {
+		before, err := s.Status(ctx, checkout)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A second operator connects while the first is waiting for /user.
+		other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/user") {
+				_, err := s.Configure(ctx, checkout, Setup{Kind: "gitea", URL: original.URL, Project: "other/app", Token: "second"})
+				if err != nil {
+					t.Error(err)
+				}
+			}
+			fmt.Fprint(w, `{"login":"bob","default_branch":"main"}`)
+		}))
+		defer other.Close()
+		_, err = s.ForAccount(before.Revision).Configure(ctx, checkout, Setup{Kind: "gitea", URL: other.URL, Project: "first/app", Token: "first"})
+		if !errors.Is(err, ErrAccountChanged) {
+			t.Fatalf("concurrent change: %v", err)
+		}
+		got, err := s.Status(ctx, checkout)
+		if err != nil || got.Login != "ada" || got.Project != "other/app" {
+			t.Fatal("lost the account saved during verification", got, err)
+		}
 	}
 }

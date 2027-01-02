@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Check } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
@@ -71,7 +71,7 @@ import {
   type ConfigureFlow,
   type ConfigureStepKey,
   type DraftGitPolicy,
-  type EnvironmentDraft,
+  useEnvironmentDraft,
   type EnvironmentRow,
   type FlowUpdate,
 } from "@/components/deploy/new-project/draft"
@@ -168,13 +168,9 @@ export function Configure({
    * for the name anyway, moves that refusal to the moment the name is typed.
    */
   const [nameTaken, setNameTaken] = useState<string>()
-  // The environment is remembered in memory only — never Web Storage, never
-  // the URL — and belongs to this draft: a different source starts from what
-  // its own detection found rather than from the last one's secrets.
-  const [environment, setEnvironment] = useMemoryState<EnvironmentDraft | null>(
-    "deploy.new.configure.environment",
-    null,
-  )
+  // It belongs to this draft: a different source starts from what its own detection found rather
+  // than from the last one's secrets.
+  const [environment, setEnvironment] = useEnvironmentDraft()
   const draftId = flow.draft.id
   const own = environment?.draftId === draftId ? environment : null
   const discovered = useMemo(

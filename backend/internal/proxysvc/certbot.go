@@ -31,6 +31,8 @@ type CertbotCert struct {
 	CertPath string    `json:"certPath,omitempty"`
 	KeyPath  string    `json:"keyPath,omitempty"`
 	Serial   string    `json:"serial,omitempty"`
+	// Fingerprint binds a selection in Renewal to the same leaf in the inventory.
+	Fingerprint string `json:"fingerprint,omitempty"`
 	// Staging is a test certificate: renewed from a staging authority, or
 	// signed by one. Browsers refuse it however many days it has left.
 	Staging bool `json:"staging,omitempty"`

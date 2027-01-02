@@ -3,18 +3,25 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { SaveBarProvider } from "@/components/settings/save-bar"
-import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
+import {
+  SettingForm,
+  SettingSection,
+  SettingUnread,
+  settingStatus,
+} from "@/components/settings/setting-card"
 import { Field, FieldRow, FormNote, FormSections, OptionRow } from "@/components/form"
-import { LoadingRows } from "@/components/loading"
 import { accountHref } from "@/components/system-users/access"
 import { useAccount } from "@/components/system-users/account-page"
-import { countChanged, validDays, validLimit, validWhole } from "@/components/system-users/fields"
+import { validDays, validLimit, validWhole } from "@/components/system-users/fields"
 import { Unit } from "@/components/system-users/form-parts"
 import { ShellGlyph } from "@/components/system-users/marks"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
+import { useEdits } from "@/hooks/use-edits"
 import { usePoll } from "@/hooks/use-poll"
 import { get, patch, put } from "@/lib/api"
+import { Answered } from "@/components/answered"
+import { typed } from "@/lib/edits"
 import { bytes, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { AccountLimits, SystemGroup, SystemUser } from "@/lib/types"
@@ -36,24 +43,20 @@ const NO_LOGIN = "/usr/sbin/nologin"
  * allowed, which is said once at the head of the page.
  */
 export function AccountSettings({ onReveal }: { onReveal: () => void }) {
+  const { user } = useAccount()
   return (
-    <SaveBarProvider guard="page" onReveal={onReveal}>
+    <SaveBarProvider key={user.username} guard="page" onReveal={onReveal}>
       {(saving) => <AccountForms saving={saving} />}
     </SaveBarProvider>
   )
 }
 
 function AccountForms({ saving }: { saving: boolean }) {
-  const { user } = useAccount()
-  // Limits belong to the numeric account. Saving them before a deferred
-  // rename that also renumbers it would leave them on the old number.
-  const [uidDraft, setUidDraft] = useState<string>()
-  // The host can have changed the number while the page still draws the
-  // former row. Typing that number again cannot make its limits current.
-  const [renumberedFrom, setRenumberedFrom] = useState<SystemUser>()
-  const uid = uidDraft ?? String(user.uid)
-  // Once the host echoes the draft, let later reads supply the number again.
-  if (uidDraft === String(user.uid)) setUidDraft(undefined)
+  const { user, asked } = useAccount()
+  const profile = useEdits(profileOf(user), asked)
+  // Limits follow the number, even when a rename has to be the last write.
+  // Keep the old number's limits separate until the host confirms the new one.
+  const renumbering = Boolean(profile.edits.uid) || profile.saved.uid !== String(user.uid)
   return (
     <fieldset
       data-slot="account-settings"
@@ -62,22 +65,9 @@ function AccountForms({ saving }: { saving: boolean }) {
       disabled={saving}
     >
       <FormSections>
-        <ProfileForm
-          key={JSON.stringify([
-            user.username,
-            user.comment,
-            user.shell,
-            user.home,
-            user.uid,
-            user.primaryGroup,
-          ])}
-          uid={uid}
-          setUid={setUidDraft}
-          onRenumbered={() => setRenumberedFrom(user)}
-          saving={saving}
-        />
-        <AgingForm key={JSON.stringify([user.expiresOn, user.disabled, user.aging])} />
-        <LimitsForm renumbering={uid !== String(user.uid) || renumberedFrom === user} />
+        <ProfileForm profile={profile} saving={saving} />
+        <AgingForm />
+        <LimitsForm renumbering={renumbering} />
       </FormSections>
     </fieldset>
   )
@@ -92,25 +82,26 @@ function agingFacts(user: SystemUser) {
   return parts.length > 0 ? parts.join(" · ") : "No expiry"
 }
 
+const profileOf = (user: SystemUser) => ({
+  name: user.username,
+  comment: user.comment,
+  shell: user.shell,
+  home: user.home,
+  uid: String(user.uid),
+  primary: user.primaryGroup ?? "",
+})
+
 function ProfileForm({
-  uid,
-  setUid,
-  onRenumbered,
+  profile,
   saving,
 }: {
-  uid: string
-  setUid: (value: string) => void
-  onRenumbered: () => void
+  profile: ReturnType<typeof useEdits<ReturnType<typeof profileOf>>>
   saving: boolean
 }) {
   const router = useRouter()
   const { user, path, query, refresh, readOnly } = useAccount()
-  const [name, setName] = useState(user.username)
-  const [comment, setComment] = useState(user.comment)
-  const [shell, setShell] = useState(user.shell)
-  const [home, setHome] = useState(user.home)
+  const { edits, draft, changes, set, discard, settle } = profile
   const [moveHome, setMoveHome] = useState(true)
-  const [primary, setPrimary] = useState(user.primaryGroup ?? "")
   const [busy, setBusy] = useState(false)
   const { data: groups } = usePoll(
     (signal) => get<SystemGroup[]>("/system-accounts/groups", undefined, signal),
@@ -118,48 +109,27 @@ function ProfileForm({
     [],
   )
   const shells = Array.from(new Set([...user.shells, user.shell, NO_LOGIN]))
-  const changedHome = home !== user.home
-  const changes = countChanged([
-    [name, user.username],
-    [comment, user.comment],
-    [shell, user.shell],
-    [home, user.home],
-    [uid, String(user.uid)],
-    [primary, user.primaryGroup ?? ""],
-  ])
   // Said about what was typed here, never about what the host already holds.
   const errors = {
-    name: name !== user.username && name.trim() === "" ? "An account needs a name." : undefined,
-    home: changedHome && home.trim() === "" ? "An account needs a home." : undefined,
+    name: edits.name && draft.name.trim() === "" ? "An account needs a name." : undefined,
+    home: edits.home && draft.home.trim() === "" ? "An account needs a home." : undefined,
     uid:
-      uid === String(user.uid) || validWhole(uid, 0, 4294967294)
-        ? undefined
-        : "A whole number, 0 or more.",
-  }
-
-  const discard = () => {
-    setName(user.username)
-    setComment(user.comment)
-    setShell(user.shell)
-    setHome(user.home)
-    setMoveHome(true)
-    setUid(String(user.uid))
-    setPrimary(user.primaryGroup ?? "")
+      !edits.uid || validWhole(draft.uid, 0, 4294967294) ? undefined : "A whole number, 0 or more.",
   }
 
   const save = async () => {
     setBusy(true)
     try {
       const body = {
-        ...(name !== user.username ? { newName: name } : {}),
-        ...(comment !== user.comment ? { comment } : {}),
-        ...(shell !== user.shell ? { shell } : {}),
-        ...(changedHome ? { home, moveHome } : {}),
-        ...(uid !== String(user.uid) ? { uid: Number(uid) } : {}),
-        ...(primary !== (user.primaryGroup ?? "") ? { primaryGroup: primary } : {}),
+        ...(edits.name && { newName: draft.name }),
+        ...(edits.comment && { comment: draft.comment }),
+        ...(edits.shell && { shell: draft.shell }),
+        ...(edits.home && { home: draft.home, moveHome }),
+        ...(edits.uid && { uid: Number(draft.uid) }),
+        ...(edits.primary && { primaryGroup: draft.primary }),
       }
       const updated = await patch<SystemUser>(path, body, { query })
-      if (body.uid !== undefined && updated.uid !== user.uid) onRenumbered()
+      settle()
       notify.success("Saved")
       // A renamed account lives at another address, and its settings with it.
       if (updated.username !== user.username) {
@@ -178,13 +148,16 @@ function ProfileForm({
     <SettingForm
       name="Profile"
       onSave={save}
-      saveLast={name !== user.username}
+      saveLast={Boolean(edits.name)}
       dirty={changes > 0}
       changes={changes}
       saving={busy}
       invalid={Object.values(errors).some(Boolean)}
       canEdit={!readOnly}
-      onDiscard={discard}
+      onDiscard={() => {
+        discard()
+        setMoveHome(true)
+      }}
       applies="immediately"
     >
       <SettingSection
@@ -213,25 +186,25 @@ function ProfileForm({
               id="profile-name"
               className="font-id"
               autoComplete="off"
-              value={name}
+              value={draft.name}
               disabled={readOnly || user.protected}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
           <Field label="Full name" htmlFor="profile-comment">
             <Input
               id="profile-comment"
-              value={comment}
+              value={draft.comment}
               disabled={readOnly}
-              onChange={(e) => setComment(e.target.value)}
+              onChange={(e) => set({ comment: e.target.value })}
             />
           </Field>
         </FieldRow>
         <FieldRow>
           <Field label="Shell" htmlFor="profile-shell" className="@max-3xs/profile:compact-toolbar">
             <Select
-              value={shell}
-              onValueChange={setShell}
+              value={draft.shell}
+              onValueChange={(shell) => set({ shell })}
               disabled={readOnly || saving}
               id="profile-shell"
               className="w-full font-id @max-3xs/profile:h-auto! @max-3xs/profile:min-h-11"
@@ -248,8 +221,8 @@ function ProfileForm({
           </Field>
           <Field label="Main group" htmlFor="profile-primary">
             <Select
-              value={primary}
-              onValueChange={setPrimary}
+              value={draft.primary}
+              onValueChange={(primary) => set({ primary })}
               disabled={readOnly || user.protected || saving}
               id="profile-primary"
               className="w-full font-id"
@@ -267,15 +240,15 @@ function ProfileForm({
             <Input
               id="profile-home"
               className="font-id"
-              value={home}
+              value={draft.home}
               disabled={readOnly || user.protected}
-              onChange={(e) => setHome(e.target.value)}
+              onChange={(e) => set({ home: e.target.value })}
             />
           </Field>
           <Field
             label="Account number"
             htmlFor="profile-uid"
-            info="Files outside the home and existing limits stay with the old number."
+            info="Files outside the home keep the old number."
             error={errors.uid}
           >
             <Input
@@ -283,13 +256,13 @@ function ProfileForm({
               type="number"
               min={0}
               className="numeric"
-              value={uid}
+              value={draft.uid}
               disabled={readOnly || user.protected}
-              onChange={(e) => setUid(e.target.value)}
+              onChange={(e) => set({ uid: e.target.value })}
             />
           </Field>
         </FieldRow>
-        {changedHome && (
+        {edits.home && (
           <OptionRow
             title="Move the files too"
             hint="Otherwise the old directory stays where it is and the new one starts empty."
@@ -303,29 +276,25 @@ function ProfileForm({
   )
 }
 
+const DISABLED_SINCE =
+  "The account was disabled since this page read it. Enable it before you give it a date."
+
 function dayValue(value: number | undefined) {
   return value === undefined ? "" : String(value)
 }
 
+const rulesOf = (user: SystemUser) => ({
+  expires: user.disabled ? "" : (user.expiresOn ?? ""),
+  maxDays: dayValue(user.aging.maxDays),
+  minDays: dayValue(user.aging.minDays),
+  warnDays: dayValue(user.aging.warnDays),
+  inactiveDays: dayValue(user.aging.inactiveDays),
+})
+
 function AgingForm() {
-  const { user, path, query, refresh, readOnly } = useAccount()
-  const initial = {
-    expires: user.disabled ? "" : (user.expiresOn ?? ""),
-    maxDays: dayValue(user.aging.maxDays),
-    minDays: dayValue(user.aging.minDays),
-    warnDays: dayValue(user.aging.warnDays),
-    inactiveDays: dayValue(user.aging.inactiveDays),
-  }
-  const [draft, setDraft] = useState(initial)
+  const { user, asked, path, query, refresh, fresh, readOnly } = useAccount()
+  const { edits, draft, changes, set, discard, settle } = useEdits(rulesOf(user), asked)
   const [busy, setBusy] = useState(false)
-  const set = (change: Partial<typeof initial>) => setDraft((now) => ({ ...now, ...change }))
-  const changes = countChanged([
-    [draft.expires, initial.expires],
-    [draft.maxDays, initial.maxDays],
-    [draft.minDays, initial.minDays],
-    [draft.warnDays, initial.warnDays],
-    [draft.inactiveDays, initial.inactiveDays],
-  ])
   const errors = {
     maxDays: validDays(draft.maxDays, 1) ? undefined : "A whole number of days from 1, or empty.",
     minDays: validDays(draft.minDays) ? undefined : "A whole number of days, or empty.",
@@ -338,22 +307,29 @@ function AgingForm() {
   const save = async () => {
     setBusy(true)
     try {
+      // The rules are written together, so those nobody typed in go as they are now.
+      const now = await fresh()
+      const rules = { ...rulesOf(now), ...typed(edits) }
+      if (edits.expires && now.disabled) {
+        refresh()
+        throw new Error(DISABLED_SINCE)
+      }
       await patch(
         path,
         {
-          // A disabled account is one the host has expired on day one. Its date
-          // is not this form's to send: an empty one is how an account is
-          // enabled, and saving a password rule used to do exactly that.
-          ...(user.disabled ? {} : { expiresOn: draft.expires }),
+          // The date goes only where it was typed. An empty one is also how a
+          // disabled account is enabled, which saving a password rule must not do.
+          ...(edits.expires && { expiresOn: rules.expires }),
           aging: {
-            maxDays: days(draft.maxDays),
-            minDays: Math.max(days(draft.minDays), 0),
-            warnDays: Math.max(days(draft.warnDays), 0),
-            inactiveDays: days(draft.inactiveDays),
+            maxDays: days(rules.maxDays),
+            minDays: Math.max(days(rules.minDays), 0),
+            warnDays: Math.max(days(rules.warnDays), 0),
+            inactiveDays: days(rules.inactiveDays),
           },
         },
         { query },
       )
+      settle()
       notify.success("Saved")
       refresh()
       return true
@@ -373,7 +349,7 @@ function AgingForm() {
       saving={busy}
       invalid={Object.values(errors).some(Boolean)}
       canEdit={!readOnly}
-      onDiscard={() => setDraft(initial)}
+      onDiscard={discard}
       applies="immediately"
     >
       <SettingSection
@@ -395,7 +371,7 @@ function AgingForm() {
               id="aging-expires"
               type="date"
               value={draft.expires}
-              disabled={readOnly || user.disabled}
+              disabled={readOnly || (user.disabled && !edits.expires)}
               onChange={(e) => set({ expires: e.target.value })}
             />
           </Field>
@@ -487,67 +463,29 @@ function limitFacts(limits: AccountLimits) {
   return parts.length > 0 ? parts.join(" · ") : "No limits"
 }
 
+const inGB = (value: number | undefined) => (value ? String(value / GB) : "")
+const inBytes = (value: string) => Math.round((Number(value) || 0) * GB)
+
+const limitsOf = (limits: AccountLimits) => ({
+  cpu: limits.cpuPercent ? String(limits.cpuPercent) : "",
+  memory: inGB(limits.memoryBytes),
+  tasks: limits.tasks ? String(limits.tasks) : "",
+  soft: inGB(limits.quota?.softBytes),
+  hard: inGB(limits.quota?.hardBytes),
+})
+
+/** What the form is as high as until its limits are read. */
+const UNREAD: AccountLimits = { cpuPercent: 0, memoryBytes: 0, tasks: 0, systemd: true }
+
 function LimitsForm({ renumbering }: { renumbering: boolean }) {
   const { path, query, user, readOnly } = useAccount()
-  const { data, refresh } = usePoll(
-    (signal) => get<AccountLimits>(`${path}/limits`, undefined, signal),
-    0,
-    [path, user.uid],
-  )
-  if (!data) {
-    return (
-      <div className="min-w-0 py-8 last:pb-0">
-        <SettingSection title="Limits">
-          <LoadingRows rows={2} />
-        </SettingSection>
-      </div>
-    )
-  }
-  return (
-    <LimitsFields
-      key={JSON.stringify(data)}
-      limits={data}
-      onSave={async (body) => {
-        await put(`${path}/limits`, body, { query })
-        refresh()
-      }}
-      protectedAccount={user.protected}
-      readOnly={readOnly}
-      renumbering={renumbering}
-    />
-  )
-}
-
-function LimitsFields({
-  limits,
-  onSave,
-  protectedAccount,
-  readOnly,
-  renumbering,
-}: {
-  limits: AccountLimits
-  onSave: (body: object) => Promise<void>
-  protectedAccount: boolean
-  readOnly: boolean
-  renumbering: boolean
-}) {
-  const initial = {
-    cpu: limits.cpuPercent ? String(limits.cpuPercent) : "",
-    memory: limits.memoryBytes ? String(limits.memoryBytes / GB) : "",
-    tasks: limits.tasks ? String(limits.tasks) : "",
-    soft: limits.quota?.softBytes ? String(limits.quota.softBytes / GB) : "",
-    hard: limits.quota?.hardBytes ? String(limits.quota.hardBytes / GB) : "",
-  }
-  const [draft, setDraft] = useState(initial)
-  const [busy, setBusy] = useState(false)
-  const set = (change: Partial<typeof initial>) => setDraft((now) => ({ ...now, ...change }))
-  const changes = countChanged([
-    [draft.cpu, initial.cpu],
-    [draft.memory, initial.memory],
-    [draft.tasks, initial.tasks],
-    [draft.soft, initial.soft],
-    [draft.hard, initial.hard],
+  const poll = usePoll((signal) => get<AccountLimits>(`${path}/limits`, undefined, signal), 0, [
+    path,
+    user.uid,
   ])
+  const limits = poll.data ?? UNREAD
+  const { edits, draft, changes, set, discard, settle } = useEdits(limitsOf(limits), poll.asked)
+  const [busy, setBusy] = useState(false)
   const errors = {
     cpu: validLimit(draft.cpu, 5) ? undefined : "A whole number from 5, or empty.",
     memory: validLimit(draft.memory, 0, false) ? undefined : "A number of GB, or empty.",
@@ -556,22 +494,26 @@ function LimitsFields({
     hard: validLimit(draft.hard, 0, false) ? undefined : "A number of GB, or empty.",
   }
   const nothing = !limits.systemd && !limits.quota
-  const offered = !protectedAccount && !nothing
+  const offered = !user.protected && !nothing
 
   const save = async () => {
     setBusy(true)
     try {
-      await onSave({
-        cpuPercent: Number(draft.cpu) || 0,
-        memoryBytes: Math.round((Number(draft.memory) || 0) * GB),
-        tasks: Number(draft.tasks) || 0,
-        ...(limits.quota
-          ? {
-              softBytes: Math.round((Number(draft.soft) || 0) * GB),
-              hardBytes: Math.round((Number(draft.hard) || 0) * GB),
-            }
-          : {}),
-      })
+      // They are written together, so those nobody typed in go as they are now.
+      const now = await poll.fresh()
+      const wanted = { ...limitsOf(now), ...typed(edits) }
+      await put(
+        `${path}/limits`,
+        {
+          cpuPercent: Number(wanted.cpu) || 0,
+          memoryBytes: inBytes(wanted.memory),
+          tasks: Number(wanted.tasks) || 0,
+          ...(now.quota && { softBytes: inBytes(wanted.soft), hardBytes: inBytes(wanted.hard) }),
+        },
+        { query },
+      )
+      settle()
+      poll.refresh()
       notify.success("Limits saved")
       return true
     } catch (err) {
@@ -581,127 +523,137 @@ function LimitsFields({
       setBusy(false)
     }
   }
+  const fields = (
+    <>
+      {user.protected && (
+        <FormNote>The system depends on this account, so it keeps what it has.</FormNote>
+      )}
+      {!user.protected && nothing && (
+        <FormNote>
+          This host has neither systemd nor disk quotas, so nothing here can be limited.
+        </FormNote>
+      )}
+      {offered && limits.systemd && (
+        <FieldRow columns={3}>
+          <Field
+            label="CPU"
+            htmlFor="limit-cpu"
+            info="Percent of one core: 200 is two cores. Empty is no limit."
+            trailing={<Unit>%</Unit>}
+            error={errors.cpu}
+          >
+            <Input
+              id="limit-cpu"
+              type="number"
+              min={5}
+              className="numeric"
+              placeholder="No limit"
+              value={draft.cpu}
+              disabled={readOnly}
+              onChange={(e) => set({ cpu: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Memory"
+            htmlFor="limit-memory"
+            trailing={<Unit>GB</Unit>}
+            error={errors.memory}
+          >
+            <Input
+              id="limit-memory"
+              type="number"
+              min={0}
+              step="0.5"
+              className="numeric"
+              placeholder="No limit"
+              value={draft.memory}
+              disabled={readOnly}
+              onChange={(e) => set({ memory: e.target.value })}
+            />
+          </Field>
+          <Field label="Processes" htmlFor="limit-tasks" error={errors.tasks}>
+            <Input
+              id="limit-tasks"
+              type="number"
+              min={16}
+              className="numeric"
+              placeholder="No limit"
+              value={draft.tasks}
+              disabled={readOnly}
+              onChange={(e) => set({ tasks: e.target.value })}
+            />
+          </Field>
+        </FieldRow>
+      )}
+      {offered && limits.quota && (
+        <FieldRow>
+          <Field
+            label="Disk warning"
+            htmlFor="limit-soft"
+            info={`On ${limits.quota.mount}. It uses ${bytes(limits.quota.usedBytes)} now.`}
+            trailing={<Unit>GB</Unit>}
+            error={errors.soft}
+          >
+            <Input
+              id="limit-soft"
+              type="number"
+              min={0}
+              className="numeric"
+              placeholder="No warning"
+              value={draft.soft}
+              disabled={readOnly}
+              onChange={(e) => set({ soft: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Disk limit"
+            htmlFor="limit-hard"
+            info="Writes past this fail."
+            trailing={<Unit>GB</Unit>}
+            error={errors.hard}
+          >
+            <Input
+              id="limit-hard"
+              type="number"
+              min={0}
+              className="numeric"
+              placeholder="No limit"
+              value={draft.hard}
+              disabled={readOnly}
+              onChange={(e) => set({ hard: e.target.value })}
+            />
+          </Field>
+        </FieldRow>
+      )}
+    </>
+  )
+  const state = offered ? <span className="numeric">{limitFacts(limits)}</span> : undefined
+  if (!poll.data)
+    return (
+      <SettingUnread title="Limits" what="the account's limits" read={poll} state={state}>
+        {fields}
+      </SettingUnread>
+    )
   return (
-    <SettingForm
-      name="Limits"
-      onSave={save}
-      held={
-        renumbering && changes > 0 ? "Save the account number and limits separately" : undefined
-      }
-      dirty={changes > 0}
-      changes={changes}
-      saving={busy}
-      invalid={Object.values(errors).some(Boolean)}
-      canEdit={offered && !readOnly}
-      onDiscard={() => setDraft(initial)}
-      applies="immediately"
-    >
-      <SettingSection
-        title="Limits"
-        state={offered ? <span className="numeric">{limitFacts(limits)}</span> : undefined}
-        status={settingStatus({ dirty: changes > 0 })}
+    <Answered by={poll}>
+      <SettingForm
+        name="Limits"
+        onSave={save}
+        held={
+          renumbering && changes > 0 ? "Save the account number and limits separately" : undefined
+        }
+        dirty={changes > 0}
+        changes={changes}
+        saving={busy}
+        invalid={Object.values(errors).some(Boolean)}
+        canEdit={offered && !readOnly}
+        onDiscard={discard}
+        applies="immediately"
       >
-        {protectedAccount && (
-          <FormNote>The system depends on this account, so it keeps what it has.</FormNote>
-        )}
-        {!protectedAccount && nothing && (
-          <FormNote>
-            This host has neither systemd nor disk quotas, so nothing here can be limited.
-          </FormNote>
-        )}
-        {offered && limits.systemd && (
-          <FieldRow columns={3}>
-            <Field
-              label="CPU"
-              htmlFor="limit-cpu"
-              info="Percent of one core: 200 is two cores. Empty is no limit."
-              trailing={<Unit>%</Unit>}
-              error={errors.cpu}
-            >
-              <Input
-                id="limit-cpu"
-                type="number"
-                min={5}
-                className="numeric"
-                placeholder="No limit"
-                value={draft.cpu}
-                disabled={readOnly}
-                onChange={(e) => set({ cpu: e.target.value })}
-              />
-            </Field>
-            <Field
-              label="Memory"
-              htmlFor="limit-memory"
-              trailing={<Unit>GB</Unit>}
-              error={errors.memory}
-            >
-              <Input
-                id="limit-memory"
-                type="number"
-                min={0}
-                step="0.5"
-                className="numeric"
-                placeholder="No limit"
-                value={draft.memory}
-                disabled={readOnly}
-                onChange={(e) => set({ memory: e.target.value })}
-              />
-            </Field>
-            <Field label="Processes" htmlFor="limit-tasks" error={errors.tasks}>
-              <Input
-                id="limit-tasks"
-                type="number"
-                min={16}
-                className="numeric"
-                placeholder="No limit"
-                value={draft.tasks}
-                disabled={readOnly}
-                onChange={(e) => set({ tasks: e.target.value })}
-              />
-            </Field>
-          </FieldRow>
-        )}
-        {offered && limits.quota && (
-          <FieldRow>
-            <Field
-              label="Disk warning"
-              htmlFor="limit-soft"
-              info={`On ${limits.quota.mount}. It uses ${bytes(limits.quota.usedBytes)} now.`}
-              trailing={<Unit>GB</Unit>}
-              error={errors.soft}
-            >
-              <Input
-                id="limit-soft"
-                type="number"
-                min={0}
-                className="numeric"
-                placeholder="No warning"
-                value={draft.soft}
-                disabled={readOnly}
-                onChange={(e) => set({ soft: e.target.value })}
-              />
-            </Field>
-            <Field
-              label="Disk limit"
-              htmlFor="limit-hard"
-              info="Writes past this fail."
-              trailing={<Unit>GB</Unit>}
-              error={errors.hard}
-            >
-              <Input
-                id="limit-hard"
-                type="number"
-                min={0}
-                className="numeric"
-                placeholder="No limit"
-                value={draft.hard}
-                disabled={readOnly}
-                onChange={(e) => set({ hard: e.target.value })}
-              />
-            </Field>
-          </FieldRow>
-        )}
-      </SettingSection>
-    </SettingForm>
+        <SettingSection title="Limits" state={state} status={settingStatus({ dirty: changes > 0 })}>
+          {fields}
+        </SettingSection>
+      </SettingForm>
+    </Answered>
   )
 }

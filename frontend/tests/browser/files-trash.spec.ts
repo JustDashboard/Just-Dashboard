@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 import { expectTextFits } from "./text-fit"
+import { leaveAndChange, nextRound, open, slowly } from "./instant-fixture"
 
 /**
  * The Trash, undo and the index-backed Find, against a mocked API.
@@ -525,6 +526,97 @@ test("the Trash is a place, and lists what was deleted with the way back", async
   await dialog.getByRole("button", { name: "Empty Trash" }).click()
   await expect(page.getByText("The Trash is empty")).toBeVisible()
   expect(calls.some((c) => c.path === "/files/trash" && c.method === "DELETE")).toBe(true)
+})
+
+for (const grows of [false, true])
+  test(`Empty Trash counts the listing confirmed after it ${grows ? "grows" : "shrinks"}`, async ({
+    page,
+  }) => {
+    const first = trashItem("a1", "one.txt")
+    const more = [trashItem("b2", "two.txt"), trashItem("c3", "three.txt")]
+    const { trash } = await mockServer(page, {
+      trash: grows ? [first] : [first, ...more],
+      partialEmpty: grows ? "short" : undefined,
+    })
+    await page.goto("/files/trash")
+    await page.getByRole("button", { name: "Empty Trash" }).click()
+    const question = page.getByRole("dialog", { name: "Empty Trash" })
+    await expect(question).toContainText(grows ? "1 item," : "3 items,")
+    await expect(question.getByRole("button", { name: "Empty Trash" })).toBeEnabled()
+    if (grows) trash.push(...more)
+    else trash.splice(1)
+    await nextRound(page)
+    await expect(question).toContainText(grows ? "3 items," : "1 item,")
+    await expect(question.getByRole("button", { name: "Empty Trash" })).toBeDisabled()
+    if (grows) await expect(question).toContainText(more[0].originalPath)
+    await question.getByRole("button", { name: "I have read it" }).click()
+    await question.getByRole("button", { name: "Empty Trash" }).click()
+    await expect(question).toBeHidden()
+    const warning = page.getByText("Fewer items were removed than were listed. Check what remains.")
+    const success = page.getByText("Emptied the Trash")
+    await expect(grows ? warning : success).toBeVisible()
+    await expect(grows ? success : warning).toHaveCount(0)
+    expect(trash).toHaveLength(grows ? 2 : 0)
+  })
+
+test("Empty Trash waits for the server and asks again for a same-name replacement", async ({
+  page,
+}) => {
+  const first = trashItem("a1", "one.txt")
+  const replacement = trashItem("b2", "one.txt")
+  const { calls, trash } = await mockServer(page, { trash: [first] })
+  await page.goto("/files/trash")
+  await expect(page.getByTestId("trash-summary")).toContainText("1 item")
+  const release = await leaveAndChange(page, "/files/trash", (listing) => {
+    listing.items = [replacement]
+  })
+  trash.splice(0, 1, replacement)
+  await open(page, "/files/trash")
+  await slowly(page.getByRole("button", { name: "Empty Trash" })).toBeVisible()
+  await page.getByRole("button", { name: "Empty Trash" }).click()
+  const question = page.getByRole("dialog", { name: "Empty Trash" })
+  const empty = question.getByRole("button", { name: "Empty Trash" })
+  await expect(empty).toBeDisabled()
+  await expect(question).toContainText("Checking the items")
+  release()
+  await slowly(question).toContainText(replacement.originalPath)
+  await expect(empty).toBeDisabled()
+  expect(calls.filter((call) => call.method === "DELETE")).toEqual([])
+  await question.getByRole("button", { name: "I have read it" }).click()
+  await empty.click()
+  await expect(question).toBeHidden()
+  expect(calls.filter((call) => call.method === "DELETE").map((call) => call.body)).toEqual([
+    { expectedIds: [replacement.id] },
+  ])
+})
+
+test("Empty Trash checks for additions once more at confirmation", async ({ page }) => {
+  const { trash, calls } = await mockServer(page, { trash: [trashItem("a1", "one.txt")] })
+  await page.goto("/files/trash")
+  await page.getByRole("button", { name: "Empty Trash" }).click()
+  const question = page.getByRole("dialog", { name: "Empty Trash" })
+  const empty = question.getByRole("button", { name: "Empty Trash" })
+  await expect(empty).toBeEnabled()
+  trash.push(trashItem("b2", "two.txt"))
+  await empty.click()
+  await expect(question).toBeHidden()
+  await expect(page.getByTestId("trash-summary")).toContainText("2 items")
+  await expect(page.getByText("Could not empty the Trash", { exact: true })).toBeVisible()
+  expect(calls.filter((call) => call.method === "DELETE")).toEqual([])
+})
+
+test("Empty Trash stays closed to a press when nothing remains", async ({ page }) => {
+  const { trash, calls } = await mockServer(page, { trash: [trashItem("a1", "one.txt")] })
+  await page.goto("/files/trash")
+  await page.getByRole("button", { name: "Empty Trash" }).click()
+  const question = page.getByRole("dialog", { name: "Empty Trash" })
+  await expect(question).toContainText("1 item,")
+  await expect(question.getByRole("button", { name: "Empty Trash" })).toBeEnabled()
+  trash.length = 0
+  await nextRound(page)
+  await expect(question).toContainText("The Trash is empty.")
+  await expect(question.getByRole("button", { name: "Empty Trash" })).toBeDisabled()
+  expect(calls.filter((call) => call.method === "DELETE")).toEqual([])
 })
 
 test("Trash keeps the last folder visible and yields both rails as text grows", async ({

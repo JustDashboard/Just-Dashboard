@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { Bell, Envelope, PaperAirplane } from "@/components/icons"
 import { GROUP } from "@/components/panel"
 import { Notice } from "@/components/state"
@@ -299,7 +299,7 @@ export function ChannelTests({
               disabled={!channel.enabled}
               pending={busy === `test:${channel.id}`}
               onClick={() => onTest(channel)}
-              aria-label={`Send a test alert to ${channel.name}`}
+              aria-label={`Send test alert to ${channel.name}`}
             >
               <PaperAirplane className="size-3.5" />
               Send test

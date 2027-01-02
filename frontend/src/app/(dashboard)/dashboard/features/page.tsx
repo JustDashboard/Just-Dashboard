@@ -1,8 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { get, put } from "@/lib/api"
+import { answers } from "@/lib/answers"
+import { reapply } from "@/lib/current-row"
+import { writes } from "@/lib/in-turn"
 import {
   EXTRA_VIEWS,
   FEATURES,
@@ -14,7 +17,7 @@ import {
   type ServerFeatures,
 } from "@/lib/features"
 import { notify } from "@/lib/toast"
-import { useAuth } from "@/hooks/use-auth"
+import { useAuth, useReadSession } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
 import { Layout } from "@/components/icons"
@@ -44,6 +47,8 @@ export default function FeaturesPage() {
   const defaults = usePoll(
     (signal) => get<ServerFeatures>("/dashboard/features", undefined, signal),
     0,
+    [],
+    { remember: false },
   )
   return (
     <Page rise>
@@ -74,6 +79,7 @@ export default function FeaturesPage() {
 function Editor({ initial }: { initial: ServerFeatures }) {
   const { hidden, save } = useHiddenSections()
   const { can } = useAuth()
+  const session = useReadSession()
   const [defaults, setDefaults] = useState(initial)
   const [scope, setScope] = useState<"account" | "server">("account")
   const canChooseScope = can("system.admin") && defaults.canManage
@@ -114,12 +120,37 @@ function Editor({ initial }: { initial: ServerFeatures }) {
         setSaving(true)
         try {
           if (server) {
-            await put("/dashboard/features", { profile, index })
+            const path = "/dashboard/features"
+            const latest = await writes.inTurn(
+              [path],
+              (signal) => get<ServerFeatures>(path, undefined, signal),
+              { session, mark: answers.mark },
+            )
+            if (
+              !latest?.canManage ||
+              typeof latest.profile !== "string" ||
+              typeof latest.index !== "boolean" ||
+              latest.indexAvailable !== defaults.indexAvailable
+            )
+              throw new Error("The available settings changed. Open Features again.")
+            if (latest.profile !== defaults.profile || latest.index !== defaults.index) {
+              // The route replaces both fields. Keep only the switches that
+              // were edited here and let the operator check the new result.
+              const next = reapply([...saved], [...current], [...profileHidden(latest.profile)])
+              setDefaults(latest)
+              setDraft(new Set(next))
+              if (index === defaults.index) setIndex(latest.index)
+              notify.warning("Server defaults changed", {
+                description: "Check your choices against the new defaults before saving.",
+              })
+              return false
+            }
+            await put(path, { profile, index }, { signal: session })
             setDefaults({ ...defaults, profile, index })
           } else {
             await save([...current])
           }
-          setDraft(null)
+          setDraft((now) => (now === draft ? null : now))
           return true
         } catch (err) {
           notify.error("Could not save features", err)

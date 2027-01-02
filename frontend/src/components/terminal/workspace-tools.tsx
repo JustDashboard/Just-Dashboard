@@ -81,6 +81,7 @@ export function WorkspaceTools({
       title: "Discard unsaved changes?",
       description: <MonoValue value={overlay.path} />,
       confirmLabel: "Discard changes",
+      sendsNothing: true,
       action: async () => {
         closeFile()
         return "reported"

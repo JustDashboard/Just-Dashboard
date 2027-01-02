@@ -131,6 +131,7 @@ export function BlamePreview({
                 {line.line}
               </span>
               <button
+                type="button"
                 className="min-h-6 w-32 shrink-0 truncate text-left text-hint text-muted-foreground focus-ring-inset hover:text-foreground pointer-coarse:min-h-11"
                 title={`${line.subject} · ${timestamp(line.at)}`}
                 onClick={() => ctx.onSelect({ kind: "commit", sha: line.sha, file })}

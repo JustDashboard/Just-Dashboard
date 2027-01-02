@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
-import { accessDir, accessLists, clientAddress } from "./fixtures/proxy/sites-tools"
+import { accessDir, accessLists, clientAddress, siteBackups } from "./fixtures/proxy/sites-tools"
+import { changeRead, nextRound, slowly } from "./instant-fixture"
 import { risen } from "./risen"
 import { expectPressBox } from "./press-box"
 
@@ -435,6 +436,28 @@ test("a list whose password file is gone, or that was written by hand, says so",
   await expect(save).toBeEnabled()
 })
 
+test("deleting a list stops asking once a site uses it", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const requests = await accessApi(page, accessLists)
+  await page.goto("/proxy/sites")
+  await row(page, "vpn").getByRole("button", { name: "More actions for vpn" }).click()
+  await page.getByRole("menuitem", { name: "Delete" }).click()
+  const question = page.getByRole("dialog", { name: "Delete vpn" })
+  const press = question.getByRole("button", { name: "Delete", exact: true })
+  await expect(question).toContainText("No site includes vpn")
+  await slowly(press).toBeEnabled()
+  ;(
+    await changeRead(page, "/proxy/access-lists/", ({ lists }) => {
+      const named = (list: string) => lists.find(({ name }: { name: string }) => name === list)
+      named("vpn").usedBy = named("office").usedBy
+    })
+  )()
+  await nextRound(page)
+  await slowly(question).toContainText("vpn is in use. Take its include out of app.example.com")
+  await expect(press).toBeDisabled()
+  expect(requests).toEqual([])
+})
+
 test("a list that cannot be read is an error in its own section only", async ({ page }) => {
   await mockProxy(page, { included: true })
   await page.route(/\/api\/v1\/proxy\/access-lists\//, (route) =>
@@ -599,45 +622,13 @@ test("the URL resolver says who may take the route from an address, layer by lay
 
 test("backups are one line each, and a press on one is its restore", async ({ page }) => {
   await mockProxy(page, { included: true })
-  const backups = [
-    {
-      file: "old.example.com.bak",
-      layout: "sites-available",
-      path: "/etc/nginx/sites-available/old.example.com.bak",
-      size: 1840,
-      modified: now,
-      site: "old.example.com",
-      siteExists: false,
-      restorable: true,
-    },
-    {
-      file: "app.example.com.bak",
-      layout: "sites-available",
-      path: "/etc/nginx/sites-available/app.example.com.bak",
-      size: 2210,
-      modified: now,
-      site: "app.example.com",
-      siteExists: true,
-      restorable: true,
-    },
-    {
-      file: "notes.txt~",
-      layout: "conf.d",
-      path: "/etc/nginx/conf.d/notes.txt~",
-      size: 12,
-      modified: now,
-      siteExists: false,
-      restorable: false,
-      reason: "it holds no server block",
-    },
-  ]
   let deleted = ""
   await page.route(/\/api\/v1\/proxy\/site-backups/, (route) => {
     if (route.request().method() === "DELETE") {
       deleted = new URL(route.request().url()).pathname
       return route.fulfill({ status: 204 })
     }
-    return json(route, backups)
+    return json(route, siteBackups)
   })
   await page.goto("/proxy/sites")
 
@@ -707,6 +698,60 @@ test.describe("Password entry on a phone", () => {
     await expect(input).toHaveAttribute("type", "text")
     await expect(input).toHaveValue("a-long-value-to-reveal")
   })
+})
+
+test("deleting a password file requires reviewing each new set of affected sites", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  let usedBy: string[] = []
+  const removed: string[] = []
+  await page.route(/\/api\/v1\/proxy\/auth-files\//, (route) => {
+    if (route.request().method() === "DELETE") {
+      removed.push(new URL(route.request().url()).search)
+      return route.fulfill({ status: 204 })
+    }
+    return json(route, [{ ...staging[0], usedBy }])
+  })
+  await page.goto("/proxy/sites")
+  await page.getByRole("button", { name: "More actions for staging" }).click()
+  await page.getByRole("menuitem", { name: "Delete file" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete staging" })
+  await expect(dialog).toContainText("No site names this file")
+  usedBy = ["first.example.com"]
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click()
+  const force = dialog.getByRole("button", { name: "Delete anyway" })
+  for (const site of ["first.example.com", "second.example.com"]) {
+    await expect(dialog).toContainText(site)
+    await expect(force).toBeDisabled()
+    expect(removed).toEqual([])
+    await dialog.getByRole("button", { name: "I have read it" }).click()
+    await expect(force).toBeEnabled()
+    // Nothing polls this list. Even a change just before pressing must be seen.
+    usedBy = ["second.example.com"]
+    await force.click()
+  }
+  await expect.poll(() => removed).toEqual(["?force=1"])
+})
+
+test("a missing password file keeps Delete closed even from its sheet", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  let present = true
+  const removed: string[] = []
+  await page.route(/\/api\/v1\/proxy\/auth-files\//, (route) => {
+    if (route.request().method() === "DELETE") removed.push(route.request().url())
+    return json(route, present ? staging : [])
+  })
+  await page.goto("/proxy/sites")
+  await page.getByRole("button", { name: "Open staging", exact: true }).click()
+  await page.getByRole("button", { name: "Delete file", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete staging" })
+  const remove = dialog.getByRole("button", { name: "Delete", exact: true })
+  present = false
+  await remove.click()
+  await expect(dialog).toContainText("no longer listed")
+  await expect(remove).toBeDisabled()
+  expect(removed).toEqual([])
 })
 
 test("a password file is one line, and its logins are in the sheet it opens", async ({ page }) => {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { cn } from "@/lib/utils"
+import { editCurrent, type CurrentRow } from "@/lib/current-row"
 import { Cpu, Gauge, ListOrdered, RefreshClockwise, Warning } from "@/components/icons"
 import { minuteAt, relativeTime } from "@/lib/format"
 import { containerRates } from "@/lib/container-usage"
@@ -49,13 +50,15 @@ import { useContainerEvents } from "@/components/docker/use-container-events"
  */
 export function ContainerUsageTab({
   detail,
+  current,
   onLimitsSaved,
 }: {
   detail: ContainerDetail
+  current: CurrentRow<ContainerDetail>
   onLimitsSaved: () => void
 }) {
   const { can } = useAuth()
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<ContainerDetail>()
   const running = detail.state === "running"
   const feed = useContainerEvents(detail.id)
   const events = feed.data?.events
@@ -65,7 +68,7 @@ export function ContainerUsageTab({
     [events, detail.oomKilled],
   )
   const control = can("service.control")
-  const edit = control ? () => setEditing(true) : undefined
+  const edit = control ? () => void editCurrent(current, detail, setEditing) : undefined
   // The live frame says the server's cores, the most a limit may be.
   const frame = useContainerFrame(detail.id)
 
@@ -97,10 +100,10 @@ export function ContainerUsageTab({
       />
       <ContainerInterfaces detail={detail} running={running} />
       <LimitsDialog
-        detail={detail}
+        detail={editing ?? detail}
         hostCpus={frame.stats?.hostCpus}
-        open={editing}
-        onClose={() => setEditing(false)}
+        open={editing !== undefined}
+        onClose={() => setEditing(undefined)}
         onSaved={onLimitsSaved}
       />
     </div>

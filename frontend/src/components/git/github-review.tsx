@@ -333,7 +333,7 @@ export function PullReview({
         {tab === "files" ? (
           <>
             {files.error && <ErrorState className="m-3" error={files.error} />}
-            {files.loading && <LoadingRows className="p-3" rows={3} />}
+            {files.loading && !files.data && <LoadingRows className="p-3" rows={3} />}
             {!head && (
               <p className="p-3 text-hint text-muted-foreground">
                 Reload the request to read its commit revision.
@@ -420,7 +420,9 @@ export function PullReview({
         ) : (
           <div className="space-y-2.5 p-3">
             {conversation.error && <ErrorState error={conversation.error} />}
-            {conversation.loading && <LoadingRows rows={3} label="Reading comments" />}
+            {conversation.loading && !conversation.data && (
+              <LoadingRows rows={3} label="Reading comments" />
+            )}
             {conversation.data && entries.length === 0 && (
               <p className="text-hint text-muted-foreground">
                 No comments yet — be the first to say something below.
@@ -466,7 +468,7 @@ export function PullReview({
         )}
       </TabsPrimitive.Content>
 
-      {ctx.canControl && <Hold until={!conversation.loading} />}
+      {ctx.canControl && <Hold until={!conversation.loading || conversation.data !== undefined} />}
       {ctx.canControl && (
         <form
           aria-label={`Comment on #${pull.number}`}
@@ -706,7 +708,7 @@ export function WorkflowPreview({
               </Button>
             </div>
             {log.error && <ErrorState error={log.error} className="m-3" />}
-            {log.loading && <LoadingRows className="p-3" rows={4} />}
+            {log.loading && !log.data && <LoadingRows className="p-3" rows={4} />}
             {log.data && (
               <pre className="overflow-auto p-3 font-mono text-hint whitespace-pre">
                 {log.data.body || "No log output for this selection."}

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { LoaderCircle } from "@/components/icons"
 import { GROUP, useGrouped } from "@/components/panel"
 import { Skeleton } from "@/components/ui/skeleton"
+import { mark } from "@/lib/mark"
 import { cn } from "@/lib/utils"
 
 /**
@@ -70,6 +71,27 @@ export function LoadingRows({
       </div>
       {hold && <Hold until={false} />}
     </>
+  )
+}
+
+/**
+ * The room of something that is coming, taken from the thing itself: `children` is laid out as it
+ * will be, unseen and out of reach, with `rows` bones over it. For a form, whose height depends on
+ * its width and on how its sentences wrap, so no number of rows is right for it. What is passed is
+ * the usual case, never drawn: it is not what was saved.
+ */
+export function SkeletonOf({ rows = 1, children }: { rows?: number; children: ReactNode }) {
+  return (
+    <div data-slot="skeleton-of" className="relative">
+      <div inert className="invisible">
+        {children}
+      </div>
+      <div aria-hidden className="absolute inset-0 flex flex-col gap-3">
+        {Array.from({ length: rows }, (_, row) => (
+          <Skeleton key={row} className="min-h-0 w-full flex-1" />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -142,13 +164,21 @@ export const SWEEP_STILL = [
 /** How long a block is held for the read above it: past this the page shows what it has. */
 export const HOLD_AT_MOST_MS = 4000
 
+/** The block of the page a marker stands in, and of any page around that one, says it holds the rest. */
+function holdTheRest(marker: Element | null) {
+  const off: (() => void)[] = []
+  for (let at = marker?.parentElement; at; at = at.parentElement)
+    if (at.parentElement?.matches("[data-slot=page]")) off.push(mark(at, "data-holds"))
+  return () => off.forEach((letGo) => letGo())
+}
+
 /**
  * Holds what is written under it off the page until the read above it has had
  * its first answer, so that nothing already on the page moves when that answer
  * lands taller than its skeleton, or lands as a block that was not there.
  *
  *     {day.data && <DayReadings day={day.data} />}
- *     <Hold until={!day.loading} />
+ *     <Hold until={!day.loading || day.data !== undefined} />
  *     <Panel>…</Panel>
  *
  * Its children are what stands there meanwhile, a skeleton, and go when it
@@ -174,7 +204,7 @@ export function Hold({ until, children }: { until: boolean; children?: ReactNode
   return (
     <>
       {children}
-      <span data-hold="" hidden />
+      <span ref={holdTheRest} data-hold="" hidden />
     </>
   )
 }

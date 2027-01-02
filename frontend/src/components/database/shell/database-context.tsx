@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Database } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -233,7 +233,7 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const { connections, loaded, error, drivers, driversSettled, refresh } = useDatabases()
+  const { connections, loaded, error, asked, drivers, driversSettled, refresh } = useDatabases()
 
   const listed = connections.find((c) => c.id === id)
   // An id the list does not hold is not yet a database that does not exist:
@@ -291,7 +291,7 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
     [connKey],
   )
 
-  const currentRow = listed ? !error : !recheck.loading && !recheck.error
+  const currentRow = listed ? asked !== undefined && !error : !recheck.loading && !recheck.error
   // The list returns a new row on every read. The memoized connection deliberately does not.
   const { powerTarget, awaitingAddress, reviewAddress, addressSaved } = usePowerTarget(
     id,

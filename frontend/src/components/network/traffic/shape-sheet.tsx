@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { ApiError, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -70,24 +70,28 @@ const QDISCS = [
  */
 export function ShapeSheet({
   device,
+  opened,
   qdiscs,
   onClose,
   onSaved,
   stale,
 }: {
   device: ShapeDevice
+  /** The same device as it was when the sheet was opened, which the fields start from. */
+  opened: ShapeDevice
   qdiscs: string[]
   onClose: () => void
   onSaved: () => void
   stale: boolean
 }) {
-  const [qdisc, setQdisc] = useState(device.qdisc || device.root?.kind || "")
-  const [upload, setUpload] = useState(kbitToMbit(device.egressKbit))
-  const [download, setDownload] = useState(kbitToMbit(device.ingressKbit))
-  const [downloadSQM, setDownloadSQM] = useState(Boolean(device.sqm))
-  const [profile, setProfile] = useState(() => sqmDraft(device.sqm))
-  const [uploadCake, setUploadCake] = useState(Boolean(device.upload))
-  const [upProfile, setUpProfile] = useState(() => uploadDraft(device.upload))
+  const form = useId()
+  const [qdisc, setQdisc] = useState(opened.qdisc || opened.root?.kind || "")
+  const [upload, setUpload] = useState(kbitToMbit(opened.egressKbit))
+  const [download, setDownload] = useState(kbitToMbit(opened.ingressKbit))
+  const [downloadSQM, setDownloadSQM] = useState(Boolean(opened.sqm))
+  const [profile, setProfile] = useState(() => sqmDraft(opened.sqm))
+  const [uploadCake, setUploadCake] = useState(Boolean(opened.upload))
+  const [upProfile, setUpProfile] = useState(() => uploadDraft(opened.upload))
   const { can } = useAuth()
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<string>()
@@ -176,7 +180,7 @@ export function ShapeSheet({
             <Button variant="outline" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={() => void submit()} pending={busy} disabled={blocked}>
+            <Button type="submit" form={form} pending={busy} disabled={blocked}>
               Apply
             </Button>
           </>
@@ -188,6 +192,7 @@ export function ShapeSheet({
       }
     >
       <form
+        id={form}
         className="flex flex-col gap-6"
         onSubmit={(event) => {
           event.preventDefault()

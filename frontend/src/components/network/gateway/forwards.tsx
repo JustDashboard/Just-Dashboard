@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ApiError, del, post, put } from "@/lib/api"
+import type { CurrentRow } from "@/lib/current-row"
 import { notify } from "@/lib/toast"
 import type { EntryFlow, GatewayForward, NetworkLink } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -36,6 +37,7 @@ import {
 } from "@/components/network/gateway/notices"
 import { ForwardReadiness } from "@/components/network/gateway/readiness"
 import {
+  checkGatewayEntry,
   forwardFacts,
   forwardRequest,
   forwardTitle,
@@ -76,6 +78,7 @@ export function ForwardList({
   forwards,
   flows,
   writable = true,
+  current,
   onOpen,
   onChanged,
 }: {
@@ -83,17 +86,19 @@ export function ForwardList({
   /** Each enabled entry's flow as modelled, from the gateway's read. */
   flows?: EntryFlow[]
   writable?: boolean
+  /** The forward as the server has it now: a switch saves the whole of it. */
+  current: CurrentRow<GatewayForward>
   onOpen: (forward: GatewayForward) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm({ refresh: onChanged })
   const { can } = useAuth()
   const { ref, wide } = useNetworkColumns("md")
   const [busy, setBusy] = useState<number>()
   const setEnabled = async (f: GatewayForward, enabled: boolean) => {
     setBusy(f.id)
     try {
-      await put(`/network/gateway/forwards/${f.id}`, forwardRequest(f, enabled))
+      await put(`/network/gateway/forwards/${f.id}`, forwardRequest(await current(f), enabled))
       notify.success(enabled ? `${forwardTitle(f)} is on` : `${forwardTitle(f)} is off`)
       onChanged()
     } catch (err) {
@@ -114,7 +119,7 @@ export function ForwardList({
         </p>
       ),
       action: async () => {
-        await put(`/network/gateway/forwards/${f.id}`, forwardRequest(f, false))
+        await put(`/network/gateway/forwards/${f.id}`, forwardRequest(await current(f), false))
         notify.success(`${forwardTitle(f)} is off`)
         onChanged()
       },
@@ -224,6 +229,7 @@ const PROTOCOLS = [
  */
 export function ForwardSheet({
   forward,
+  current,
   links,
   writable,
   onOpenChange,
@@ -231,6 +237,7 @@ export function ForwardSheet({
 }: {
   /** The forward being edited; none is a new one. */
   forward?: GatewayForward
+  current: CurrentRow<GatewayForward>
   links: NetworkLink[]
   writable: boolean
   onOpenChange: (open: boolean) => void
@@ -274,8 +281,10 @@ export function ForwardSheet({
     setSaving(action)
     review.setSaveError(undefined)
     try {
-      if (forward) await put(`/network/gateway/forwards/${forward.id}`, body)
-      else await post("/network/gateway/forwards", body)
+      if (forward) {
+        checkGatewayEntry(forward, await current(forward), forwardRequest)
+        await put(`/network/gateway/forwards/${forward.id}`, body)
+      } else await post("/network/gateway/forwards", body)
       if (action === "decide" && forward) {
         notify.success(`${forwardTitle(forward)} re-decided`)
         review.retry()
@@ -304,6 +313,7 @@ export function ForwardSheet({
         </p>
       ),
       action: async () => {
+        checkGatewayEntry(forward, await current(forward), forwardRequest)
         await del(`/network/gateway/forwards/${forward.id}`)
         notify.success("Forward removed")
         onOpenChange(false)

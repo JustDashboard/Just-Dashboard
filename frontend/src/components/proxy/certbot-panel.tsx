@@ -191,9 +191,9 @@ export function CertbotLineages({
   onRenew: (name: string, dryRun: boolean, force?: boolean) => void
   /** Opens the real issuance for a test certificate's names; absent where none can be issued. */
   onReplace?: (domains: string) => void
-  onRevoke: (name: string) => void
+  onRevoke: (cert: CertbotCert) => void
   /** Deletes the lineage without revoking it. */
-  onDelete: (name: string) => void
+  onDelete: (cert: CertbotCert) => void
   /** Opens the renewal schedule's log. */
   onShowLog: () => void
   /** Puts the running certbot job in the console. */
@@ -219,7 +219,8 @@ export function CertbotLineages({
     )
   }
   const waiting = busy !== "" || running
-  const verbsFor = ({ name, domains, staging, lastFailure, willFail }: CertbotCert): Verb[] => {
+  const verbsFor = (cert: CertbotCert): Verb[] => {
+    const { name, domains, staging, lastFailure, willFail } = cert
     const troubled = Boolean(lastFailure) || Boolean(willFail?.length)
     const revoke: Verb = {
       key: "revoke",
@@ -227,7 +228,7 @@ export function CertbotLineages({
       icon: Trash,
       danger: true,
       disabled: waiting,
-      run: () => onRevoke(name),
+      run: () => onRevoke(cert),
     }
     const remove: Verb = {
       key: "delete",
@@ -235,7 +236,7 @@ export function CertbotLineages({
       icon: Trash,
       danger: true,
       disabled: waiting,
-      run: () => onDelete(name),
+      run: () => onDelete(cert),
     }
     if (staging) {
       return onReplace
@@ -520,7 +521,7 @@ export function DnsProvidersPanel({
   onJob: (job: Job) => void
   onChanged: () => void
 }) {
-  const { confirm, dialog } = useConfirm()
+  const { confirm, dialog } = useConfirm(undefined, certs)
   const [editing, setEditing] = useState<DNSProvider | null>(null)
   const [testing, setTesting] = useState<DNSProvider | null>(null)
   const [installing, setInstalling] = useState("")
@@ -536,6 +537,8 @@ export function DnsProvidersPanel({
   }
   // The providers somebody uses stand first, in the order the server lists
   // them; the rest are the menu under them.
+  const usersOf = (certs: CertbotCert[], p: DNSProvider) =>
+    certs.filter((c) => c.dnsProvider === p.name).map((c) => c.name)
   const inUseOf = (p: DNSProvider) =>
     p.hasCredentials || certs.some((c) => c.dnsProvider === p.name)
   const ranked = [...providers].sort((a, b) => Number(inUseOf(b)) - Number(inUseOf(a)))
@@ -544,7 +547,7 @@ export function DnsProvidersPanel({
       <Panel framed>
         <RowList className="@container/providers">
           {ranked.map((p) => {
-            const users = certs.filter((c) => c.dnsProvider === p.name).map((c) => c.name)
+            const users = usersOf(certs, p)
             const route = installs?.[p.plugin]
             // Route 53 without a saved profile reads the machine's IAM role.
             const testable = p.installed && (p.hasCredentials || p.key === "route53")
@@ -588,26 +591,31 @@ export function DnsProvidersPanel({
                       icon: Trash,
                       danger: true,
                       run: () =>
-                        confirm({
-                          title: `Remove ${p.name} credentials`,
-                          confirmLabel: "Remove",
-                          description:
-                            users.length > 0 ? (
-                              <p className="text-destructive">
-                                The saved token is deleted from disk, and{" "}
-                                {users.length === 1 ? "this lineage stops" : "these lineages stop"}{" "}
-                                renewing until credentials are saved again: {users.join(", ")}.
-                              </p>
-                            ) : (
-                              <p>
-                                The saved token is deleted from disk. No certbot lineage renews
-                                through {p.name}.
-                              </p>
-                            ),
-                          action: async () => {
-                            await del(`/certificates/dns-credentials/${p.key}`)
-                            onChanged()
-                          },
+                        confirm((certs) => {
+                          const users = usersOf(certs, p)
+                          return {
+                            title: `Remove ${p.name} credentials`,
+                            confirmLabel: "Remove",
+                            description:
+                              users.length > 0 ? (
+                                <p className="text-destructive">
+                                  The saved token is deleted from disk, and{" "}
+                                  {users.length === 1
+                                    ? "this lineage stops"
+                                    : "these lineages stop"}{" "}
+                                  renewing until credentials are saved again: {users.join(", ")}.
+                                </p>
+                              ) : (
+                                <p>
+                                  The saved token is deleted from disk. No certbot lineage renews
+                                  through {p.name}.
+                                </p>
+                              ),
+                            action: async () => {
+                              await del(`/certificates/dns-credentials/${p.key}`)
+                              onChanged()
+                            },
+                          }
                         }),
                     },
                   ]
@@ -837,7 +845,7 @@ export function AcmeAccountsPanel({
         />
       )}
     </Section>,
-    <Hold key="hold" until={!accounts.loading} />,
+    <Hold key="hold" until={!accounts.loading || accounts.data !== undefined} />,
   ]
 }
 

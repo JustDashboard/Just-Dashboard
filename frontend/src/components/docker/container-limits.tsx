@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { patch, ApiError } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { ContainerDetail } from "@/lib/types"
@@ -39,6 +39,7 @@ export function LimitsDialog({
   onClose: () => void
   onSaved: () => void
 }) {
+  const form = useId()
   const { can } = useAuth()
   const memoryLimit = detail.memoryLimit ?? 0
   const cpuLimit = detail.cpuLimit ?? 0
@@ -104,13 +105,14 @@ export function LimitsDialog({
           <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={() => void save()} disabled={!change} pending={busy}>
+          <Button type="submit" form={form} disabled={!change} pending={busy}>
             Apply
           </Button>
         </>
       }
     >
       <form
+        id={form}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()

@@ -26,6 +26,7 @@ function held(name: string, overrides: Record<string, unknown> = {}) {
     expiring: false,
     selfSigned: false,
     source: "caddy",
+    fingerprint: `leaf-${name}`,
     usedBy: [],
     ...overrides,
   }
@@ -56,6 +57,10 @@ const expired = held("gone.example.com", {
   expired: true,
 })
 const caddyInventory = [served, leftover, unused, expired]
+const reviewedUnused = {
+  path: unused.path,
+  expect: { path: unused.path, fingerprint: unused.fingerprint, usedBy: [], usedByStreams: [] },
+}
 
 /** A server where the ingress runs and certbot is not installed. */
 async function mockCaddyOnly(page: Page, list: object[] = caddyInventory) {
@@ -268,7 +273,7 @@ test("an unused Caddy certificate is deleted from its row, by its path", async (
   await dialog.getByRole("button", { name: "Delete" }).click()
 
   await expect(rows(page)).toHaveCount(caddyInventory.length - 1)
-  expect(deletes).toEqual([{ method: "DELETE", body: { path: unused.path } }])
+  expect(deletes).toEqual([{ method: "DELETE", body: reviewedUnused }])
 })
 
 test("a Caddy certificate a project serves keeps Delete held, and says who serves it", async ({
@@ -323,7 +328,7 @@ test("a Caddy certificate's page says who serves it and offers Delete once nothi
   await page.getByRole("menuitem", { name: "Delete" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
   await expect(page).toHaveURL(/\/proxy\/certificates$/)
-  expect(deletes).toEqual([{ path: unused.path }])
+  expect(deletes).toEqual([reviewedUnused])
 })
 
 test("Delete unused lists every source, ticks what is safe, and deletes Caddy's by path", async ({
@@ -435,6 +440,36 @@ test("Delete unused lists every source, ticks what is safe, and deletes Caddy's 
     .click()
   await expect.poll(() => calls.length).toBe(4)
   expect(calls.at(-1)).toBe(`caddy ${expired.path}`)
+})
+
+test("retrying a failed cleanup leaves a newly used certificate alone", async ({ page }) => {
+  const cert = { ...unused, usedBy: [] as string[] }
+  await mockCaddyOnly(page, [cert])
+  const calls: unknown[] = []
+  await page.route("**/api/v1/certificates/caddy", (route) => {
+    calls.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 503,
+      json: { error: { code: "caddy_unreadable", message: "Caddy did not answer." } },
+    })
+  })
+  await page.goto("/proxy/certificates")
+  await page.getByRole("button", { name: "Delete unused" }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete unused certificates" })
+  const question = page.getByRole("dialog", { name: "Delete 1 unused certificate" })
+  const review = dialog.getByRole("button", { name: "Review 1 certificate" })
+  const remove = question.getByRole("button", { name: "Delete 1 certificate" })
+  await review.click()
+  await remove.click()
+  await expect(dialog).toContainText("Caddy did not answer.")
+  expect(calls).toEqual([reviewedUnused])
+  await review.click()
+  await expect(remove).toBeEnabled()
+  cert.usedBy = ["new.example.com"]
+  await remove.click()
+  await expect(question).toContainText("The unused certificates changed")
+  await expect(remove).toBeDisabled()
+  expect(calls).toEqual([reviewedUnused])
 })
 
 test("leftover certificate copies are named in plain words", async ({ page }) => {

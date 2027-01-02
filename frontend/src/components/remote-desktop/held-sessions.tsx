@@ -1,22 +1,24 @@
 "use client"
 
-import dynamic from "next/dynamic"
 import { usePathname, useRouter } from "next/navigation"
-import { createContext, useCallback, useContext, useMemo, useState } from "react"
-import { Dock, DockRow } from "@/components/dock"
-import { DesktopDevice } from "@/components/icons"
-import { ProductGlyph } from "@/components/product-logo"
-import { ComputerMark } from "@/components/remote-desktop/marks"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { dockOffset, firstDock, useBottomStack, useStackOccupant } from "@/components/dock"
+import Link from "@/components/link"
 import { LoadingPanel } from "@/components/loading"
-import { StatusDot } from "@/components/status-dot"
-import { sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
+import { Page, PageContext } from "@/components/page"
+import { Notice } from "@/components/state"
+import { Button } from "@/components/ui/button"
+import { useLatePart } from "@/hooks/use-late-part"
+import { holdTab } from "@/lib/routing/full-load"
+import { REMOTE_DESKTOP_HREF, sessionHref, type RdOS, type SessionMode } from "@/lib/remote-desktop"
 
 // The Guacamole client draws into the page's own DOM and reads the window's
 // size and keyboard; there is nothing of it to render on the server.
-const RemoteSession = dynamic(
-  () => import("@/components/remote-desktop/session").then((mod) => mod.RemoteSession),
-  { ssr: false, loading: () => <LoadingPanel /> },
-)
+const loadSession = () =>
+  import("@/components/remote-desktop/session").then((session) => session.RemoteSession)
+
+const loadDock = () =>
+  import("@/components/remote-desktop/held-dock").then((dock) => dock.HeldSessionsDock)
 
 /** What a held session says of itself, for the dock and the rail's link. */
 export type HeldState = {
@@ -35,7 +37,7 @@ export type HeldState = {
  * chosen is whether the mode came from the address or the reader; a session
  * opened without one takes the computer's own default once it is read.
  */
-type Held = { id: string; mode: SessionMode; chosen: boolean } & Partial<HeldState>
+export type Held = { id: string; mode: SessionMode; chosen: boolean } & Partial<HeldState>
 
 type HeldSessions = {
   held: Held[]
@@ -89,6 +91,8 @@ export function HeldSessionsProvider({ children }: { children: React.ReactNode }
   const release = useCallback((id: string) => {
     setHeld((sessions) => sessions.filter((session) => session.id !== id))
   }, [])
+  const live = held.some((session) => session.live)
+  useEffect(() => (live ? holdTab(() => true) : undefined), [live])
   const latest = held.find((session) => session.id === latestId) ?? held.at(-1)
   const value = useMemo(
     () => ({ held, latest, hold, describe, release }),
@@ -119,101 +123,122 @@ export function HeldSessionsHost() {
   const pathname = usePathname()
   const router = useRouter()
   const shown = held.find((session) => pathname === sessionHref(session.id))
+  // The dock's code comes with the first session, while that is still on
+  // screen, and the dock then stays: it sinks away when the last one ends.
+  const [used, setUsed] = useState(false)
+  if (held.length > 0 && !used) setUsed(true)
+  const session = useLatePart(loadSession, used)
+  const RemoteSession = session.part
+  const dock = useLatePart(loadDock, used)
+  const HeldSessionsDock = dock.part
+  const behind = !shown && held.length > 0
+  // Without its code a session was never connected. One the reader has left is let go, so that no
+  // panel speaks of it and it does not connect behind another page once the code can be had.
+  useEffect(() => {
+    if (!session.failed) return
+    for (const { id } of held) if (id !== shown?.id) release(id)
+  }, [session.failed, held, shown?.id, release])
   return (
     <>
-      {held.map((session) => {
-        const visible = session === shown
+      {held.map((open) => {
+        const visible = open === shown
         return (
           <div
-            key={session.id}
+            key={open.id}
             data-slot="held-session"
-            data-computer={session.id}
+            data-computer={open.id}
             hidden={!visible}
             className="h-full"
           >
-            <RemoteSession
-              id={session.id}
-              mode={session.mode}
-              modeChosen={session.chosen}
-              visible={visible}
-              onMode={(next) => {
-                hold(session.id, next)
-                router.replace(`${sessionHref(session.id)}?mode=${next}`, { scroll: false })
-              }}
-              onDisconnect={() => release(session.id)}
-              onState={(state) => describe(session.id, state)}
-            />
+            {RemoteSession ? (
+              <RemoteSession
+                id={open.id}
+                mode={open.mode}
+                modeChosen={open.chosen}
+                visible={visible}
+                onMode={(next) => {
+                  hold(open.id, next)
+                  router.replace(`${sessionHref(open.id)}?mode=${next}`, { scroll: false })
+                }}
+                onDisconnect={() => release(open.id)}
+                onState={(state) => describe(open.id, state)}
+              />
+            ) : session.failed ? (
+              <SessionWithoutCode onRetry={session.again} />
+            ) : (
+              <LoadingPanel />
+            )}
           </div>
         )
       })}
-      <HeldSessionsDock open={!shown && held.length > 0} held={held} onRelease={release} />
+      {HeldSessionsDock ? (
+        <HeldSessionsDock open={behind} held={held} onRelease={release} />
+      ) : (
+        behind &&
+        dock.failed &&
+        RemoteSession && <HeldWithoutDock held={held} onRetry={dock.again} />
+      )}
     </>
   )
 }
 
 /**
- * The sessions still connected while another page is up: each one as its
- * computer, how it is drawn and whether it is live, one press back to it and
- * one to end it. Without it a stream would play on unseen. It has the corner
- * first: the lowest dock in the bottom stack (`components/dock.tsx`).
+ * The session's page while its code cannot be had: nothing is connected yet, and nothing is lost.
+ * The rail's Remote Desktop leads back into a session that is open, so the way out is said here.
  */
-function HeldSessionsDock({
-  open,
-  held,
-  onRelease,
-}: {
-  open: boolean
-  held: Held[]
-  onRelease: (id: string) => void
-}) {
+function SessionWithoutCode({ onRetry }: { onRetry: () => void }) {
   return (
-    <Dock
-      open={open}
-      label="Remote sessions"
-      icon={<DesktopDevice className="size-4" />}
-      slot="held-sessions-dock"
-      order={0}
+    <Page rise>
+      <PageContext title="Remote Desktop" />
+      <Notice
+        live="alert"
+        tone="danger"
+        title="The remote session could not be loaded"
+        action={
+          <span className="flex flex-wrap gap-2">
+            <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+              Try again
+            </Button>
+            <Button asChild size="xs" variant="outline">
+              <Link href={REMOTE_DESKTOP_HREF}>Back to the computers</Link>
+            </Button>
+          </span>
+        }
+      />
+    </Page>
+  )
+}
+
+/**
+ * The way back to the sessions while the dock's code cannot be had: they are still connected, and
+ * one of them may be playing. It is written with what the shell already holds.
+ */
+function HeldWithoutDock({ held, onRetry }: { held: Held[]; onRetry: () => void }) {
+  const [element, setElement] = useState<HTMLElement | null>(null)
+  const { docks, occupied } = useBottomStack()
+  const id = useStackOccupant(element, "dock")
+  return (
+    <aside
+      ref={setElement}
+      aria-label="Remote sessions"
+      data-slot="held-sessions-missing"
+      style={{ bottom: dockOffset(docks[id] ?? firstDock(occupied), occupied) }}
+      className="fixed right-[max(min(1.25rem,20px),var(--safe-right))] z-float flex w-inspector max-w-[calc(100vw-max(min(1.25rem,20px),var(--safe-left))-max(min(1.25rem,20px),var(--safe-right)))] flex-col gap-2 glass-menu p-3"
     >
-      {held.map((session) => {
-        const name = session.name ?? "Remote session"
-        return (
-          <DockRow
-            key={session.id}
-            href={heldHref(session)}
-            name={name}
-            label={`Open ${name}`}
-            mark={
-              session.os ? (
-                <ComputerMark os={session.os} size="sm" />
-              ) : (
-                <span className="size-8 rounded-md bg-fill" />
-              )
-            }
-            status={
-              <span className="flex min-w-0 items-center gap-1.5">
-                <StatusDot
-                  tone={session.live ? "running" : "stopped"}
-                  live={session.live}
-                  className="size-1.5"
-                />
-                {session.mode === "stream" && <ProductGlyph id="sunshine" />}
-                <span className="line-clamp-2 wrap-anywhere">
-                  {session.live
-                    ? [
-                        session.mode === "stream" ? "Streaming" : (session.drawn ?? "Connected"),
-                        session.latency,
-                        session.path,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : "Not connected"}
-                </span>
-              </span>
-            }
-            close={{ label: `Disconnect ${name}`, run: () => onRelease(session.id) }}
-          />
-        )
-      })}
-    </Dock>
+      <p role="status" className="text-body">
+        {held.length === 1 ? "A remote session is" : `${held.length} remote sessions are`} still
+        connected. The panel for {held.length === 1 ? "it" : "them"} could not be loaded.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {held.map((session) => (
+          <Button key={session.id} asChild size="xs" variant="outline">
+            <Link href={heldHref(session)}>Open {session.name ?? "the session"}</Link>
+          </Button>
+        ))}
+        <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    </aside>
   )
 }

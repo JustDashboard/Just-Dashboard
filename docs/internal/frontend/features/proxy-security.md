@@ -24,11 +24,20 @@ still counts, since certbot renews every lineage and `usedBy` does not see a Cad
 one. A certificate Caddy
 holds has Delete behind its menu once no route serves it (`DELETE /certificates/caddy`), and the verb
 held with "Served by <project>" as its reason while one does. Under the list, "Delete unused"
-(`certificate-cleanup.tsx`) is a checklist of every unused certbot, imported and Caddy certificate
-with its source and only Caddy's ticked. It opens on **Cancel**. Review freezes the exact
-selection for a second confirmation, with names, sources, paths and available fingerprints.
-A changed selection or identity invalidates confirmation. On a partial failure only the failed
-identities still listed as unused can be retried. Certbot accepts its lineages as one job.
+(`certificate-cleanup.tsx`) waits for the inventory and lists unused certbot, imported and Caddy
+certificates with readable fingerprints. Only Caddy's are ticked. It opens on **Cancel**.
+Review freezes names, sources, paths and fingerprints for a second confirmation. Each attempt,
+including a retry, checks the entire selection against a new inventory before the first write.
+Only failed identities still listed as unused can be retried. Certbot takes its lineages in one job.
+
+Delete and Revoke (`certificate-removal.tsx`) keep the selected leaf even when opened from the
+separate Renewal list. The confirmation waits for the inventory, names the sites and streams,
+and asks again if they change. A replacement needs a new selection. Every certificate removal
+checks a new reading at confirmation and sends the reviewed path, fingerprint and dependencies
+for [another check by the server](../../backend/proxy.md). A password file's Delete also checks
+the logins and sites at confirmation. Its force flag still covers all sites using it at deletion
+time, including changes between the read and the deletion.
+
 "N leftover certificate copies · Remove"
 (`caddy-evidence.tsx`) clears the copies deployments left.
 Where the Docker Caddy ingress runs and certbot is not installed (`caddyOnly` in the work context,
@@ -156,7 +165,8 @@ Keeping the edits leaves the address and the form in place. The save shortcut ca
 submit the form while the question is open. The proxy layout also checks `holdNavigation`
 before the shortcuts `g s`, `g c` and `g p` open Sites, Certificates and Ports.
 
-While Settings is mounted, saving a raw file, restoring a revision or choosing **Read again**
+When a return visit shows remembered settings, `Answered` keeps the directive form
+inert until the first current response. While Settings is mounted, saving a raw file, restoring a revision or choosing **Read again**
 in the header or form refreshes the directives in place. Unknown hosts stays mounted.
 A successful read releases the hold on Save even if the directives are unchanged. Enter in
 a field still submits the bar's Save. A failed read keeps Save disabled and shows the error
@@ -292,7 +302,9 @@ the previous decision with the answers intact. The Sites link and Cancel ask bef
 edits. `site-link.ts` still takes `/proxy/sites?new=1` and strips its one-use parameters, opening
 Routing if a port, container or domain supplied values. Each copy keeps its own draft and
 starts without the source's name, domains or certificate paths. `site-form/use-site-review.ts`
-accepts previews and preflight checks only for the draft that requested them. A failed check
+accepts previews and preflight checks only for the draft that requested them. Neither check
+invalidates the proxy status. The proxy layout keeps its forms and job console mounted while
+a write refreshes that status, so the operator sees an accepted job or a refusal. A failed check
 can take the operator to its field, including a field inside a closed disclosure. Once saving starts,
 Review stays open during issuance and after an HTTP save so a failed challenge can be retried.
 Settings keeps the certificate job mounted while other sections are open. A preview or preflight

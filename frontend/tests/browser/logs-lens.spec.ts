@@ -1,9 +1,10 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
+import { expect, test, type Locator, type Page, type WebSocketRoute } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
 import { PG, mockLensLogs, sources, type LensMocks } from "./logs-lens-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expectPhoneBack, expectPhoneScreen } from "./phone-screen"
 import { risen } from "./risen"
+import { fadedText } from "./faded"
 
 /**
  * `/logs` reading a source through its lens: the lines by what they record,
@@ -589,6 +590,48 @@ test("a quick view and a field's value narrow the stream on the server", async (
   await expect(page.getByRole("button", { name: "Clear the user filter" })).toBeVisible()
   await expect(slow).toHaveAttribute("aria-pressed", "false")
   expect(lineSearches(mocks)).toHaveLength(0)
+})
+
+test("a value that is left out and the lines around a match step back in ink, not in opacity", async ({
+  page,
+}) => {
+  await mockLensLogs(page)
+  await page.goto(`${pgLog}&f=user%3A%21postgres`)
+  await expect(page.getByLabel("Log lines").getByText("slow", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: /^Fields/ }).click()
+  const left = page.getByRole("option", { name: /^postgres/ })
+  await expect(left.getByText("postgres", { exact: true })).toHaveCSS("opacity", "1")
+  await expect(left.locator(".line-through")).toHaveCount(1)
+  expect(await fadedText(page)).toEqual([])
+  await page.keyboard.press("Escape")
+
+  // Every line but the last is there for the one beside it.
+  await page.route("**/api/v1/logs/search**", async (route) => {
+    await route.fulfill({
+      json: {
+        lines: [
+          { text: "connection received", level: "info", timestamp: "2026-09-27T10:00:58Z" },
+          { text: "could not open file", level: "error", timestamp: "2026-09-27T10:00:59Z" },
+          { text: "checkpoint starting", level: "info", timestamp: "2026-09-27T10:01:00Z" },
+        ].map((line, at) => ({ ...line, context: at < 2 })),
+        scanned: 3,
+        matched: 1,
+        truncated: false,
+        complete: true,
+        files: [],
+        histogram: [],
+        tookMillis: 1,
+      },
+    })
+  })
+  await page.goto(`${pgLog}&mode=search`)
+  const lines = page.getByLabel("Log lines")
+  const beside = lines.getByText("could not open file")
+  const match = lines.getByText("checkpoint starting")
+  await expect(beside).toBeVisible()
+  const ink = (line: Locator) => line.evaluate((el) => getComputedStyle(el).color)
+  expect(await ink(beside)).not.toBe(await ink(match))
+  expect(await fadedText(page)).toEqual([])
 })
 
 test("paused, a new question's lines are held, and the pane says so rather than that none match", async ({

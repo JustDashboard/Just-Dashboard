@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import Link from "@/components/link"
 import { useRouter } from "next/navigation"
 import { Cpu, FileText, FolderOpen, Globe, NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
