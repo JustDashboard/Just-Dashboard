@@ -157,13 +157,23 @@ exit 1
 	if err != nil || plan.Command() != "git clone -- "+masked+" repo" || plan.URL != push {
 		t.Fatalf("clone plan did not separate the display address from the transport: %v", err)
 	}
+	// Some versions of Git append their own fatal line after the helper's
+	// refusal. The console keeps both, and the job ends with the last one.
 	var output strings.Builder
-	err = s.CloneStreaming(ctx, plan, nil, func(_, line string) { output.WriteString(line) })
+	var last string
+	err = s.CloneStreaming(ctx, plan, nil, func(stream, line string) {
+		output.WriteString(line)
+		if stream == "stderr" && strings.TrimSpace(line) != "" {
+			last = strings.TrimSpace(line)
+		}
+	})
 	if err == nil {
 		t.Fatal("clone unexpectedly succeeded")
 	}
 	check(output.String())
-	check(err.Error())
+	if last == "" || err.Error() != "git clone failed: "+last {
+		t.Fatalf("clone error = %q, want the last redacted diagnostic %q", err, last)
+	}
 }
 
 func TestTrackCount(t *testing.T) {

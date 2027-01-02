@@ -145,7 +145,10 @@ reader confirmed passes `CONFIRMED_TRAVERSAL` as the Navigation API's `info` for
   press outside it is not an answer (Cancel, the cross and Escape are), and its sentence is drawn in
   the body through `ModalDescription`, which is the dialog's accessible description.
 - **Focus.** It opens on its first field, and on close the keyboard goes back to what opened it
-  (`useFocusReturn`), trigger or not. A page that removes the opener with the dialog's own act (a
+  (`useFocusReturn`), trigger or not. When a page chooses the destination itself, it calls
+  `claimFocusReturn` with the dialog as it leaves the document. Both the opener and the fallback
+  check `focusReturnClaimed` for that dialog so the next one has its own return. A page that
+  removes the opener with the dialog's own act (a
   key's Delete) also runs `useFocusTrail`, which acts only when nothing holds the keyboard after
   the dialog leaves. Settings Save and Trash Restore use the same fallback when a pending
   operation disables the launcher before the review opens. A file's Permissions dialog and

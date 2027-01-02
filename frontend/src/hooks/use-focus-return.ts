@@ -53,6 +53,7 @@ export function firstReachable<T extends { isConnected: boolean; disabled?: bool
   return undefined
 }
 
+const claimed = new WeakSet<EventTarget>()
 let claimedUntil = 0
 
 /**
@@ -65,8 +66,16 @@ let claimedUntil = 0
  * they were working in (`focusAfterDialog`), and its answer is the one that
  * stands.
  */
-export function claimFocusReturn(forMs: number) {
-  claimedUntil = performance.now() + forMs
+export function claimFocusReturn(dialog: EventTarget | null) {
+  // Radix dispatches the close event on the detached content. A second
+  // dialog can close immediately afterwards and still needs its own opener.
+  if (dialog) claimed.add(dialog)
+  // A bulk action can finish after its confirmation has already left.
+  else claimedUntil = performance.now() + 1500
+}
+
+export function focusReturnClaimed(dialog: EventTarget | null) {
+  return (dialog !== null && claimed.has(dialog)) || performance.now() < claimedUntil
 }
 
 /**
@@ -102,7 +111,7 @@ export function useFocusReturn(open: boolean): (event: Event) => void {
   }, [open])
   return useCallback((event: Event) => {
     if (event.defaultPrevented) return
-    if (performance.now() < claimedUntil) {
+    if (focusReturnClaimed(event.target)) {
       // The page takes it from here; nothing is focused for it.
       event.preventDefault()
       return
@@ -147,8 +156,8 @@ export function useFocusTrail() {
       if (!(el instanceof HTMLElement) || el.closest(LAYER)) return
       trail = [el, ...trail.filter((other) => other !== el)].slice(0, 8)
     }
-    const restore = () => {
-      if (performance.now() < claimedUntil) return
+    const restore = (dialog: Element) => {
+      if (focusReturnClaimed(dialog)) return
       const active = document.activeElement
       if (active && active !== document.body) return
       // Another dialog took this one's place: it has the keyboard now.
@@ -160,14 +169,15 @@ export function useFocusTrail() {
     // A dialog is drawn in a layer of its own under the body, and leaves it
     // when its closing motion ends.
     const observer = new MutationObserver((records) => {
-      const closed = records.some((record) =>
-        Array.from(record.removedNodes).some(
-          (node) =>
-            node instanceof HTMLElement &&
-            (node.matches(DIALOG) || node.querySelector(DIALOG) !== null),
-        ),
-      )
-      if (closed) setTimeout(restore, 0)
+      for (const record of records) {
+        for (const node of record.removedNodes) {
+          if (!(node instanceof HTMLElement)) continue
+          const dialog = node.matches(DIALOG) ? node : node.querySelector(DIALOG)
+          if (!dialog) continue
+          setTimeout(() => restore(dialog), 0)
+          return
+        }
+      }
     })
     observer.observe(document.body, { childList: true })
     document.addEventListener("focusin", onFocusIn)

@@ -1,7 +1,8 @@
 import { claimFocusReturn } from "@/hooks/use-focus-return"
 
-/** How long a closing dialog is waited for before the keyboard is left where it is. */
+/** Allow a pending render to start the exit. Once it starts, wait for the actual removal. */
 const WAIT_MS = 1500
+const DIALOG = "[data-slot=dialog-content]"
 
 /**
  * Hands the keyboard back once the dialog over the page has gone.
@@ -17,18 +18,40 @@ const WAIT_MS = 1500
  * themselves or another dialog has opened in its place.
  */
 export function focusAfterDialog(focus: () => void) {
-  // A dialog hands the keyboard back to what held it when it opened. Here
-  // that is the link or the menu item that was pressed, not where the reader
-  // was working, so the dialog is told this page answers for it.
-  claimFocusReturn(WAIT_MS)
-  const deadline = performance.now() + WAIT_MS
-  const look = () => {
-    if (document.querySelector("[data-slot=dialog-content]")) {
-      if (performance.now() < deadline) requestAnimationFrame(look)
-      return
-    }
-    const active = document.activeElement
-    if (active === null || active === document.body) focus()
+  const dialog = document.activeElement?.closest(DIALOG) ?? document.querySelector(DIALOG)
+  const restore = () => {
+    if (document.querySelector(DIALOG)) return
+    // Radix returns focus in a timer after removal. Claim it here so a slow
+    // exit cannot use up the claim while the dialog still holds the keyboard.
+    claimFocusReturn(dialog)
+    requestAnimationFrame(() => {
+      if (document.querySelector(DIALOG)) return
+      const active = document.activeElement
+      if (active === null || active === document.body) focus()
+    })
   }
-  requestAnimationFrame(look)
+  if (!dialog) return restore()
+
+  // Watch the portal's actual parent, which can be a fullscreen element.
+  // A replacement or a reopened dialog owns its own focus.
+  let closing = dialog.getAttribute("data-state") === "closed"
+  const observer = new MutationObserver(() => {
+    if (!dialog.isConnected) {
+      stop()
+      restore()
+    } else if (dialog.getAttribute("data-state") === "closed") {
+      closing = true
+    } else if (closing) {
+      stop()
+    }
+  })
+  const timer = setTimeout(() => {
+    if (!closing) observer.disconnect()
+  }, WAIT_MS)
+  const stop = () => {
+    clearTimeout(timer)
+    observer.disconnect()
+  }
+  observer.observe(dialog.parentNode ?? document.body, { childList: true })
+  observer.observe(dialog, { attributeFilter: ["data-state"] })
 }

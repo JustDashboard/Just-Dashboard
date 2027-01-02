@@ -3087,6 +3087,31 @@ for (const phone of [false, true]) {
       viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     })
 
+    test("Keep editing returns to the rows even after a slow dialog exit", async ({ page }) => {
+      await mockEditor(page)
+      await page.emulateMedia({ reducedMotion: "no-preference" })
+      await page.goto(ITEMS)
+      if (phone) await editCard(page, 1, "name", "Renamed")
+      else await edit(page, 1, 1, "Renamed")
+      await expect(bar(page)).toContainText("1 change — 1 edited")
+      if (phone) await showPane(page, "Tables")
+      const other = page.getByRole("link", { name: /^other/ })
+      if (phone) await other.tap()
+      else await other.click()
+      const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+      await expect(guard.getByRole("button", { name: "Keep editing" })).toBeFocused()
+      // The exit can outlast the time allowed for another dialog to take its place.
+      await page.addStyleTag({
+        content:
+          '[data-slot="dialog-content"][data-state="closed"] { animation-duration: 2.5s !important }',
+      })
+      await page.keyboard.press("Escape")
+      await expect(guard).toHaveAttribute("data-state", "closed")
+      await expect(guard).toHaveCount(0)
+      if (phone) await expect(card(page, 1)).toBeFocused()
+      else await expect.poll(() => inGrid(page)).toBe(true)
+    })
+
     test("Review them previews only the edited row and Cancel returns to items", async ({
       page,
     }) => {
