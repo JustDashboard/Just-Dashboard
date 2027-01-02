@@ -339,7 +339,7 @@ class PlanTest(unittest.TestCase):
 
     def test_a_full_run_keeps_its_jobs_to_twelve_minutes_of_tests(self):
         # The suite after the 0.9.0 UI pass, about 4,700 tests: at the 1.8
-        # seconds a test of the job that ran out of its twenty minutes, 400
+        # seconds a test of the job that ran out of the twenty it had, 400
         # tests are twelve.
         specs = self.write_specs({f"{'abcde'[number % 5]}-{number}": 100 for number in range(47)})
         jobs = self.dealt(specs)

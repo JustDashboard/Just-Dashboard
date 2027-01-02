@@ -297,7 +297,7 @@ never into `docs/audits/`.
   half works alone. The heaviest spec is dealt first, and a slow section is spread over the jobs: of
   about a hundred tests each for a pull request, which finishes sooner, and two hundred for a merge.
   A full run is twelve jobs of about four hundred, which is twelve minutes of tests on the slowest
-  runner seen, of the twenty a job has. A change to the workflow or its scripts runs everything, as
+  runner seen, of the thirty a job has. A change to the workflow or its scripts runs everything, as
   does a manual run. A documentation-only change runs nothing past `plan`, except one to the UI docs
   (`docs/internal/frontend/`), which runs `frontend` for the unit test that holds them to the code.
   A pull request from `main` or a `patch/*` branch runs nothing either: its commit is the one that
